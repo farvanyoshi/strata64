@@ -4,7 +4,7 @@ Build an LLVM 22 C++ TargetMachine with a custom IR-to-STRATA emission pass. Thi
 
 Supported initial scope: scalar i1/i8/i16/i32/i64 and local pointers; branches/PHIs; integer arithmetic/logic/compare/casts/select; constant allocas; typed load/store and GEP. Integer/array/struct globals, memcpy/memmove/memset, bit counts and integer min/max intrinsics are implemented. Unaligned accesses lower bytewise; signed operations explicitly extend canonical low-bit representations. Variable division, floating/vector, atomic/EH, dynamic alloca, general external calls and custom Rust target libraries must fail explicitly rather than fall back to host behavior.
 
-r7 is the 32-byte-aligned frame pointer/stack pointer, initialized below the selected local-memory capacity. All persistent SSA values get eight-byte frame slots; PHIs stage parallel edge copies in separate slots. Scratch registers are caller-local since all supported calls inline. Arguments enter in r8..r15 and return in r8. Frame and global bounds are checked against local capacity; unsupported input memory layouts are rejected. Frame reservation is an ABI obligation for callers providing pointers; this is not a memory-safe compiler.
+r7 is the 32-byte-aligned frame pointer/stack pointer, initialized below the selected local-memory capacity. Cross-block/PHI values and pressure overflow get eight-byte frame slots; PHIs stage parallel edge copies in separate slots. Scratch registers are caller-local since all supported calls inline. Arguments enter in r8..r15 and return in r8. Frame and global bounds are checked against local capacity; unsupported input memory layouts are rejected. Frame reservation is an ABI obligation for callers providing pointers; this is not a memory-safe compiler.
 
 The legacy Rust text bridge remains available. The new compile-llvm command explicitly chooses the C++ backend. Compiler output is assembled and independently timing/feature verified before ELF emission. No scheduled instruction may silently acquire extra stalls.
 
@@ -17,7 +17,7 @@ C uses the installed RV64 LP64 frontend; Rust uses host LLVM IR only where the c
 
 ## Runtime layout
 
-Global objects are initialized at boot, aligned to at least eight bytes from local offset 32. r7 is initialized to `local_capacity - align32(frame_size)`. Every argument and instruction result gets a unique eight-byte slot; entry-block constant allocas receive aligned objects in the same reserved frame. PHIs capture all incoming operands into separate temporary slots before updating any destination. Consequently register pressure cannot exhaust the old 44-register limit, but frame/code capacity can still fail explicitly.
+Global objects are initialized at boot, aligned to at least eight bytes from local offset 32. r7 is initialized to `local_capacity - align32(frame_size)`. Every argument and spilled instruction result gets a unique eight-byte slot; entry-block constant allocas receive aligned objects in the same reserved frame. PHIs capture all incoming operands into separate temporary slots before updating any destination. Consequently register pressure cannot exhaust the old 44-register limit, but frame/code capacity can still fail explicitly.
 
 The runtime layout queries `__strata_global_end` and `__strata_frame_base` are reserved compiler hooks with the exact signature `i64 ()`. The backend replaces them with the final global boundary and r7. `runtime/strata.h` uses them to bound an arena below the frame and above globals. Allocations reject zero bytes, non-power-of-two/over-32 alignment and exhaustion; failed allocation leaves the cursor unchanged. Objects/pointers are local-store offsets. The caller must use this ABI's reserved-region rules; arbitrary pointer arguments are not memory-safe.
 
@@ -25,12 +25,14 @@ The runtime layout queries `__strata_global_end` and `__strata_frame_base` are r
 
 `test_llvm.py` compares scalar results and selected externally visible local bytes against independent oracles in both software engines. It includes narrow signed values, packed unaligned accesses, globals, pointer loops, allocator failures, zero lengths, both memmove directions, memcpy, Rust no_std and 80 live volatile loads exceeding the old bridge register limit. Rejection tests cover invalid/unsupported IR and leave no partial assembly.
 
-`test_llvm_rtl.py` executes eleven emitted programs via actual hardware instruction loading/fetch, comparing results, all registers, initialized local bytes and exact issue PC/cycles on small and default-capacity cores.
+`test_llvm_rtl.py` executes thirteen emitted programs via actual hardware instruction loading/fetch, comparing results, all registers, initialized local bytes and exact issue PC/cycles on small and default-capacity cores.
 
-Next: a general call/return ABI with register allocation and stack frames across real calls; MachineInstr-based instruction selection/scheduling and MC/relocations; custom Clang/Rust targets and core libraries; then vectorization, modulo scheduling, PGO, global-memory placement and install-time STRATA-IR. Current spill lowering is deliberately conservative and much slower than optimized scheduling on small kernels.
+Next: a general call/return ABI with global register allocation and stack frames across real calls; MachineInstr-based instruction selection/scheduling and MC/relocations; custom Clang/Rust targets and core libraries; then vectorization, modulo scheduling, PGO, global-memory placement and install-time STRATA-IR. Cross-block spill lowering is still conservative; block-local allocation reduces traffic without claiming global scheduling quality.
 
 ## Block-local allocation increment
 
 Reserve r32..r59 for scalar values whose every use is a later non-PHI instruction in the same basic block. Compute exact last-use intervals and assign reusable homes with linear scan. A register may be reused at an instruction that consumes the old value because all operand fetches precede result placement. Arguments, PHIs and cross-block/back-edge values remain frame-resident. No assumption about source instruction order across CFG edges is made. Existing scratch registers and runtime layout queries remain unchanged.
 
 The standalone driver accepts --spill-all for an independent baseline strategy; emitted assembly identifies the selected allocator and home/spill counts. Compare semantic results and externally visible memory, not compiler-private frame bytes or scratch registers between strategies. RTL must still match every register/byte and issue event for each individual emitted executable.
+
+The register pool is static in the implemented profiles, which do not emit rotating-loop instructions. Any future rotating-register target requires a rotation-aware allocator rather than reusing this assumption. All supported calls currently inline; emitted memory intrinsics use disjoint scratch registers.

@@ -8,11 +8,11 @@ def cmd(*args):
     if p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
     return p.stdout
 if not (root/'build/typed-pressure.ll').exists():cmd('python3','scripts/test_llvm.py')
+if not (root/'build/reg-pressure.ll').exists():cmd('python3','scripts/test_regalloc.py')
 for suffix,options in [('small',[]),('full',['-Ptb_scalar_core.CODE_WORDS=32768','-Ptb_scalar_core.LOCAL_BYTES=524288'])]:
     cmd('iverilog','-g2012','-Irtl','-s','tb_scalar_core',*options,'-o',f'build/typed-rtl-{suffix}','rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv','rtl/tb_scalar_core.sv')
 cases=[('examples/memory_kernel.c','kernel','small',[128,3],33),('examples/memory_kernel.c','kernel','small',[128,0],0),('examples/sum.ll','sum','small',[10,0],45),('examples/arena_kernel.c','kernel','small',[16,8],112),('examples/arena_kernel.c','kernel','small',[16,3],0),('examples/memory_kernel.rs','kernel','full',[128,10],345),('build/typed-pressure.ll','kernel','full',[128,0],560),('build/typed-packed.c','kernel','small',[128,0x81234567],0x8123456a),('build/typed-move.c','kernel','small',[128,8],328),('build/typed-forward.c','kernel','small',[128,8],424),('build/typed-copy.c','kernel','small',[128,8],40)]
-if (root/'build/reg-pressure.ll').exists():
-    cases += [('build/reg-pressure.ll','kernel','full',[128,0],22360),('build/reg-self.ll','kernel','small',[9,7],52)]
+cases += [('build/reg-pressure.ll','kernel','full',[128,0],22360),('build/reg-self.ll','kernel','small',[9,7],52)]
 for n,(source,entry,variant,args,expected) in enumerate(cases):
     profile='rtl-scalar-core-test' if variant=='small' else 'rtl-scalar-core'
     cmd('target/debug/strata','compile-llvm',source,entry,'build/typed-rtl.elf','--profile',profile)

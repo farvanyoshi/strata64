@@ -1,6 +1,6 @@
 # STRATA-64 experimental implementation
 
-Version 0.4 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.5 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
@@ -105,8 +105,15 @@ cargo run --offline -- interpret build/arena.elf --arg 16 --arg 8
 
 `compile-llvm` accepts `.c`, `.rs` and verified textual `.ll`. C uses Clang's RV64 compatibility frontend to obtain scalar LP64 IR; Rust uses the installed host frontend with compatible scalar layout. The backend checks supported memory-type sizes/alignments and selects its own STRATA data layout. This does not install native STRATA Clang/rustc targets. Unsupported IR fails explicitly. Direct calls must inline; recursion, indirect/external calls, vector/FP, division, atomics/EH and dynamic allocas remain unsupported. The registered TargetMachine is built into our driver; stock `llc` is unchanged. There is no MC object writer or general call ABI yet.
 
-Persistent SSA values spill conservatively to eight-byte frame slots, and no performance parity with the old register-only bridge is claimed. r7 reserves a downward frame below local-store capacity, global objects start at offset 32, and pointer arguments must not alias reserved globals/frame storage. Use `runtime/strata.h` for a local arena bounded by backend layout queries. There is no shared/global allocator, deallocation, standard library or Rust target core library.
+Block-local scalar values use last-use-based homes in r32..r59. Arguments, PHIs, cross-block/back-edge values and pressure overflow still use eight-byte frame slots. No general parity with an optimized compiler is claimed. r7 reserves a downward frame below local-store capacity, global objects start at offset 32, and pointer arguments must not alias reserved globals/frame storage. Use `runtime/strata.h` for a local arena bounded by backend layout queries. There is no shared/global allocator, deallocation, standard library or Rust target core library.
 
 `scripts/build_llvm.py` finds installed headers or the private `build/deps/sysroot/usr/include` used in this session; overrides are `LLVM_INCLUDE_DIR`, `LLVM_LIB_DIR` and `CXX`. `STRATA_LLC` overrides the CLI's backend executable. No build script downloads dependencies. The session's matching Fedora llvm-devel RPM was downloaded and extracted only inside ignored `build/deps`; it is not redistributed in the source archive. Install matching development headers or provide the overrides on a fresh checkout. `make clean` retains that private dependency cache.
 
 See [docs/backend.md](docs/backend.md) for ABI and remaining backend work.
+
+
+## Register allocation (0.5)
+
+The typed backend now reuses registers for values confined to a basic block. It excludes PHI operands (including self-loop edges) and all uses outside that block. Scratch registers remain separate. The standalone `build/strata-llc input.ll entry output.s local_bytes --spill-all` retains the previous strategy as a reference; omit the flag for block-local allocation. Assembly headers identify strategy, frame size and numbers of SSA homes/spills; home counts describe SSA values, not simultaneous physical registers.
+
+`scripts/test_regalloc.py` compares both strategies in both evaluators against independent scalar/memory oracles, including seeded dataflow graphs and 80 live distinct loads. `reports/regalloc-report.json` lists exact input arguments, cycles, local-memory traffic, code bytes and frame bytes. Compiler-private frames and scratch registers may differ across strategies; each emitted executable must independently match RTL exactly. This remains a local allocator, not whole-function liveness, coalescing or modulo/rotating allocation.

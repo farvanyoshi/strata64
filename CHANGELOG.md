@@ -1,5 +1,13 @@
 # Changes
 
+## 0.5.0 — 2026-11-01
+
+- Allocate block-local SSA intervals in r32..r59 with safe last-use reuse; preserve conservative spilling for PHIs, cross-block values and register pressure.
+- Retain standalone --spill-all lowering and report strategy/home/spill counts in assembly headers.
+- Add strategy/engine oracle comparisons, seeded dataflow graphs, distinct pressure values, self-loop PHIs and per-input performance measurements.
+- General call ABI and global register allocation remain unfinished.
+
+
 ## 0.4.0 — 2026-11-01
 
 - Add registered LLVM 22 C++ TargetMachine prototype and typed scalar IR assembly emission, with checked local layout, globals, stack spilling, PHI edges, loads/stores/GEP, narrow integer semantics and forced direct-call inlining.

@@ -25,3 +25,7 @@ LLVM milestone validated: thirteen acceptance stages passed; 76 typed compiler o
 ## Block-local allocator increment
 
 Implement conservative r32..r59 intervals, retaining spill fallback for CFG/PHI values and pressure. Keep standalone --spill-all baseline; validate distinct outputs in both evaluators, targeted interval/loop/pressure cases, then fetched RTL and the full acceptance suite. Commit implementation and evidence separately.
+
+Allocator implemented and tested against the spill-all strategy: 84 oracle comparisons, reduced frame/traffic on all measured fixtures, plus distinct-pressure/self-loop cases on fetched RTL. Final acceptance and evidence refresh follow.
+
+All fourteen acceptance stages passed for v0.5, including 84 allocator comparisons and thirteen typed programs on fetched RTL. Fixed-input arithmetic cycles 46→34 and memory kernel 1942→1626; full measurements are packaged. No hardware changed. General call ABI/global allocation remain next.
