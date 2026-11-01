@@ -35,7 +35,7 @@ Reserve r32..r59 for scalar values whose every use is a later non-PHI instructio
 
 The standalone driver accepts --spill-all for an independent baseline strategy; emitted assembly identifies the selected allocator and home/spill counts. Compare semantic results and externally visible memory, not compiler-private frame bytes or scratch registers between strategies. RTL must still match every register/byte and issue event for each individual emitted executable.
 
-The register pool is static in the implemented profiles, which do not emit rotating-loop instructions. Any future rotating-register target requires a rotation-aware allocator rather than reusing this assumption. All supported calls currently inline; emitted memory intrinsics use disjoint scratch registers.
+The register pool is static in the implemented profiles, which do not emit rotating-loop instructions. Any future rotating-register target requires a rotation-aware allocator rather than reusing this assumption. The default compile-llvm path inlines direct calls; the optional call ABI below models clobbers. Emitted memory intrinsics use disjoint scratch registers.
 
 
 ## Optional direct-call ABI
@@ -44,4 +44,31 @@ Version 0.6 adds `compile-calls`/`--calls`, skipping forced inlining and emittin
 
 A reserved stack window protects arena memory from later frames. In direct-call mode the frame-boundary query returns the stack floor; the old inline mode's exact frame-base meaning is unchanged. Static per-function size and dynamic available-stack checks both apply. Global initialization precedes the entry function label, so recursive entry bypasses boot initialization. Labels are generated from function IDs and call-site IDs, not source names.
 
-This software ABI does not add native call opcodes, arbitrary computed branches, linker relocations or a verifier proof of call nesting. All emitted branch targets and timing still pass ordinary binary verification. Indirect, unresolved, exceptional, musttail and unsupported aggregate/variadic calls are rejected. See calls.md for the full boundary.
+This software ABI does not add native call opcodes, arbitrary computed branches or a verifier proof of call nesting. The Rust assembler/linker can now emit and relocate whole-program branch-based code objects. All emitted branch targets and timing still pass ordinary binary verification. Indirect, unresolved, exceptional, musttail and unsupported aggregate/variadic calls are rejected. See calls.md for the full boundary.
+
+
+## Translation-unit linkage (0.7)
+
+The standalone backend supports `strata-llc --link output.ll input.ll...`, using
+LLVM's module linker in a shared LLVMContext. Each module is independently parsed,
+verified and checked for compatible memory layouts before normalizing its layout
+and triple. Externally visible functions/globals must have matching LLVM types,
+kind/address space and function calling conventions; incompatible declarations
+fail before LLVM can coerce or merge them. Internal/private symbols follow LLVM
+renaming. Strong duplicate definitions fail. Normal code generation then checks
+that every reachable non-intrinsic call has a definition and matching signature.
+
+The Rust `compile-units` driver manages separate C/Rust frontend invocations,
+private temporary directories, LLVM linkage, code generation, object assembly,
+relocation and final executable verification. Direct-call mode is the default;
+`--inline` retains the default single-module compile-llvm ABI. Runtime globals and
+continuations are assigned after module linkage, so initialization runs once and
+cross-unit calls/recursion use the same checked stack. Cross-language exports
+require explicit unmangled scalar C-compatible signatures. Strict type checking
+may reject structurally compatible but distinct named aggregate declarations;
+aggregate calls already remain outside the supported ABI.
+
+The emitted `.o` is one whole-program code object, not separately emitted native
+function objects. The assembler's relocations do not implement an LLVM MC object
+writer, native external-call ABI, archives or data/pointer relocations. See
+linkage.md for supported commands and object format.

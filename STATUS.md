@@ -1,14 +1,14 @@
-# Implementation status — version 0.6
+# Implementation status — version 0.7
 
-**The complete platform remains unfinished.** This increment adds an independent scalar interpreter, a fetched memory/multiply RTL core, profile-bound loading and hardware image export. No full-ISA or FPGA-board completion gate is claimed.
+**The complete platform remains unfinished.** The scalar foundation includes independent evaluators, fetched RTL, checked calls, canonical code objects and separate C/Rust/IR translation units. No full-ISA or FPGA-board completion gate is claimed.
 
 | Planned subsystem | Implemented and tested | Remaining before the full gate |
 |---|---|---|
 | Architecture contract | Scalar encodings/latencies, experimental ABI, memory/speculation semantics, four fingerprinted software/hardware profiles | Full opcode allocation, vector/FP numerics, privilege/traps, rotation, threading, DMA, cache, atomics, code staging and full ABI |
 | Software reference | Independent Rust interpreter and cycle/event model covering all 48 enabled scalar instructions; cross-checks of values, poison, predicates, local bytes, issue timing, waits and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
-| Assembler/container | Labels/bundles/extensions, disassembly, private ELF64 with bound target ID/fingerprint, exact-byte load verification, target-checked hexadecimal image plus manifest | Relocatable objects/relocations, general linker/debugger, indirect-target metadata, staged executable regions and physical host loader transport |
+| Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check relocations, verified code linking/maps, target-bound executables/images | Data/pointer relocations, archives/general linker/debugger, indirect-target metadata, staged executable regions and physical host loader transport |
 | Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists and code capacities | Call/return quiet points, rotating/indirect paths, DMA lifetimes, full speculation provenance/security rules |
-| Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; block-local allocation; opt-in direct-call ABI with checked frames, caller-live spills and bounded recursion; legacy inlining preserved | Native call ISA/metadata, indirect/external/variadic/aggregate/EH calls, global/rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
+| Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; block-local allocation; opt-in direct-call ABI with checked frames, caller-live spills and bounded recursion; legacy inlining preserved; checked LLVM linkage of C/Rust/IR units | Native call ISA/metadata, indirect/unresolved/variadic/aggregate/EH calls, global/rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
 | Runtime | One-time globals, isolated checked call stack, continuation dispatcher, bounded local arena/memory helpers and host trap service | Division helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
 | RTL | Fetched 2M/2I/1B single-context core, synchronous banked instruction SRAM, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, terminal fault cancellation and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/cache hardware, branch preparation, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
@@ -17,7 +17,7 @@
 ## Newly validated behavior
 
 - Independent interpreter tests cover all enabled opcodes, random arithmetic/memory sequences, ACT eviction, 16 async tags, byte forwarding, poison, commit visibility, timed waits and faulting-bundle cancellation.
-- Buffered stores now invalidate pre-existing ACT records immediately upon buffering. Without this fix, `ld.c` could incorrectly retain a stale value despite store-buffer forwarding. The software profile semantics revision is now 2 and old compatibility fingerprints are invalidated.
+- Buffered stores now invalidate pre-existing ACT records immediately upon buffering. Without this fix, `ld.c` could incorrectly retain a stale value despite store-buffer forwarding. The software profile semantics revision is now 3 and old compatibility fingerprints are invalidated.
 - The old functional mode that drained every bundle has been removed. `run --functional` and `interpret` use the independent evaluator and preserve observable commit/wait timing.
 - Fetched RTL tests compare all 64 registers, all test local-store bytes, exact issue PCs/cycles and total cycles. They exercise every bank alignment, mixed multiply latencies, simultaneous M/I operations and C/Rust frontend output.
 - A full-size RTL test fills all 32768 code syllables and accesses the last word of the default 512 KiB local store, in addition to reduced-capacity differential tests.
@@ -55,3 +55,30 @@ Version 0.5 assigns r32..r59 to same-block SSA intervals and safely reuses homes
 ## Direct-call ABI increment
 
 Version 0.6 adds opt-in `compile-calls`: multiple emitted functions, explicit continuation returns, caller-clobber-aware local allocation, per-call stack frames, narrow/pointer/void results, up to eight scalar arguments, and bounded direct/mutual recursion. Heap and stack are disjoint, globals initialize only at boot, and a fault inside a callee can resume through the saved return chain. Validation adds 50 result-oracle comparisons, three call rejection cases, ten fetched-RTL programs and two Rust context/overflow tests. Full native-call instruction support, object linkage and call-nesting proof remain future work; this is an explicit-branch software ABI.
+
+
+## Linkage increment (0.7)
+
+- Canonical code-only ELF64 ET_REL objects carry local/global symbols, branch18
+  and check12 RELA relocations and exact ISA/profile fingerprints. The linker
+  preserves whole bundles, resolves strong imports/exports, optionally inserts an
+  entry branch, emits a map and verifies the complete relocated binary. Existing
+  assembly-source concatenation remains available.
+- `compile-units` separately invokes C/Rust compatibility frontends, checks each
+  input's layout and external symbol signature before LLVM linkage, then emits
+  one scheduled whole-program object/executable. Cross-language calls, shared
+  globals, internal-name collisions and cross-unit mutual recursion are tested.
+  Native independently generated machine-code functions still need the planned
+  call/return ABI and MC integration; no such completion is claimed.
+- Ten Rust linkage tests cover object round trips, extension/bundle-relative
+  relocation, range boundaries, cross-object timing/resources, malformed metadata
+  and 2,000 seeded object mutations. CLI tests add 51 result comparisons over
+  shuffled branch graphs and nine rejection cases. Separate-unit tests add 58
+  comparisons and sixteen rejection cases, including preserved prior outputs.
+- Twelve linked programs match fetched RTL on all 64 registers, all 1 KiB of
+  local memory including call frames, issue PC/cycles and total cycles. RTL logic
+  is unchanged; the existing coarse synthesis evidence applies to that logic.
+
+Next work remains the full ISA supplement and feature expansion, native call/
+return metadata, global allocation/MachineInstr/MC, executable staging, full
+memory hardware, threading/multicore and device-specific FPGA implementation.

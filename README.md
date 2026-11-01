@@ -1,10 +1,10 @@
 # STRATA-64 experimental implementation
 
-Version 0.6 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.7 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
-- Dependency-free Rust assembler/disassembler, ELF64 containers and verified loading.
+- Dependency-free Rust assembler/disassembler, canonical ELF64 code objects, symbol/branch-relocation linking, executable containers and verified loading.
 - Binary control-flow timing/resource verification, including future writeback reservations and target feature checks.
 - A cycle/event simulator and an **independently evaluated interpreter** covering all 48 enabled scalar instructions: arithmetic, local memory, poison, ACT, SSB, async reads and timed waits.
 - A C++ LLVM 22 `TargetMachine` prototype with typed IR validation, scalar local-memory lowering, aligned frames/spills, PHI edges and forced direct-call inlining. The legacy Rust text bridge remains available.
@@ -22,6 +22,7 @@ cargo build --offline
 make demo
 make backend     # compile C++ LLVM target driver
 make check-llvm  # typed frontend/runtime and fetched-RTL tests
+make check-linkage # objects, separate C/Rust/IR units and fetched RTL
 make check
 make synth       # earlier integer engine, generic gates
 make synth-core  # fetched core, coarse logic and SRAM macros
@@ -51,7 +52,7 @@ cargo run --offline -- machine rtl-scalar-core
 
 `run --functional` aliases the independent `interpret` engine. Both preserve wait and commit timing that can affect control flow; the interpreter does not model delayed register writeback. Its CSV traces contain issue events only. `run` also accepts `--max-cycles N` and up to eight `--arg N` values. `--dump-local` writes raw little-endian local-store bytes.
 
-`profile` reports execution counters, not the future compiler's PGO format. `link` concatenates assembly sources and resolves labels; it is not an object linker. `schedule` remains an alias for the restricted compiler pipeline, not the planned portable STRATA-IR installer.
+`profile` reports execution counters, not the future compiler's PGO format. `link` resolves canonical code objects and verifies the relocated executable; the old all-assembly source-concatenation form is also supported. `schedule` remains an alias for the restricted compiler pipeline, not the planned portable STRATA-IR installer.
 
 ## Machine profiles and loading
 
@@ -103,7 +104,7 @@ cargo run --offline -- interpret build/arena.elf --arg 16 --arg 8
 # r8=112
 ```
 
-`compile-llvm` accepts `.c`, `.rs` and verified textual `.ll`. C uses Clang's RV64 compatibility frontend to obtain scalar LP64 IR; Rust uses the installed host frontend with compatible scalar layout. The backend checks supported memory-type sizes/alignments and selects its own STRATA data layout. This does not install native STRATA Clang/rustc targets. Unsupported IR fails explicitly. Direct calls must inline; recursion, indirect/external calls, vector/FP, division, atomics/EH and dynamic allocas remain unsupported. The registered TargetMachine is built into our driver; stock `llc` is unchanged. There is no MC object writer or general call ABI yet.
+`compile-llvm` accepts `.c`, `.rs` and verified textual `.ll`. C uses Clang's RV64 compatibility frontend to obtain scalar LP64 IR; Rust uses the installed host frontend with compatible scalar layout. The backend checks supported memory-type sizes/alignments and selects its own STRATA data layout. This does not install native STRATA Clang/rustc targets. Unsupported IR fails explicitly. Direct calls must inline; recursion, indirect/external calls, vector/FP, division, atomics/EH and dynamic allocas remain unsupported. The registered TargetMachine is built into our driver; stock `llc` is unchanged. There is no LLVM MC object writer or native call/return ABI yet. Rust-side code objects and the opt-in explicit-branch call ABI are described below.
 
 Block-local scalar values use last-use-based homes in r32..r59. Arguments, PHIs, cross-block/back-edge values and pressure overflow still use eight-byte frame slots. No general parity with an optimized compiler is claimed. r7 reserves a downward frame below local-store capacity, global objects start at offset 32, and pointer arguments must not alias reserved globals/frame storage. Use `runtime/strata.h` for a local arena bounded by backend layout queries. There is no shared/global allocator, deallocation, standard library or Rust target core library.
 
@@ -133,4 +134,48 @@ make check-calls
 
 The upper half of local memory is reserved for the stack (raised/aligned above globals if necessary). In this ABI, `__strata_frame_base()` returns that reserved floor, so the arena cannot overlap future callee frames. Prologues check capacity before changing r7; overflow becomes a data-access fault through an explicit invalid load. The old inline ABI still returns its final entry frame base from that query. External pointers must respect the chosen ABI's reserved regions; legitimate caller-owned objects can be passed to callees.
 
-These are real direct calls in a software ABI over existing branch instructions. Native b-register call/return opcodes, indirect/external/variadic/aggregate/exceptional/musttail calls, MC/object linkage and verified call nesting remain unfinished. Return dispatch is linear in the number of call sites. `cargo test` includes call-frame tests requiring the built backend and Icarus; `make check` builds the backend first. See [docs/calls.md](docs/calls.md).
+These are real direct calls in a software ABI over existing branch instructions. Native b-register call/return opcodes, indirect/external/variadic/aggregate/exceptional/musttail calls, LLVM MC output, independently compiled native-call functions and verified call nesting remain unfinished. Return dispatch is linear in the number of call sites. `cargo test` includes call-frame tests requiring the built backend and Icarus; `make check` builds the backend first. See [docs/calls.md](docs/calls.md).
+
+
+## Objects and separate translation units (0.7)
+
+```sh
+cargo run --offline -- object examples/link-start.s build/start.o --profile rtl-scalar-core-test
+cargo run --offline -- object examples/link-multiply.s build/multiply.o --profile rtl-scalar-core-test
+cargo run --offline -- symbols build/start.o
+cargo run --offline -- link build/multiply.o build/start.o -o build/linked.elf --entry start
+cargo run --offline -- run build/linked.elf
+# r8=42
+cargo run --offline -- compile-units kernel build/units.elf examples/units-main.c examples/units-leaf.c examples/units-mix.rs --profile rtl-scalar-core-test
+cargo run --offline -- run build/units.elf --arg 6 --arg 7
+# r8=72; C -> Rust -> C, shared globals initialized once
+make check-linkage
+```
+
+Code objects have one text section, scoped local labels, strong `.global` exports,
+`.extern` imports, and signed branch18/check12 relocations based on bundle end.
+They bind the exact ISA and machine-profile fingerprints. ELF offsets/addends are
+bytes; assembly symbol expressions and the link map use syllables. The linker
+rejects incompatible profiles, malformed metadata, duplicate/unresolved symbols,
+range overflow and invalid bundle targets, then independently verifies the final
+code's timing/resources. There is no implicit padding, halt or pipeline drain
+between objects. `--entry SYMBOL` inserts one branch at the fixed executable entry
+zero. Without it, the first object starts execution. The `.map` sidecar is
+informational; the normal executable loader always verifies again.
+
+`compile-units ENTRY output.elf input.c helper.rs more.ll [--profile NAME]
+[--inline]` runs each compatibility frontend separately, checks each input layout
+and external signature, links modules through LLVM, then performs whole-program
+code generation. Direct scalar calls are the default; `--inline` selects the old
+inlining ABI. All units must supply the reachable definitions and supported
+scalar types. Internal C/Rust names stay private, while cross-language exports
+require unmangled, C-compatible signatures. The command emits `.s`, `.o`, `.map`
+and `.elf`; the whole-program object exports `_start` and can be relinked with a
+separate assembly boot object. Failed frontend/link/lowering/verification steps
+preserve existing outputs, and per-invocation temporary files are removed.
+
+This is separate source compilation plus whole-program LLVM linkage. Native
+STRATA per-function object emission, a shared native return ABI, LLVM MC, archives,
+data/pointer relocations and dynamic linking remain unfinished. The code-object
+format intentionally accepts only its documented canonical layout. See
+[docs/linkage.md](docs/linkage.md) for the contract and standalone backend command.

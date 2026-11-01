@@ -17,6 +17,14 @@ or subtract an integer **syllable** offset, for example `target+2`.
 Files are little-endian ELF64 ET_REL, private machine 0xff64, with `.text`,
 `.symtab`, `.strtab`, `.rela.text`, `.strata.profile` and `.shstrtab` sections.
 The canonical version-1 layout has no optional sections or padding extensions.
+The section-header table is last, with seven 64-byte entries (null plus the six
+named sections in the order above). The 40-byte `.strata.profile` stores magic
+`STRATAO1`, ABI version 1, common ISA fingerprint, profile ID and profile descriptor
+fingerprint as five consecutive eight-byte fields. Symbol entries are 24 bytes,
+local symbols precede globals, and names are sorted within each binding. RELA
+entries are 24 bytes sorted by instruction offset; unlinked text placeholders are
+zero. Reserved fields, padding, section names and string tables are canonical.
+
 Symbol values and relocation offsets/addends in ELF are **bytes**, divisible by
 four. `.strata.profile` binds the common ISA fingerprint and exact target
 ID/descriptor fingerprint. Object ABI version 1 is separate from ISA versioning.
@@ -69,3 +77,11 @@ STRATA machine-code functions with linkable return dispatchers. The latter still
 requires a native call/return ABI and compiler/MC integration. Runtime globals
 and call continuations are laid out only after LLVM linkage; boot initialization
 occurs once. No host functions or libraries are executed or silently substituted.
+
+
+The standalone LLVM linkage entry point is
+`build/strata-llc --link output.ll unit1.ll unit2.ll...`. It validates inputs before
+writing the linked module; the normal backend command lowers that module. This
+is independent of the Rust code-object linker. `compile-units` drives both stages
+and publishes its artifact set only after semantic checks succeed. I/O errors
+are still ordinary filesystem errors, not an atomic multi-file transaction.
