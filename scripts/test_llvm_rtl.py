@@ -11,11 +11,14 @@ if not (root/'build/typed-pressure.ll').exists():cmd('python3','scripts/test_llv
 for suffix,options in [('small',[]),('full',['-Ptb_scalar_core.CODE_WORDS=32768','-Ptb_scalar_core.LOCAL_BYTES=524288'])]:
     cmd('iverilog','-g2012','-Irtl','-s','tb_scalar_core',*options,'-o',f'build/typed-rtl-{suffix}','rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv','rtl/tb_scalar_core.sv')
 cases=[('examples/memory_kernel.c','kernel','small',[128,3],33),('examples/memory_kernel.c','kernel','small',[128,0],0),('examples/sum.ll','sum','small',[10,0],45),('examples/arena_kernel.c','kernel','small',[16,8],112),('examples/arena_kernel.c','kernel','small',[16,3],0),('examples/memory_kernel.rs','kernel','full',[128,10],345),('build/typed-pressure.ll','kernel','full',[128,0],560),('build/typed-packed.c','kernel','small',[128,0x81234567],0x8123456a),('build/typed-move.c','kernel','small',[128,8],328),('build/typed-forward.c','kernel','small',[128,8],424),('build/typed-copy.c','kernel','small',[128,8],40)]
+if (root/'build/reg-pressure.ll').exists():
+    cases += [('build/reg-pressure.ll','kernel','full',[128,0],22360),('build/reg-self.ll','kernel','small',[9,7],52)]
 for n,(source,entry,variant,args,expected) in enumerate(cases):
     profile='rtl-scalar-core-test' if variant=='small' else 'rtl-scalar-core'
     cmd('target/debug/strata','compile-llvm',source,entry,'build/typed-rtl.elf','--profile',profile)
     prefix=f'{{ movi r8 = {args[0]} ; movi r9 = {args[1]} }}\n'
-    if 'pressure' in source:prefix='{ movi r1 = 128 ; movi r2 = 7 }\n{ st.lsd [r1] = r2 }\n'+prefix
+    if source=='build/reg-pressure.ll':prefix=''.join(f'{{ movi r1 = {128+i*8} ; movi r2 = {i*7+3} }}\n{{ st.lsd [r1] = r2 }}\n' for i in range(80))+prefix
+    elif 'pressure' in source:prefix='{ movi r1 = 128 ; movi r2 = 7 }\n{ st.lsd [r1] = r2 }\n'+prefix
     (root/'build/typed-rtl-boot.s').write_text(prefix+(root/'build/typed-rtl.s').read_text())
     cmd('target/debug/strata','asm','build/typed-rtl-boot.s','build/typed-rtl-boot.elf','--profile',profile)
     cmd('target/debug/strata','image','build/typed-rtl-boot.elf','build/core.hex','--profile',profile)

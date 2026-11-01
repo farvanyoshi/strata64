@@ -5,6 +5,7 @@ backend:
 	python3 scripts/build_llvm.py
 check-llvm: backend
 	python3 scripts/test_llvm.py
+	python3 scripts/test_regalloc.py
 	python3 scripts/test_llvm_rtl.py
 check:
 	python3 scripts/check.py

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-check local interval homes against the spill-all strategy and oracles."""
 from pathlib import Path
-import json,re,subprocess
+import json,re,subprocess,random
 root=Path(__file__).resolve().parents[1]
 def cmd(*args):
     p=subprocess.run(args,cwd=root,text=True,capture_output=True)
@@ -52,6 +52,18 @@ done:
 '''
 (root/'build/reg-self.ll').write_text(self_loop)
 cases=[('arithmetic','build/reg-arithmetic.ll','kernel',[(6,7),(0,0),(2**64-1,7)],lambda a,b:(a*b+(a^b))&((1<<64)-1)),('memory','build/reg-memory_kernel.ll','kernel',[(128,0),(128,10)],lambda a,n:sum(i*7+3 for i in range(n))+(sum(i*7+3 for i in range(n))>>3)),('loop','build/reg-loop.ll','kernel',[(0,7),(1,7),(9,13)],lambda n,s:s+sum(i+(i^7) for i in range(n))),('self','build/reg-self.ll','kernel',[(1,3),(9,7)],lambda n,s:s+n*(n+1)//2),('pressure','build/reg-pressure.ll','kernel',[(128,0)],lambda a,b:sum(i*7+3 for i in range(80)))]
+rng=random.Random(64128)
+for case in range(10):
+    source='define i64 @kernel(ptr %base) {\nentry:\n';values={}
+    for k in range(32):
+        source+=f'%p{k}=getelementptr i64,ptr %base,i64 {k}\n%v{k}=load volatile i64,ptr %p{k},align 8\n';values[f'v{k}']=k*7+3
+    for k in range(60):
+        a,b=rng.choices(list(values),k=2);op=rng.choice(['add','sub','mul','xor','and','or']);x,y=values[a],values[b]
+        value={'add':lambda:x+y,'sub':lambda:x-y,'mul':lambda:x*y,'xor':lambda:x^y,'and':lambda:x&y,'or':lambda:x|y}[op]()&((1<<64)-1)
+        source+=f'%s{k}={op} i64 %{a},%{b}\n';values[f's{k}']=value
+    source+='ret i64 %s59\n}\n';path=f'build/reg-dag-{case}.ll';(root/path).write_text(source)
+    cases.append((f'dag-{case}',path,'kernel',[(128,0)],lambda a,b,result=values['s59']:result))
+
 measurements=[];comparisons=0
 for name,source,entry,inputs,oracle in cases:
     results={}
@@ -63,8 +75,8 @@ for name,source,entry,inputs,oracle in cases:
         for index,args in enumerate(inputs):
             signed=lambda value:value if value<(1<<63) else value-(1<<64)
             prefix=f'{{ movi r8 = {signed(args[0])} ; movi r9 = {signed(args[1])} }}\n'
-            if name=='pressure':
-                for i in range(80):prefix=f'{{ movi r1 = {128+i*8} ; movi r2 = {i*7+3} }}\n{{ st.lsd [r1] = r2 }}\n'+prefix
+            if name=='pressure' or name.startswith('dag-'):
+                for i in range(80 if name=='pressure' else 32):prefix=f'{{ movi r1 = {128+i*8} ; movi r2 = {i*7+3} }}\n{{ st.lsd [r1] = r2 }}\n'+prefix
             boot=f'build/reg-{name}-boot.s';(root/boot).write_text(prefix+text)
             elf=f'build/reg-{name}-{strategy}.elf';cmd('target/debug/strata','asm',boot,elf,'--profile','rtl-scalar-core')
             outcomes=[]
