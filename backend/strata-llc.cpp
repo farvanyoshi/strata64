@@ -1,0 +1,243 @@
+// STRATA experimental LLVM 22 TargetMachine. Custom typed-IR assembly pass;
+// deliberately independent of the Rust LLVM-text bridge and its register map.
+#include <llvm/Config/llvm-config.h>
+#include <llvm/ADT/MapVector.h>
+#include <llvm/IR/Constants.h>
+#include <llvm/IR/Instructions.h>
+#include <llvm/IR/IntrinsicInst.h>
+#include <llvm/IR/LegacyPassManager.h>
+#include <llvm/IR/LLVMContext.h>
+#include <llvm/IR/Module.h>
+#include <llvm/IR/Operator.h>
+#include <llvm/IR/Verifier.h>
+#include <llvm/IRReader/IRReader.h>
+#include <llvm/MC/TargetRegistry.h>
+#include <llvm/Pass.h>
+#include <llvm/Support/FileSystem.h>
+#include <llvm/Support/SourceMgr.h>
+#include <llvm/Support/raw_ostream.h>
+#include <llvm/Target/TargetMachine.h>
+#include <llvm/Transforms/IPO/AlwaysInliner.h>
+#include <llvm/Transforms/Scalar.h>
+#include <llvm/Transforms/InstCombine/InstCombine.h>
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace llvm;
+#if LLVM_VERSION_MAJOR != 22
+#error This backend currently requires LLVM 22
+#endif
+static constexpr const char *Layout="e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256";
+static Target StrataTarget;
+static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
+static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
+static unsigned width(Type *t){if(t->isPointerTy()){require(t->getPointerAddressSpace()==0,"only local address space zero supported");return 64;}require(t->isIntegerTy(),"only scalar integer/pointer values supported");auto n=t->getIntegerBitWidth();require(n==1||n==8||n==16||n==32||n==64,"unsupported integer width");return n;}
+static std::string r(unsigned n){return "r"+std::to_string(n);}
+
+class Emitter {
+  Module &M; Function &F; const DataLayout &DL; raw_ostream &Out;
+  uint64_t Capacity,Next=0,Frame=0,GlobalEnd=32;
+  std::map<const Value*,uint64_t> Slots,Objects,Globals,Temps;
+  std::map<const BasicBlock*,std::string> Labels;
+  unsigned Unique=0;
+  std::string fresh(){return "L_internal_"+std::to_string(Unique++);}
+  void emit(const std::string &s){Out<<"{ "<<s<<" }\n";}
+  void label(const std::string &s){Out<<s<<":\n";}
+  void idle(unsigned latency){if(latency>1)emit("nop.n "+std::to_string(latency-1));}
+  uint64_t allocate(uint64_t bytes,uint64_t align=8){Next=alignToValue(Next,align);auto offset=Next;require(bytes<=Capacity && Next<=Capacity-bytes,"frame exceeds local memory");Next+=bytes;return offset;}
+  uint64_t size(Type *t){auto s=DL.getTypeAllocSize(t);require(!s.isScalable(),"scalable types unsupported");return s.getFixedValue();}
+  void constant(unsigned dst,uint64_t value){
+    int64_t v=static_cast<int64_t>(value);
+    if(v>=-(int64_t(1)<<61)&&v<(int64_t(1)<<61))emit("movi "+r(dst)+" = "+std::to_string(v));
+    else{emit("movi "+r(dst)+" = "+std::to_string(value>>32));emit("movi r63 = 32");emit("shl "+r(dst)+" = "+r(dst)+", r63");emit("movi r63 = "+std::to_string(value&0xffffffff));emit("or "+r(dst)+" = "+r(dst)+", r63");}
+  }
+  void address(uint64_t offset){emit("addi r60 = r7, "+std::to_string(offset));}
+  void frameLoad(unsigned dst,uint64_t offset){address(offset);emit("ld.lsd "+r(dst)+" = [r60]");idle(3);}
+  void frameStore(unsigned src,uint64_t offset){address(offset);emit("st.lsd [r60] = "+r(src));}
+  void mask(unsigned reg,unsigned bits){if(bits<64){constant(21,(uint64_t(1)<<bits)-1);emit("and "+r(reg)+" = "+r(reg)+", r21");}}
+  void sign(unsigned reg,unsigned bits){if(bits<64){constant(22,64-bits);emit("shl "+r(reg)+" = "+r(reg)+", r22");emit("sra "+r(reg)+" = "+r(reg)+", r22");}}
+  void get(Value *v,unsigned dst){
+    if(auto *c=dyn_cast<ConstantInt>(v)){width(c->getType());constant(dst,c->getZExtValue());return;}
+    if(isa<ConstantPointerNull>(v)){constant(dst,0);return;}
+    if(auto *g=dyn_cast<GlobalVariable>(v)){require(Globals.count(g),"unmapped global");constant(dst,Globals.at(g));return;}
+    if(auto *ce=dyn_cast<ConstantExpr>(v)){
+      if(ce->getOpcode()==Instruction::GetElementPtr){auto *gep=cast<GEPOperator>(ce);APInt offset(64,0);require(gep->accumulateConstantOffset(DL,offset),"nonconstant global GEP");get(gep->getPointerOperand(),dst);constant(20,offset.getZExtValue());emit("add "+r(dst)+" = "+r(dst)+", r20");return;}
+      if(ce->isCast()){get(ce->getOperand(0),dst);mask(dst,width(ce->getType()));return;}
+    }
+    require(!isa<UndefValue>(v)&&!isa<PoisonValue>(v),"undef/poison constant unsupported");
+    require(Slots.count(v),"SSA value has no frame slot");frameLoad(dst,Slots.at(v));
+  }
+  void put(Instruction &i,unsigned src=18){mask(src,width(i.getType()));frameStore(src,Slots.at(&i));}
+  void edge(BasicBlock *from,BasicBlock *to){
+    // Stage every incoming value before changing any PHI destination.
+    for(auto &i:*to){auto *p=dyn_cast<PHINode>(&i);if(!p)break;get(p->getIncomingValueForBlock(from),16);frameStore(16,Temps.at(p));}
+    for(auto &i:*to){auto *p=dyn_cast<PHINode>(&i);if(!p)break;frameLoad(16,Temps.at(p));frameStore(16,Slots.at(p));}
+    emit("br "+Labels.at(to));
+  }
+  void binary(BinaryOperator &i){
+    get(i.getOperand(0),16);get(i.getOperand(1),17);auto n=width(i.getType());std::string op;
+    switch(i.getOpcode()){
+      case Instruction::Add:op="add";break;case Instruction::Sub:op="sub";break;case Instruction::Mul:op="mul";break;
+      case Instruction::And:op="and";break;case Instruction::Or:op="or";break;case Instruction::Xor:op="xor";break;
+      case Instruction::Shl:op="shl";break;case Instruction::LShr:op="shr";break;case Instruction::AShr:op="sra";sign(16,n);break;
+      default:throw std::runtime_error("unsupported binary opcode: "+std::string(i.getOpcodeName()));
+    }
+    emit(op+" r18 = r16, r17");idle(op=="mul"?3:1);put(i);
+  }
+  void compare(ICmpInst &i){
+    get(i.getOperand(0),16);get(i.getOperand(1),17);unsigned n=width(i.getOperand(0)->getType());
+    if(i.isSigned()){sign(16,n);sign(17,n);}
+    bool invert=false,swap=false;std::string op;
+    switch(i.getPredicate()){
+      case CmpInst::ICMP_EQ:op="cmp.eq";break;case CmpInst::ICMP_NE:op="cmp.eq";invert=true;break;
+      case CmpInst::ICMP_ULT:case CmpInst::ICMP_SLT:break;
+      case CmpInst::ICMP_UGT:case CmpInst::ICMP_SGT:swap=true;break;
+      case CmpInst::ICMP_ULE:case CmpInst::ICMP_SLE:swap=true;invert=true;break;
+      case CmpInst::ICMP_UGE:case CmpInst::ICMP_SGE:invert=true;break;
+      default:throw std::runtime_error("unsupported comparison");
+    }
+    if(op.empty())op=i.isSigned()?"cmp.lt":"cmp.ltu";
+    emit(op+" p2, p3 = "+(swap?"r17, r16":"r16, r17"));constant(18,0);emit(std::string(invert?"(p3)":"(p2)")+" movi r18 = 1");put(i);
+  }
+  void load(LoadInst &i){
+    require(!i.isAtomic(),"atomic load unsupported");get(i.getPointerOperand(),16);unsigned n=width(i.getType());auto bytes=std::max(1u,n/8);
+    if((bytes==1||bytes==4||bytes==8)&&i.getAlign().value()>=bytes){emit(std::string(bytes==1?"ld.lsb.u":bytes==4?"ld.lsw":"ld.lsd")+" r18 = [r16]");idle(3);}
+    else{constant(18,0);for(unsigned k=0;k<bytes;k++){emit("addi r19 = r16, "+std::to_string(k));emit("ld.lsb.u r20 = [r19]");idle(3);constant(22,k*8);emit("shl r20 = r20, r22");emit("or r18 = r18, r20");}}
+    put(i);
+  }
+  void store(StoreInst &i){
+    require(!i.isAtomic(),"atomic store unsupported");auto n=width(i.getValueOperand()->getType());auto bytes=std::max(1u,n/8);get(i.getPointerOperand(),16);get(i.getValueOperand(),17);
+    if((bytes==1||bytes==4||bytes==8)&&i.getAlign().value()>=bytes){emit(std::string(bytes==1?"st.lsb":bytes==4?"st.lsw":"st.lsd")+" [r16] = r17");}
+    else for(unsigned k=0;k<bytes;k++){emit("addi r19 = r16, "+std::to_string(k));constant(22,k*8);emit("shr r20 = r17, r22");emit("st.lsb [r19] = r20");}
+  }
+  void gep(GetElementPtrInst &i){
+    SmallMapVector<Value*,APInt,4> terms;APInt offset(64,0);require(i.collectOffset(DL,64,terms,offset),"GEP offset cannot be lowered");get(i.getPointerOperand(),16);
+    if(!offset.isZero()){constant(17,offset.getZExtValue());emit("add r16 = r16, r17");}
+    for(auto &term:terms){get(term.first,17);sign(17,width(term.first->getType()));constant(18,term.second.getZExtValue());emit("mul r17 = r17, r18");idle(3);emit("add r16 = r16, r17");}
+    put(i,16);
+  }
+  void memoryIntrinsic(MemIntrinsic &i){
+    require(!i.isVolatile(),"volatile memory intrinsic unsupported");get(i.getDest(),24);get(i.getLength(),26);
+    auto end=fresh(),loop=fresh(),forward=fresh();
+    emit("cmp.eq p2, p3 = r26, r0");emit("(p2) br "+end);
+    if(auto *set=dyn_cast<MemSetInst>(&i))get(set->getValue(),25);
+    else{auto *transfer=cast<MemTransferInst>(&i);get(transfer->getSource(),25);}
+    constant(27,1);
+    if(isa<MemMoveInst>(&i)){
+      emit("cmp.ltu p2, p3 = r24, r25");emit("(p2) br "+forward);constant(27,uint64_t(-1));emit("addi r28 = r26, -1");emit("add r24 = r24, r28");emit("add r25 = r25, r28");label(forward);
+    }
+    label(loop);
+    if(isa<MemSetInst>(&i))emit("st.lsb [r24] = r25");else{emit("ld.lsb.u r28 = [r25]");idle(3);emit("st.lsb [r24] = r28");emit("add r25 = r25, r27");}
+    emit("add r24 = r24, r27");emit("addi r26 = r26, -1");emit("cmp.eq p2, p3 = r26, r0");emit("(p3) br "+loop);label(end);
+  }
+  void instruction(Instruction &i){
+    if(isa<PHINode>(i))return;
+    if(auto *b=dyn_cast<BinaryOperator>(&i)){binary(*b);return;}
+    if(auto *c=dyn_cast<ICmpInst>(&i)){compare(*c);return;}
+    if(auto *l=dyn_cast<LoadInst>(&i)){load(*l);return;}
+    if(auto *s=dyn_cast<StoreInst>(&i)){store(*s);return;}
+    if(auto *g=dyn_cast<GetElementPtrInst>(&i)){gep(*g);return;}
+    if(auto *a=dyn_cast<AllocaInst>(&i)){emit("addi r18 = r7, "+std::to_string(Objects.at(a)));put(i);return;}
+    if(auto *b=dyn_cast<BranchInst>(&i)){
+      if(b->isUnconditional())edge(b->getParent(),b->getSuccessor(0));
+      else{get(b->getCondition(),16);emit("cmp.eq p2, p3 = r16, r0");auto no=fresh();emit("(p2) br "+no);edge(b->getParent(),b->getSuccessor(0));label(no);edge(b->getParent(),b->getSuccessor(1));}return;
+    }
+    if(auto *ret=dyn_cast<ReturnInst>(&i)){if(ret->getReturnValue())get(ret->getReturnValue(),8);else constant(8,0);emit("halt");return;}
+    if(auto *s=dyn_cast<SelectInst>(&i)){get(s->getCondition(),16);get(s->getTrueValue(),17);get(s->getFalseValue(),18);emit("cmp.eq p2, p3 = r16, r0");emit("(p3) mov r18 = r17");put(i);return;}
+    if(auto *c=dyn_cast<CastInst>(&i)){
+      auto code=c->getOpcode();require(code==Instruction::Trunc||code==Instruction::ZExt||code==Instruction::SExt||code==Instruction::PtrToInt||code==Instruction::IntToPtr||code==Instruction::BitCast,"unsupported cast");
+      get(c->getOperand(0),18);if(code==Instruction::SExt)sign(18,width(c->getOperand(0)->getType()));put(i);return;
+    }
+    if(auto *m=dyn_cast<MemIntrinsic>(&i)){memoryIntrinsic(*m);return;}
+    if(auto *call=dyn_cast<CallInst>(&i)){
+      auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");auto id=callee->getIntrinsicID();
+      if(id==Intrinsic::lifetime_start||id==Intrinsic::lifetime_end||id==Intrinsic::assume)return;
+      throw std::runtime_error("unsupported remaining call: "+callee->getName().str());
+    }
+    throw std::runtime_error("unsupported instruction: "+std::string(i.getOpcodeName()));
+  }
+  void serialize(Constant *c,Type *t,std::vector<uint8_t> &bytes,uint64_t at){
+    if(isa<ConstantAggregateZero>(c)||isa<ConstantPointerNull>(c))return;
+    if(auto *ci=dyn_cast<ConstantInt>(c)){auto n=std::max(1u,width(t)/8);for(unsigned k=0;k<n;k++)bytes.at(at+k)=uint8_t(ci->getZExtValue()>>(k*8));return;}
+    if(auto *array=dyn_cast<ArrayType>(t)){for(uint64_t n=0;n<array->getNumElements();n++){auto *element=c->getAggregateElement(unsigned(n));require(element,"unsupported global array initializer");serialize(element,array->getElementType(),bytes,at+n*size(array->getElementType()));}return;}
+    if(auto *st=dyn_cast<StructType>(t)){const auto *layout=DL.getStructLayout(st);for(unsigned n=0;n<st->getNumElements();n++){auto *element=c->getAggregateElement(n);require(element,"unsupported struct initializer");serialize(element,st->getElementType(n),bytes,at+layout->getElementOffset(n));}return;}
+    throw std::runtime_error("unsupported global initializer");
+  }
+public:
+  Emitter(Module &m,Function &f,raw_ostream &out,uint64_t capacity):M(m),F(f),DL(m.getDataLayout()),Out(out),Capacity(capacity){}
+  void run(){
+    require(!F.isVarArg(),"variadic entry unsupported");require(F.arg_size()<=8,"at most eight scalar arguments supported");if(!F.getReturnType()->isVoidTy())width(F.getReturnType());
+    for(auto &g:M.globals()){require(!g.isDeclaration()&&!g.isThreadLocal(),"external/thread-local global unsupported");require(g.getAddressSpace()==0,"nonlocal global unsupported");GlobalEnd=alignToValue(GlobalEnd,std::max<uint64_t>(8,g.getAlign().valueOrOne().value()));Globals[&g]=GlobalEnd;require(size(g.getValueType())<=Capacity-std::min(Capacity,GlobalEnd),"globals exceed local memory");GlobalEnd+=alignToValue(size(g.getValueType()),8);}
+    for(auto &a:F.args()){require(!a.hasByValAttr()&&!a.hasStructRetAttr()&&!a.hasInAllocaAttr(),"aggregate argument ABI unsupported");width(a.getType());Slots[&a]=allocate(8);}
+    unsigned b=0;for(auto &block:F){Labels[&block]="L_block_"+std::to_string(b++);for(auto &i:block){
+      if(!i.getType()->isVoidTy()){width(i.getType());Slots[&i]=allocate(8);}
+      if(auto *p=dyn_cast<PHINode>(&i))Temps[p]=allocate(8);
+      if(auto *a=dyn_cast<AllocaInst>(&i)){require(&block==&F.getEntryBlock(),"alloca outside entry unsupported");auto *count=dyn_cast<ConstantInt>(a->getArraySize());require(count&&count->getValue().getActiveBits()<=32,"dynamic/huge alloca unsupported");auto bytes=size(a->getAllocatedType());require(count->getZExtValue()<=Capacity/std::max<uint64_t>(bytes,1),"alloca exceeds capacity");Objects[a]=allocate(bytes*count->getZExtValue(),a->getAlign().value());}
+    }}
+    Frame=alignToValue(Next,32);require(Frame<=Capacity && GlobalEnd<=Capacity-Frame,"globals and frame overlap");
+    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<"\n";
+    constant(7,Capacity-Frame);unsigned arg=8;for(auto &a:F.args()){mask(arg,width(a.getType()));frameStore(arg++,Slots.at(&a));}
+    for(auto &g:M.globals()){
+      std::vector<uint8_t> bytes(alignToValue(size(g.getValueType()),8),0);serialize(g.getInitializer(),g.getValueType(),bytes,0);
+      for(uint64_t n=0;n<bytes.size();n+=8){uint64_t value=0;for(unsigned k=0;k<8;k++)value|=uint64_t(bytes[n+k])<<(8*k);constant(16,Globals.at(&g)+n);constant(17,value);emit("st.lsd [r16] = r17");}
+    }
+    for(auto &block:F){label(Labels.at(&block));for(auto &i:block)instruction(i);}
+  }
+};
+class EmitPass final:public ModulePass {
+ raw_ostream &Out;std::string Entry;uint64_t Capacity;
+public:static char ID;EmitPass(raw_ostream &out,std::string entry,uint64_t capacity):ModulePass(ID),Out(out),Entry(std::move(entry)),Capacity(capacity){}
+ bool runOnModule(Module &m)override{auto *f=m.getFunction(Entry);require(f&&!f->isDeclaration(),"entry function missing");Emitter(m,*f,Out,Capacity).run();return false;}
+};char EmitPass::ID=0;
+class StrataTargetMachine final:public TargetMachine {
+ std::string Entry;uint64_t Capacity;
+public:
+ StrataTargetMachine(const Target &t,const Triple &triple,StringRef cpu,StringRef fs,const TargetOptions &options,std::optional<Reloc::Model>,std::optional<CodeModel::Model>,CodeGenOptLevel,bool):TargetMachine(t,Layout,triple,cpu,fs,options),Capacity(524288){}
+ void configure(std::string entry,uint64_t capacity){Entry=std::move(entry);Capacity=capacity;}
+ bool addPassesToEmitFile(PassManagerBase &pm,raw_pwrite_stream &out,raw_pwrite_stream*,CodeGenFileType type,bool,MachineModuleInfoWrapperPass*)override{
+   if(type!=CodeGenFileType::AssemblyFile)return true;pm.add(new EmitPass(out,Entry,Capacity));return false;
+ }
+};
+static void validateMemory(Type *t,const DataLayout &input,const DataLayout &target) {
+ if(auto *a=dyn_cast<ArrayType>(t))validateMemory(a->getElementType(),input,target);
+ else if(auto *st=dyn_cast<StructType>(t)){require(!st->isOpaque(),"opaque struct unsupported");for(auto *element:st->elements())validateMemory(element,input,target);}
+ else width(t);
+ require(input.getTypeAllocSize(t)==target.getTypeAllocSize(t)&&input.getABITypeAlign(t)==target.getABITypeAlign(t),"input data layout is incompatible with STRATA memory layout");
+}
+static void validateCalls(Function &f,std::set<Function*> &active,std::set<Function*> &done){
+ if(done.count(&f))return;require(active.insert(&f).second,"recursive calls unsupported");
+ for(auto &block:f){for(auto &i:block){if(auto *call=dyn_cast<CallBase>(&i)){
+   require(!isa<InvokeInst>(call)&&!isa<CallBrInst>(call),"exceptional call unsupported");auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");
+   if(!callee->isIntrinsic()){require(!callee->isDeclaration(),"unresolved external call: "+callee->getName().str());validateCalls(*callee,active,done);}
+ }}}
+ active.erase(&f);done.insert(&f);
+}
+int main(int argc,char **argv){
+ try{
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v1\n";return 0;}
+   require(argc==5,"usage: strata-llc input.ll entry output.s local_bytes");uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
+   LLVMContext context;SMDiagnostic diag;auto module=parseIRFile(argv[1],diag,context);if(!module){diag.print(argv[0],errs());return 1;}require(!verifyModule(*module,&errs()),"invalid LLVM IR");
+   auto input=module->getDataLayoutStr().empty()?DataLayout(Layout):module->getDataLayout();require(input.isLittleEndian()&&input.getPointerSizeInBits()==64,"input requires little-endian 64-bit pointers");
+   DataLayout target(Layout);
+   for(auto &g:module->globals())validateMemory(g.getValueType(),input,target);
+   for(auto &f:*module)for(auto &block:f)for(auto &i:block){
+     if(auto *a=dyn_cast<AllocaInst>(&i))validateMemory(a->getAllocatedType(),input,target);
+     if(auto *l=dyn_cast<LoadInst>(&i))validateMemory(l->getType(),input,target);
+     if(auto *st=dyn_cast<StoreInst>(&i))validateMemory(st->getValueOperand()->getType(),input,target);
+     if(auto *g=dyn_cast<GetElementPtrInst>(&i))validateMemory(g->getSourceElementType(),input,target);
+   }
+   module->setDataLayout(Layout);module->setTargetTriple(Triple("strata64-unknown-none"));auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done);
+   for(auto *function:done)if(function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}
+   legacy::PassManager prepare;prepare.add(createAlwaysInlinerLegacyPass());prepare.add(createSROAPass());prepare.add(createInstructionCombiningPass());prepare.add(createCFGSimplificationPass());prepare.run(*module);require(!verifyModule(*module,&errs()),"invalid transformed LLVM IR");
+   TargetRegistry::RegisterTarget(StrataTarget,"strata64","STRATA-64 experimental scalar","STRATA",[](Triple::ArchType arch){return arch==Triple::UnknownArch;});RegisterTargetMachine<StrataTargetMachine> registration(StrataTarget);
+   auto tm=std::unique_ptr<TargetMachine>(StrataTarget.createTargetMachine(Triple("strata64-unknown-none"),"generic","",TargetOptions{},Reloc::Static,CodeModel::Small));require(bool(tm),"target registration failed");static_cast<StrataTargetMachine*>(tm.get())->configure(argv[2],capacity);
+   // Build into a memory stream first: failed lowering never leaves partial assembly.
+   SmallVector<char,0> bytes;raw_svector_ostream buffer(bytes);legacy::PassManager emit;
+   require(!tm->addPassesToEmitFile(emit,buffer,nullptr,CodeGenFileType::AssemblyFile),"assembly emission unavailable");emit.run(*module);
+   std::error_code ec;raw_fd_ostream file(argv[3],ec);require(!bool(ec),"cannot open output: "+ec.message());file<<StringRef(bytes.data(),bytes.size());file.flush();require(!file.has_error(),"assembly write failed");return 0;
+ }catch(const std::exception &error){errs()<<"strata-llc: "<<error.what()<<"\n";return 1;}
+}
