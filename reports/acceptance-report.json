@@ -1,0 +1,112 @@
+{
+  "profiles": [
+    "reference-scalar",
+    "rtl-i1",
+    "rtl-scalar-core",
+    "rtl-scalar-core-test"
+  ],
+  "full_plan_complete": false,
+  "checks": [
+    {
+      "command": [
+        "python3",
+        "scripts/generate_isa.py",
+        "--check"
+      ],
+      "passed": true,
+      "seconds": 0.041
+    },
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "passed": true,
+      "seconds": 0.1
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "--offline",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "passed": true,
+      "seconds": 0.163
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--offline"
+      ],
+      "passed": true,
+      "seconds": 0.351
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/test_frontends.py"
+      ],
+      "passed": true,
+      "seconds": 0.816
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/test_rtl.py"
+      ],
+      "passed": true,
+      "seconds": 0.832
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/test_core.py"
+      ],
+      "passed": true,
+      "seconds": 2.931
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/audit_dot.py"
+      ],
+      "passed": true,
+      "seconds": 0.036
+    },
+    {
+      "command": [
+        "verilator",
+        "--lint-only",
+        "-Wall",
+        "-Wno-UNUSEDPARAM",
+        "-Irtl",
+        "--top-module",
+        "strata_i1",
+        "rtl/strata_i1.sv"
+      ],
+      "passed": true,
+      "seconds": 0.105
+    },
+    {
+      "command": [
+        "verilator",
+        "--lint-only",
+        "-Wall",
+        "-Wno-UNUSEDPARAM",
+        "-Irtl",
+        "--top-module",
+        "strata_scalar_core",
+        "rtl/strata_scalar_core.sv",
+        "rtl/strata_scalar_issue.sv"
+      ],
+      "passed": true,
+      "seconds": 0.145
+    }
+  ]
+}

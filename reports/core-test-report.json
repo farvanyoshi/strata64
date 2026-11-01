@@ -1,0 +1,21 @@
+{
+  "programs": 46,
+  "full_capacity_programs": 1,
+  "fault_tests": 4,
+  "result": "pass",
+  "checks": [
+    "all_64_registers",
+    "local_memory_bytes",
+    "issue_cycles",
+    "issue_pc",
+    "total_cycles",
+    "all_16_fetch_alignments",
+    "host_writes_blocked",
+    "start_while_running_ignored",
+    "fault_bundle_cancel",
+    "older_pipeline_drain",
+    "C_and_Rust_frontends",
+    "profile_bound_loader_image",
+    "last_instruction_and_local_word_full_capacity"
+  ]
+}

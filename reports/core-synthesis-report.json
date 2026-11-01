@@ -1,0 +1,232 @@
+{
+  "tool": "Yosys 0.67+post (git sha1 22c15a7ecd53437f18f67c72572bd693f78357ca, GNU /usr/bin/g++ 16.1.1)",
+  "profile": "rtl-scalar-core",
+  "stage": "coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts",
+  "cells_by_type": {
+    "$add": 208,
+    "$and": 8,
+    "$dffe": 28,
+    "$eq": 318,
+    "$ge": 67,
+    "$gt": 4,
+    "$logic_and": 79,
+    "$logic_not": 90,
+    "$logic_or": 18,
+    "$lt": 57,
+    "$mem_v2": 18,
+    "$mul": 2,
+    "$mux": 1515,
+    "$ne": 22,
+    "$neg": 4,
+    "$not": 33,
+    "$or": 6,
+    "$paramod\\strata_scalar_issue\\LOCAL_BYTES=s32'00000000000010000000000000000000": 1,
+    "$pmux": 115,
+    "$reduce_and": 11,
+    "$reduce_bool": 14,
+    "$reduce_or": 32,
+    "$sdff": 12,
+    "$sdffce": 4,
+    "$sdffe": 9,
+    "$shift": 8,
+    "$shiftx": 21,
+    "$shl": 2,
+    "$shr": 4,
+    "$sshr": 2,
+    "$sub": 26,
+    "$xor": 2
+  },
+  "memories": [
+    {
+      "module": "$paramod\\strata_scalar_issue\\LOCAL_BYTES=s32'00000000000010000000000000000000",
+      "name": "local_words",
+      "bits": 4194304,
+      "width": 64,
+      "words": 65536,
+      "read_ports": 3,
+      "write_ports": 3,
+      "synchronous_read_ports": 2
+    },
+    {
+      "module": "$paramod\\strata_scalar_issue\\LOCAL_BYTES=s32'00000000000010000000000000000000",
+      "name": "r",
+      "bits": 4096,
+      "width": 64,
+      "words": 64,
+      "read_ports": 9,
+      "write_ports": 72,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[0].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[10].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[11].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[12].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[13].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[14].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[15].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[1].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[2].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[3].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[4].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[5].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[6].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[7].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[8].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[9].words",
+      "bits": 65536,
+      "width": 32,
+      "words": 2048,
+      "read_ports": 1,
+      "write_ports": 1,
+      "synchronous_read_ports": 1
+    }
+  ],
+  "latches": 0,
+  "check_problems": 0,
+  "fpga_part": null,
+  "clock_frequency_hz": null,
+  "board_tested": false,
+  "mapping_limitations": [
+    "register file requires multiport mapping",
+    "local SRAM has two synchronous compute read ports and an asynchronous debug read port",
+    "host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here",
+    "multipliers and register bypass must meet device timing"
+  ]
+}

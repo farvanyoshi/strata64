@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Coarse RTL synthesis of the full-size scalar core; preserve SRAM macros.
+No technology mapping, FPGA fit or frequency is implied by word-level cells.
+"""
+from pathlib import Path
+from collections import Counter
+import json, subprocess
+root=Path(__file__).resolve().parents[1]
+(root/'build').mkdir(exist_ok=True)
+script='read_verilog -sv -Irtl rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv; hierarchy -check -top strata_scalar_core; proc; opt; memory_dff; memory_share; memory_collect; opt; check -assert; stat; write_json build/strata_scalar_core.json'
+with (root/'build/core-synthesis.stdout').open('w') as out:
+    subprocess.run(['yosys','-Q','-T','-l','build/core-synthesis.log','-p',script],cwd=root,stdout=out,check=True)
+net=json.loads((root/'build/strata_scalar_core.json').read_text())
+cells=Counter();memories=[]
+for module,body in net['modules'].items():
+    for name,cell in body.get('cells',{}).items():
+        kind=cell['type'];cells[kind]+=1
+        assert 'LATCH' not in kind.upper(),(module,name,kind)
+        if kind=='$mem_v2':
+            p=cell['parameters'];integer=lambda key:int(p[key],2)
+            memories.append({'module':module,'name':name,'bits':integer('SIZE')*integer('WIDTH'),'width':integer('WIDTH'),'words':integer('SIZE'),'read_ports':integer('RD_PORTS'),'write_ports':integer('WR_PORTS'),'synchronous_read_ports':p['RD_CLK_ENABLE'].count('1')})
+code=[m for m in memories if m['name'].startswith('banks[')]
+local=[m for m in memories if m['name']=='local_words']
+assert len(code)==16 and sum(m['bits'] for m in code)==131072*8
+assert all(m['synchronous_read_ports']==1 for m in code)
+assert len(local)==1 and local[0]['bits']==524288*8
+assert local[0]['synchronous_read_ports']==2,local
+report={'tool':subprocess.check_output(['yosys','-V'],text=True).strip(),'profile':'rtl-scalar-core','stage':'coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts','cells_by_type':dict(sorted(cells.items())),'memories':memories,'latches':0,'check_problems':0,'fpga_part':None,'clock_frequency_hz':None,'board_tested':False,'mapping_limitations':['register file requires multiport mapping','local SRAM has two synchronous compute read ports and an asynchronous debug read port','host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here','multipliers and register bypass must meet device timing']}
+(root/'build/core-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
+print(f"PASS: scalar-core synthesis; {len(code)} synchronous instruction banks, {local[0]['synchronous_read_ports']} synchronous local read ports, zero latches")

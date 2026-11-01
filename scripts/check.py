@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Run the reproducible offline software/RTL acceptance suite."""
+from pathlib import Path
+import json,subprocess,time
+root=Path(__file__).resolve().parents[1]
+steps=[['python3','scripts/generate_isa.py','--check'],['cargo','fmt','--check'],['cargo','clippy','--offline','--all-targets','--','-D','warnings'],['cargo','test','--offline'],['python3','scripts/test_frontends.py'],['python3','scripts/test_rtl.py'],['python3','scripts/test_core.py'],['python3','scripts/audit_dot.py'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_i1','rtl/strata_i1.sv'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_scalar_core','rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv']]
+report=[]
+for command in steps:
+    start=time.monotonic();subprocess.run(command,cwd=root,check=True)
+    report.append({'command':command,'passed':True,'seconds':round(time.monotonic()-start,3)})
+(root/'build').mkdir(exist_ok=True)
+(root/'build/acceptance-report.json').write_text(json.dumps({'profiles':['reference-scalar','rtl-i1','rtl-scalar-core','rtl-scalar-core-test'],'full_plan_complete':False,'checks':report},indent=2)+'\n')
+print('All subset acceptance checks passed. Full platform remains incomplete; see STATUS.md.')

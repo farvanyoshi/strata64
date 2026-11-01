@@ -1,0 +1,10 @@
+{
+  "programs": 17,
+  "result": "pass",
+  "checks": [
+    "all_registers",
+    "issue_cycles",
+    "issue_pc",
+    "total_cycles"
+  ]
+}

@@ -1,0 +1,41 @@
+# Fetched scalar core
+
+`strata_scalar_core` wraps `strata_scalar_issue` with a synchronous instruction store and stopped-state host loading. It implements the 30 instructions listed in `rtl-scalar-core.json`: all 21 I instructions, six ordinary local M instructions, and br/nop.n/halt. There are two M lanes, two I lanes and one B lane. Unsupported operations, including predicated-off ones, are rejected by the software target verifier.
+
+## Loading protocol
+
+1. Assert reset for a clock edge, then deassert it. `running` must be false before loading.
+2. Present verified code syllables using `code_address`, `code_data`, and `code_write`, one syllable per clock edge. Code addresses are syllable indices, not bytes.
+3. Initialize any local memory the program may read, using the 64-bit `local_address`, `local_data`, and `local_write` port. Local host addresses are **64-bit word indices**. SRAM is not reset or automatically zeroed; the testbench explicitly initializes it.
+4. Set `program_words` to the executable syllable count and pulse `start`. The first synchronous instruction fetch occurs on this edge, and execution starts on the following edge with architectural cycle zero. This one-time startup fetch is excluded from execution-cycle reports.
+5. Observe `halted`, `fault`, `running`, `pc`, `cycle`, and `pipeline_busy`. Wait for `running` to clear before modifying memory or restarting. Start requests during execution are ignored. Host code and local writes during execution are ignored.
+
+The exported image manifest records the word count and target descriptor fingerprint; the host must validate it and use parameters matching the selected profile. The RTL does not implement the verifier, authentication, a physical loader transport, or an AXI interface. Loading unverified instructions is outside its execution contract.
+
+Both parameter capacities must be powers of two; CODE_WORDS >= 32 and LOCAL_BYTES >= 16. Defaults are 32768 code words (128 KiB) and 524288 local bytes (512 KiB). The test configuration uses CODE_WORDS=1024 and LOCAL_BYTES=1024 and has a distinct ELF profile.
+
+## Instruction delivery
+
+The store has sixteen independently addressed 32-bit banks. At issue, every bank synchronously fetches the row needed by the next bundle; banks below the next PC's low four bits fetch the following row. Reordering these sixteen bank outputs produces twelve consecutive syllables from any alignment, including a bundle crossing a 64-byte boundary. The stop bit selects bundle length. Declared code limits and missing stop bits produce terminal fetch faults.
+
+The execution stage exposes its next PC combinationally. Not-taken branches continue at one bundle per cycle; taken unprepared branches retain exactly two empty cycles even when the target data is already available. Nop durations include their own issue cycle. Fetching continues at issue edges and the bank outputs remain stable during bubbles. There is no hardware branch prediction or instruction cache.
+
+## Execution and writeback
+
+Registers read one pre-issue snapshot. One-cycle integer and compare results write on that cycle's edge. A local load captures raw SRAM data at issue, converts byte offset/width during the next stage, and writes its destination at the third edge. Stores use explicit byte enables and become visible to subsequent bundles after one edge.
+
+Low multiply results use a three-cycle path; signed/unsigned high halves use four cycles. Separate pipeline paths prevent a later low multiply from overwriting an earlier high-half result. New operations may issue every cycle. These paths include architectural latency padding; no device clock frequency is claimed for the arithmetic critical paths.
+
+In-flight operations write back during branch/nop bubbles. The verifier checks RAW/WAW safety, quiet halt, mutually exclusive same-bundle writes and total future writeback budgets; the hardware does not stall for hazards. The flop/multiport register-file mapping and SRAM port implementation still need FPGA-specific work.
+
+## Faults and debugging
+
+Alignment, bounds and same-bundle overlapping local accesses involving a store are checked before applying any operation from that bundle. The whole current bundle is cancelled on fault; its PC remains visible. Earlier operations continue draining through their existing pipelines. No exception-handler entry, context save, restart-at-PC or interrupt service exists yet. A new start resets register/predicate/pipeline state and restarts at PC zero; memory contents are retained.
+
+The debug register port reads registers asynchronously and always reports r0 as zero. The local debug port reads one 64-bit word asynchronously. Debug reads do not change architectural cycle counts. They create real mapping requirements: the current synthesis macro has two synchronous compute read ports and one asynchronous debug port. It is not yet a guaranteed block-RAM mapping on a selected FPGA.
+
+## Evidence
+
+`scripts/test_core.py` loads the RTL SRAM through these host ports, executes the core without host-fed bundles, and compares registers, local bytes and exact issue timing with the Rust event model. It separately tests fault cancellation and drain behavior, and runs a full-size configuration with the last instruction and last local-store word in use. Valid programs are also independently checked by the Rust interpreter and integer-oracle suite. Software trap/restart models are unfinished, so no cross-model claim about post-fault contexts is made.
+
+`scripts/synthesize_core.py` checks the full default capacities, sixteen synchronous instruction banks, two synchronous local read ports, structural consistency and absence of latches. It preserves memories and word-level arithmetic; it does not map a device, close timing or validate physical hardware.

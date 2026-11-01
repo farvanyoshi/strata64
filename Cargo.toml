@@ -1,0 +1,14 @@
+[package]
+name = "strata64"
+version = "0.2.0"
+edition = "2024"
+autoexamples = false
+license = "MIT"
+description = "Experimental STRATA-64 executable architecture and toolchain"
+
+[lib]
+name = "strata64"
+
+[[bin]]
+name = "strata"
+path = "src/main.rs"

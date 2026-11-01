@@ -1,0 +1,13 @@
+{
+  "architecture": "strata64-experimental-0.1",
+  "profile": "rtl-i1",
+  "module": "strata_i1",
+  "contexts": 1,
+  "interface": "host-fed verified bundles, 384-bit little-syllable-order bus",
+  "instructions": ["add","sub","and","or","xor","shl","shr","sra","addi","mov","movi","cmp.eq","cmp.lt","cmp.ltu","popc","clz","ctz","bswap","br","nop.n","halt"],
+  "issue_slots": {"I":2,"B":1},
+  "latency_cycles": 1,
+  "taken_branch_bubbles": 2,
+  "instruction_store_implemented": false,
+  "complete_processor": false
+}

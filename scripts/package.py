@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Package source and checked reports, excluding caches, binaries and netlists."""
+from pathlib import Path
+import hashlib,json,shutil,tarfile
+root=Path(__file__).resolve().parents[1]
+reports=root/'reports';reports.mkdir(exist_ok=True)
+for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.json','synthesis-report.json','core-synthesis-report.json']:
+    shutil.copyfile(root/'build'/name,reports/name)
+shutil.copyfile(root/'build/check-v02.log',reports/'check.log')
+acceptance=json.loads((reports/'acceptance-report.json').read_text())
+assert all(item['passed'] for item in acceptance['checks'])
+source=sorted(p for p in root.rglob('*') if p.is_file() and not any(part in ('target','build','reports','__pycache__') for part in p.relative_to(root).parts))
+(reports/'source-sha256.txt').write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root)}\n' for p in source))
+archive=root.parent/'strata64-source.tar.gz'
+with tarfile.open(archive,'w:gz') as tar:
+    for p in source+sorted(p for p in reports.iterdir() if p.is_file()):
+        tar.add(p,arcname=Path('strata64')/p.relative_to(root))
+with tarfile.open(archive) as tar:
+    names=tar.getnames()
+    for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json']:
+        assert 'strata64/'+required in names
+    assert not any('/build/' in name or '/target/' in name for name in names)
+print(f'Packaged and verified {len(names)} files: {archive}')

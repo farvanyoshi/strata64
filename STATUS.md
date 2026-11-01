@@ -1,0 +1,36 @@
+# Implementation status — version 0.2
+
+**The complete platform remains unfinished.** This increment adds an independent scalar interpreter, a fetched memory/multiply RTL core, profile-bound loading and hardware image export. No full-ISA or FPGA-board completion gate is claimed.
+
+| Planned subsystem | Implemented and tested | Remaining before the full gate |
+|---|---|---|
+| Architecture contract | Scalar encodings/latencies, experimental ABI, memory/speculation semantics, four fingerprinted software/hardware profiles | Full opcode allocation, vector/FP numerics, privilege/traps, rotation, threading, DMA, cache, atomics, code staging and full ABI |
+| Software reference | Independent Rust interpreter and cycle/event model covering all 48 enabled scalar instructions; cross-checks of values, poison, predicates, local bytes, issue timing, waits and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, saved traps/drain/restart |
+| Assembler/container | Labels/bundles/extensions, disassembly, private ELF64 with bound target ID/fingerprint, exact-byte load verification, target-checked hexadecimal image plus manifest | Relocatable objects/relocations, general linker/debugger, indirect-target metadata, staged executable regions and physical host loader transport |
+| Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists and code capacities | Call/return quiet points, rotating/indirect paths, DMA lifetimes, full speculation provenance/security rules |
+| Compiler | Checked i64/i1 bridge from installed C/Rust frontends, PHI copies, local resource/dependency scheduling; compiled examples execute on fetched RTL | Actual C++ LLVM target backend, target data layout, memory/calls/spills, vectorization, modulo scheduling/rotation, LTO/PGO, speculative recovery, memory planning, portable STRATA-IR installer |
+| Runtime | Bare-metal halt and software argument/return convention; stopped-state hardware host loading | Startup/stack, allocation, arithmetic helpers, memory routines, trap/mailbox services, custom Rust target/core library |
+| RTL | Fetched 2M/2I/1B single-context core, synchronous banked instruction SRAM, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, terminal fault cancellation and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/cache hardware, branch preparation, AXI, interrupt/trap handling, four contexts and two cores |
+| FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
+| Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
+
+## Newly validated behavior
+
+- Independent interpreter tests cover all enabled opcodes, random arithmetic/memory sequences, ACT eviction, 16 async tags, byte forwarding, poison, commit visibility, timed waits and faulting-bundle cancellation.
+- Buffered stores now invalidate pre-existing ACT records immediately upon buffering. Without this fix, `ld.c` could incorrectly retain a stale value despite store-buffer forwarding. The software profile semantics revision is now 2 and old compatibility fingerprints are invalidated.
+- The old functional mode that drained every bundle has been removed. `run --functional` and `interpret` use the independent evaluator and preserve observable commit/wait timing.
+- Fetched RTL tests compare all 64 registers, all test local-store bytes, exact issue PCs/cycles and total cycles. They exercise every bank alignment, mixed multiply latencies, simultaneous M/I operations and C/Rust frontend output.
+- A full-size RTL test fills all 32768 code syllables and accesses the last word of the default 512 KiB local store, in addition to reduced-capacity differential tests.
+- Separate RTL fault tests check whole-bundle cancellation and prior-pipeline draining. Software post-fault context/handler equivalence remains unfinished.
+- Distinct default and test core profiles prevent reduced RAM capacities from being presented as the reference hardware configuration. ELF loading rejects unsupported instructions, wrong descriptor hashes and excess code capacity.
+
+## Next implementation gates
+
+1. Finish the full normative ISA supplement: remaining encodings, FP contract, rotation, global ordering, DMA/cache, and precise exception/restart rules.
+2. Expand both reference evaluators and the verifier together by feature profile; implement explicit memory hierarchy and full trap behavior.
+3. Build the actual LLVM target backend and runtime, including memory, stack, calls, spilling, target data layout and a matching Rust target.
+4. Add X/F/vector, speculative/async/DMA/cache hardware and branch preparation to the fetched scalar core, with differential tests for each feature.
+5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
+6. Map register/SRAM ports and arithmetic to a selected FPGA, measure device resources, close timing and test the physical board.
+
+Coarse SRAM/operator counts, generic gate counts and FPGA LUT/DSP counts are different measurements. Neither synthesis report establishes clock frequency, FPGA fit, power or physical execution. Reports are in `reports/`; reproducible commands are in README.md.

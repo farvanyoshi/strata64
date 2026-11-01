@@ -1,0 +1,21 @@
+{
+  "tool": "Yosys 0.67+post (git sha1 22c15a7ecd53437f18f67c72572bd693f78357ca, GNU /usr/bin/g++ 16.1.1)",
+  "profile": "rtl-i1",
+  "stage": "generic synthesis, no ABC or FPGA mapping",
+  "total_generic_cells": 63623,
+  "cells": {
+    "$_AND_": 4758,
+    "$_DFFE_PP_": 4096,
+    "$_MUX_": 49117,
+    "$_NOT_": 550,
+    "$_OR_": 3613,
+    "$_SDFFE_PP0P_": 177,
+    "$_SDFFE_PP1P_": 1,
+    "$_XOR_": 1311
+  },
+  "latches": 0,
+  "check_problems": 0,
+  "fpga_part": null,
+  "clock_frequency_hz": null,
+  "board_tested": false
+}

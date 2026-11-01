@@ -1,0 +1,495 @@
+//! Independently evaluated functional semantics for the entire reference-scalar
+//! profile. Shares only binary decoding and load-time verification with sim.rs.
+//! Registers commit at bundle boundaries (verified LEQ programs cannot observe
+//! this simplification). A wall clock is retained for waits and SSB publication.
+use crate::{Result, isa, verify};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub timed: bool,
+    pub wait_cycles: u64,
+    pub external_latency: u64,
+    pub max_cycles: u64,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            timed: false,
+            wait_cycles: 600,
+            external_latency: 20,
+            max_cycles: 1_000_000,
+        }
+    }
+}
+#[derive(Clone, Debug)]
+struct Record {
+    register: u8,
+    address: usize,
+    length: usize,
+}
+#[derive(Clone, Debug)]
+struct Transfer {
+    ready: u64,
+    data: u64,
+}
+#[derive(Clone, Debug)]
+enum Change {
+    Register(u8, u64, bool),
+    Predicates(u8, bool, bool),
+    Forget(u8),
+    Record(u8, usize),
+    Store(usize, Vec<u8>),
+    Buffer(usize, Vec<u8>),
+    Start(u8, Transfer),
+    Finish(u8),
+    Commit,
+    Abort,
+}
+type Stores = Vec<(usize, Vec<u8>)>;
+
+#[derive(Clone, Debug)]
+pub struct Interpreter {
+    pub r: [u64; 64],
+    pub poison: [bool; 64],
+    pub p: [bool; 16],
+    pub ls: Vec<u8>,
+    pub global: Vec<u8>,
+    pub cycle: u64,
+    pub issued: u64,
+    pub operations: u64,
+    pub memory_bytes: u64,
+    pub issues: Vec<(u64, usize)>,
+    options: Options,
+    act: Vec<Record>,
+    ssb: Vec<(usize, Vec<u8>)>,
+    tags: [Option<Transfer>; 16],
+    publication: Option<(u64, Stores)>,
+}
+fn checked_address(value: u64, width: usize, limit: usize, poison: bool) -> Result<usize> {
+    if poison {
+        return Err("poisoned address".into());
+    }
+    let index = usize::try_from(value).map_err(|_| "address overflow")?;
+    if !index.is_multiple_of(width) || index.checked_add(width).is_none_or(|end| end > limit) {
+        return Err("unaligned or out-of-bounds address".into());
+    }
+    Ok(index)
+}
+fn crc(mut value: u64, word: u64) -> u64 {
+    // Algebraic 64-bit update; intentionally different from the byte loop in sim.
+    value = (value as u32 as u64) ^ word;
+    for _ in 0..64 {
+        value = if value & 1 == 0 {
+            value >> 1
+        } else {
+            (value >> 1) ^ 0x82f63b78
+        };
+    }
+    value & 0xffff_ffff
+}
+fn polynomial(a: u64, b: u64, high: bool) -> u64 {
+    let mut product = 0u128;
+    let mut multiplier = b;
+    let mut shifted = a as u128;
+    while multiplier != 0 {
+        if multiplier & 1 != 0 {
+            product ^= shifted;
+        }
+        multiplier >>= 1;
+        shifted <<= 1;
+    }
+    if high {
+        (product >> 64) as u64
+    } else {
+        product as u64
+    }
+}
+fn bits(data: u64, mut mask: u64, deposit: bool) -> u64 {
+    let mut packed_bit = 1u64;
+    let mut output = 0;
+    while mask != 0 {
+        let selected = mask.isolate_lowest_one();
+        if deposit {
+            if data & packed_bit != 0 {
+                output |= selected;
+            }
+        } else if data & selected != 0 {
+            output |= packed_bit;
+        }
+        mask &= mask - 1;
+        packed_bit = packed_bit.wrapping_shl(1);
+    }
+    output
+}
+fn leb128(a: u64, b: u64) -> Result<u64> {
+    let bytes = [a.to_le_bytes(), b.to_le_bytes()].concat();
+    let end = bytes
+        .iter()
+        .take(10)
+        .position(|byte| byte & 128 == 0)
+        .ok_or("incomplete varint")?;
+    if end == 9 && bytes[9] > 1 {
+        return Err("varint overflow".into());
+    }
+    Ok(bytes[..=end]
+        .iter()
+        .enumerate()
+        .fold(0, |value, (n, byte)| {
+            value | ((byte & 127) as u64) << (7 * n)
+        }))
+}
+impl Interpreter {
+    pub fn new(options: Options) -> Self {
+        let mut p = [false; 16];
+        p[0] = true;
+        Self {
+            r: [0; 64],
+            poison: [false; 64],
+            p,
+            ls: vec![0; 524288],
+            global: vec![0; 32 * 1024 * 1024],
+            cycle: 0,
+            issued: 0,
+            operations: 0,
+            memory_bytes: 0,
+            issues: vec![],
+            options,
+            act: vec![],
+            ssb: vec![],
+            tags: std::array::from_fn(|_| None),
+            publication: None,
+        }
+    }
+    fn store(&mut self, address: usize, data: &[u8]) {
+        self.act.retain(|record| {
+            address + data.len() <= record.address || record.address + record.length <= address
+        });
+        self.ls[address..address + data.len()].copy_from_slice(data);
+    }
+    fn read_local(&self, address: usize, width: usize) -> u64 {
+        let mut value = 0u64;
+        for byte in 0..width {
+            let target = address + byte;
+            let data = self
+                .ssb
+                .iter()
+                .rev()
+                .find_map(|(base, data)| target.checked_sub(*base).and_then(|n| data.get(n)))
+                .copied()
+                .unwrap_or(self.ls[target]);
+            value |= (data as u64) << (8 * byte);
+        }
+        if width == 4 {
+            (value as u32 as i32 as i64) as u64
+        } else {
+            value
+        }
+    }
+    pub fn run(&mut self, words: &[u32]) -> Result<()> {
+        let program = verify::verify(words)?;
+        let indices: BTreeMap<_, _> = program.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
+        self.r[0] = 0;
+        self.poison[0] = false;
+        let mut block = 0;
+        loop {
+            let bundle = &program[block];
+            self.issues.push((self.cycle, bundle.pc));
+            let mut changes = Vec::new();
+            let mut accesses = Vec::new();
+            let mut next = Some(block + 1);
+            let mut duration = 1;
+            let mut memory_bytes = 0;
+            for inst in &bundle.insts {
+                if !self.p[inst.qp as usize] {
+                    continue;
+                }
+                let a = self.r[inst.ra as usize];
+                let b = self.r[inst.rb as usize];
+                let poisoned = self.poison[inst.ra as usize] || self.poison[inst.rb as usize];
+                let mut result = None;
+                if inst.op.name != "ld.c" {
+                    for register in inst.writes() {
+                        changes.push(Change::Forget(register));
+                    }
+                }
+                match inst.op.name {
+                    "add" => result = Some((a.wrapping_add(b), poisoned)),
+                    "sub" => result = Some((a.wrapping_sub(b), poisoned)),
+                    "and" => result = Some((a & b, poisoned)),
+                    "or" => result = Some((a | b, poisoned)),
+                    "xor" => result = Some((a ^ b, poisoned)),
+                    "shl" => result = Some((a.wrapping_shl(b as u32), poisoned)),
+                    "shr" => result = Some((a.wrapping_shr(b as u32), poisoned)),
+                    "sra" => result = Some(((a as i64).wrapping_shr(b as u32) as u64, poisoned)),
+                    "mul" => result = Some((((a as u128) * (b as u128)) as u64, poisoned)),
+                    "mulhu" => {
+                        result = Some(((((a as u128) * (b as u128)) >> 64) as u64, poisoned))
+                    }
+                    "mulhs" => {
+                        let ua = a as u128;
+                        let ub = b as u128;
+                        let mut high = ((ua * ub) >> 64) as u64;
+                        if a >> 63 != 0 {
+                            high = high.wrapping_sub(b);
+                        }
+                        if b >> 63 != 0 {
+                            high = high.wrapping_sub(a);
+                        }
+                        result = Some((high, poisoned));
+                    }
+                    "movi" => result = Some((inst.imm as u64, false)),
+                    "addi" => {
+                        result = Some((
+                            a.wrapping_add_signed(inst.imm),
+                            self.poison[inst.ra as usize],
+                        ))
+                    }
+                    "mov" => result = Some((a, self.poison[inst.ra as usize])),
+                    "popc" => result = Some((a.count_ones() as u64, self.poison[inst.ra as usize])),
+                    "clz" => {
+                        result = Some((
+                            (0..64).rev().take_while(|bit| a >> bit & 1 == 0).count() as u64,
+                            self.poison[inst.ra as usize],
+                        ))
+                    }
+                    "ctz" => {
+                        result = Some((
+                            (0..64).take_while(|bit| a >> bit & 1 == 0).count() as u64,
+                            self.poison[inst.ra as usize],
+                        ))
+                    }
+                    "bswap" => {
+                        result = Some((
+                            u64::from_be_bytes(a.to_le_bytes()),
+                            self.poison[inst.ra as usize],
+                        ))
+                    }
+                    "cmp.eq" | "cmp.lt" | "cmp.ltu" => {
+                        let condition = match inst.op.name {
+                            "cmp.eq" => a == b,
+                            "cmp.lt" => (a as i64) < (b as i64),
+                            _ => a < b,
+                        };
+                        changes.push(Change::Predicates(
+                            inst.rd,
+                            condition && !poisoned,
+                            !condition && !poisoned,
+                        ));
+                    }
+                    "crc32c" => result = Some((crc(a, b), poisoned)),
+                    "hmix" => {
+                        let full = ((a ^ b) as u128) * 0x9e3779b97f4a7c15;
+                        result = Some(((full >> 64) as u64 ^ full as u64, poisoned));
+                    }
+                    "clmul" | "clmulh" => {
+                        result = Some((polynomial(a, b, inst.op.name == "clmulh"), poisoned))
+                    }
+                    "pext" | "pdep" => {
+                        result = Some((bits(a, b, inst.op.name == "pdep"), poisoned))
+                    }
+                    "varint.d" => {
+                        result = Some(if poisoned {
+                            (0, true)
+                        } else {
+                            (leb128(a, b)?, false)
+                        })
+                    }
+                    "ld.lsd" | "ld.lsw" | "ld.lsb.u" | "ld.s" | "ld.a" | "ld.c" => {
+                        if self.poison[inst.ra as usize] {
+                            return Err("poisoned address".into());
+                        }
+                        let width = match inst.op.name {
+                            "ld.lsw" => 4,
+                            "ld.lsb.u" => 1,
+                            _ => 8,
+                        };
+                        match checked_address(a, width, self.ls.len(), false) {
+                            Err(_) if inst.op.name == "ld.s" => result = Some((0, true)),
+                            Err(error) => return Err(error),
+                            Ok(address) => {
+                                memory_bytes += width as u64;
+                                accesses.push((address, width, false));
+                                let survives = inst.op.name == "ld.c"
+                                    && self.act.iter().any(|record| {
+                                        record.register == inst.rd
+                                            && record.address == address
+                                            && record.length == width
+                                    });
+                                if !survives {
+                                    result = Some((self.read_local(address, width), false));
+                                }
+                                if inst.op.name == "ld.a" {
+                                    changes.push(Change::Record(inst.rd, address));
+                                }
+                            }
+                        }
+                    }
+                    "st.lsd" | "st.lsw" | "st.lsb" | "st.s" => {
+                        let width = match inst.op.name {
+                            "st.lsw" => 4,
+                            "st.lsb" => 1,
+                            _ => 8,
+                        };
+                        let address = checked_address(
+                            a,
+                            width,
+                            self.ls.len(),
+                            self.poison[inst.ra as usize],
+                        )?;
+                        if self.poison[inst.rd as usize] {
+                            return Err("store of poisoned value".into());
+                        }
+                        let bytes = self.r[inst.rd as usize].to_le_bytes()[..width].to_vec();
+                        memory_bytes += width as u64;
+                        accesses.push((address, width, true));
+                        changes.push(if inst.op.name == "st.s" {
+                            Change::Buffer(address, bytes)
+                        } else {
+                            Change::Store(address, bytes)
+                        });
+                    }
+                    "scommit" => changes.push(Change::Commit),
+                    "sabort" => changes.push(Change::Abort),
+                    "ldg.async" => {
+                        let address = checked_address(
+                            a,
+                            8,
+                            self.global.len(),
+                            self.poison[inst.ra as usize],
+                        )?;
+                        let data = self.global[address..address + 8]
+                            .iter()
+                            .enumerate()
+                            .fold(0, |v, (n, b)| v | (*b as u64) << (n * 8));
+                        changes.push(Change::Start(
+                            inst.rd,
+                            Transfer {
+                                data,
+                                ready: self
+                                    .cycle
+                                    .checked_add(self.options.external_latency)
+                                    .ok_or("completion time overflow")?,
+                            },
+                        ));
+                        memory_bytes += 8;
+                    }
+                    "ldg.wait" => {
+                        let transfer = self.tags[inst.ra as usize]
+                            .as_ref()
+                            .ok_or("wait on unallocated tag")?;
+                        duration = if self.options.timed {
+                            let end = self
+                                .cycle
+                                .checked_add(self.options.wait_cycles.max(1))
+                                .ok_or("deadline overflow")?;
+                            if transfer.ready > end {
+                                return Err("Mode T deadline miss".into());
+                            }
+                            self.options.wait_cycles.max(1)
+                        } else {
+                            transfer.ready.saturating_sub(self.cycle).max(1)
+                        };
+                        result = Some((transfer.data, false));
+                        changes.push(Change::Finish(inst.ra));
+                    }
+                    "fence" => {
+                        duration = if self.options.timed {
+                            self.options.wait_cycles.max(1)
+                        } else {
+                            1
+                        }
+                    }
+                    "br" | "chk.s" | "chk.a" => {
+                        let taken = match inst.op.name {
+                            "br" => true,
+                            "chk.s" => self.poison[inst.rd as usize],
+                            _ => !self.act.iter().any(|record| record.register == inst.rd),
+                        };
+                        if taken {
+                            next = Some(indices[&isa::target(bundle, inst)?]);
+                            duration = 3;
+                        }
+                    }
+                    "nop.n" => duration = inst.imm as u64,
+                    "halt" => next = None,
+                    name => return Err(format!("interpreter does not support {name}")),
+                }
+                if let Some((value, poison)) = result {
+                    changes.push(Change::Register(inst.rd, value, poison));
+                }
+            }
+            for (index, (a, n, write)) in accesses.iter().enumerate() {
+                for (b, m, other_write) in &accesses[index + 1..] {
+                    if (write | other_write) && a + n > *b && b + m > *a {
+                        return Err("overlapping local accesses in one bundle".into());
+                    }
+                }
+            }
+            let end = self
+                .cycle
+                .checked_add(duration)
+                .filter(|end| *end <= self.options.max_cycles)
+                .ok_or("cycle limit exceeded")?;
+            for change in changes {
+                match change {
+                    Change::Register(register, value, poison) if register != 0 => {
+                        self.r[register as usize] = value;
+                        self.poison[register as usize] = poison;
+                    }
+                    Change::Register(..) => {}
+                    Change::Predicates(pair, a, b) => {
+                        self.p[pair as usize] = a;
+                        self.p[pair as usize + 1] = b;
+                    }
+                    Change::Forget(register) => {
+                        self.act.retain(|record| record.register != register)
+                    }
+                    Change::Record(register, address) => {
+                        self.act.retain(|record| record.register != register);
+                        if self.act.len() == 32 {
+                            self.act.remove(0);
+                        }
+                        self.act.push(Record {
+                            register,
+                            address,
+                            length: 8,
+                        });
+                    }
+                    Change::Store(address, bytes) => self.store(address, &bytes),
+                    Change::Buffer(address, bytes) => {
+                        self.act.retain(|record| {
+                            address + bytes.len() <= record.address
+                                || record.address + record.length <= address
+                        });
+                        self.ssb.push((address, bytes));
+                    }
+                    Change::Start(tag, transfer) => self.tags[tag as usize] = Some(transfer),
+                    Change::Finish(tag) => self.tags[tag as usize] = None,
+                    Change::Abort => self.ssb.clear(),
+                    Change::Commit => {
+                        self.publication = Some((self.cycle + 16, std::mem::take(&mut self.ssb)))
+                    }
+                }
+            }
+            self.cycle = end;
+            self.issued += 1;
+            self.operations += bundle.insts.len() as u64;
+            self.memory_bytes += memory_bytes;
+            if self
+                .publication
+                .as_ref()
+                .is_some_and(|(deadline, _)| *deadline <= end)
+            {
+                let (_, stores) = self.publication.take().unwrap();
+                for (address, data) in stores {
+                    self.store(address, &data);
+                }
+            }
+            match next {
+                Some(index) => block = index,
+                None => return Ok(()),
+            }
+        }
+    }
+}

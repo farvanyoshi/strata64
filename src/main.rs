@@ -1,0 +1,303 @@
+use std::{
+    env, fs,
+    path::Path,
+    process::{self, Command},
+};
+use strata64::{
+    Result, asm, compiler, elf,
+    profile::Profile,
+    sim::{Config, Machine},
+    verify,
+};
+fn read(path: &str) -> Result<Vec<u32>> {
+    elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
+}
+fn usage() -> String {
+    "usage: strata asm <input.s> <output.elf> [--profile name] | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | link <input.s>... -o <output.elf> | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
+}
+fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
+    if args.len() == base {
+        return Ok(Profile::Reference);
+    }
+    if args.len() == base + 2 && args[base] == "--profile" {
+        return Profile::parse(&args[base + 1]);
+    }
+    Err(usage())
+}
+fn go() -> Result<()> {
+    let a: Vec<_> = env::args().skip(1).collect();
+    let cmd = a.first().ok_or_else(usage)?;
+    match cmd.as_str() {
+        "machine" => {
+            if a.len() > 2 {
+                return Err(usage());
+            }
+            let profile = if a.len() == 2 {
+                Profile::parse(&a[1])?
+            } else {
+                Profile::Reference
+            };
+            println!("{}", profile.description());
+        }
+        "asm" => {
+            let profile = selected_profile(&a, 3)?;
+            let src = fs::read_to_string(&a[1]).map_err(|e| e.to_string())?;
+            let words = asm::assemble(&src)?;
+            profile.verify(&words)?;
+            fs::write(&a[2], elf::pack_for(&words, profile)).map_err(|e| e.to_string())?;
+            println!("assembled and verified {} syllables", words.len());
+        }
+        "dis" => {
+            if a.len() != 2 {
+                return Err(usage());
+            }
+            println!("{}", asm::disassemble(&read(&a[1])?)?);
+        }
+        "verify" => {
+            if a.len() != 2 {
+                return Err(usage());
+            }
+            let (words, profile) = elf::inspect(&fs::read(&a[1]).map_err(|e| e.to_string())?)?;
+            let b = profile.verify(&words)?;
+            println!(
+                "verified {} bundles, {} bytes, profile {} {:016x}",
+                b.len(),
+                words.len() * 4,
+                profile.name(),
+                profile.fingerprint()
+            );
+        }
+        "image" => {
+            if a.len() != 5 || a[3] != "--profile" {
+                return Err(usage());
+            }
+            if Path::new(&a[2]).extension().and_then(|x| x.to_str()) != Some("hex") {
+                return Err("loader image output must use .hex extension".into());
+            }
+            let profile = Profile::parse(&a[4])?;
+            if profile == Profile::Reference {
+                return Err("select a hardware profile for a loader image".into());
+            }
+            let words = read(&a[1])?;
+            profile.verify(&words)?;
+            let hex = words
+                .iter()
+                .map(|word| format!("{word:08x}\n"))
+                .collect::<String>();
+            fs::write(&a[2], hex).map_err(|e| e.to_string())?;
+            let hash = words
+                .iter()
+                .flat_map(|word| word.to_le_bytes())
+                .fold(0xcbf29ce484222325u64, |h, b| {
+                    (h ^ b as u64).wrapping_mul(0x100000001b3)
+                });
+            let manifest = format!(
+                "{{\n  \"profile\": \"{}\",\n  \"profile_fingerprint\": \"{:016x}\",\n  \"code_fingerprint\": \"{hash:016x}\",\n  \"program_words\": {},\n  \"entry_syllable\": 0,\n  \"fingerprint_algorithm\": \"FNV-1a-64 (compatibility only)\"\n}}\n",
+                profile.name(),
+                profile.fingerprint(),
+                words.len()
+            );
+            fs::write(Path::new(&a[2]).with_extension("json"), manifest)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "verified loader image: {} syllables for {}",
+                words.len(),
+                profile.name()
+            );
+        }
+        "link" => {
+            let p = a.iter().position(|x| x == "-o").ok_or_else(usage)?;
+            if p < 2 || p + 2 != a.len() {
+                return Err(usage());
+            }
+            let mut src = String::new();
+            for path in &a[1..p] {
+                src.push_str(&fs::read_to_string(path).map_err(|e| e.to_string())?);
+                src.push('\n')
+            }
+            let words = asm::assemble(&src)?;
+            verify::verify(&words)?;
+            fs::write(&a[p + 1], elf::pack(&words)).map_err(|e| e.to_string())?;
+        }
+        "compile" | "schedule" => {
+            let profile = selected_profile(&a, 4)?;
+            let path = Path::new(&a[1]);
+            let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("");
+            let mut temp = None;
+            let src = if ext == "ll" {
+                fs::read_to_string(path).map_err(|e| e.to_string())?
+            } else {
+                let out = Path::new(&a[3]).with_extension(format!("{}.ll", process::id()));
+                let status = match ext {
+                    "c" => Command::new("clang")
+                        .args([
+                            "-S",
+                            "-emit-llvm",
+                            "-O1",
+                            "-ffreestanding",
+                            "-fno-vectorize",
+                            "-fno-slp-vectorize",
+                            &a[1],
+                            "-o",
+                        ])
+                        .arg(&out)
+                        .status(),
+                    "rs" => Command::new("rustc")
+                        .args([
+                            "--crate-type",
+                            "lib",
+                            "--edition=2024",
+                            "-C",
+                            "opt-level=1",
+                            "-C",
+                            "overflow-checks=off",
+                            "-C",
+                            "panic=abort",
+                            "--emit=llvm-ir",
+                            &a[1],
+                            "-o",
+                        ])
+                        .arg(&out)
+                        .status(),
+                    _ => return Err("input must be .c, .rs or .ll".into()),
+                }
+                .map_err(|e| e.to_string())?;
+                if !status.success() {
+                    return Err("host frontend failed".into());
+                }
+                let src = fs::read_to_string(&out).map_err(|e| e.to_string())?;
+                temp = Some(out);
+                src
+            };
+            let result = compiler::lower_llvm(&src, &a[2]);
+            if let Some(t) = temp {
+                let _ = fs::remove_file(t);
+            }
+            let assembly = result?;
+            let words = asm::assemble(&assembly)?;
+            profile.verify(&words)?;
+            fs::write(&a[3], elf::pack_for(&words, profile)).map_err(|e| e.to_string())?;
+            fs::write(Path::new(&a[3]).with_extension("s"), assembly).map_err(|e| e.to_string())?;
+            println!("compiled restricted SSA subset; {} bytes", words.len() * 4);
+        }
+        "run" | "profile" | "interpret" => {
+            if a.len() < 2 {
+                return Err(usage());
+            }
+            let mut config = Config::default();
+            let mut args = vec![];
+            let mut trace = None;
+            let mut dump_local = None;
+            let mut functional = cmd == "interpret";
+            let mut n = 2;
+            while n < a.len() {
+                match a[n].as_str() {
+                    "--timed" => config.timed = true,
+                    "--functional" => functional = true,
+                    "--wait" | "--external" | "--max-cycles" | "--arg" | "--trace"
+                    | "--dump-local" => {
+                        let key = &a[n];
+                        n += 1;
+                        let v = a.get(n).ok_or("option needs a value")?;
+                        if key == "--dump-local" {
+                            dump_local = Some(v.clone())
+                        } else if key == "--trace" {
+                            trace = Some(v.clone())
+                        } else {
+                            let v = v.parse::<u64>().map_err(|_| "bad numeric option")?;
+                            match key.as_str() {
+                                "--wait" => config.wait_cycles = v,
+                                "--external" => config.external_latency = v,
+                                "--max-cycles" => config.max_cycles = v,
+                                _ => args.push(v),
+                            }
+                        }
+                    }
+                    x => return Err(format!("unknown option {x}")),
+                }
+                n += 1;
+            }
+            if args.len() > 8 {
+                return Err("at most eight arguments".into());
+            }
+            let (words, machine_profile) =
+                elf::inspect(&fs::read(&a[1]).map_err(|e| e.to_string())?)?;
+            let (r, ls, cycle, issued, operations, memory_bytes, events) = if functional {
+                use strata64::interpreter::{Interpreter, Options};
+                let mut m = Interpreter::new(Options {
+                    timed: config.timed,
+                    wait_cycles: config.wait_cycles,
+                    external_latency: config.external_latency,
+                    max_cycles: config.max_cycles,
+                });
+                m.ls.resize(machine_profile.local_bytes(), 0);
+                for (n, v) in args.iter().enumerate() {
+                    m.r[8 + n] = *v;
+                }
+                m.run(&words)?;
+                let events = m
+                    .issues
+                    .iter()
+                    .map(|(cycle, pc)| strata64::sim::Trace {
+                        cycle: *cycle,
+                        pc: *pc,
+                        writes: vec![],
+                    })
+                    .collect();
+                (
+                    m.r,
+                    m.ls,
+                    m.cycle,
+                    m.issued,
+                    m.operations,
+                    m.memory_bytes,
+                    events,
+                )
+            } else {
+                let mut m = Machine::new(config);
+                m.ls.resize(machine_profile.local_bytes(), 0);
+                for (n, v) in args.iter().enumerate() {
+                    m.r[8 + n] = *v;
+                }
+                m.run(&words)?;
+                (
+                    m.r,
+                    m.ls,
+                    m.cycle,
+                    m.issued,
+                    m.operations,
+                    m.memory_bytes,
+                    m.trace,
+                )
+            };
+            println!(
+                "r8={} cycles={cycle} bundles={issued} operations={operations} memory_bytes={memory_bytes}",
+                r[8]
+            );
+            if let Some(path) = dump_local {
+                fs::write(path, ls).map_err(|e| e.to_string())?;
+            }
+            if let Some(path) = trace {
+                let mut out = "cycle,pc,register,value,poison\n".to_string();
+                for t in &events {
+                    if t.writes.is_empty() {
+                        out.push_str(&format!("{},{},,,\n", t.cycle, t.pc))
+                    } else {
+                        for (r, v, p) in &t.writes {
+                            out.push_str(&format!("{},{},r{r},{v},{p}\n", t.cycle, t.pc))
+                        }
+                    }
+                }
+                fs::write(path, out).map_err(|e| e.to_string())?;
+            }
+        }
+        _ => return Err(usage()),
+    }
+    Ok(())
+}
+fn main() {
+    if let Err(e) = go() {
+        eprintln!("error: {e}");
+        process::exit(1)
+    }
+}

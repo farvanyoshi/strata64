@@ -1,0 +1,29 @@
+{
+  "architecture": "strata64-experimental-0.1",
+  "profile": "reference-scalar",
+  "binary_compatible_with_full_spec": false,
+  "features": [
+    "scalar",
+    "speculation",
+    "async"
+  ],
+  "slots": [
+    2,
+    2,
+    2,
+    1,
+    1
+  ],
+  "max_syllables": 12,
+  "writeback_ports": 8,
+  "local_store_bytes": 524288,
+  "instruction_store_bytes": 131072,
+  "contexts_implemented": 1,
+  "endianness": "little",
+  "latency_unit": "core_cycles",
+  "ssb_commit_cycles": 16,
+  "default_external_latency": 20,
+  "default_timed_wait_cycles": 600,
+  "semantics_revision": 2,
+  "act_invalidation": "ordinary stores, buffered stores, and speculative-store commit publication"
+}
