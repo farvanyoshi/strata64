@@ -2,6 +2,8 @@ pub mod asm;
 pub mod compiler;
 pub mod elf;
 pub mod isa;
+pub mod linker;
+pub mod object;
 pub mod sim;
 pub mod verify;
 pub type Result<T> = std::result::Result<T, String>;

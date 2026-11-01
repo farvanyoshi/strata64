@@ -106,11 +106,11 @@ impl Profile {
                 (h ^ b as u64).wrapping_mul(0x100000001b3)
             })
     }
-    pub fn verify(self, words: &[u32]) -> Result<Vec<Bundle>> {
+    pub(crate) fn structure(self, words: &[u32]) -> Result<Vec<Bundle>> {
         if words.len() > self.code_bytes() / 4 {
             return Err(format!("code exceeds {} instruction capacity", self.name()));
         }
-        let bundles = verify::verify(words)?;
+        let bundles = verify::structure(words)?;
         if let Some(allowed) = self.instructions() {
             for bundle in &bundles {
                 for inst in &bundle.insts {
@@ -126,5 +126,9 @@ impl Profile {
             }
         }
         Ok(bundles)
+    }
+    pub fn verify(self, words: &[u32]) -> Result<Vec<Bundle>> {
+        self.structure(words)?;
+        verify::verify(words)
     }
 }

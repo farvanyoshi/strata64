@@ -40,7 +40,7 @@ impl State {
         }
     }
 }
-pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
+pub(crate) fn structure(words: &[u32]) -> Result<Vec<Bundle>> {
     let bundles = isa::decode(words)?;
     if bundles.is_empty() {
         return Err("empty executable".into());
@@ -48,7 +48,6 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
     if words.len() > 32768 {
         return Err("executable exceeds instruction store".into());
     }
-    let map: BTreeMap<_, _> = bundles.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
     // Structural checks also cover unreachable code.
     for b in &bundles {
         let mut slots = [0u8; 5];
@@ -108,12 +107,6 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
                 }
                 pwriters.push(p);
             }
-            if matches!(i.op.format, "branch" | "check") && !map.contains_key(&isa::target(b, i)?) {
-                return Err(format!(
-                    "syllable {}: branch target is not a bundle boundary",
-                    b.pc
-                ));
-            }
         }
         for guards in writers.values() {
             if guards.len() > 1
@@ -123,6 +116,21 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
                     && guards[0] / 2 == guards[1] / 2)
             {
                 return Err(format!("syllable {}: overlapping register writes", b.pc));
+            }
+        }
+    }
+    Ok(bundles)
+}
+pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
+    let bundles = structure(words)?;
+    let map: BTreeMap<_, _> = bundles.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
+    for b in &bundles {
+        for i in &b.insts {
+            if matches!(i.op.format, "branch" | "check") && !map.contains_key(&isa::target(b, i)?) {
+                return Err(format!(
+                    "syllable {}: branch target is not a bundle boundary",
+                    b.pc
+                ));
             }
         }
     }

@@ -1,6 +1,8 @@
 use crate::{
     Result,
     isa::{self, Inst},
+    object::{Binding, Object, Relocation, RelocationKind, Symbol},
+    profile::Profile,
 };
 use std::collections::BTreeMap;
 fn reg(s: &str, p: char, max: u8) -> Result<u8> {
@@ -113,9 +115,20 @@ fn parse(s: &str) -> Result<(Inst, Option<String>)> {
     }
     Ok((i, label))
 }
-pub fn assemble(src: &str) -> Result<Vec<u32>> {
-    let mut labels = BTreeMap::new();
-    let mut bundles = vec![];
+type ParsedBundle = (usize, Vec<(Inst, Option<String>)>);
+struct Source {
+    labels: BTreeMap<String, usize>,
+    globals: std::collections::BTreeSet<String>,
+    externs: std::collections::BTreeSet<String>,
+    bundles: Vec<ParsedBundle>,
+}
+fn source(src: &str) -> Result<Source> {
+    let mut out = Source {
+        labels: BTreeMap::new(),
+        globals: Default::default(),
+        externs: Default::default(),
+        bundles: vec![],
+    };
     let mut pc = 0;
     for (line_no, line) in src.lines().enumerate() {
         let mut line = line
@@ -129,9 +142,30 @@ pub fn assemble(src: &str) -> Result<Vec<u32>> {
         if line.is_empty() {
             continue;
         }
+        if line.starts_with('.') && !line.contains(':') {
+            let (directive, name) = line
+                .split_once(char::is_whitespace)
+                .ok_or_else(|| format!("line {}: expected directive operand", line_no + 1))?;
+            let name = name.trim();
+            crate::object::validate_name(name)?;
+            let set = match directive {
+                ".global" | ".globl" => &mut out.globals,
+                ".extern" => &mut out.externs,
+                _ => {
+                    return Err(format!(
+                        "line {}: unknown directive {directive}",
+                        line_no + 1
+                    ));
+                }
+            };
+            set.insert(name.to_string());
+            continue;
+        }
         if let Some((name, rest)) = line.split_once(':') {
-            if name.trim().is_empty() || labels.insert(name.trim().to_string(), pc).is_some() {
-                return Err(format!("line {}: duplicate/empty label", line_no + 1));
+            let name = name.trim();
+            crate::object::validate_name(name)?;
+            if out.labels.insert(name.to_string(), pc).is_some() {
+                return Err(format!("line {}: duplicate label {name}", line_no + 1));
             }
             line = rest.trim();
         }
@@ -151,18 +185,90 @@ pub fn assemble(src: &str) -> Result<Vec<u32>> {
         if entries.is_empty() {
             return Err("empty bundle".into());
         }
-        bundles.push((pc, entries));
+        out.bundles.push((pc, entries));
     }
+    for name in &out.globals {
+        if !out.labels.contains_key(name) {
+            return Err(format!("exported symbol {name} is not defined"));
+        }
+    }
+    for name in &out.externs {
+        if out.labels.contains_key(name) || out.globals.contains(name) {
+            return Err(format!("symbol {name} is both imported and defined"));
+        }
+    }
+    Ok(out)
+}
+enum Target {
+    Displacement(i64),
+    Symbol(String, i64),
+}
+fn target_operand(s: &str, labels: &BTreeMap<String, usize>) -> Result<Target> {
+    // LLVM's numeric block labels take precedence over numeric displacements.
+    if labels.contains_key(s) {
+        return Ok(Target::Symbol(s.into(), 0));
+    }
+    if let Ok(n) = number(s) {
+        return Ok(Target::Displacement(n));
+    }
+    if let Some((at, sign)) = s
+        .char_indices()
+        .find(|(n, c)| *n > 0 && matches!(c, '+' | '-'))
+    {
+        let name = &s[..at];
+        crate::object::validate_name(name)?;
+        let n = number(&s[at + 1..])?;
+        let addend = if sign == '-' {
+            n.checked_neg().ok_or("symbol addend overflow")?
+        } else {
+            n
+        };
+        return Ok(Target::Symbol(name.into(), addend));
+    }
+    crate::object::validate_name(s)?;
+    Ok(Target::Symbol(s.into(), 0))
+}
+fn emit(src: &Source, relocatable: bool) -> Result<(Vec<u32>, Vec<Relocation>)> {
     let mut words = vec![];
-    for (end, entries) in bundles {
+    let mut relocs = vec![];
+    for (end, entries) in &src.bundles {
         let start = words.len();
-        for (mut i, label) in entries {
+        for (inst, label) in entries {
+            let mut i = inst.clone();
             if let Some(label) = label {
-                i.imm = if let Some(target) = labels.get(&label) {
-                    *target as i64 - end as i64
-                } else {
-                    number(&label).map_err(|_| format!("unknown label {label}"))?
-                };
+                match target_operand(label, &src.labels)? {
+                    Target::Displacement(n) => i.imm = n,
+                    Target::Symbol(name, addend) => {
+                        if relocatable {
+                            if !src.labels.contains_key(&name) && !src.externs.contains(&name) {
+                                return Err(format!(
+                                    "unknown symbol {name}; declare an import with .extern"
+                                ));
+                            }
+                            relocs.push(Relocation {
+                                at: words.len(),
+                                symbol: name,
+                                addend,
+                                kind: if i.op.format == "branch" {
+                                    RelocationKind::Branch18
+                                } else {
+                                    RelocationKind::Check12
+                                },
+                            });
+                            i.imm = 0;
+                        } else {
+                            let target = *src
+                                .labels
+                                .get(&name)
+                                .ok_or_else(|| format!("unknown label {name}"))?
+                                as i64;
+                            i.imm = target
+                                .checked_add(addend)
+                                .and_then(|v| v.checked_sub(*end as i64))
+                                .ok_or("symbol target overflow")?;
+                        }
+                    }
+                }
             }
             words.extend(i.encode()?);
         }
@@ -172,7 +278,41 @@ pub fn assemble(src: &str) -> Result<Vec<u32>> {
         *words.last_mut().unwrap() |= 1 << 31;
     }
     isa::decode(&words)?;
-    Ok(words)
+    Ok((words, relocs))
+}
+pub fn assemble(src: &str) -> Result<Vec<u32>> {
+    Ok(emit(&source(src)?, false)?.0)
+}
+pub fn assemble_object(src: &str, profile: Profile) -> Result<Object> {
+    let src = source(src)?;
+    let (words, relocations) = emit(&src, true)?;
+    let mut symbols = src
+        .labels
+        .iter()
+        .map(|(name, &value)| Symbol {
+            name: name.clone(),
+            value: Some(value),
+            binding: if src.globals.contains(name) {
+                Binding::Global
+            } else {
+                Binding::Local
+            },
+        })
+        .collect::<Vec<_>>();
+    symbols.extend(src.externs.iter().map(|name| Symbol {
+        name: name.clone(),
+        value: None,
+        binding: Binding::Global,
+    }));
+    symbols.sort_by(|a, b| (a.binding, &a.name).cmp(&(b.binding, &b.name)));
+    let object = Object {
+        words,
+        symbols,
+        relocations,
+        profile,
+    };
+    object.validate()?;
+    Ok(object)
 }
 pub fn disassemble(words: &[u32]) -> Result<String> {
     let mut out = String::new();
