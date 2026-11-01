@@ -1,4 +1,4 @@
-.PHONY: check build backend check-llvm synth synth-core demo clean
+.PHONY: check build backend check-llvm check-calls synth synth-core demo clean
 build:
 	cargo build --offline
 backend:
@@ -7,6 +7,10 @@ check-llvm: backend
 	python3 scripts/test_llvm.py
 	python3 scripts/test_regalloc.py
 	python3 scripts/test_llvm_rtl.py
+check-calls: backend
+	python3 scripts/test_calls.py
+	python3 scripts/test_calls_rtl.py
+	cargo test --offline --test calls
 check:
 	python3 scripts/check.py
 synth:

@@ -58,6 +58,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         if(!done)$fatal(1,"timeout");
         if(expect_fault && !fault && !repair_mode)$fatal(1,"expected fault");
         $display("FAULT %0d",fault);
+        if(fault)$display("FAULT_CONTEXT %0d %0d %0d %0d",fault_pc,fault_cycle,cycle,fault_cause);
         $display("CYCLES %0d",cycle);
         for(i=0;i<64;i=i+1)begin debug_register=6'(i);#1;$display("REG %0d %0d",i,debug_value);end
         for(i=0;i<128;i=i+1)begin debug_local_address=LA'(i);#1;$display("MEM %0d %0d",i,debug_local_value);end

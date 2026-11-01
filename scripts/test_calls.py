@@ -29,11 +29,29 @@ uint64_t kernel(uint64_t n,uint64_t unused){strata_arena a;if(!strata_arena_init
 '''}
 # Relative include in build/heap.c resolves to project/runtime.
 inputs={'nested':[(0,0),(6,7),(19,23)],'pointer':[(0,1),(3,7),(100,17)],'eight':[(0,0),(6,7)],'heap':[(0,0),(16,0),(40,0)]}
+fixtures.update({
+ 'narrow':'''#include <stdint.h>
+__attribute__((noinline)) int32_t f(int16_t a,int32_t b){return (int32_t)a+b;}
+uint64_t kernel(uint64_t a,uint64_t b){return (uint64_t)(int64_t)f((int16_t)a,(int32_t)b);}
+''',
+ 'pointer_result':'''#include <stdint.h>
+__attribute__((noinline)) uint8_t *f(uint8_t *p,uint64_t n){return p+n;}
+uint64_t kernel(uint64_t base,uint64_t n){uint8_t*p=(uint8_t*)(uintptr_t)base;*f(p,n)=7;return p[n];}
+''',
+ 'zero_args':'''#include <stdint.h>
+__attribute__((noinline)) uint64_t f(void){static volatile uint64_t counter;return ++counter;}
+uint64_t kernel(uint64_t a,uint64_t b){return f()+f();}
+'''})
+inputs.update({'narrow':[(65535,7),(32768,0),(65535,0)],'pointer_result':[(128,0),(128,7)],'zero_args':[(0,0)]})
+
 def oracle(name,a,b):
  if name=='nested':return ((a^b)+11+16*(a+b))&((1<<64)-1)
  if name=='pointer':return 4*(a+b)
- if name=='eight':return 3*(a+b)+2*sum(k*k for k in range(3,9)) if False else 3*(a+b)+sum(k*k for k in range(3,9))+sum(k*(11-k) for k in range(3,9))
+ if name=='eight':return 3*(a+b)+sum(k*k for k in range(3,9))+sum(k*(11-k) for k in range(3,9))
  if name=='heap':return 9*a+7 if a else 0
+ if name=='narrow':return (((a&65535)-(65536 if a&32768 else 0))+b)&((1<<64)-1)
+ if name=='pointer_result':return 7
+ if name=='zero_args':return 3
 comparisons=0
 for name,source in fixtures.items():
  (root/f'build/calls-{name}.c').write_text(source)
@@ -65,6 +83,40 @@ cmd('target/debug/strata','compile-calls','build/calls-recursive.ll','kernel','b
 for n in [0,1,5,20]:
  for engine in ['run','interpret']:
   out=cmd('target/debug/strata',engine,'build/calls-recursive.elf','--arg',str(n)).stdout;assert out.startswith(f'r8={n+6} '),out;comparisons+=1
+mutual='''define i64 @even(i64 %n){
+ %zero=icmp eq i64 %n,0
+ br i1 %zero,label %done,label %body
+body:
+ %less=sub i64 %n,1
+ %r=call i64 @odd(i64 %less)
+ ret i64 %r
+done:
+ ret i64 1
+}
+define i64 @odd(i64 %n){
+ %zero=icmp eq i64 %n,0
+ br i1 %zero,label %done,label %body
+body:
+ %less=sub i64 %n,1
+ %r=call i64 @even(i64 %less)
+ ret i64 %r
+done:
+ ret i64 0
+}
+define i64 @kernel(i64 %a,i64 %b){
+ %x=call i64 @even(i64 %a)
+ %y=call i64 @odd(i64 %b)
+ %t=mul i64 %x,10
+ %r=add i64 %t,%y
+ ret i64 %r
+}
+'''
+(root/'build/calls-mutual.ll').write_text(mutual)
+cmd('target/debug/strata','compile-calls','build/calls-mutual.ll','kernel','build/calls-mutual.elf','--profile','rtl-scalar-core')
+for a,b in [(0,0),(6,7),(5,4)]:
+ for engine in ['run','interpret']:
+  out=cmd('target/debug/strata',engine,'build/calls-mutual.elf','--arg',str(a),'--arg',str(b)).stdout
+  assert out.startswith(f'r8={(10 if a%2==0 else 0)+(b%2)} '),out;comparisons+=1
 # Indirect, external and musttail calls remain explicit errors, with no partial assembly.
 bad=[('indirect','define i64 @kernel(ptr %fn,i64 %a){\n%r=call i64 %fn(i64 %a)\nret i64 %r\n}\n'),('external','declare i64 @missing()\ndefine i64 @kernel(){\n%r=call i64 @missing()\nret i64 %r\n}\n'),('musttail','define i64 @leaf(i64 %a){ret i64 %a}\ndefine i64 @kernel(i64 %a){\n%r=musttail call i64 @leaf(i64 %a)\nret i64 %r\n}\n')]
 for name,text in bad:

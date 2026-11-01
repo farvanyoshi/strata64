@@ -24,6 +24,60 @@ fn compile(name: &str, source: &str) -> Vec<u32> {
     );
     asm::assemble(&fs::read_to_string(output).unwrap()).unwrap()
 }
+fn check_rtl_fault(words: &[u32], m: &Machine) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    fs::write(
+        root.join("build/core.hex"),
+        words
+            .iter()
+            .map(|w| format!("{w:08x}\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+    let build = Command::new("iverilog")
+        .current_dir(root)
+        .args([
+            "-g2012",
+            "-Irtl",
+            "-s",
+            "tb_scalar_core",
+            "-o",
+            "build/call-overflow-rtl",
+            "rtl/strata_scalar_core.sv",
+            "rtl/strata_scalar_issue.sv",
+            "rtl/tb_scalar_core.sv",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let result = Command::new("vvp")
+        .current_dir(root)
+        .args(["build/call-overflow-rtl", "+fault"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8(result.stdout).unwrap();
+    assert!(result.status.success(), "{out}");
+    let f = m.fault.as_ref().unwrap();
+    assert!(
+        out.contains(&format!(
+            "FAULT_CONTEXT {} {} {} {}",
+            f.pc, f.issue_cycle, f.ready_cycle, f.cause as u8
+        )),
+        "{out}"
+    );
+    for (n, v) in m.r.iter().enumerate() {
+        assert!(out.contains(&format!("REG {n} {v}\n")), "{out}");
+    }
+    for (n, b) in m.ls.as_chunks::<8>().0.iter().enumerate() {
+        let v = u64::from_le_bytes(*b);
+        assert!(out.contains(&format!("MEM {n} {v}\n")), "{out}");
+    }
+}
+
 #[test]
 fn recursive_stack_exhaustion_faults_before_touching_heap() {
     let words = compile(
@@ -41,6 +95,7 @@ fn recursive_stack_exhaustion_faults_before_touching_heap() {
     assert_eq!(m.ls, i.ls);
     assert!(m.r[7] >= 512 && m.r[7] < 1024);
     assert!(m.ls[..512].iter().all(|b| *b == 0));
+    check_rtl_fault(&words, &m);
 }
 #[test]
 fn host_fault_retry_inside_callee_preserves_return_chain() {
