@@ -24,6 +24,7 @@
   "ssb_commit_cycles": 16,
   "default_external_latency": 20,
   "default_timed_wait_cycles": 600,
-  "semantics_revision": 2,
-  "act_invalidation": "ordinary stores, buffered stores, and speculative-store commit publication"
+  "semantics_revision": 3,
+  "act_invalidation": "ordinary stores, buffered stores, and speculative-store commit publication",
+  "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context"
 }

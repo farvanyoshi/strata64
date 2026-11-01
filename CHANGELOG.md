@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.0 — 2026-11-01
+
+- Initialize Git, baseline v0.2 and commit tested fault milestones separately.
+- Add saved PC/cause/cycles, fixed-latency drain, trusted host service and exact-bundle retry to both evaluators. Preserve tags, ACT, SSB and context; reject replacement executable bytes.
+- Add RTL saved trap state, metadata-safe register repair, and preserved-context resume. Block code writes during a saved trap.
+- Compare software/RTL trap boundaries with loads and multiply pipelines; test async/SSB preservation and prior commit drain in software.
+- Bump software semantics revision to 3; rebuild older executables. ISA-dispatched handlers and interrupts are not implemented.
+
+
 ## 0.2.0 — 2026-11-01
 
 - Added an independent Rust interpreter for all 48 enabled scalar instructions. Cross-checks now cover architectural values, poison/predicates, memory, issue timing and counters.

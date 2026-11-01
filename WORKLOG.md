@@ -9,3 +9,7 @@ Planned commits:
 4. Add cross-model exception regressions, run acceptance/lint/synthesis, refresh documentation and reports.
 
 Each milestone is committed after its relevant checks. Full ISA, interrupts and OS integration remain outside this scalar increment.
+
+Completed host-serviced scalar milestones: saved record/contract, independent software drain/retry, RTL repair/resume, and five cross-model load/multiply scenarios. Software regressions also preserve async tags and open speculative epochs, finish an older commit, reject replacement code and permit retraps. ISA-dispatched handlers and interrupts remain future work. Final validation and report refresh follow in their own commit.
+
+Validation completed: all ten acceptance stages, 49 Rust tests (including eight fault tests and five cross-model RTL restart scenarios), existing frontend/RTL regressions, strict lint and full-capacity coarse synthesis. Rebuild older executables for semantics revision 3.

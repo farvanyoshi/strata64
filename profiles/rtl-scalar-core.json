@@ -52,8 +52,9 @@
     "local_store": 1
   },
   "taken_branch_bubbles": 2,
-  "faults": "cancel current bundle; drain prior operations; terminal fault until restart",
+  "faults": "cancel entire bundle; save PC/cause/cycle; drain; host register/local repair and trap_resume",
   "complete_spec_processor": false,
   "parameter_constraints": "CODE_WORDS >= 32 and LOCAL_BYTES >= 16, both powers of two",
-  "board_tested": false
+  "board_tested": false,
+  "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context"
 }

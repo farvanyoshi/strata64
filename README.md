@@ -1,6 +1,6 @@
 # STRATA-64 experimental implementation
 
-Version 0.2 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.3 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
@@ -76,3 +76,10 @@ There is no LLVM target backend, target data layout, C pointer/memory lowering, 
 The fetched-core tests compare all registers, all 1 KiB of test local memory, every issue cycle/PC, and total cycles. They cover all instruction-bank alignments, early legal load use, mixed multiply latencies, host writes/start requests during execution, runtime faults and older-pipeline drain. A separate default-capacity run fills all 128 KiB of instruction SRAM and accesses the final 64-bit word of the 512 KiB local store. C and Rust compiled examples execute on fetched RTL.
 
 The core synthesis script preserves full-size SRAM macros and checks synchronous read inference and absence of latches. Its word-level counts cannot be compared directly with the earlier integer engine's generic gate counts. Neither report establishes FPGA fit, LUT/DSP usage, clock frequency, power or board execution.
+
+
+## Host-serviced faults (0.3)
+
+The Rust library saves `Fault { pc, cause, reason, issue_cycle, ready_cycle }` after draining older fixed-latency effects. Inspect `machine.fault`, call `service_fault` with a trusted host callback, then `resume` using the identical executable words. `repair_register` clears poison and invalidates that register's ACT record. Context, outstanding async tags and open store-buffer epochs survive. The standalone CLI still reports a fault and exits; it is not an interactive handler runner.
+
+The fetched RTL exposes `trap_ready`, saved fault PC/cause/cycle, register repair and `trap_resume`; existing stopped-state local-memory writes allow host repairs. Resume preserves registers and memory, whereas start/reset remains a destructive restart. Code writes while faulted are blocked. Handler servicing is outside modeled core time. These are host-serviced handlers, not instruction-level trap dispatch, privilege or interrupts. See [docs/faults.md](docs/faults.md).

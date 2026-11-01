@@ -19,5 +19,5 @@ with tarfile.open(archive) as tar:
     names=tar.getnames()
     for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json']:
         assert 'strata64/'+required in names
-    assert not any('/build/' in name or '/target/' in name for name in names)
+    assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)
 print(f'Packaged and verified {len(names)} files: {archive}')
