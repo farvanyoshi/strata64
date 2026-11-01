@@ -178,3 +178,46 @@ fn exhausted_host_budget_does_not_admit_a_partial_handler_context() {
     assert!(m.service_fault(|_| {}).is_err());
     assert!(i.service_fault(|_| {}).is_err());
 }
+#[test]
+fn deadline_wait_fault_saves_the_same_context_without_consuming_tag() {
+    let w = asm::assemble("{ ldg.async t0 = [r0] }\n{ ldg.wait r8 = t0 }\n{ halt }").unwrap();
+    let mut m = Machine::new(Config {
+        timed: true,
+        external_latency: 1000,
+        ..Default::default()
+    });
+    let mut i = Interpreter::new(Options {
+        timed: true,
+        external_latency: 1000,
+        ..Default::default()
+    });
+    assert!(m.run(&w).is_err());
+    assert!(i.run(&w).is_err());
+    assert_eq!(m.fault, i.fault);
+    assert_eq!(
+        m.fault.as_ref().unwrap().cause,
+        strata64::fault::Cause::Deadline
+    );
+    assert!(m.resume(&w).is_err());
+    assert!(i.resume(&w).is_err());
+    assert_eq!(m.fault, i.fault);
+}
+#[test]
+fn pending_poison_and_existing_alias_records_survive_host_service() {
+    let w=asm::assemble("{ movi r1 = -8 ; movi r3 = 1 }\n{ ld.a r5 = [r0] }\n{ ld.s r7 = [r1] }\n{ ld.lsd r8 = [r3] }\n{ nop.n 2 }\n{ chk.a r5, bad }\n{ movi r9 = 7 }\n{ br done }\nbad:\n{ movi r9 = 99 }\ndone:\n{ halt }").unwrap();
+    let mut m = Machine::new(Config::default());
+    let mut i = Interpreter::new(Options::default());
+    assert!(m.run(&w).is_err());
+    assert!(i.run(&w).is_err());
+    assert_eq!(m.fault, i.fault);
+    assert!(m.poison[7] && i.poison[7]);
+    m.service_fault(|m| m.repair_register(3, 0).unwrap())
+        .unwrap();
+    i.service_fault(|m| m.repair_register(3, 0).unwrap())
+        .unwrap();
+    m.resume(&w).unwrap();
+    i.resume(&w).unwrap();
+    assert_eq!(m.r, i.r);
+    assert_eq!(m.r[9], 7);
+    assert_eq!(m.poison, i.poison);
+}
