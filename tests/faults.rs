@@ -20,12 +20,12 @@ fn drain_repair_and_retry_match_without_replaying_stores() {
     assert_eq!(m.r[9], 0);
     m.service_fault(|m| {
         m.repair_register(3, 0).unwrap();
-        m.ls[0] = 71;
+        m.repair_local(0, &[71]).unwrap();
     })
     .unwrap();
     i.service_fault(|m| {
         m.repair_register(3, 0).unwrap();
-        m.ls[0] = 71;
+        m.repair_local(0, &[71]).unwrap();
     })
     .unwrap();
     m.resume(&w).unwrap();
@@ -156,4 +156,25 @@ fn fetched_rtl_retries_the_same_bundle_at_the_same_drained_cycle() {
             assert!(out.contains(&format!("REG {n} {v}\n")), "{out}");
         }
     }
+}
+#[test]
+fn exhausted_host_budget_does_not_admit_a_partial_handler_context() {
+    let w = asm::assemble(
+        "{ movi r1 = 1 }\n{ mulhs r10 = r0, r0 }\n{ ld.lsd r8 = [r1] }\n{ nop.n 3 }\n{ halt }",
+    )
+    .unwrap();
+    let mut m = Machine::new(Config {
+        max_cycles: 3,
+        ..Default::default()
+    });
+    let mut i = Interpreter::new(Options {
+        max_cycles: 3,
+        ..Default::default()
+    });
+    assert_eq!(m.run(&w).unwrap_err(), "cycle limit exceeded");
+    assert_eq!(i.run(&w).unwrap_err(), "cycle limit exceeded");
+    assert!(m.fault.is_none());
+    assert!(i.fault.is_none());
+    assert!(m.service_fault(|_| {}).is_err());
+    assert!(i.service_fault(|_| {}).is_err());
 }

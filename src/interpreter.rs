@@ -207,6 +207,19 @@ impl Interpreter {
         handler(self);
         Ok(())
     }
+    pub fn repair_local(&mut self, address: usize, data: &[u8]) -> Result<()> {
+        if self.fault.is_none() {
+            return Err("repair requires a drained saved fault".into());
+        }
+        if address
+            .checked_add(data.len())
+            .is_none_or(|end| end > self.ls.len())
+        {
+            return Err("repair outside local store".into());
+        }
+        self.store(address, data);
+        Ok(())
+    }
     pub fn repair_register(&mut self, register: u8, value: u64) -> Result<()> {
         if self.fault.is_none() {
             return Err("repair requires a drained saved fault".into());
@@ -236,7 +249,14 @@ impl Interpreter {
         {
             let pc = self.issues.last().map(|t| t.1).unwrap_or(entry);
             let issue_cycle = self.cycle;
-            self.cycle = self.cycle.max(self.ready_until);
+            let ready = self
+                .cycle
+                .max(self.ready_until)
+                .max(self.publication.as_ref().map(|p| p.0).unwrap_or(0));
+            if ready > self.options.max_cycles {
+                return Err("cycle limit exceeded".into());
+            }
+            self.cycle = ready;
             if let Some((at, stores)) = self.publication.take() {
                 self.cycle = self.cycle.max(at);
                 for (a, v) in stores {

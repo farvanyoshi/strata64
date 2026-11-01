@@ -187,6 +187,20 @@ impl Machine {
         handler(self);
         Ok(())
     }
+    pub fn repair_local(&mut self, address: usize, data: &[u8]) -> Result<()> {
+        if self.fault.is_none() {
+            return Err("repair requires a drained saved fault".into());
+        }
+        if address
+            .checked_add(data.len())
+            .is_none_or(|end| end > self.ls.len())
+        {
+            return Err("repair outside local store".into());
+        }
+        self.invalidate(address, data.len());
+        self.ls[address..address + data.len()].copy_from_slice(data);
+        Ok(())
+    }
     pub fn repair_register(&mut self, register: u8, value: u64) -> Result<()> {
         if self.fault.is_none() {
             return Err("repair requires a drained saved fault".into());
