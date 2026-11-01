@@ -14,7 +14,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.041
+      "seconds": 0.031
     },
     {
       "command": [
@@ -23,7 +23,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.1
+      "seconds": 0.118
     },
     {
       "command": [
@@ -36,7 +36,7 @@
         "warnings"
       ],
       "passed": true,
-      "seconds": 0.163
+      "seconds": 0.227
     },
     {
       "command": [
@@ -45,7 +45,7 @@
         "--offline"
       ],
       "passed": true,
-      "seconds": 0.351
+      "seconds": 0.455
     },
     {
       "command": [
@@ -53,7 +53,7 @@
         "scripts/test_frontends.py"
       ],
       "passed": true,
-      "seconds": 0.816
+      "seconds": 0.437
     },
     {
       "command": [
@@ -61,7 +61,7 @@
         "scripts/test_rtl.py"
       ],
       "passed": true,
-      "seconds": 0.832
+      "seconds": 0.854
     },
     {
       "command": [
@@ -69,7 +69,7 @@
         "scripts/test_core.py"
       ],
       "passed": true,
-      "seconds": 2.931
+      "seconds": 2.789
     },
     {
       "command": [
@@ -77,7 +77,7 @@
         "scripts/audit_dot.py"
       ],
       "passed": true,
-      "seconds": 0.036
+      "seconds": 0.029
     },
     {
       "command": [
@@ -91,7 +91,7 @@
         "rtl/strata_i1.sv"
       ],
       "passed": true,
-      "seconds": 0.105
+      "seconds": 0.118
     },
     {
       "command": [
@@ -106,7 +106,7 @@
         "rtl/strata_scalar_issue.sv"
       ],
       "passed": true,
-      "seconds": 0.145
+      "seconds": 0.14
     }
   ]
 }
