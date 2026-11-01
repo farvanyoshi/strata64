@@ -197,27 +197,28 @@ impl Machine {
     }
     fn drive(&mut self, words: &[u32], entry: usize) -> Result<()> {
         let result = self.execute(words, entry);
-        if let Err(reason) = &result {
-            if crate::fault::architectural(reason) {
-                let pc = self.trace.last().map(|t| t.pc).unwrap_or(entry);
-                let issue_cycle = self.cycle;
-                let at = self
-                    .pending
-                    .iter()
-                    .map(|p| p.at)
-                    .max()
-                    .unwrap_or(self.cycle);
-                self.advance(at.saturating_sub(self.cycle), pc)?;
-                self.fault = Some(crate::fault::Fault {
-                    pc,
-                    reason: reason
-                        .strip_prefix(&format!("pc {pc}: "))
-                        .unwrap_or(reason)
-                        .to_string(),
-                    issue_cycle,
-                    ready_cycle: self.cycle,
-                });
-            }
+        if let Err(reason) = &result
+            && crate::fault::architectural(reason)
+        {
+            let pc = self.trace.last().map(|t| t.pc).unwrap_or(entry);
+            let issue_cycle = self.cycle;
+            let at = self
+                .pending
+                .iter()
+                .map(|p| p.at)
+                .max()
+                .unwrap_or(self.cycle);
+            self.advance(at.saturating_sub(self.cycle), pc)?;
+            self.fault = Some(crate::fault::Fault {
+                cause: crate::fault::cause(reason),
+                pc,
+                reason: reason
+                    .strip_prefix(&format!("pc {pc}: "))
+                    .unwrap_or(reason)
+                    .to_string(),
+                issue_cycle,
+                ready_cycle: self.cycle,
+            });
         }
         result
     }

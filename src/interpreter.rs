@@ -217,27 +217,28 @@ impl Interpreter {
     }
     fn drive(&mut self, words: &[u32], entry: usize) -> Result<()> {
         let result = self.execute(words, entry);
-        if let Err(reason) = &result {
-            if crate::fault::architectural(reason) {
-                let pc = self.issues.last().map(|t| t.1).unwrap_or(entry);
-                let issue_cycle = self.cycle;
-                self.cycle = self.cycle.max(self.ready_until);
-                if let Some((at, stores)) = self.publication.take() {
-                    self.cycle = self.cycle.max(at);
-                    for (a, v) in stores {
-                        self.store(a, &v);
-                    }
+        if let Err(reason) = &result
+            && crate::fault::architectural(reason)
+        {
+            let pc = self.issues.last().map(|t| t.1).unwrap_or(entry);
+            let issue_cycle = self.cycle;
+            self.cycle = self.cycle.max(self.ready_until);
+            if let Some((at, stores)) = self.publication.take() {
+                self.cycle = self.cycle.max(at);
+                for (a, v) in stores {
+                    self.store(a, &v);
                 }
-                self.fault = Some(crate::fault::Fault {
-                    pc,
-                    reason: reason
-                        .strip_prefix(&format!("pc {pc}: "))
-                        .unwrap_or(reason)
-                        .to_string(),
-                    issue_cycle,
-                    ready_cycle: self.cycle,
-                });
             }
+            self.fault = Some(crate::fault::Fault {
+                cause: crate::fault::cause(reason),
+                pc,
+                reason: reason
+                    .strip_prefix(&format!("pc {pc}: "))
+                    .unwrap_or(reason)
+                    .to_string(),
+                issue_cycle,
+                ready_cycle: self.cycle,
+            });
         }
         result
     }
