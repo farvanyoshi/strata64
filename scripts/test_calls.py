@@ -44,6 +44,12 @@ uint64_t kernel(uint64_t a,uint64_t b){return f()+f();}
 '''})
 inputs.update({'narrow':[(65535,7),(32768,0),(65535,0)],'pointer_result':[(128,0),(128,7)],'zero_args':[(0,0)]})
 
+fixtures['void_result']='''#include <stdint.h>
+__attribute__((noinline)) void f(volatile uint64_t *p,uint64_t value){*p=value;}
+uint64_t kernel(uint64_t a,uint64_t b){volatile uint64_t local=a;f(&local,b);return local;}
+'''
+inputs['void_result']=[(3,7)]
+
 def oracle(name,a,b):
  if name=='nested':return ((a^b)+11+16*(a+b))&((1<<64)-1)
  if name=='pointer':return 4*(a+b)
@@ -52,6 +58,7 @@ def oracle(name,a,b):
  if name=='narrow':return (((a&65535)-(65536 if a&32768 else 0))+b)&((1<<64)-1)
  if name=='pointer_result':return 7
  if name=='zero_args':return 3
+ if name=='void_result':return b
 comparisons=0
 for name,source in fixtures.items():
  (root/f'build/calls-{name}.c').write_text(source)
