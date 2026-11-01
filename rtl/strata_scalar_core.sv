@@ -7,6 +7,8 @@ module strata_scalar_core #(
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
+    input wire trap_resume,input wire trap_register_write,input wire [5:0] trap_register,input wire [63:0] trap_value,
+    output wire trap_ready,output wire [31:0] fault_pc,output wire [63:0] fault_cycle,output wire [2:0] fault_cause,
     input wire code_write,input wire [$clog2(CODE_WORDS)-1:0] code_address,input wire [31:0] code_data,
     input wire local_write,input wire [$clog2(LOCAL_BYTES/8)-1:0] local_address,input wire [63:0] local_data,
     output reg running,output wire halted,output wire fault,
@@ -28,8 +30,10 @@ module strata_scalar_core #(
     reg fetch_fault;
     integer k;
     wire accepted_start=start && !running;
-    wire fetch_enable=accepted_start || (running && engine_ready);
-    wire [31:0] requested_pc=accepted_start?32'b0:preview_pc;
+    wire accepted_resume=trap_resume && trap_ready;
+    assign trap_ready=fault && !pipeline_busy;
+    wire fetch_enable=accepted_start || accepted_resume || (running && engine_ready);
+    wire [31:0] requested_pc=accepted_start?32'b0:(accepted_resume?pc:preview_pc);
     genvar bank;
     generate for(bank=0;bank<16;bank=bank+1)begin:banks
         reg [31:0] words [0:ROWS-1];
@@ -40,7 +44,7 @@ module strata_scalar_core #(
             assign row=(requested_pc>>4)+(requested_pc[3:0]>=4'(bank+1)?32'd1:32'd0);
         end
         always @(posedge clk)begin
-            if(!reset && !running && !start && code_write && code_address[3:0]==4'(bank))words[code_address[$clog2(CODE_WORDS)-1:4]]<=code_data;
+            if(!reset && !running && !fault && !start && code_write && code_address[3:0]==4'(bank))words[code_address[$clog2(CODE_WORDS)-1:4]]<=code_data;
             if(fetch_enable)begin
                 if(row<ROWS)bank_read[bank]<=words[row[$clog2(ROWS)-1:0]];
                 else bank_read[bank]<=0;
@@ -62,12 +66,15 @@ module strata_scalar_core #(
     always @(posedge clk)begin
         if(reset)begin running<=0;fetch_pc<=0;code_limit<=0;end
         else if(start && !running)begin running<=1;fetch_pc<=0;code_limit<=program_words;end
+        else if(accepted_resume)begin running<=1;fetch_pc<=pc;end
         else begin
             if(fetch_enable)fetch_pc<=requested_pc;
             if(halted || (fault && !pipeline_busy))running<=0;
         end
     end
     strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES)) engine(
+        .trap_resume(accepted_resume),.trap_register_write(trap_register_write && trap_ready),.trap_register(trap_register),.trap_value(trap_value),
+        .fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
         .clk(clk),.reset(reset || (start && !running)),.bundle_valid(running),.bundle_fault(fetch_fault),
         .host_local_write(local_write && !running && !start),.host_local_address(local_address),.host_local_data(local_data),
         .debug_local_address(debug_local_address),.debug_local_value(debug_local_value),

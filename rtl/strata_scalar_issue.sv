@@ -4,6 +4,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     input wire clk, input wire reset,
     input wire bundle_valid,
     input wire bundle_fault,
+    input wire trap_resume,
+    input wire trap_register_write,
+    input wire [5:0] trap_register,
+    input wire [63:0] trap_value,
+    output reg [31:0] fault_pc,
+    output reg [63:0] fault_cycle,
+    output reg [2:0] fault_cause,
     input wire host_local_write,
     input wire [$clog2(LOCAL_BYTES/8)-1:0] host_local_address,
     input wire [63:0] host_local_data,
@@ -219,11 +226,15 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     integer i,stage;
     always @(posedge clk)begin
         if(reset)begin
-            pc<=0;cycle<=0;halted<=0;fault<=0;predicates<=16'b1;bubble_count<=0;
+            pc<=0;cycle<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
             for(i=0;i<64;i=i+1)r[i]<=0;
             for(i=0;i<2;i=i+1)begin load_valid[i]<=0;low_valid[i]<=0;high_valid[i]<=0;end
         end else begin
-            // Writeback and drain continue after a terminal issue-time fault.
+            if(fault && !pipeline_busy)begin
+                if(trap_register_write && trap_register!=0)r[trap_register]<=trap_value;
+                if(trap_resume)begin fault<=0;bubble_count<=0;end
+            end
+            // Older writeback drains before host handler servicing.
             for(i=0;i<2;i=i+1)begin
                 if(load_valid[i][0] && load_rd[i][0]!=0)r[load_rd[i][0]]<=load_data[i];
                 if(low_valid[i][0] && low_rd[i][0]!=0)r[low_rd[i][0]]<=low_data[i][0];
@@ -236,7 +247,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
             if(!halted && !fault)begin
                 if(bubble_count!=0)begin bubble_count<=bubble_count-1;cycle<=cycle+1;end
                 else if(bundle_valid)begin
-                    if(decode_fault || bundle_fault)fault<=1;
+                    if(decode_fault || bundle_fault)begin
+                        fault<=1;fault_pc<=pc;fault_cycle<=cycle;fault_cause<=bundle_fault?3'd2:3'd1;
+                        if(pipeline_busy)cycle<=cycle+1;
+                    end
                     else begin
                         for(i=0;i<2;i=i+1)begin
                             if(memory_active[i] && memory_load[i])load_valid[i][1]<=1;
