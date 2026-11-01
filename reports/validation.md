@@ -1,8 +1,8 @@
-# Validation — 0.7.0
+# Validation — 0.8.0
 
-All nineteen acceptance stages passed; the complete platform is still unfinished.
+All twenty-one acceptance stages passed; the complete platform is still unfinished.
 
-- **61 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests, eight fault-handling tests, two call-frame tests and ten linkage tests. These include deterministic randomized programs and 10,000 malformed binary inputs.
+- **62 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests, eight fault-handling tests, two call-frame tests ten linkage tests and one arithmetic-fault test. These include deterministic randomized programs and 10,000 malformed binary inputs.
 - **184 C/Rust comparisons** against an independent integer oracle, using both the cycle model and independent interpreter.
 - **17 earlier integer-engine RTL programs**, comparing all 64 final registers and exact issue timing.
 - **46 fetched-core RTL differential programs** plus **four terminal-fault tests**. The smaller configuration compares all registers, all 1 KiB of initialized local memory, exact issue cycles/PCs and total cycles. One default-capacity run fills all 32,768 instruction words and accesses the final 64-bit local word at byte offset 524280.
@@ -75,7 +75,7 @@ Calls are opt-in software lowering through ordinary branches and a legal-continu
   existing compile-calls path exactly. Sixteen rejections cover unresolved/strong
   duplicate definitions, mismatched function/global types and conventions,
   incompatible input layouts, unsupported aggregate call attributes/operand
-  bundles/division, frontend failure, unsupported memory profile and overlapping
+  bundles/floating-point, frontend failure, unsupported memory profile and overlapping
   output paths. Failed semantic builds preserve prior artifact sets and remove
   temporary files.
 - **12** linked programs execute on fetched RTL, comparing all 64 registers,
@@ -91,3 +91,22 @@ STRATA scheduling/allocation, and emit a whole-program code object. Independent
 native-call function objects, archives, native frontend targets and the broader
 platform gates remain unfinished. No RTL logic changed; earlier synthesis
 reports still characterize that same logic, without physical FPGA claims.
+
+
+## Scalar software division/remainder
+
+760 independent Python-integer oracle comparisons cover `udiv/urem/sdiv/srem`
+at 8/16/32/64 bits plus unsigned 1-bit operations, narrow zero extension, signed
+minimum values and sign combinations, high-bit unsigned divisors and seeded
+random inputs. Both evaluators agree on normal-path cycle counts; sampled inputs
+for each emitted operation/width have identical timing. C and Rust frontend
+programs and both resident/spill-all live-value strategies pass. Ten CLI fault
+executions reject generated zero-divisor and signed-quotient-overflow cases.
+
+Eighteen division/remainder programs match fetched RTL on results, all 64
+registers, all 1 KiB of local memory including frames, every issue PC/cycle and
+total cycles. A Rust integration test compares five generated arithmetic-fault
+cases across both software engines and RTL, including saved PC/cause/issue/drain
+cycles, all registers and all local memory. No hardware or ISA changes were
+required; division is compiler-emitted scalar code. This is not native divide
+hardware, Rust panic-library support or a source undefined-behavior sanitizer.

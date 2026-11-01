@@ -1,0 +1,144 @@
+{
+  "result": "pass",
+  "oracle_comparisons": 760,
+  "fault_executions": 10,
+  "records": [
+    {
+      "width": 1,
+      "operation": "udiv",
+      "cycles": 14,
+      "code_bytes": 56,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 1,
+      "operation": "urem",
+      "cycles": 7,
+      "code_bytes": 32,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 8,
+      "operation": "udiv",
+      "cycles": 183,
+      "code_bytes": 252,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 8,
+      "operation": "urem",
+      "cycles": 183,
+      "code_bytes": 252,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 8,
+      "operation": "sdiv",
+      "cycles": 207,
+      "code_bytes": 360,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 8,
+      "operation": "srem",
+      "cycles": 198,
+      "code_bytes": 320,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 16,
+      "operation": "udiv",
+      "cycles": 327,
+      "code_bytes": 252,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 16,
+      "operation": "urem",
+      "cycles": 327,
+      "code_bytes": 252,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 16,
+      "operation": "sdiv",
+      "cycles": 351,
+      "code_bytes": 360,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 16,
+      "operation": "srem",
+      "cycles": 342,
+      "code_bytes": 320,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 32,
+      "operation": "udiv",
+      "cycles": 615,
+      "code_bytes": 256,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 32,
+      "operation": "urem",
+      "cycles": 615,
+      "code_bytes": 256,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 32,
+      "operation": "sdiv",
+      "cycles": 639,
+      "code_bytes": 364,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 32,
+      "operation": "srem",
+      "cycles": 630,
+      "code_bytes": 324,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 64,
+      "operation": "udiv",
+      "cycles": 1177,
+      "code_bytes": 184,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 64,
+      "operation": "urem",
+      "cycles": 1177,
+      "code_bytes": 184,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 64,
+      "operation": "sdiv",
+      "cycles": 1199,
+      "code_bytes": 280,
+      "fixed_normal_path_timing": true
+    },
+    {
+      "width": 64,
+      "operation": "srem",
+      "cycles": 1186,
+      "code_bytes": 220,
+      "fixed_normal_path_timing": true
+    }
+  ],
+  "checks": [
+    "all_supported_integer_widths",
+    "unsigned_high_bit_divisors",
+    "signed_sign_combinations",
+    "minimum_values",
+    "seeded_inputs",
+    "fixed_normal_path_iteration_count",
+    "C_and_Rust_frontends",
+    "resident_and_spilled_live_values",
+    "divide_by_zero_and_signed_overflow_faults"
+  ]
+}

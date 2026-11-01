@@ -4,7 +4,7 @@ from pathlib import Path
 import hashlib,json,shutil,tarfile
 root=Path(__file__).resolve().parents[1]
 reports=root/'reports';reports.mkdir(exist_ok=True)
-for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.json','synthesis-report.json','core-synthesis-report.json','llvm-test-report.json','llvm-rtl-report.json','regalloc-report.json','calls-test-report.json','calls-rtl-report.json','linkage-test-report.json','units-test-report.json','linkage-rtl-report.json']:
+for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.json','synthesis-report.json','core-synthesis-report.json','llvm-test-report.json','llvm-rtl-report.json','regalloc-report.json','calls-test-report.json','calls-rtl-report.json','linkage-test-report.json','units-test-report.json','linkage-rtl-report.json','division-test-report.json','division-rtl-report.json']:
     shutil.copyfile(root/'build'/name,reports/name)
 shutil.copyfile(root/'build/check-v02.log',reports/'check.log')
 acceptance=json.loads((reports/'acceptance-report.json').read_text())

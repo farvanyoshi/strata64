@@ -1,0 +1,104 @@
+{
+  "result": "pass",
+  "programs": 18,
+  "records": [
+    {
+      "case": "udiv-8",
+      "cycles": 185,
+      "code_bytes": 268
+    },
+    {
+      "case": "urem-8",
+      "cycles": 185,
+      "code_bytes": 268
+    },
+    {
+      "case": "sdiv-8",
+      "cycles": 209,
+      "code_bytes": 372
+    },
+    {
+      "case": "srem-8",
+      "cycles": 200,
+      "code_bytes": 332
+    },
+    {
+      "case": "udiv-16",
+      "cycles": 329,
+      "code_bytes": 268
+    },
+    {
+      "case": "urem-16",
+      "cycles": 329,
+      "code_bytes": 268
+    },
+    {
+      "case": "sdiv-16",
+      "cycles": 353,
+      "code_bytes": 372
+    },
+    {
+      "case": "srem-16",
+      "cycles": 344,
+      "code_bytes": 332
+    },
+    {
+      "case": "udiv-32",
+      "cycles": 617,
+      "code_bytes": 272
+    },
+    {
+      "case": "urem-32",
+      "cycles": 617,
+      "code_bytes": 272
+    },
+    {
+      "case": "sdiv-32",
+      "cycles": 641,
+      "code_bytes": 376
+    },
+    {
+      "case": "srem-32",
+      "cycles": 632,
+      "code_bytes": 336
+    },
+    {
+      "case": "udiv-64",
+      "cycles": 1183,
+      "code_bytes": 216
+    },
+    {
+      "case": "urem-64",
+      "cycles": 1183,
+      "code_bytes": 216
+    },
+    {
+      "case": "sdiv-64",
+      "cycles": 1205,
+      "code_bytes": 312
+    },
+    {
+      "case": "srem-64",
+      "cycles": 1192,
+      "code_bytes": 252
+    },
+    {
+      "case": "C-live",
+      "cycles": 1242,
+      "code_bytes": 424
+    },
+    {
+      "case": "Rust",
+      "cycles": 2386,
+      "code_bytes": 492
+    }
+  ],
+  "checks": [
+    "result_oracles",
+    "all_registers",
+    "all_local_memory_including_stack",
+    "exact_issue_PC_cycles_and_total",
+    "all_four_operations_and_widths",
+    "C_and_Rust_frontends"
+  ]
+}
