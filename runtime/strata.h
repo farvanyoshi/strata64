@@ -3,7 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 /* Backend-owned, zero-argument layout queries, evaluated in the final inlined
- * entry frame. They are not ordinary external calls or host addresses. */
+ * entry frame (inline mode), or reserved stack window (direct-call mode).
+ * They are not ordinary external calls or host addresses. */
 uint64_t __strata_frame_base(void) __attribute__((const));
 uint64_t __strata_global_end(void) __attribute__((const));
 typedef struct { uint64_t cursor, end; } strata_arena;

@@ -1,6 +1,6 @@
 # LLVM backend increment
 
-Build an LLVM 22 C++ TargetMachine with a custom IR-to-STRATA emission pass. This first out-of-tree backend uses typed, verified LLVM IR, explicit little-endian 64-bit local pointers, aligned single-function frames and conservative stack spilling. Direct calls are force-inlined after recursion/indirect-call checks; this is not a general call ABI, SelectionDAG/GlobalISel port or MC object writer.
+Build an LLVM 22 C++ TargetMachine with a custom IR-to-STRATA emission pass. This first out-of-tree backend uses typed, verified LLVM IR, explicit little-endian 64-bit local pointers, aligned single-function frames and conservative stack spilling. In the default compile-llvm path, direct calls are force-inlined after recursion/indirect-call checks; this is not a general call ABI, SelectionDAG/GlobalISel port or MC object writer.
 
 Supported initial scope: scalar i1/i8/i16/i32/i64 and local pointers; branches/PHIs; integer arithmetic/logic/compare/casts/select; constant allocas; typed load/store and GEP. Integer/array/struct globals, memcpy/memmove/memset, bit counts and integer min/max intrinsics are implemented. Unaligned accesses lower bytewise; signed operations explicitly extend canonical low-bit representations. Variable division, floating/vector, atomic/EH, dynamic alloca, general external calls and custom Rust target libraries must fail explicitly rather than fall back to host behavior.
 
@@ -27,7 +27,7 @@ The runtime layout queries `__strata_global_end` and `__strata_frame_base` are r
 
 `test_llvm_rtl.py` executes thirteen emitted programs via actual hardware instruction loading/fetch, comparing results, all registers, initialized local bytes and exact issue PC/cycles on small and default-capacity cores.
 
-Next: a general call/return ABI with global register allocation and stack frames across real calls; MachineInstr-based instruction selection/scheduling and MC/relocations; custom Clang/Rust targets and core libraries; then vectorization, modulo scheduling, PGO, global-memory placement and install-time STRATA-IR. Cross-block spill lowering is still conservative; block-local allocation reduces traffic without claiming global scheduling quality.
+Next: global register allocation and native call/return ISA/metadata integration; MachineInstr-based instruction selection/scheduling and MC/relocations; custom Clang/Rust targets and core libraries; then vectorization, modulo scheduling, PGO, global-memory placement and install-time STRATA-IR. Cross-block spill lowering is still conservative; block-local allocation reduces traffic without claiming global scheduling quality.
 
 ## Block-local allocation increment
 
@@ -36,3 +36,12 @@ Reserve r32..r59 for scalar values whose every use is a later non-PHI instructio
 The standalone driver accepts --spill-all for an independent baseline strategy; emitted assembly identifies the selected allocator and home/spill counts. Compare semantic results and externally visible memory, not compiler-private frame bytes or scratch registers between strategies. RTL must still match every register/byte and issue event for each individual emitted executable.
 
 The register pool is static in the implemented profiles, which do not emit rotating-loop instructions. Any future rotating-register target requires a rotation-aware allocator rather than reusing this assumption. All supported calls currently inline; emitted memory intrinsics use disjoint scratch registers.
+
+
+## Optional direct-call ABI
+
+Version 0.6 adds `compile-calls`/`--calls`, skipping forced inlining and emitting all reachable function bodies. Each prologue saves caller SP and continuation ID before storing arguments, and each epilogue restores them before explicit return dispatch. The allocator treats non-intrinsic calls as clobber boundaries: same-block values whose lifetimes span a call must spill. All argument operands are copied before transferring control; callee result placement occurs after continuation entry. Layout-query and memory/bit intrinsics retain their dedicated lowering.
+
+A reserved stack window protects arena memory from later frames. In direct-call mode the frame-boundary query returns the stack floor; the old inline mode's exact frame-base meaning is unchanged. Static per-function size and dynamic available-stack checks both apply. Global initialization precedes the entry function label, so recursive entry bypasses boot initialization. Labels are generated from function IDs and call-site IDs, not source names.
+
+This software ABI does not add native call opcodes, arbitrary computed branches, linker relocations or a verifier proof of call nesting. All emitted branch targets and timing still pass ordinary binary verification. Indirect, unresolved, exceptional, musttail and unsupported aggregate/variadic calls are rejected. See calls.md for the full boundary.

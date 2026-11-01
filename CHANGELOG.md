@@ -1,5 +1,12 @@
 # Changes
 
+## 0.6.0 — 2026-11-01
+
+- Add compile-calls and standalone --calls for real direct scalar calls, checked per-call frames and explicit continuation dispatch over existing branches. Preserve inline mode.
+- Spill caller values live across calls; isolate dynamic stack from arena memory and initialize globals only once. Support bounded recursion, narrow/pointer returns, zero to eight scalar arguments and host retry within callees.
+- Validate software/RTL call and stack-overflow contexts; reject unsupported indirect/external/musttail calls. Native call opcodes and object linkage remain future work.
+
+
 ## 0.5.0 — 2026-11-01
 
 - Allocate block-local SSA intervals in r32..r59 with safe last-use reuse; preserve conservative spilling for PHIs, cross-block values and register pressure.

@@ -1,4 +1,4 @@
-# Implementation status — version 0.5
+# Implementation status — version 0.6
 
 **The complete platform remains unfinished.** This increment adds an independent scalar interpreter, a fetched memory/multiply RTL core, profile-bound loading and hardware image export. No full-ISA or FPGA-board completion gate is claimed.
 
@@ -8,8 +8,8 @@
 | Software reference | Independent Rust interpreter and cycle/event model covering all 48 enabled scalar instructions; cross-checks of values, poison, predicates, local bytes, issue timing, waits and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
 | Assembler/container | Labels/bundles/extensions, disassembly, private ELF64 with bound target ID/fingerprint, exact-byte load verification, target-checked hexadecimal image plus manifest | Relocatable objects/relocations, general linker/debugger, indirect-target metadata, staged executable regions and physical host loader transport |
 | Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists and code capacities | Call/return quiet points, rotating/indirect paths, DMA lifetimes, full speculation provenance/security rules |
-| Compiler | Registered LLVM 22 TargetMachine prototype, typed scalar memory/GEP/casts/globals, checked layout, block-local r32..r59 allocation, conservative CFG/PHI/pressure spills, forced direct-call inlining; legacy text bridge retained | General call ABI, global/rotating allocation, MachineInstr/SelectionDAG or GlobalISel, MC objects/relocations, native frontend/core targets, vectorization, modulo scheduling, PGO and memory planning |
-| Runtime | Compiled global/frame initialization, bounded local arena, copy/fill/move helpers, software host trap service | General stack/call runtime, division helpers, global/shared allocation, standard libraries, instruction-level traps/mailboxes and native Rust target/core |
+| Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; block-local allocation; opt-in direct-call ABI with checked frames, caller-live spills and bounded recursion; legacy inlining preserved | Native call ISA/metadata, indirect/external/variadic/aggregate/EH calls, global/rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
+| Runtime | One-time globals, isolated checked call stack, continuation dispatcher, bounded local arena/memory helpers and host trap service | Division helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
 | RTL | Fetched 2M/2I/1B single-context core, synchronous banked instruction SRAM, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, terminal fault cancellation and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/cache hardware, branch preparation, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
@@ -28,7 +28,7 @@
 
 1. Finish the full normative ISA supplement: remaining encodings, FP contract, rotation, global ordering, DMA/cache, and instruction-level handler/interrupt rules.
 2. Expand both reference evaluators and the verifier together by feature profile; implement explicit memory hierarchy and instruction-level trap behavior.
-3. Extend the LLVM TargetMachine prototype with a general call/return ABI, efficient allocation/MachineInstr codegen, MC output and native frontend/core-library support.
+3. Extend the LLVM TargetMachine prototype with native call/return ISA/metadata, global allocation/MachineInstr codegen, MC output and native frontend/core-library support.
 4. Add X/F/vector, speculative/async/DMA/cache hardware and branch preparation to the fetched scalar core, with differential tests for each feature.
 5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
 6. Map register/SRAM ports and arithmetic to a selected FPGA, measure device resources, close timing and test the physical board.
@@ -50,3 +50,8 @@ Validation adds 76 independent comparisons, 13 rejection cases and eleven fetche
 ## Block-local allocation increment
 
 Version 0.5 assigns r32..r59 to same-block SSA intervals and safely reuses homes after last use. Arguments, PHIs/back-edges, cross-block uses and pressure overflow retain frame slots. The spill-all baseline remains selectable in the standalone driver. Validation adds 84 independent comparisons across both allocation strategies and both evaluators, seeded arithmetic graphs, distinct 80-load pressure and self-loop PHIs. Thirteen typed programs now execute on fetched RTL. Measurements are per-input simulator results, not broad performance or FPGA clock claims. General calls and global/rotating allocation remain unfinished.
+
+
+## Direct-call ABI increment
+
+Version 0.6 adds opt-in `compile-calls`: multiple emitted functions, explicit continuation returns, caller-clobber-aware local allocation, per-call stack frames, narrow/pointer/void results, up to eight scalar arguments, and bounded direct/mutual recursion. Heap and stack are disjoint, globals initialize only at boot, and a fault inside a callee can resume through the saved return chain. Validation adds 50 result-oracle comparisons, three call rejection cases, ten fetched-RTL programs and two Rust context/overflow tests. Full native-call instruction support, object linkage and call-nesting proof remain future work; this is an explicit-branch software ABI.

@@ -33,3 +33,9 @@ All fourteen acceptance stages passed for v0.5, including 84 allocator compariso
 ## Direct call ABI increment
 
 Implement opt-in compile-calls using explicit branches and a legal-continuation dispatcher. Preserve caller live values via spills, allocate checked per-call frames, initialize globals once, and isolate heap from the dynamic stack. Validate nested calls, recursion/overflow, pointer arguments and caller-live values in both evaluators and fetched RTL. Preserve legacy force-inlining mode. Commit contract, implementation and validation milestones separately.
+
+Direct-call implementation and targeted tests pass: 48 oracle comparisons, three rejections, nine fetched-RTL call programs, model/RTL overflow-state equality and host retry inside a callee. Native call opcodes and call-nesting certification remain outside this software ABI. Final full-suite validation and report refresh follow.
+
+Final direct-call coverage includes void/narrow/pointer returns, zero/eight arguments, nested/mutual recursion and live caller data: 50 oracle comparisons, three rejections, ten fetched-RTL successes, plus software/RTL overflow equality and host retry tests.
+
+Final v0.6 validation: all sixteen stages passed; 51 Rust tests, 50 direct-call comparisons, three rejection cases and ten fetched-RTL call programs. Both stack overflow and repaired callee return chains match RTL and independent software state. Native call ISA/linkage and indirect calls remain unfinished.

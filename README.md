@@ -1,6 +1,6 @@
 # STRATA-64 experimental implementation
 
-Version 0.5 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.6 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
@@ -117,3 +117,20 @@ See [docs/backend.md](docs/backend.md) for ABI and remaining backend work.
 The typed backend now reuses registers for values confined to a basic block. It excludes PHI operands (including self-loop edges) and all uses outside that block. Scratch registers remain separate. The standalone `build/strata-llc input.ll entry output.s local_bytes --spill-all` retains the previous strategy as a reference; omit the flag for block-local allocation. Assembly headers identify strategy, frame size and numbers of SSA homes/spills; home counts describe SSA values, not simultaneous physical registers.
 
 `scripts/test_regalloc.py` compares both strategies in both evaluators against independent scalar/memory oracles, including seeded dataflow graphs and 80 live distinct loads. `reports/regalloc-report.json` lists exact input arguments, cycles, local-memory traffic, code bytes and frame bytes. Compiler-private frames and scratch registers may differ across strategies; each emitted executable must independently match RTL exactly. This remains a local allocator, not whole-function liveness, coalescing or modulo/rotating allocation.
+
+
+## Direct scalar calls (0.6)
+
+```sh
+make backend
+cargo run --offline -- compile-calls examples/memory_kernel.c kernel build/calls.elf --profile rtl-scalar-core-test
+cargo run --offline -- run build/calls.elf --arg 128 --arg 10
+# r8=388, with a real call to mix rather than forced inlining
+make check-calls
+```
+
+`compile-calls` is opt-in; `compile-llvm` retains forced inlining. The standalone backend accepts `--calls` and optionally `--spill-all`. Direct calls use r8..r15 for scalar arguments, r8 for results, checked per-call frames under r7, and explicit branches plus a continuation-ID dispatcher. Callee-clobbered values live across calls spill in the caller frame. Nested and mutually recursive scalar calls work within stack capacity. Globals initialize once, including when the entry function recursively calls itself.
+
+The upper half of local memory is reserved for the stack (raised/aligned above globals if necessary). In this ABI, `__strata_frame_base()` returns that reserved floor, so the arena cannot overlap future callee frames. Prologues check capacity before changing r7; overflow becomes a data-access fault through an explicit invalid load. The old inline ABI still returns its final entry frame base from that query. External pointers must respect the chosen ABI's reserved regions; legitimate caller-owned objects can be passed to callees.
+
+These are real direct calls in a software ABI over existing branch instructions. Native b-register call/return opcodes, indirect/external/variadic/aggregate/exceptional/musttail calls, MC/object linkage and verified call nesting remain unfinished. Return dispatch is linear in the number of call sites. `cargo test` includes call-frame tests requiring the built backend and Icarus; `make check` builds the backend first. See [docs/calls.md](docs/calls.md).
