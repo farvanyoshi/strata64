@@ -59,6 +59,9 @@ pub struct Interpreter {
     pub issued: u64,
     pub operations: u64,
     pub memory_bytes: u64,
+    pub fault: Option<crate::fault::Fault>,
+    saved_program: Vec<u32>,
+    ready_until: u64,
     pub issues: Vec<(u64, usize)>,
     options: Options,
     act: Vec<Record>,
@@ -153,6 +156,9 @@ impl Interpreter {
             issued: 0,
             operations: 0,
             memory_bytes: 0,
+            fault: None,
+            saved_program: vec![],
+            ready_until: 0,
             issues: vec![],
             options,
             act: vec![],
@@ -187,11 +193,60 @@ impl Interpreter {
         }
     }
     pub fn run(&mut self, words: &[u32]) -> Result<()> {
+        if self.fault.is_some() {
+            return Err("saved fault requires service and resume".into());
+        }
+        verify::verify(words)?;
+        self.saved_program = words.to_vec();
+        self.drive(words, 0)
+    }
+    pub fn service_fault(&mut self, handler: impl FnOnce(&mut Self)) -> Result<()> {
+        if self.fault.is_none() {
+            return Err("no saved fault".into());
+        }
+        handler(self);
+        Ok(())
+    }
+    pub fn resume(&mut self, words: &[u32]) -> Result<()> {
+        if words != self.saved_program {
+            return Err("restart requires identical verified executable".into());
+        }
+        verify::verify(words)?;
+        let fault = self.fault.take().ok_or("no saved fault")?;
+        self.drive(words, fault.pc)
+    }
+    fn drive(&mut self, words: &[u32], entry: usize) -> Result<()> {
+        let result = self.execute(words, entry);
+        if let Err(reason) = &result {
+            if crate::fault::architectural(reason) {
+                let pc = self.issues.last().map(|t| t.1).unwrap_or(entry);
+                let issue_cycle = self.cycle;
+                self.cycle = self.cycle.max(self.ready_until);
+                if let Some((at, stores)) = self.publication.take() {
+                    self.cycle = self.cycle.max(at);
+                    for (a, v) in stores {
+                        self.store(a, &v);
+                    }
+                }
+                self.fault = Some(crate::fault::Fault {
+                    pc,
+                    reason: reason
+                        .strip_prefix(&format!("pc {pc}: "))
+                        .unwrap_or(reason)
+                        .to_string(),
+                    issue_cycle,
+                    ready_cycle: self.cycle,
+                });
+            }
+        }
+        result
+    }
+    fn execute(&mut self, words: &[u32], entry: usize) -> Result<()> {
         let program = verify::verify(words)?;
         let indices: BTreeMap<_, _> = program.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
         self.r[0] = 0;
         self.poison[0] = false;
-        let mut block = 0;
+        let mut block = *indices.get(&entry).ok_or("invalid restart PC")?;
         loop {
             let bundle = &program[block];
             self.issues.push((self.cycle, bundle.pc));
@@ -200,6 +255,7 @@ impl Interpreter {
             let mut next = Some(block + 1);
             let mut duration = 1;
             let mut memory_bytes = 0;
+            let mut ready = self.cycle;
             for inst in &bundle.insts {
                 if !self.p[inst.qp as usize] {
                     continue;
@@ -416,6 +472,7 @@ impl Interpreter {
                     name => return Err(format!("interpreter does not support {name}")),
                 }
                 if let Some((value, poison)) = result {
+                    ready = ready.max(self.cycle + inst.op.latency);
                     changes.push(Change::Register(inst.rd, value, poison));
                 }
             }
@@ -431,6 +488,7 @@ impl Interpreter {
                 .checked_add(duration)
                 .filter(|end| *end <= self.options.max_cycles)
                 .ok_or("cycle limit exceeded")?;
+            self.ready_until = self.ready_until.max(ready);
             for change in changes {
                 match change {
                     Change::Register(register, value, poison) if register != 0 => {

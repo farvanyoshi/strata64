@@ -65,6 +65,8 @@ pub struct Machine {
     pub issued: u64,
     pub operations: u64,
     pub memory_bytes: u64,
+    pub fault: Option<crate::fault::Fault>,
+    saved_program: Vec<u32>,
     pending: Vec<Pending>,
     tags: [Option<Tag>; 16],
     act: Vec<Alias>,
@@ -86,6 +88,8 @@ impl Machine {
             issued: 0,
             operations: 0,
             memory_bytes: 0,
+            fault: None,
+            saved_program: vec![],
             pending: vec![],
             tags: std::array::from_fn(|_| None),
             act: vec![],
@@ -169,11 +173,60 @@ impl Machine {
         Ok(())
     }
     pub fn run(&mut self, words: &[u32]) -> Result<()> {
+        if self.fault.is_some() {
+            return Err("saved fault requires service and resume".into());
+        }
+        verify::verify(words)?;
+        self.saved_program = words.to_vec();
+        self.drive(words, 0)
+    }
+    pub fn service_fault(&mut self, handler: impl FnOnce(&mut Self)) -> Result<()> {
+        if self.fault.is_none() {
+            return Err("no saved fault".into());
+        }
+        handler(self);
+        Ok(())
+    }
+    pub fn resume(&mut self, words: &[u32]) -> Result<()> {
+        if words != self.saved_program {
+            return Err("restart requires identical verified executable".into());
+        }
+        verify::verify(words)?;
+        let fault = self.fault.take().ok_or("no saved fault")?;
+        self.drive(words, fault.pc)
+    }
+    fn drive(&mut self, words: &[u32], entry: usize) -> Result<()> {
+        let result = self.execute(words, entry);
+        if let Err(reason) = &result {
+            if crate::fault::architectural(reason) {
+                let pc = self.trace.last().map(|t| t.pc).unwrap_or(entry);
+                let issue_cycle = self.cycle;
+                let at = self
+                    .pending
+                    .iter()
+                    .map(|p| p.at)
+                    .max()
+                    .unwrap_or(self.cycle);
+                self.advance(at.saturating_sub(self.cycle), pc)?;
+                self.fault = Some(crate::fault::Fault {
+                    pc,
+                    reason: reason
+                        .strip_prefix(&format!("pc {pc}: "))
+                        .unwrap_or(reason)
+                        .to_string(),
+                    issue_cycle,
+                    ready_cycle: self.cycle,
+                });
+            }
+        }
+        result
+    }
+    fn execute(&mut self, words: &[u32], entry: usize) -> Result<()> {
         let bundles = verify::verify(words)?;
         self.r[0] = 0;
         self.poison[0] = false;
         let map: BTreeMap<_, _> = bundles.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
-        let mut n = 0;
+        let mut n = *map.get(&entry).ok_or("invalid restart PC")?;
         loop {
             let b = &bundles[n];
             self.trace.push(Trace {
