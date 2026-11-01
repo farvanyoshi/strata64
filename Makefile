@@ -1,4 +1,4 @@
-.PHONY: check build backend check-llvm check-calls check-linkage synth synth-core demo clean
+.PHONY: check build backend check-llvm check-calls check-linkage check-arithmetic synth synth-core demo clean
 build:
 	cargo build --offline
 backend:
@@ -16,6 +16,10 @@ check-linkage: backend
 	python3 scripts/test_units.py
 	python3 scripts/test_linkage_rtl.py
 	cargo test --offline --test linkage
+check-arithmetic: backend
+	python3 scripts/test_division.py
+	python3 scripts/test_division_rtl.py
+	cargo test --offline --test arithmetic
 check:
 	python3 scripts/check.py
 synth:

@@ -1,6 +1,6 @@
 # STRATA-64 experimental implementation
 
-Version 0.7 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.8 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
@@ -104,7 +104,7 @@ cargo run --offline -- interpret build/arena.elf --arg 16 --arg 8
 # r8=112
 ```
 
-`compile-llvm` accepts `.c`, `.rs` and verified textual `.ll`. C uses Clang's RV64 compatibility frontend to obtain scalar LP64 IR; Rust uses the installed host frontend with compatible scalar layout. The backend checks supported memory-type sizes/alignments and selects its own STRATA data layout. This does not install native STRATA Clang/rustc targets. Unsupported IR fails explicitly. Direct calls must inline; recursion, indirect/external calls, vector/FP, division, atomics/EH and dynamic allocas remain unsupported. The registered TargetMachine is built into our driver; stock `llc` is unchanged. There is no LLVM MC object writer or native call/return ABI yet. Rust-side code objects and the opt-in explicit-branch call ABI are described below.
+`compile-llvm` accepts `.c`, `.rs` and verified textual `.ll`. C uses Clang's RV64 compatibility frontend to obtain scalar LP64 IR; Rust uses the installed host frontend with compatible scalar layout. The backend checks supported memory-type sizes/alignments and selects its own STRATA data layout. This does not install native STRATA Clang/rustc targets. Unsupported IR fails explicitly. Direct calls must inline; recursion, indirect/external calls, vector/FP, atomics/EH and dynamic allocas remain unsupported. The registered TargetMachine is built into our driver; stock `llc` is unchanged. There is no LLVM MC object writer or native call/return ABI yet. Rust-side code objects and the opt-in explicit-branch call ABI are described below.
 
 Block-local scalar values use last-use-based homes in r32..r59. Arguments, PHIs, cross-block/back-edge values and pressure overflow still use eight-byte frame slots. No general parity with an optimized compiler is claimed. r7 reserves a downward frame below local-store capacity, global objects start at offset 32, and pointer arguments must not alias reserved globals/frame storage. Use `runtime/strata.h` for a local arena bounded by backend layout queries. There is no shared/global allocator, deallocation, standard library or Rust target core library.
 
@@ -179,3 +179,30 @@ STRATA per-function object emission, a shared native return ABI, LLVM MC, archiv
 data/pointer relocations and dynamic linking remain unfinished. The code-object
 format intentionally accepts only its documented canonical layout. See
 [docs/linkage.md](docs/linkage.md) for the contract and standalone backend command.
+
+
+## Scalar division and remainder (0.8)
+
+```sh
+cargo run --offline -- compile-calls examples/division.c kernel build/division.elf --profile rtl-scalar-core-test
+cargo run --offline -- run build/division.elf --arg 17 --arg 3
+# r8=67
+make check-arithmetic
+```
+
+The typed backend supports LLVM `udiv`, `urem`, `sdiv` and `srem` on its scalar
+integer types. Remaining variable operations lower to fixed-iteration restoring
+arithmetic using existing scalar instructions; each iteration consumes one input
+bit, with explicit quotient/remainder sign correction. There is no hardware
+divider or new opcode. Tests compare all four operations at 8/16/32/64 bits and
+unsigned 1-bit cases; C and Rust frontends and resident/spilled live values are
+covered. Rust divisors must be proven nonzero or supplied with a supported panic
+implementation; this increment does not add Rust panic libraries.
+
+Emitted sequences check zero divisors and signed quotient overflow through an
+explicit invalid local load, producing the existing saved data fault. LLVM may
+optimize away undefined operations before emission, so this does not promise
+trapping for all source-language undefined behavior. Success-path timing is fixed
+for a given emitted operation/width; broader constant-time or side-channel claims
+are not established. The legacy Rust text bridge still has its original limited
+operator set. See [docs/arithmetic.md](docs/arithmetic.md).

@@ -1,4 +1,4 @@
-# Implementation status — version 0.7
+# Implementation status — version 0.8
 
 **The complete platform remains unfinished.** The scalar foundation includes independent evaluators, fetched RTL, checked calls, canonical code objects and separate C/Rust/IR translation units. No full-ISA or FPGA-board completion gate is claimed.
 
@@ -9,7 +9,7 @@
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check relocations, verified code linking/maps, target-bound executables/images | Data/pointer relocations, archives/general linker/debugger, indirect-target metadata, staged executable regions and physical host loader transport |
 | Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists and code capacities | Call/return quiet points, rotating/indirect paths, DMA lifetimes, full speculation provenance/security rules |
 | Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; block-local allocation; opt-in direct-call ABI with checked frames, caller-live spills and bounded recursion; legacy inlining preserved; checked LLVM linkage of C/Rust/IR units | Native call ISA/metadata, indirect/unresolved/variadic/aggregate/EH calls, global/rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
-| Runtime | One-time globals, isolated checked call stack, continuation dispatcher, bounded local arena/memory helpers and host trap service | Division helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
+| Runtime | One-time globals, isolated checked call stack, continuation dispatcher, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
 | RTL | Fetched 2M/2I/1B single-context core, synchronous banked instruction SRAM, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, terminal fault cancellation and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/cache hardware, branch preparation, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
@@ -82,3 +82,21 @@ Version 0.6 adds opt-in `compile-calls`: multiple emitted functions, explicit co
 Next work remains the full ISA supplement and feature expansion, native call/
 return metadata, global allocation/MachineInstr/MC, executable staging, full
 memory hardware, threading/multicore and device-specific FPGA implementation.
+
+
+## Arithmetic increment (0.8)
+
+The typed backend now lowers scalar unsigned/signed division and remainder to
+existing instructions, with fixed per-width iterations, truncation toward zero
+and dividend-signed remainders. Generated checks use the existing data-fault
+boundary for zero divisors and signed quotient overflow. No ISA/profile encoding
+or RTL divider was added. The legacy text bridge remains unchanged.
+
+760 independent result comparisons, ten CLI fault executions and eighteen
+fetched-RTL programs cover supported widths, all sign combinations, high-bit
+unsigned divisors, narrow/minimum values, C/Rust and register/spill preservation.
+A Rust regression additionally compares saved PC/cause/issue/drain cycles, every
+register and all test local memory across both evaluators and RTL in five emitted
+arithmetic-fault cases. This brings the full suite to 21 acceptance stages and 62
+Rust integration tests. Native LLVM/MC, native calls, vector/FP and the remaining
+platform gates are still unfinished.

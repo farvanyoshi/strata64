@@ -2,7 +2,7 @@
 
 Build an LLVM 22 C++ TargetMachine with a custom IR-to-STRATA emission pass. This first out-of-tree backend uses typed, verified LLVM IR, explicit little-endian 64-bit local pointers, aligned single-function frames and conservative stack spilling. In the default compile-llvm path, direct calls are force-inlined after recursion/indirect-call checks; this is not a general call ABI, SelectionDAG/GlobalISel port or MC object writer.
 
-Supported initial scope: scalar i1/i8/i16/i32/i64 and local pointers; branches/PHIs; integer arithmetic/logic/compare/casts/select; constant allocas; typed load/store and GEP. Integer/array/struct globals, memcpy/memmove/memset, bit counts and integer min/max intrinsics are implemented. Unaligned accesses lower bytewise; signed operations explicitly extend canonical low-bit representations. Variable division, floating/vector, atomic/EH, dynamic alloca, general external calls and custom Rust target libraries must fail explicitly rather than fall back to host behavior.
+Supported initial scope: scalar i1/i8/i16/i32/i64 and local pointers; branches/PHIs; integer arithmetic/logic/compare/casts/select; constant allocas; typed load/store and GEP. Integer/array/struct globals, memcpy/memmove/memset, bit counts and integer min/max intrinsics are implemented. Unaligned accesses lower bytewise; signed operations explicitly extend canonical low-bit representations. Floating/vector, atomic/EH, dynamic alloca, general external calls and custom Rust target libraries must fail explicitly rather than fall back to host behavior.
 
 r7 is the 32-byte-aligned frame pointer/stack pointer, initialized below the selected local-memory capacity. Cross-block/PHI values and pressure overflow get eight-byte frame slots; PHIs stage parallel edge copies in separate slots. Scratch registers are caller-local since all supported calls inline. Arguments enter in r8..r15 and return in r8. Frame and global bounds are checked against local capacity; unsupported input memory layouts are rejected. Frame reservation is an ABI obligation for callers providing pointers; this is not a memory-safe compiler.
 
@@ -72,3 +72,17 @@ The emitted `.o` is one whole-program code object, not separately emitted native
 function objects. The assembler's relocations do not implement an LLVM MC object
 writer, native external-call ABI, archives or data/pointer relocations. See
 linkage.md for supported commands and object format.
+
+
+## Software arithmetic (0.8)
+
+The typed BinaryOperator lowering recognizes unsigned/signed division/remainder.
+For operations surviving LLVM optimization, it emits restoring arithmetic with a
+fixed iteration per source bit and explicit sign correction. Scratch registers
+stay outside the r32..r59 allocation pool; no hidden helper call or caller-clobber
+boundary is introduced. Generated labels are function-local and participate in
+normal object relocation and final binary verification. Zero divisors and signed
+quotient overflow branch to an invalid local load, using the existing data-fault
+ABI. Earlier LLVM undefined/poison transformations can remove an operation, so
+this is an emission contract, not a source-language sanitizer. See arithmetic.md
+for numerical behavior, limits and validation.
