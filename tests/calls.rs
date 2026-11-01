@@ -24,7 +24,9 @@ fn compile(name: &str, source: &str) -> Vec<u32> {
     );
     asm::assemble(&fs::read_to_string(output).unwrap()).unwrap()
 }
+static RTL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn check_rtl_fault(words: &[u32], m: &Machine) {
+    let _guard = RTL_LOCK.lock().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     fs::write(
         root.join("build/core.hex"),
@@ -78,6 +80,63 @@ fn check_rtl_fault(words: &[u32], m: &Machine) {
     }
 }
 
+fn check_rtl_retry(words: &[u32], m: &Machine, f: &strata64::fault::Fault) {
+    let _guard = RTL_LOCK.lock().unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    fs::write(
+        root.join("build/core.hex"),
+        words
+            .iter()
+            .map(|w| format!("{w:08x}\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+    let build = Command::new("iverilog")
+        .current_dir(root)
+        .args([
+            "-g2012",
+            "-Irtl",
+            "-s",
+            "tb_scalar_core",
+            "-Ptb_scalar_core.TRAP_REGISTER=16",
+            "-Ptb_scalar_core.TRAP_VALUE=32",
+            "-o",
+            "build/call-retry-rtl",
+            "rtl/strata_scalar_core.sv",
+            "rtl/strata_scalar_issue.sv",
+            "rtl/tb_scalar_core.sv",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let result = Command::new("vvp")
+        .current_dir(root)
+        .args(["build/call-retry-rtl", "+fault", "+repair"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8(result.stdout).unwrap();
+    assert!(result.status.success(), "{out}");
+    assert!(
+        out.contains(&format!(
+            "TRAP {} {} {}",
+            f.pc, f.issue_cycle, f.ready_cycle
+        )),
+        "{out}"
+    );
+    assert!(out.contains(&format!("CYCLES {}\n", m.cycle)), "{out}");
+    for (n, v) in m.r.iter().enumerate() {
+        assert!(out.contains(&format!("REG {n} {v}\n")), "{out}");
+    }
+    for (n, b) in m.ls.as_chunks::<8>().0.iter().enumerate() {
+        let v = u64::from_le_bytes(*b);
+        assert!(out.contains(&format!("MEM {n} {v}\n")), "{out}");
+    }
+}
+
 #[test]
 fn recursive_stack_exhaustion_faults_before_touching_heap() {
     let words = compile(
@@ -101,23 +160,20 @@ fn recursive_stack_exhaustion_faults_before_touching_heap() {
 fn host_fault_retry_inside_callee_preserves_return_chain() {
     let words = compile(
         "retry",
-        "define i64 @leaf(ptr %p){\n %v=load volatile i64,ptr %p,align 8\n ret i64 %v\n}\ndefine i64 @kernel(i64 %a){\n %p=inttoptr i64 %a to ptr\n %v=call i64 @leaf(ptr %p)\n %r=add i64 %v,1\n ret i64 %r\n}\n",
+        "@value=global i64 41\ndefine i64 @leaf(ptr %p){\n %v=load volatile i64,ptr %p,align 8\n ret i64 %v\n}\ndefine i64 @kernel(){\n %v=call i64 @leaf(ptr inttoptr (i64 1 to ptr))\n %r=add i64 %v,1\n ret i64 %r\n}\n",
     );
     let mut m = Machine::new(Config::default());
     let mut i = Interpreter::new(Options::default());
     m.ls.resize(1024, 0);
     i.ls.resize(1024, 0);
-    m.ls[0] = 41;
-    i.ls[0] = 41;
-    m.r[8] = 1;
-    i.r[8] = 1;
     assert!(m.run(&words).is_err());
     assert!(i.run(&words).is_err());
     assert_eq!(m.fault, i.fault);
     assert!(m.r[7] < 1024);
-    m.service_fault(|m| m.repair_register(16, 0).unwrap())
+    let saved = m.fault.clone().unwrap();
+    m.service_fault(|m| m.repair_register(16, 32).unwrap())
         .unwrap();
-    i.service_fault(|m| m.repair_register(16, 0).unwrap())
+    i.service_fault(|m| m.repair_register(16, 32).unwrap())
         .unwrap();
     m.resume(&words).unwrap();
     i.resume(&words).unwrap();
@@ -125,4 +181,5 @@ fn host_fault_retry_inside_callee_preserves_return_chain() {
     assert_eq!(m.cycle, i.cycle);
     assert_eq!(m.r[8], 42);
     assert_eq!(m.r[7], 1024);
+    check_rtl_retry(&words, &m, &saved);
 }

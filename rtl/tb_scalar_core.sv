@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0;
     wire trap_ready;wire [31:0] fault_pc;wire [63:0] fault_cycle;wire [2:0] fault_cause;
@@ -14,7 +14,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode;
     reg [31:0] word;
     strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES)) dut(
-        .trap_resume(trap_resume),.trap_register_write(trap_register_write),.trap_register(6'd3),.trap_value(64'd0),
+        .trap_resume(trap_resume),.trap_register_write(trap_register_write),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .trap_ready(trap_ready),.fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
         .clk(clk),.reset(reset),.start(start),.program_words(program_words),
         .code_write(code_write),.code_address(code_address),.code_data(code_data),
