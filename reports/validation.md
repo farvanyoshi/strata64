@@ -1,8 +1,8 @@
-# Validation — 0.5.0
+# Validation — 0.6.0
 
-All fourteen acceptance stages passed; the complete platform is still unfinished.
+All sixteen acceptance stages passed; the complete platform is still unfinished.
 
-- **49 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests and eight fault-handling tests. These include deterministic randomized programs and 10,000 malformed binary inputs.
+- **51 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests, eight fault-handling tests and two call-frame tests. These include deterministic randomized programs and 10,000 malformed binary inputs.
 - **184 C/Rust comparisons** against an independent integer oracle, using both the cycle model and independent interpreter.
 - **17 earlier integer-engine RTL programs**, comparing all 64 final registers and exact issue timing.
 - **46 fetched-core RTL differential programs** plus **four terminal-fault tests**. The smaller configuration compares all registers, all 1 KiB of initialized local memory, exact issue cycles/PCs and total cycles. One default-capacity run fills all 32,768 instruction words and accesses the final 64-bit local word at byte offset 524280.
@@ -44,3 +44,10 @@ Selected measurements (same input/profile, including identical boot prefix):
 | Distinct 80-load pressure | 128, 0 | 2390 → 1854 | 5736 → 3592 | 1920 → 864 |
 
 These are simulator measurements for fixed fixtures, not fleet or FPGA speed claims. Register-home counts in regalloc-report.json count assigned SSA values, not concurrent hardware registers. Frame locations and scratch state legitimately differ between allocator strategies. Whole-function allocation, general calls and the full platform remain unfinished. RTL hardware was unchanged in this increment, so previous coarse-synthesis evidence applies.
+
+
+## Direct scalar call ABI
+
+50 independent oracle comparisons cover nested calls, caller-live values, borrowed local pointers, narrow/pointer/void results, zero to eight arguments, heap/stack isolation and bounded direct/mutual recursion. Three unsupported-call cases reject without partial assembly. Ten real-call programs match fetched RTL on results, all registers, initialized local bytes and exact issue PC/cycles. A separate Rust test compares stack-overflow fault context and every register/local word across both evaluators and RTL; another verifies host retry inside a callee returns through the saved chain, including matching RTL saved context, cycles, every register and local word.
+
+Calls are opt-in software lowering through ordinary branches and a legal-continuation dispatcher. No native call opcode or arbitrary indirect branch was added. The verifier checks the resulting CFG/timing, not nesting integrity or memory-safe stack ownership. The upper half of local memory is reserved for checked call frames and excluded from arena allocation. General linkage, native call metadata, indirect/external/aggregate/variadic/EH/musttail calls and the full platform remain unfinished. RTL logic is unchanged; only its testbench fault-context reporting was extended.

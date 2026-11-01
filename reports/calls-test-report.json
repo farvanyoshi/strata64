@@ -1,0 +1,6 @@
+{
+  "result": "pass",
+  "oracle_comparisons": 50,
+  "rejections": 3,
+  "scope": "direct scalar calls; explicit branch continuations and checked stack"
+}

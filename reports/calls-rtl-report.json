@@ -1,0 +1,15 @@
+{
+  "result": "pass",
+  "programs": 10,
+  "checks": [
+    "result_oracles",
+    "all_registers",
+    "initialized_memory",
+    "exact_issue_trace_and_cycles",
+    "nested_calls",
+    "eight_arguments",
+    "caller_locals",
+    "heap_stack_isolation",
+    "recursive_global_initialization"
+  ]
+}
