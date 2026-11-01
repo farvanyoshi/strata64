@@ -75,6 +75,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     reg [31:0] next_pc;
     reg [63:0] duration;
     reg stop_halt, decode_fault;
+    reg [2:0] decoded_cause;
     reg [31:0] w;
     reg [30:0] e;
     reg [63:0] a,b,value,immediate;
@@ -99,7 +100,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
         lane_word[0]=0;lane_word[1]=0;lane_immediate[0]=0;lane_immediate[1]=0;
         branch_word=0;branch_immediate=0;branch_valid=0;
         next_pc=pc+{28'b0,bundle_length};next_predicates=predicates;
-        duration=1;stop_halt=0;decode_fault=0;
+        duration=1;stop_halt=0;decode_fault=0;decoded_cause=6;
         w=0;e=0;a=0;b=0;value=0;immediate=0;packed_immediate=0;
         operation=0;rd=0;ra=0;rb=0;active=0;cond=0;seen_stop=0;
         lane=0;n_ext=0;bit_index=0;
@@ -204,13 +205,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                     default:decode_fault=1;
                 endcase
                 if(memory_active[k])begin
-                    if(a>=64'(LOCAL_BYTES) || (a & ({60'b0,memory_width[k]}-1))!=0)decode_fault=1;
+                    if(a>=64'(LOCAL_BYTES) || (a & ({60'b0,memory_width[k]}-1))!=0)begin decode_fault=1;decoded_cause=1;end
                 end
             end
         end
         if(memory_lanes==2 && (&memory_active) && (|memory_store))begin
             if(memory_address[0]<memory_address[1]+{60'b0,memory_width[1]} &&
-               memory_address[1]<memory_address[0]+{60'b0,memory_width[0]})decode_fault=1;
+               memory_address[1]<memory_address[0]+{60'b0,memory_width[0]})begin decode_fault=1;decoded_cause=1;end
         end
         if(branch_valid)begin
             w=branch_word;operation={w[30:28],w[23:18]};active=predicates[w[27:24]];
@@ -248,7 +249,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                 if(bubble_count!=0)begin bubble_count<=bubble_count-1;cycle<=cycle+1;end
                 else if(bundle_valid)begin
                     if(decode_fault || bundle_fault)begin
-                        fault<=1;fault_pc<=pc;fault_cycle<=cycle;fault_cause<=bundle_fault?3'd2:3'd1;
+                        fault<=1;fault_pc<=pc;fault_cycle<=cycle;fault_cause<=bundle_fault?3'd2:decoded_cause;
                         if(pipeline_busy)cycle<=cycle+1;
                     end
                     else begin

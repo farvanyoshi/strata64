@@ -207,6 +207,20 @@ impl Interpreter {
         handler(self);
         Ok(())
     }
+    pub fn repair_register(&mut self, register: u8, value: u64) -> Result<()> {
+        if self.fault.is_none() {
+            return Err("repair requires a drained saved fault".into());
+        }
+        if register > 63 {
+            return Err("invalid repair register".into());
+        }
+        if register != 0 {
+            self.r[register as usize] = value;
+            self.poison[register as usize] = false;
+            self.act.retain(|record| record.register != register);
+        }
+        Ok(())
+    }
     pub fn resume(&mut self, words: &[u32]) -> Result<()> {
         if words != self.saved_program {
             return Err("restart requires identical verified executable".into());

@@ -19,12 +19,12 @@ fn drain_repair_and_retry_match_without_replaying_stores() {
     assert_eq!(m.r[10], 15);
     assert_eq!(m.r[9], 0);
     m.service_fault(|m| {
-        m.r[3] = 0;
+        m.repair_register(3, 0).unwrap();
         m.ls[0] = 71;
     })
     .unwrap();
     i.service_fault(|m| {
-        m.r[3] = 0;
+        m.repair_register(3, 0).unwrap();
         m.ls[0] = 71;
     })
     .unwrap();
@@ -46,8 +46,10 @@ fn async_tags_and_open_ssb_survive_a_fault() {
     assert!(m.run(&w).is_err());
     assert!(i.run(&w).is_err());
     assert_eq!(m.fault, i.fault);
-    m.service_fault(|m| m.r[3] = 0).unwrap();
-    i.service_fault(|m| m.r[3] = 0).unwrap();
+    m.service_fault(|m| m.repair_register(3, 0).unwrap())
+        .unwrap();
+    i.service_fault(|m| m.repair_register(3, 0).unwrap())
+        .unwrap();
     m.resume(&w).unwrap();
     i.resume(&w).unwrap();
     assert_eq!(m.r, i.r);
@@ -84,61 +86,74 @@ fn fetched_rtl_retries_the_same_bundle_at_the_same_drained_cycle() {
     use std::{fs, path::Path, process::Command};
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     fs::create_dir_all(root.join("build")).unwrap();
-    let w=asm::assemble("{ movi r1 = 3 ; movi r2 = 5 }\n{ movi r3 = 1 ; movi r4 = 99 }\n{ st.lsd [r0] = r4 }\n{ mul r10 = r1, r2 }\n{ ld.lsd r8 = [r3] ; addi r9 = r9, 1 }\n{ nop.n 2 }\n{ halt }").unwrap();
-    let mut m = Machine::new(Config::default());
-    let mut oracle = Interpreter::new(Options::default());
-    assert!(m.run(&w).is_err());
-    assert!(oracle.run(&w).is_err());
-    let f = m.fault.clone().unwrap();
-    assert_eq!(m.fault, oracle.fault);
-    m.service_fault(|m| m.r[3] = 0).unwrap();
-    oracle.service_fault(|m| m.r[3] = 0).unwrap();
-    m.resume(&w).unwrap();
-    oracle.resume(&w).unwrap();
-    assert_eq!(m.r, oracle.r);
-    assert_eq!(m.cycle, oracle.cycle);
-    assert_eq!(m.r[9], 1);
-    fs::write(
-        root.join("build/core.hex"),
-        w.iter().map(|w| format!("{w:08x}\n")).collect::<String>(),
-    )
-    .unwrap();
-    let build = Command::new("iverilog")
-        .current_dir(root)
-        .args([
-            "-g2012",
-            "-Irtl",
-            "-s",
-            "tb_scalar_core",
-            "-o",
-            "build/tb_faults",
-            "rtl/strata_scalar_core.sv",
-            "rtl/strata_scalar_issue.sv",
-            "rtl/tb_scalar_core.sv",
-        ])
-        .output()
+    for pending in [
+        "mul r10 = r1, r2",
+        "mulhu r10 = r1, r2",
+        "mulhs r10 = r1, r2",
+        "ld.lsd r10 = [r0]",
+        "ld.lsd r11 = [r0] ; mulhs r10 = r1, r2",
+    ] {
+        let source="{ movi r1 = 3 ; movi r2 = 5 }\n{ movi r3 = 1 ; movi r4 = 99 }\n{ st.lsd [r0] = r4 }\n{ mul r10 = r1, r2 }\n{ ld.lsd r8 = [r3] ; addi r9 = r9, 1 }\n{ nop.n 2 }\n{ halt }".replace("mul r10 = r1, r2",pending);
+        let w = asm::assemble(&source).unwrap();
+        let mut m = Machine::new(Config::default());
+        let mut oracle = Interpreter::new(Options::default());
+        assert!(m.run(&w).is_err());
+        assert!(oracle.run(&w).is_err());
+        let f = m.fault.clone().unwrap();
+        assert_eq!(m.fault, oracle.fault);
+        m.service_fault(|m| m.repair_register(3, 0).unwrap())
+            .unwrap();
+        oracle
+            .service_fault(|m| m.repair_register(3, 0).unwrap())
+            .unwrap();
+        m.resume(&w).unwrap();
+        oracle.resume(&w).unwrap();
+        assert_eq!(m.r, oracle.r);
+        assert_eq!(m.cycle, oracle.cycle);
+        assert_eq!(m.r[9], 1);
+        fs::write(
+            root.join("build/core.hex"),
+            w.iter().map(|w| format!("{w:08x}\n")).collect::<String>(),
+        )
         .unwrap();
-    assert!(
-        build.status.success(),
-        "{}",
-        String::from_utf8_lossy(&build.stderr)
-    );
-    let result = Command::new("vvp")
-        .current_dir(root)
-        .args(["build/tb_faults", "+fault", "+repair"])
-        .output()
-        .unwrap();
-    let out = String::from_utf8(result.stdout).unwrap();
-    assert!(result.status.success(), "{out}");
-    assert!(
-        out.contains(&format!(
-            "TRAP {} {} {}",
-            f.pc, f.issue_cycle, f.ready_cycle
-        )),
-        "{out}"
-    );
-    assert!(out.contains(&format!("CYCLES {}\n", m.cycle)), "{out}");
-    for (n, v) in m.r.iter().enumerate() {
-        assert!(out.contains(&format!("REG {n} {v}\n")), "{out}");
+        let build = Command::new("iverilog")
+            .current_dir(root)
+            .args([
+                "-g2012",
+                "-Irtl",
+                "-s",
+                "tb_scalar_core",
+                "-o",
+                "build/tb_faults",
+                "rtl/strata_scalar_core.sv",
+                "rtl/strata_scalar_issue.sv",
+                "rtl/tb_scalar_core.sv",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        let result = Command::new("vvp")
+            .current_dir(root)
+            .args(["build/tb_faults", "+fault", "+repair"])
+            .output()
+            .unwrap();
+        let out = String::from_utf8(result.stdout).unwrap();
+        assert!(result.status.success(), "{out}");
+        assert!(
+            out.contains(&format!(
+                "TRAP {} {} {}",
+                f.pc, f.issue_cycle, f.ready_cycle
+            )),
+            "{out}"
+        );
+        assert!(out.contains(&format!("CAUSE {}", f.cause as u8)), "{out}");
+        assert!(out.contains(&format!("CYCLES {}\n", m.cycle)), "{out}");
+        for (n, v) in m.r.iter().enumerate() {
+            assert!(out.contains(&format!("REG {n} {v}\n")), "{out}");
+        }
     }
 }

@@ -16,7 +16,10 @@ pub fn cause(reason: &str) -> Cause {
         Cause::Varint
     } else if reason.contains("deadline") {
         Cause::Deadline
-    } else if reason.contains("address") || reason.contains("local accesses") {
+    } else if reason.contains("address")
+        || reason.contains("local accesses")
+        || reason.contains("overlapping")
+    {
         Cause::Data
     } else {
         Cause::Illegal
