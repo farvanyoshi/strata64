@@ -1,0 +1,7 @@
+# Scalar host-serviced faults
+
+A failed issue cancels every operation in that bundle. Earlier fixed-latency effects drain before the host handler is admitted, including a previous speculative-store commit. Async requests/tags, ACT, open SSB epochs, registers, predicates and memory remain in the machine context. Async completion is not waited for during drain.
+
+Saved context records the syllable PC, cause text, fault issue cycle and handler-ready cycle. A cycle-budget stop or invalid executable is a host/loader error, not an architectural fault. Handler servicing consumes no modeled core cycles. The trusted handler may repair registers/local memory; it must not replace executable bytes. Resume retries the entire saved bundle against the same verified program, without replaying preceding bundles. A second failure creates a new saved fault. A new start/reset remains a separate destructive restart.
+
+Software exposes service_fault(callback) and resume(words). Hardware exposes drained fault readiness, saved cycle/cause, register/local repair ports and trap_resume. Hardware code writes are blocked during a saved fault. Handler entry is explicitly host-serviced: no ISA handler dispatch, eret opcode, privilege system, interrupt mechanism or OS ABI is claimed. Cross-model tests compare the shared local scalar subset; async and speculation preservation are software-only until those units exist in RTL.
