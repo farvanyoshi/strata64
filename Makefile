@@ -1,6 +1,11 @@
-.PHONY: check build synth synth-core demo clean
+.PHONY: check build backend check-llvm synth synth-core demo clean
 build:
 	cargo build --offline
+backend:
+	python3 scripts/build_llvm.py
+check-llvm: backend
+	python3 scripts/test_llvm.py
+	python3 scripts/test_llvm_rtl.py
 check:
 	python3 scripts/check.py
 synth:
@@ -17,4 +22,4 @@ demo: build
 	target/debug/strata run build/sum.elf --arg 100
 clean:
 	cargo clean
-	rm -rf build
+	python3 -c "from pathlib import Path; import shutil; [(shutil.rmtree(p) if p.is_dir() else p.unlink()) for p in Path('build').iterdir() if p.name != 'deps']"

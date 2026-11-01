@@ -9,6 +9,6 @@ candidates=[Path(os.environ.get('LLVM_INCLUDE_DIR','/nonexistent')),Path('/usr/i
 include=next((p for p in candidates if (p/'llvm/Target/TargetMachine.h').exists()),None)
 if include is None:raise SystemExit('LLVM 22 development headers required: install llvm-devel or set LLVM_INCLUDE_DIR. No automatic downloads.')
 (root/'build').mkdir(exist_ok=True)
-command=[os.environ.get('CXX','clang++'),'-std=c++17','-O1','-g','-fno-rtti','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-isystem',str(include),str(root/'backend/strata-llc.cpp'),'-L/usr/lib64/llvm22/lib64','-lLLVM-22','-o',str(root/'build/strata-llc')]
+command=[os.environ.get('CXX','clang++'),'-std=c++17','-O1','-g','-fno-rtti','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-isystem',str(include),str(root/'backend/strata-llc.cpp'),'-L'+os.environ.get('LLVM_LIB_DIR','/usr/lib64/llvm22/lib64'),'-lLLVM-22','-o',str(root/'build/strata-llc')]
 subprocess.run(command,cwd=root,check=True)
 subprocess.run([str(root/'build/strata-llc'),'--version'],check=True)
