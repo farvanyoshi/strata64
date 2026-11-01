@@ -11,6 +11,7 @@
 #include <llvm/IR/Operator.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/IRReader/IRReader.h>
+#include <llvm/Linker/Linker.h>
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Pass.h>
 #include <llvm/Support/FileSystem.h>
@@ -284,10 +285,58 @@ static void validateMemory(Type *t,const DataLayout &input,const DataLayout &tar
  else width(t);
  require(input.getTypeAllocSize(t)==target.getTypeAllocSize(t)&&input.getABITypeAlign(t)==target.getABITypeAlign(t),"input data layout is incompatible with STRATA memory layout");
 }
+static void validateModuleLayout(Module &module) {
+ auto input=module.getDataLayoutStr().empty()?DataLayout(Layout):module.getDataLayout();
+ require(input.isLittleEndian()&&input.getPointerSizeInBits()==64,"input requires little-endian 64-bit pointers");
+ DataLayout target(Layout);
+ require(module.alias_empty()&&module.ifunc_empty(),"global aliases/ifuncs unsupported");
+ for(auto &g:module.globals())validateMemory(g.getValueType(),input,target);
+ for(auto &f:module)for(auto &block:f)for(auto &i:block){
+   if(auto *a=dyn_cast<AllocaInst>(&i))validateMemory(a->getAllocatedType(),input,target);
+   if(auto *l=dyn_cast<LoadInst>(&i))validateMemory(l->getType(),input,target);
+   if(auto *st=dyn_cast<StoreInst>(&i))validateMemory(st->getValueOperand()->getType(),input,target);
+   if(auto *g=dyn_cast<GetElementPtrInst>(&i))validateMemory(g->getSourceElementType(),input,target);
+ }
+ module.setDataLayout(Layout);module.setTargetTriple(Triple("strata64-unknown-none"));
+}
+static std::unique_ptr<Module> readModule(const char *path,LLVMContext &context) {
+ SMDiagnostic diag;auto module=parseIRFile(path,diag,context);
+ if(!module){diag.print("strata-llc",errs());throw std::runtime_error("cannot read LLVM module: "+std::string(path));}
+ require(!verifyModule(*module,&errs()),"invalid LLVM IR: "+std::string(path));
+ validateModuleLayout(*module);
+ return module;
+}
+static void linkModules(int argc,char **argv) {
+ require(argc>=4,"usage: strata-llc --link output.ll input.ll...");
+ LLVMContext context;
+ std::vector<std::unique_ptr<Module>> modules;
+ struct Signature {Type *type;bool function;unsigned convention,addressSpace;};
+ std::map<std::string,Signature> signatures;
+ for(int n=3;n<argc;n++) {
+   auto module=readModule(argv[n],context);
+   for(auto &value:module->global_values()) {
+     if(value.hasLocalLinkage())continue;
+     auto *function=dyn_cast<Function>(&value);
+     Signature signature{value.getValueType(),bool(function),function?function->getCallingConv():0,value.getAddressSpace()};
+     auto name=value.getName().str();auto found=signatures.find(name);
+     if(found!=signatures.end()) {
+       const auto &prior=found->second;
+       require(prior.type==signature.type&&prior.function==signature.function&&prior.convention==signature.convention&&prior.addressSpace==signature.addressSpace,"incompatible external declaration: "+name+" in "+argv[n]);
+     }else signatures[name]=signature;
+   }
+   modules.push_back(std::move(module));
+ }
+ auto linked=std::move(modules.front());Linker linker(*linked);
+ for(size_t n=1;n<modules.size();n++)require(!linker.linkInModule(std::move(modules[n])),"LLVM translation-unit link failed");
+ require(!verifyModule(*linked,&errs()),"invalid linked LLVM module");
+ SmallVector<char,0> bytes;raw_svector_ostream buffer(bytes);linked->print(buffer,nullptr);
+ std::error_code ec;raw_fd_ostream file(argv[2],ec);require(!bool(ec),"cannot open linked output: "+ec.message());file<<StringRef(bytes.data(),bytes.size());file.flush();require(!file.has_error(),"linked LLVM write failed");
+}
 static void validateCalls(Function &f,std::set<Function*> &active,std::set<Function*> &done,bool calls=false){
  if(done.count(&f))return;if(active.count(&f)){require(calls,"recursive calls unsupported");return;}active.insert(&f);
  for(auto &block:f){for(auto &i:block){if(auto *call=dyn_cast<CallBase>(&i)){
    require(!isa<InvokeInst>(call)&&!isa<CallBrInst>(call),"exceptional call unsupported");auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");
+   require(call->getFunctionType()==callee->getFunctionType()&&call->getCallingConv()==callee->getCallingConv(),"incompatible call signature: "+callee->getName().str());
    if(callee->getName()=="__strata_frame_base" || callee->getName()=="__strata_global_end"){require(callee->isDeclaration()&&callee->arg_empty()&&callee->getReturnType()->isIntegerTy(64),"invalid runtime layout intrinsic declaration");continue;}
    if(!callee->isIntrinsic()){require(!callee->isDeclaration(),"unresolved external call: "+callee->getName().str());validateCalls(*callee,active,done,calls);}
  }}}
@@ -295,19 +344,10 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 }
 int main(int argc,char **argv){
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v3\n";return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v4\n";return 0;}
+   if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
    require(argc>=5&&argc<=7,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all] [--calls]");bool spillAll=false,calls=false;for(int n=5;n<argc;n++){std::string flag=argv[n];if(flag=="--spill-all"&&!spillAll)spillAll=true;else if(flag=="--calls"&&!calls)calls=true;else throw std::runtime_error("unknown or duplicate backend flag");}uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
-   LLVMContext context;SMDiagnostic diag;auto module=parseIRFile(argv[1],diag,context);if(!module){diag.print(argv[0],errs());return 1;}require(!verifyModule(*module,&errs()),"invalid LLVM IR");
-   auto input=module->getDataLayoutStr().empty()?DataLayout(Layout):module->getDataLayout();require(input.isLittleEndian()&&input.getPointerSizeInBits()==64,"input requires little-endian 64-bit pointers");
-   DataLayout target(Layout);
-   for(auto &g:module->globals())validateMemory(g.getValueType(),input,target);
-   for(auto &f:*module)for(auto &block:f)for(auto &i:block){
-     if(auto *a=dyn_cast<AllocaInst>(&i))validateMemory(a->getAllocatedType(),input,target);
-     if(auto *l=dyn_cast<LoadInst>(&i))validateMemory(l->getType(),input,target);
-     if(auto *st=dyn_cast<StoreInst>(&i))validateMemory(st->getValueOperand()->getType(),input,target);
-     if(auto *g=dyn_cast<GetElementPtrInst>(&i))validateMemory(g->getSourceElementType(),input,target);
-   }
-   module->setDataLayout(Layout);module->setTargetTriple(Triple("strata64-unknown-none"));auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
+   LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}
    legacy::PassManager prepare;if(!calls)prepare.add(createAlwaysInlinerLegacyPass());prepare.add(createSROAPass());prepare.add(createInstructionCombiningPass());prepare.add(createCFGSimplificationPass());prepare.run(*module);require(!verifyModule(*module,&errs()),"invalid transformed LLVM IR");
    TargetRegistry::RegisterTarget(StrataTarget,"strata64","STRATA-64 experimental scalar","STRATA",[](Triple::ArchType arch){return arch==Triple::UnknownArch;});RegisterTargetMachine<StrataTargetMachine> registration(StrataTarget);

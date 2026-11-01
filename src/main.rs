@@ -13,7 +13,7 @@ fn read(path: &str) -> Result<Vec<u32>> {
     elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile|compile-llvm|compile-calls <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile|compile-llvm|compile-calls <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -28,6 +28,46 @@ fn go() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
     let cmd = a.first().ok_or_else(usage)?;
     match cmd.as_str() {
+        "compile-units" => {
+            if a.len() < 4 {
+                return Err(usage());
+            }
+            let mut inputs = vec![];
+            let mut profile = None;
+            let mut inline = false;
+            let mut n = 3;
+            while n < a.len() {
+                match a[n].as_str() {
+                    "--profile" if profile.is_none() => {
+                        profile = Some(Profile::parse(a.get(n + 1).ok_or_else(usage)?)?);
+                        n += 2;
+                    }
+                    "--inline" if !inline => {
+                        inline = true;
+                        n += 1;
+                    }
+                    flag if flag.starts_with('-') => {
+                        return Err(format!("unknown or duplicate compile-units option {flag}"));
+                    }
+                    _ => {
+                        inputs.push(std::path::PathBuf::from(&a[n]));
+                        n += 1;
+                    }
+                }
+            }
+            let words = strata64::toolchain::compile_units(
+                &inputs,
+                &a[1],
+                Path::new(&a[2]),
+                profile.unwrap_or(Profile::Reference),
+                inline,
+            )?;
+            println!(
+                "compiled, linked and verified {} translation unit(s); {} code bytes",
+                inputs.len(),
+                words * 4
+            );
+        }
         "object" => {
             let profile = selected_profile(&a, 3)?;
             strata64::toolchain::check_outputs(&[a[1].as_ref()], &[a[2].as_ref()])?;
