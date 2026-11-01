@@ -108,9 +108,47 @@ class Emitter {
     for(auto &i:*to){auto *p=dyn_cast<PHINode>(&i);if(!p)break;frameLoad(16,Temps.at(p));frameStore(16,Slots.at(p));}
     emit("br "+Labels.at(to));
   }
+  void divide(BinaryOperator &i,unsigned bits) {
+    const bool signedOp=i.getOpcode()==Instruction::SDiv||i.getOpcode()==Instruction::SRem;
+    const bool remainder=i.getOpcode()==Instruction::URem||i.getOpcode()==Instruction::SRem;
+    auto loop=fresh(),fault=fresh(),done=fresh();
+    if(signedOp){sign(16,bits);sign(17,bits);}
+    emit("cmp.eq p2, p3 = r17, r0");emit("(p2) br "+fault);
+    if(signedOp&&!remainder){
+      constant(19,uint64_t(0)-(uint64_t(1)<<(bits-1)));
+      emit("cmp.eq p2, p3 = r16, r19");constant(20,0);emit("(p2) movi r20 = 1");
+      constant(19,UINT64_MAX);emit("cmp.eq p2, p3 = r17, r19");emit("(p3) movi r20 = 0");
+      emit("cmp.eq p2, p3 = r20, r0");emit("(p3) br "+fault);
+    }
+    constant(22,63);
+    if(signedOp){
+      // Unsigned magnitudes also represent the signed minimum exactly. Retain
+      // dividend sign in r19 and quotient sign in r23, outside loop scratch.
+      emit("sra r19 = r16, r22");emit("sra r20 = r17, r22");emit("xor r23 = r19, r20");
+      emit("xor r16 = r16, r19");emit("sub r16 = r16, r19");
+      emit("xor r17 = r17, r20");emit("sub r17 = r17, r20");
+    }
+    if(bits<64){constant(21,64-bits);emit("shl r16 = r16, r21");}
+    constant(24,0);constant(25,0);constant(26,bits);constant(27,1);
+    label(loop);
+    // Restoring division: compare the trial remainder with an explicit carry
+    // bit, subtract when selected, and append that decision to the quotient.
+    emit("shr r60 = r25, r22");emit("shl r25 = r25, r27");
+    emit("shr r28 = r16, r22");emit("or r25 = r25, r28");emit("shl r16 = r16, r27");
+    emit("cmp.ltu p2, p3 = r25, r17");constant(61,0);emit("(p3) movi r61 = 1");
+    emit("or r60 = r60, r61");emit("cmp.eq p2, p3 = r60, r0");emit("(p3) sub r25 = r25, r17");
+    emit("shl r24 = r24, r27");emit("or r24 = r24, r60");
+    emit("addi r26 = r26, -1");emit("cmp.eq p2, p3 = r26, r0");emit("(p3) br "+loop);
+    emit(std::string("mov r18 = ")+(remainder?"r25":"r24"));
+    if(signedOp){auto signReg=remainder?"r19":"r23";emit(std::string("xor r18 = r18, ")+signReg);emit(std::string("sub r18 = r18, ")+signReg);}
+    emit("br "+done);
+    label(fault);constant(60,uint64_t(-8));emit("ld.lsd r0 = [r60]");idle(3);emit("halt");
+    label(done);put(i);
+  }
   void binary(BinaryOperator &i){
     get(i.getOperand(0),16);get(i.getOperand(1),17);auto n=width(i.getType());std::string op;
     switch(i.getOpcode()){
+      case Instruction::UDiv:case Instruction::SDiv:case Instruction::URem:case Instruction::SRem:divide(i,n);return;
       case Instruction::Add:op="add";break;case Instruction::Sub:op="sub";break;case Instruction::Mul:op="mul";break;
       case Instruction::And:op="and";break;case Instruction::Or:op="or";break;case Instruction::Xor:op="xor";break;
       case Instruction::Shl:op="shl";break;case Instruction::LShr:op="shr";break;case Instruction::AShr:op="sra";sign(16,n);break;
@@ -346,7 +384,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 }
 int main(int argc,char **argv){
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v4\n";return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v5\n";return 0;}
    if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
    require(argc>=5&&argc<=7,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all] [--calls]");bool spillAll=false,calls=false;for(int n=5;n<argc;n++){std::string flag=argv[n];if(flag=="--spill-all"&&!spillAll)spillAll=true;else if(flag=="--calls"&&!calls)calls=true;else throw std::runtime_error("unknown or duplicate backend flag");}uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);

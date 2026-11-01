@@ -74,7 +74,7 @@ for name in ['arena_kernel.c','memory_kernel.rs']:
             assert int(out.split('r8=')[1].split()[0])==expected,(name,a,b,out,expected);positive+=1
 
 bad=[
- ('division','define i64 @kernel(i64 %a,i64 %b){\n %r=udiv i64 %a,%b\n ret i64 %r\n}\n'),
+ ('floating','define double @kernel(double %a,double %b){\n %r=fdiv double %a,%b\n ret double %r\n}\n'),
  ('atomic','define i64 @kernel(ptr %p){\n %r=load atomic i64,ptr %p acquire,align 8\n ret i64 %r\n}\n'),
  ('dynamic','define i64 @kernel(i64 %n){\n %p=alloca i8,i64 %n\n %r=ptrtoint ptr %p to i64\n ret i64 %r\n}\n'),
  ('recursive','define i64 @kernel(i64 %a){\n %r=call i64 @kernel(i64 %a)\n ret i64 %r\n}\n'),
