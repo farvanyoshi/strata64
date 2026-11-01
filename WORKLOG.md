@@ -13,3 +13,7 @@ Each milestone is committed after its relevant checks. Full ISA, interrupts and 
 Completed host-serviced scalar milestones: saved record/contract, independent software drain/retry, RTL repair/resume, and five cross-model load/multiply scenarios. Software regressions also preserve async tags and open speculative epochs, finish an older commit, reject replacement code and permit retraps. ISA-dispatched handlers and interrupts remain future work. Final validation and report refresh follow in their own commit.
 
 Validation completed: all ten acceptance stages, 49 Rust tests (including eight fault tests and five cross-model RTL restart scenarios), existing frontend/RTL regressions, strict lint and full-capacity coarse synthesis. Rebuild older executables for semantics revision 3.
+
+## LLVM/backend increment
+
+Next tested commits: (1) typed LLVM target/emitter and build tooling, (2) scalar local-memory frames/spills and PHI lowering, (3) frontend/runtime integration with positive and rejection tests, (4) software/RTL differential validation and evidence refresh. LLVM headers are extracted under ignored build/deps; system packages and Git remotes are unchanged.
