@@ -1,8 +1,8 @@
-# Validation — 0.6.0
+# Validation — 0.7.0
 
-All sixteen acceptance stages passed; the complete platform is still unfinished.
+All nineteen acceptance stages passed; the complete platform is still unfinished.
 
-- **51 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests, eight fault-handling tests and two call-frame tests. These include deterministic randomized programs and 10,000 malformed binary inputs.
+- **61 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests, eight fault-handling tests, two call-frame tests and ten linkage tests. These include deterministic randomized programs and 10,000 malformed binary inputs.
 - **184 C/Rust comparisons** against an independent integer oracle, using both the cycle model and independent interpreter.
 - **17 earlier integer-engine RTL programs**, comparing all 64 final registers and exact issue timing.
 - **46 fetched-core RTL differential programs** plus **four terminal-fault tests**. The smaller configuration compares all registers, all 1 KiB of initialized local memory, exact issue cycles/PCs and total cycles. One default-capacity run fills all 32,768 instruction words and accesses the final 64-bit local word at byte offset 524280.
@@ -51,3 +51,43 @@ These are simulator measurements for fixed fixtures, not fleet or FPGA speed cla
 50 independent oracle comparisons cover nested calls, caller-live values, borrowed local pointers, narrow/pointer/void results, zero to eight arguments, heap/stack isolation and bounded direct/mutual recursion. Three unsupported-call cases reject without partial assembly. Ten real-call programs match fetched RTL on results, all registers, initialized local bytes and exact issue PC/cycles. A separate Rust test compares stack-overflow fault context and every register/local word across both evaluators and RTL; another verifies host retry inside a callee returns through the saved chain, including matching RTL saved context, cycles, every register and local word.
 
 Calls are opt-in software lowering through ordinary branches and a legal-continuation dispatcher. No native call opcode or arbitrary indirect branch was added. The verifier checks the resulting CFG/timing, not nesting integrity or memory-safe stack ownership. The upper half of local memory is reserved for checked call frames and excluded from arena allocation. General linkage, native call metadata, indirect/external/aggregate/variadic/EH/musttail calls and the full platform remain unfinished. RTL logic is unchanged; only its testbench fault-context reporting was extended.
+
+
+## Code objects and separate translation units
+
+- Ten Rust linkage tests check canonical ELF64 ET_REL round trips, local/global
+  symbol rules, byte/syllable conversion, branch18/check12 relocation sites and
+  signed check ranges, containing-bundle PC bases, branch targets, target
+  capacity/profile binding, cross-object readiness/resource joins and malformed
+  header/table/metadata rejection. They include 2,000 seeded object mutations and
+  every truncated prefix of a representative object.
+- **51** CLI result comparisons include 24 seeded/shuffled multi-object branch
+  graphs in both evaluators, the documented object example and the legacy source
+  linker. Nine CLI rejection cases cover unresolved/duplicate symbols, profile
+  mismatches, mixed inputs, missing entry, duplicate options, cross-object RAW
+  hazards and source/output preservation. Repeated links reproduce exact ELF and
+  map bytes.
+- **58** separate-unit result comparisons cover C -> Rust -> C calls, Rust entry,
+  shared mutable globals initialized once, private C names colliding between
+  files, borrowed caller arrays, zero-length inputs, byte tails/wrapping values,
+  cross-file mutual recursion and both call/inlining modes. The resulting code
+  object relinks into the identical executable; a one-unit build matches the
+  existing compile-calls path exactly. Sixteen rejections cover unresolved/strong
+  duplicate definitions, mismatched function/global types and conventions,
+  incompatible input layouts, unsupported aggregate call attributes/operand
+  bundles/division, frontend failure, unsupported memory profile and overlapping
+  output paths. Failed semantic builds preserve prior artifact sets and remove
+  temporary files.
+- **12** linked programs execute on fetched RTL, comparing all 64 registers,
+  **all 1,024 local-store bytes including call frames**, exact issue PC/cycles and
+  total cycles. Cases include relocated boot objects, backward entry placement,
+  mixed-operation bundles with extensions, both C/Rust directions, shared/private
+  globals, caller-owned arrays and cross-file mutual recursion.
+
+The Rust object format is code-only and canonical, with strong symbols and two
+PC-relative relocations. This is not a general ELF/MC writer or data/pointer
+relocation system. C/Rust files compile separately to LLVM IR, link before
+STRATA scheduling/allocation, and emit a whole-program code object. Independent
+native-call function objects, archives, native frontend targets and the broader
+platform gates remain unfinished. No RTL logic changed; earlier synthesis
+reports still characterize that same logic, without physical FPGA claims.

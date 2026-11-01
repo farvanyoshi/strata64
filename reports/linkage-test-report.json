@@ -1,0 +1,136 @@
+{
+  "result": "pass",
+  "oracle_comparisons": 51,
+  "seeded_graphs": [
+    {
+      "objects": 6,
+      "result": 18446744073709550006,
+      "code_bytes": 100
+    },
+    {
+      "objects": 7,
+      "result": 2649,
+      "code_bytes": 116
+    },
+    {
+      "objects": 6,
+      "result": 7856,
+      "code_bytes": 100
+    },
+    {
+      "objects": 4,
+      "result": 8932,
+      "code_bytes": 68
+    },
+    {
+      "objects": 3,
+      "result": 8895,
+      "code_bytes": 52
+    },
+    {
+      "objects": 3,
+      "result": 18446744073709540406,
+      "code_bytes": 52
+    },
+    {
+      "objects": 7,
+      "result": 2832,
+      "code_bytes": 116
+    },
+    {
+      "objects": 5,
+      "result": 10157,
+      "code_bytes": 84
+    },
+    {
+      "objects": 7,
+      "result": 6266,
+      "code_bytes": 116
+    },
+    {
+      "objects": 4,
+      "result": 18446744073709549872,
+      "code_bytes": 68
+    },
+    {
+      "objects": 4,
+      "result": 8589,
+      "code_bytes": 68
+    },
+    {
+      "objects": 2,
+      "result": 4563,
+      "code_bytes": 36
+    },
+    {
+      "objects": 3,
+      "result": 6263,
+      "code_bytes": 52
+    },
+    {
+      "objects": 7,
+      "result": 32601,
+      "code_bytes": 116
+    },
+    {
+      "objects": 3,
+      "result": 18446744073709547167,
+      "code_bytes": 52
+    },
+    {
+      "objects": 6,
+      "result": 18446744073709537580,
+      "code_bytes": 100
+    },
+    {
+      "objects": 6,
+      "result": 18446744073709547872,
+      "code_bytes": 100
+    },
+    {
+      "objects": 3,
+      "result": 8709,
+      "code_bytes": 52
+    },
+    {
+      "objects": 4,
+      "result": 910,
+      "code_bytes": 68
+    },
+    {
+      "objects": 5,
+      "result": 18446744073709527560,
+      "code_bytes": 84
+    },
+    {
+      "objects": 3,
+      "result": 2400,
+      "code_bytes": 52
+    },
+    {
+      "objects": 2,
+      "result": 13649,
+      "code_bytes": 36
+    },
+    {
+      "objects": 3,
+      "result": 11270,
+      "code_bytes": 52
+    },
+    {
+      "objects": 5,
+      "result": 1194,
+      "code_bytes": 84
+    }
+  ],
+  "cli_rejections": 9,
+  "checks": [
+    "scoped_labels",
+    "entry_stub",
+    "reproducible_bytes_and_maps",
+    "legacy_source_link",
+    "cross_object_timing",
+    "profile_binding",
+    "output_preservation"
+  ]
+}

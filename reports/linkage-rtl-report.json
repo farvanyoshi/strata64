@@ -1,0 +1,87 @@
+{
+  "result": "pass",
+  "programs": 12,
+  "records": [
+    {
+      "case": "manual-backward-entry",
+      "cycles": 11,
+      "code_bytes": 28,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "bundle-extension-base",
+      "cycles": 5,
+      "code_bytes": 24,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "mixed-calls",
+      "cycles": 312,
+      "code_bytes": 680,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "mixed-inline",
+      "cycles": 78,
+      "code_bytes": 296,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "mixed-reverse",
+      "cycles": 306,
+      "code_bytes": 680,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "statics-calls",
+      "cycles": 401,
+      "code_bytes": 944,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "statics-inline",
+      "cycles": 82,
+      "code_bytes": 336,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "pointer-calls",
+      "cycles": 1568,
+      "code_bytes": 1232,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "pointer-inline",
+      "cycles": 1491,
+      "code_bytes": 932,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "pointer-empty",
+      "cycles": 914,
+      "code_bytes": 1228,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "rust-entry",
+      "cycles": 124,
+      "code_bytes": 448,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "mutual-recursion",
+      "cycles": 645,
+      "code_bytes": 920,
+      "local_bytes_compared": 1024
+    }
+  ],
+  "checks": [
+    "independent_result_oracles",
+    "all_64_registers",
+    "all_1024_local_bytes_including_stack",
+    "exact_issue_PC_cycles_and_total",
+    "relocated_boot_entry",
+    "mixed_C_Rust_calls",
+    "mutual_recursion"
+  ]
+}
