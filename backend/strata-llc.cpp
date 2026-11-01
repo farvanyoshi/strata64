@@ -154,8 +154,28 @@ class Emitter {
     }
     if(auto *m=dyn_cast<MemIntrinsic>(&i)){memoryIntrinsic(*m);return;}
     if(auto *call=dyn_cast<CallInst>(&i)){
-      auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");auto id=callee->getIntrinsicID();
+      auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");
+      if(callee->getName()=="__strata_frame_base" || callee->getName()=="__strata_global_end"){
+        require(call->arg_empty()&&call->getType()->isIntegerTy(64),"invalid runtime layout intrinsic signature");
+        if(callee->getName()=="__strata_frame_base")emit("mov r18 = r7");else constant(18,GlobalEnd);
+        put(i);return;
+      }
+      auto id=callee->getIntrinsicID();
       if(id==Intrinsic::lifetime_start||id==Intrinsic::lifetime_end||id==Intrinsic::assume)return;
+      if(id==Intrinsic::ctpop||id==Intrinsic::ctlz||id==Intrinsic::cttz){
+        get(call->getArgOperand(0),16);unsigned n=width(call->getType());
+        emit(std::string(id==Intrinsic::ctpop?"popc":id==Intrinsic::ctlz?"clz":"ctz")+" r18 = r16");
+        if(id==Intrinsic::ctlz&&n<64)emit("addi r18 = r18, -"+std::to_string(64-n));
+        if(id==Intrinsic::cttz&&n<64){constant(17,n);emit("cmp.ltu p2, p3 = r18, r17");emit("(p3) mov r18 = r17");}
+        put(i);return;
+      }
+      if(id==Intrinsic::smin||id==Intrinsic::smax||id==Intrinsic::umin||id==Intrinsic::umax){
+        get(call->getArgOperand(0),16);get(call->getArgOperand(1),17);
+        bool isSigned=id==Intrinsic::smin||id==Intrinsic::smax;bool maximum=id==Intrinsic::smax||id==Intrinsic::umax;
+        if(isSigned){sign(16,width(call->getType()));sign(17,width(call->getType()));}
+        emit(std::string(isSigned?"cmp.lt":"cmp.ltu")+" p2, p3 = r16, r17");emit("mov r18 = r16");emit(std::string(maximum?"(p2)":"(p3)")+" mov r18 = r17");put(i);return;
+      }
+
       throw std::runtime_error("unsupported remaining call: "+callee->getName().str());
     }
     throw std::runtime_error("unsupported instruction: "+std::string(i.getOpcodeName()));
@@ -212,6 +232,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
  if(done.count(&f))return;require(active.insert(&f).second,"recursive calls unsupported");
  for(auto &block:f){for(auto &i:block){if(auto *call=dyn_cast<CallBase>(&i)){
    require(!isa<InvokeInst>(call)&&!isa<CallBrInst>(call),"exceptional call unsupported");auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");
+   if(callee->getName()=="__strata_frame_base" || callee->getName()=="__strata_global_end"){require(callee->isDeclaration()&&callee->arg_empty()&&callee->getReturnType()->isIntegerTy(64),"invalid runtime layout intrinsic declaration");continue;}
    if(!callee->isIntrinsic()){require(!callee->isDeclaration(),"unresolved external call: "+callee->getName().str());validateCalls(*callee,active,done);}
  }}}
  active.erase(&f);done.insert(&f);
