@@ -1,0 +1,16 @@
+{
+  "programs": 11,
+  "result": "pass",
+  "checks": [
+    "independent_result_oracle",
+    "all_registers",
+    "initialized_local_memory",
+    "exact_issue_pc_and_cycles",
+    "small_and_full_memory_profiles",
+    "C_and_Rust",
+    "stack_spill_pressure",
+    "allocator_bounds",
+    "unaligned_access",
+    "overlapping_memmove"
+  ]
+}

@@ -1,6 +1,6 @@
-# Validation — 0.3.0
+# Validation — 0.4.0
 
-All ten acceptance stages passed; the complete platform is still unfinished.
+All thirteen acceptance stages passed; the complete platform is still unfinished.
 
 - **49 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests and eight fault-handling tests. These include deterministic randomized programs and 10,000 malformed binary inputs.
 - **184 C/Rust comparisons** against an independent integer oracle, using both the cycle model and independent interpreter.
@@ -16,3 +16,14 @@ The earlier integer-engine report uses generic gates; the fetched-core report pr
 Host-serviced trap handling now compares saved PC/cause, fault issue/drain cycles, resumed total cycles and all registers across both software engines and RTL in five pending-load/multiply scenarios. Software tests additionally preserve async tags, open speculative stores, poison and ACT records, finish prior commits, reject replacement code, handle retraps and refuse incomplete contexts after budget exhaustion. ISA-dispatched handler entry/return and interrupts remain unfinished. General C/Rust compilation, the actual LLVM target backend, vector/FP, DMA/cache/async hardware and threads/multicore remain unfinished.
 
 Reproduce the evidence using `make check`, `make synth` and `make synth-core`. Detailed acceptance and synthesis reports are adjacent JSON files; source SHA-256 checksums identify this packaged source snapshot.
+
+
+## Typed LLVM backend/runtime increment
+
+- Registered LLVM 22 TargetMachine prototype with a custom typed-IR emission pass, checked scalar memory layout, frame slots/spills, PHIs, local loads/stores/GEP, globals and forced direct-call inlining.
+- **76** independent result comparisons across the two software engines, including externally visible local-byte checks for pointer writes, packed objects and memory copies.
+- **13** rejection cases cover unsupported/invalid IR, external/indirect/recursive calls, atomics, division, dynamic/oversized frames, incompatible layout, aggregate entry ABI and invalid runtime layout-query signatures. Failed lowering does not write partial assembly.
+- **11** typed compiler/runtime programs execute through fetched RTL with result oracles, all-register checks, initialized-memory comparison and exact issue PC/cycles. Includes both C and Rust, 80 simultaneously live volatile loads/spill pressure, allocator bounds, unaligned accesses and both overlap directions of memmove.
+- The backend builds with strict C++ warnings against matching LLVM 22 development headers extracted into ignored build/deps. System packages were not changed, and SDK headers/libraries are not redistributed in the archive.
+
+This is a custom TargetMachine prototype, not completed upstream LLVM integration. General calls/recursion, efficient register allocation, MachineInstr/SelectionDAG/GlobalISel, MC objects/relocations, native Clang/Rust targets, standard libraries and the original full platform remain unfinished. New code does not change the RTL hardware; existing synthesis evidence remains applicable to that unchanged RTL. No physical-board claim is made.

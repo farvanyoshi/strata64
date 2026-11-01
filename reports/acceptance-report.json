@@ -10,11 +10,35 @@
     {
       "command": [
         "python3",
+        "scripts/build_llvm.py"
+      ],
+      "passed": true,
+      "seconds": 3.599
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/test_llvm.py"
+      ],
+      "passed": true,
+      "seconds": 3.181
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/test_llvm_rtl.py"
+      ],
+      "passed": true,
+      "seconds": 2.355
+    },
+    {
+      "command": [
+        "python3",
         "scripts/generate_isa.py",
         "--check"
       ],
       "passed": true,
-      "seconds": 0.031
+      "seconds": 0.03
     },
     {
       "command": [
@@ -23,7 +47,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.118
+      "seconds": 0.127
     },
     {
       "command": [
@@ -36,7 +60,7 @@
         "warnings"
       ],
       "passed": true,
-      "seconds": 0.227
+      "seconds": 0.625
     },
     {
       "command": [
@@ -45,7 +69,7 @@
         "--offline"
       ],
       "passed": true,
-      "seconds": 0.455
+      "seconds": 1.229
     },
     {
       "command": [
@@ -53,7 +77,7 @@
         "scripts/test_frontends.py"
       ],
       "passed": true,
-      "seconds": 0.437
+      "seconds": 0.879
     },
     {
       "command": [
@@ -61,7 +85,7 @@
         "scripts/test_rtl.py"
       ],
       "passed": true,
-      "seconds": 0.854
+      "seconds": 0.939
     },
     {
       "command": [
@@ -69,7 +93,7 @@
         "scripts/test_core.py"
       ],
       "passed": true,
-      "seconds": 2.789
+      "seconds": 2.939
     },
     {
       "command": [
@@ -77,7 +101,7 @@
         "scripts/audit_dot.py"
       ],
       "passed": true,
-      "seconds": 0.029
+      "seconds": 0.037
     },
     {
       "command": [
@@ -91,7 +115,7 @@
         "rtl/strata_i1.sv"
       ],
       "passed": true,
-      "seconds": 0.118
+      "seconds": 0.203
     },
     {
       "command": [
@@ -106,7 +130,7 @@
         "rtl/strata_scalar_issue.sv"
       ],
       "passed": true,
-      "seconds": 0.14
+      "seconds": 0.122
     }
   ]
 }
