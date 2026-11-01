@@ -29,3 +29,7 @@ Implement conservative r32..r59 intervals, retaining spill fallback for CFG/PHI 
 Allocator implemented and tested against the spill-all strategy: 84 oracle comparisons, reduced frame/traffic on all measured fixtures, plus distinct-pressure/self-loop cases on fetched RTL. Final acceptance and evidence refresh follow.
 
 All fourteen acceptance stages passed for v0.5, including 84 allocator comparisons and thirteen typed programs on fetched RTL. Fixed-input arithmetic cycles 46→34 and memory kernel 1942→1626; full measurements are packaged. No hardware changed. General call ABI/global allocation remain next.
+
+## Direct call ABI increment
+
+Implement opt-in compile-calls using explicit branches and a legal-continuation dispatcher. Preserve caller live values via spills, allocate checked per-call frames, initialize globals once, and isolate heap from the dynamic stack. Validate nested calls, recursion/overflow, pointer arguments and caller-live values in both evaluators and fetched RTL. Preserve legacy force-inlining mode. Commit contract, implementation and validation milestones separately.
