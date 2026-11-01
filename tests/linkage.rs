@@ -147,6 +147,14 @@ fn addends_and_numeric_labels_preserve_target_rules() {
     let numeric = obj("{ br 17 }\n17: { halt }");
     assert_eq!(numeric.relocations[0].symbol, "17");
     linker::link(&[numeric], None).unwrap();
+    // The optional linker's entry branch is itself an executable bundle. An
+    // explicit symbol/addend may target it; it need not belong to input text.
+    let loop_to_stub = obj(".global start\nstart: { br start-1 }");
+    let linked = linker::link(&[loop_to_stub], Some("start")).unwrap();
+    assert_eq!(
+        strata64::isa::decode(&linked.words).unwrap()[1].insts[0].imm,
+        -2
+    );
 }
 #[test]
 fn check_relocation_signed_boundaries_are_checked() {

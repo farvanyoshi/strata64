@@ -89,7 +89,10 @@ pub fn link(objects: &[Object], entry: Option<&str>) -> Result<Linked> {
     }
     let bundles = isa::decode(&words[usize::from(entry.is_some())..])?;
     let prefix = usize::from(entry.is_some());
-    let starts: BTreeSet<_> = bundles.iter().map(|b| b.pc + prefix).collect();
+    let mut starts: BTreeSet<_> = bundles.iter().map(|b| b.pc + prefix).collect();
+    if entry.is_some() {
+        starts.insert(0);
+    }
     for (n, o) in objects.iter().enumerate() {
         for s in &o.symbols {
             if s.value.is_none() && !globals.contains_key(&s.name) {
@@ -103,9 +106,13 @@ pub fn link(objects: &[Object], entry: Option<&str>) -> Result<Linked> {
                 ends.insert(at, b.end);
             }
         }
+        let values: BTreeMap<_, _> = o
+            .symbols
+            .iter()
+            .map(|s| (s.name.as_str(), s.value))
+            .collect();
         for r in &o.relocations {
-            let symbol = o.symbols.iter().find(|s| s.name == r.symbol).unwrap();
-            let target = if let Some(v) = symbol.value {
+            let target = if let Some(v) = values[r.symbol.as_str()] {
                 bases[n] + v
             } else {
                 globals[&r.symbol]

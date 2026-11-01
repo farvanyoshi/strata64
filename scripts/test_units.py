@@ -73,6 +73,8 @@ bad_cases=[
  ('pointer32',['define i64 @kernel(){ret i64 1}','target datalayout="e-p:32:32"\ndefine i64 @unused(){ret i64 2}'],'64-bit'),
  ('alignment',['define i64 @kernel(){ret i64 1}','target datalayout="e-p:64:64-i64:32"\n@g=global i64 1'],'incompatible'),
  ('division',['define i64 @kernel(i64 %x,i64 %y){%r=udiv i64 %x,%y\nret i64 %r}'],'unsupported'),
+ ('call_byval',['declare i64 @f(ptr)\ndefine i64 @kernel(){%p=alloca i64\nstore i64 7,ptr %p\n%v=call i64 @f(ptr byval(i64) %p)\nret i64 %v}','define i64 @f(ptr %p){%v=load i64,ptr %p\nret i64 %v}'],'aggregate'),
+ ('call_bundle',['define i64 @f(i64 %x){ret i64 %x}\ndefine i64 @kernel(){%r=call i64 @f(i64 7) ["deopt"(i32 0)]\nret i64 %r}'],'operand bundles'),
 ]
 bad_output=work/'rejected.elf'
 for name,sources,diagnostic in bad_cases:

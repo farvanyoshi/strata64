@@ -231,7 +231,7 @@ public:
     StackFloor=alignToValue(std::max(GlobalEnd,Capacity/2),32);
     if(Calls){allocate(8);allocate(8);}
     allocateRegisters();
-    for(auto &a:F.args()){require(!a.hasByValAttr()&&!a.hasStructRetAttr()&&!a.hasInAllocaAttr(),"aggregate argument ABI unsupported");width(a.getType());Slots[&a]=allocate(8);}
+    for(auto &a:F.args()){require(!a.hasByValAttr()&&!a.hasStructRetAttr()&&!a.hasInAllocaAttr()&&!a.hasByRefAttr()&&!a.hasPreallocatedAttr(),"aggregate argument ABI unsupported");width(a.getType());Slots[&a]=allocate(8);}
     unsigned b=0;for(auto &block:F){Labels[&block]=(Calls?Functions->at(&F)+"_":"")+"L_block_"+std::to_string(b++);for(auto &i:block){
       if(!i.getType()->isVoidTy()){width(i.getType());if(!Homes.count(&i))Slots[&i]=allocate(8);}
       if(auto *p=dyn_cast<PHINode>(&i))Temps[p]=allocate(8);
@@ -336,6 +336,8 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
  if(done.count(&f))return;if(active.count(&f)){require(calls,"recursive calls unsupported");return;}active.insert(&f);
  for(auto &block:f){for(auto &i:block){if(auto *call=dyn_cast<CallBase>(&i)){
    require(!isa<InvokeInst>(call)&&!isa<CallBrInst>(call),"exceptional call unsupported");auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");
+   require(!call->hasOperandBundles(),"call operand bundles unsupported");
+   for(unsigned n=0;n<call->arg_size();n++)for(auto attribute:{Attribute::ByVal,Attribute::StructRet,Attribute::InAlloca,Attribute::ByRef,Attribute::Preallocated})require(!call->paramHasAttr(n,attribute),"aggregate call argument ABI unsupported");
    require(call->getFunctionType()==callee->getFunctionType()&&call->getCallingConv()==callee->getCallingConv(),"incompatible call signature: "+callee->getName().str());
    if(callee->getName()=="__strata_frame_base" || callee->getName()=="__strata_global_end"){require(callee->isDeclaration()&&callee->arg_empty()&&callee->getReturnType()->isIntegerTy(64),"invalid runtime layout intrinsic declaration");continue;}
    if(!callee->isIntrinsic()){require(!callee->isDeclaration(),"unresolved external call: "+callee->getName().str());validateCalls(*callee,active,done,calls);}
