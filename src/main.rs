@@ -4,16 +4,16 @@ use std::{
     process::{self, Command},
 };
 use strata64::{
-    Result, asm, compiler, elf,
+    Result, asm, compiler, elf, linker,
+    object::{Binding, Object},
     profile::Profile,
     sim::{Config, Machine},
-    verify,
 };
 fn read(path: &str) -> Result<Vec<u32>> {
     elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
 }
 fn usage() -> String {
-    "usage: strata asm <input.s> <output.elf> [--profile name] | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-llvm <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-calls <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | link <input.s>... -o <output.elf> | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile|compile-llvm|compile-calls <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -28,6 +28,48 @@ fn go() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
     let cmd = a.first().ok_or_else(usage)?;
     match cmd.as_str() {
+        "object" => {
+            let profile = selected_profile(&a, 3)?;
+            strata64::toolchain::check_outputs(&[a[1].as_ref()], &[a[2].as_ref()])?;
+            let src = fs::read_to_string(&a[1]).map_err(|e| e.to_string())?;
+            let object = asm::assemble_object(&src, profile)?;
+            let bytes = object.pack()?;
+            fs::write(&a[2], bytes).map_err(|e| e.to_string())?;
+            println!(
+                "assembled {} syllables, {} symbols, {} relocations for {}",
+                object.words.len(),
+                object.symbols.len(),
+                object.relocations.len(),
+                profile.name()
+            );
+        }
+        "symbols" => {
+            if a.len() != 2 {
+                return Err(usage());
+            }
+            let object = Object::unpack(&fs::read(&a[1]).map_err(|e| e.to_string())?)?;
+            println!(
+                "object ABI 1; profile {} {:016x}; addresses in syllables",
+                object.profile.name(),
+                object.profile.fingerprint()
+            );
+            for s in &object.symbols {
+                println!(
+                    "{}\t{}\t{}",
+                    s.value
+                        .map_or_else(|| "undefined".into(), |v| v.to_string()),
+                    if s.binding == Binding::Global {
+                        "global"
+                    } else {
+                        "local"
+                    },
+                    s.name
+                );
+            }
+            for r in &object.relocations {
+                println!("reloc\t{}\t{:?}\t{}{:+}", r.at, r.kind, r.symbol, r.addend);
+            }
+        }
         "machine" => {
             if a.len() > 2 {
                 return Err(usage());
@@ -106,18 +148,95 @@ fn go() -> Result<()> {
             );
         }
         "link" => {
-            let p = a.iter().position(|x| x == "-o").ok_or_else(usage)?;
-            if p < 2 || p + 2 != a.len() {
+            let mut inputs = vec![];
+            let mut output = None;
+            let mut entry = None;
+            let mut profile = None;
+            let mut n = 1;
+            while n < a.len() {
+                match a[n].as_str() {
+                    "-o" | "--entry" | "--profile" => {
+                        let value = a.get(n + 1).ok_or_else(usage)?;
+                        match a[n].as_str() {
+                            "-o" if output.is_none() => output = Some(value),
+                            "--entry" if entry.is_none() => entry = Some(value.as_str()),
+                            "--profile" if profile.is_none() => {
+                                profile = Some(Profile::parse(value)?)
+                            }
+                            _ => return Err("duplicate linker option".into()),
+                        }
+                        n += 2;
+                    }
+                    flag if flag.starts_with('-') => {
+                        return Err(format!("unknown linker option {flag}"));
+                    }
+                    _ => {
+                        inputs.push(a[n].clone());
+                        n += 1;
+                    }
+                }
+            }
+            let output = output.ok_or_else(usage)?;
+            if inputs.is_empty() {
                 return Err(usage());
             }
-            let mut src = String::new();
-            for path in &a[1..p] {
-                src.push_str(&fs::read_to_string(path).map_err(|e| e.to_string())?);
-                src.push('\n')
+            let map = Path::new(output).with_extension("map");
+            strata64::toolchain::check_outputs(
+                &inputs.iter().map(Path::new).collect::<Vec<_>>(),
+                &[Path::new(output), &map],
+            )?;
+            let contents = inputs
+                .iter()
+                .map(|p| fs::read(p).map_err(|e| format!("{p}: {e}")))
+                .collect::<Result<Vec<_>>>()?;
+            let elf_count = contents
+                .iter()
+                .filter(|b| b.starts_with(b"\x7fELF"))
+                .count();
+            let objects = if elf_count == contents.len() {
+                contents
+                    .iter()
+                    .zip(&inputs)
+                    .map(|(b, p)| Object::unpack(b).map_err(|e| format!("{p}: {e}")))
+                    .collect::<Result<Vec<_>>>()?
+            } else if elf_count == 0 {
+                let text = contents
+                    .iter()
+                    .map(|b| {
+                        std::str::from_utf8(b)
+                            .map_err(|_| "assembly input is not UTF-8".to_string())
+                    })
+                    .collect::<Result<Vec<_>>>()?
+                    .join("\n");
+                vec![asm::assemble_object(
+                    &text,
+                    profile.unwrap_or(Profile::Reference),
+                )?]
+            } else {
+                return Err("cannot mix assembly source and ELF object inputs".into());
+            };
+            if let Some(profile) = profile
+                && objects.iter().any(|o| o.profile != profile)
+            {
+                return Err(
+                    "requested profile differs from object profile; rebuild objects".into(),
+                );
             }
-            let words = asm::assemble(&src)?;
-            verify::verify(&words)?;
-            fs::write(&a[p + 1], elf::pack(&words)).map_err(|e| e.to_string())?;
+            let linked = linker::link(&objects, entry)?;
+            let names = if elf_count == 0 {
+                vec![inputs.join(" + ")]
+            } else {
+                inputs
+            };
+            fs::write(map, linked.map(&names)).map_err(|e| e.to_string())?;
+            fs::write(output, elf::pack_for(&linked.words, linked.profile))
+                .map_err(|e| e.to_string())?;
+            println!(
+                "linked and verified {} syllables from {} object(s) for {}",
+                linked.words.len(),
+                objects.len(),
+                linked.profile.name()
+            );
         }
         "compile" | "schedule" | "compile-llvm" | "compile-calls" => {
             let typed = cmd == "compile-llvm" || cmd == "compile-calls";
