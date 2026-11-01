@@ -9,7 +9,7 @@ for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.j
 shutil.copyfile(root/'build/check-v02.log',reports/'check.log')
 acceptance=json.loads((reports/'acceptance-report.json').read_text())
 assert all(item['passed'] for item in acceptance['checks'])
-source=sorted(p for p in root.rglob('*') if p.is_file() and not any(part in ('target','build','reports','__pycache__') for part in p.relative_to(root).parts))
+source=sorted(p for p in root.rglob('*') if p.is_file() and not any(part in ('.git','target','build','reports','__pycache__') for part in p.relative_to(root).parts))
 (reports/'source-sha256.txt').write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root)}\n' for p in source))
 archive=root.parent/'strata64-source.tar.gz'
 with tarfile.open(archive,'w:gz') as tar:
