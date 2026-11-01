@@ -1,4 +1,4 @@
-# Implementation status — version 0.3
+# Implementation status — version 0.4
 
 **The complete platform remains unfinished.** This increment adds an independent scalar interpreter, a fetched memory/multiply RTL core, profile-bound loading and hardware image export. No full-ISA or FPGA-board completion gate is claimed.
 
@@ -9,7 +9,7 @@
 | Assembler/container | Labels/bundles/extensions, disassembly, private ELF64 with bound target ID/fingerprint, exact-byte load verification, target-checked hexadecimal image plus manifest | Relocatable objects/relocations, general linker/debugger, indirect-target metadata, staged executable regions and physical host loader transport |
 | Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists and code capacities | Call/return quiet points, rotating/indirect paths, DMA lifetimes, full speculation provenance/security rules |
 | Compiler | Checked i64/i1 bridge from installed C/Rust frontends, PHI copies, local resource/dependency scheduling; compiled examples execute on fetched RTL | Actual C++ LLVM target backend, target data layout, memory/calls/spills, vectorization, modulo scheduling/rotation, LTO/PGO, speculative recovery, memory planning, portable STRATA-IR installer |
-| Runtime | Bare-metal halt and software argument/return convention; stopped-state hardware host loading | Startup/stack, allocation, arithmetic helpers, memory routines, trap/mailbox services, custom Rust target/core library |
+| Runtime | Basic compiled boot/global initialization, reserved aligned local frame, bounded local arena and memcpy/memmove/memset header helpers, host trap service | General stack/call runtime, division helpers, global/shared allocation, standard libraries, instruction-level traps/mailboxes and native Rust target/core |
 | RTL | Fetched 2M/2I/1B single-context core, synchronous banked instruction SRAM, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, terminal fault cancellation and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/cache hardware, branch preparation, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
@@ -28,7 +28,7 @@
 
 1. Finish the full normative ISA supplement: remaining encodings, FP contract, rotation, global ordering, DMA/cache, and instruction-level handler/interrupt rules.
 2. Expand both reference evaluators and the verifier together by feature profile; implement explicit memory hierarchy and instruction-level trap behavior.
-3. Build the actual LLVM target backend and runtime, including memory, stack, calls, spilling, target data layout and a matching Rust target.
+3. Extend the LLVM TargetMachine prototype with a general call/return ABI, efficient allocation/MachineInstr codegen, MC output and native frontend/core-library support.
 4. Add X/F/vector, speculative/async/DMA/cache hardware and branch preparation to the fetched scalar core, with differential tests for each feature.
 5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
 6. Map register/SRAM ports and arithmetic to a selected FPGA, measure device resources, close timing and test the physical board.
@@ -38,3 +38,10 @@ Coarse SRAM/operator counts, generic gate counts and FPGA LUT/DSP counts are dif
 ## Fault increment completed
 
 Git was initialized before implementation; the baseline and each tested milestone are separate commits. The four requested tasks are implemented for a host-serviced scalar trap boundary: saved PC/cause/context, drain/service/retry in both software evaluators, matching RTL repair/resume ports, and cross-model regressions. This does not provide an encoded handler-entry/return ISA or interrupts. Outstanding async tags and speculative stores are preserved in software; their RTL units remain unimplemented.
+
+
+## Typed backend increment
+
+Version 0.4 adds a registered LLVM 22 C++ TargetMachine with a custom typed-IR emission pass and the `compile-llvm` command. It is an initial backend, not the completed LLVM target originally planned. Direct calls inline; general calls, recursion, dynamic stack frames, stock llc integration and MC object output remain unfinished. All SSA values currently spill to local frames. Header-only local arena/memory runtime support is implemented and checked against the final emitted layout. New LLVM development dependencies remain private/ignored and are not packaged.
+
+Validation adds 76 independent comparisons, 13 rejection cases and eleven fetched-RTL programs for the typed compiler/runtime path, in addition to the existing suite. No hardware/ISA changes or new physical FPGA claims were made in this increment.

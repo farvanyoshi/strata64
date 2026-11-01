@@ -2,8 +2,29 @@
 
 Build an LLVM 22 C++ TargetMachine with a custom IR-to-STRATA emission pass. This first out-of-tree backend uses typed, verified LLVM IR, explicit little-endian 64-bit local pointers, aligned single-function frames and conservative stack spilling. Direct calls are force-inlined after recursion/indirect-call checks; this is not a general call ABI, SelectionDAG/GlobalISel port or MC object writer.
 
-Supported initial scope: scalar i1/i8/i16/i32/i64 and local pointers; branches/PHIs; integer arithmetic/logic/compare/casts/select; constant allocas; typed load/store and GEP. Globals and memory intrinsics follow as tested. Variable division, floating/vector, atomic/EH, dynamic alloca, general external calls and custom Rust target libraries must fail explicitly rather than fall back to host behavior.
+Supported initial scope: scalar i1/i8/i16/i32/i64 and local pointers; branches/PHIs; integer arithmetic/logic/compare/casts/select; constant allocas; typed load/store and GEP. Integer/array/struct globals, memcpy/memmove/memset, bit counts and integer min/max intrinsics are implemented. Unaligned accesses lower bytewise; signed operations explicitly extend canonical low-bit representations. Variable division, floating/vector, atomic/EH, dynamic alloca, general external calls and custom Rust target libraries must fail explicitly rather than fall back to host behavior.
 
-r7 is the 32-byte-aligned frame pointer/stack pointer, initialized below the selected local-memory capacity. All persistent SSA values get eight-byte frame slots; PHIs stage parallel edge copies in separate slots. Scratch registers are caller-local since all supported calls inline. Arguments enter in r8..r15 and return in r8. Frame and global bounds must be checked against local capacity. Frame reservation is an ABI obligation for callers providing pointers; this is not a memory-safe compiler.
+r7 is the 32-byte-aligned frame pointer/stack pointer, initialized below the selected local-memory capacity. All persistent SSA values get eight-byte frame slots; PHIs stage parallel edge copies in separate slots. Scratch registers are caller-local since all supported calls inline. Arguments enter in r8..r15 and return in r8. Frame and global bounds are checked against local capacity; unsupported input memory layouts are rejected. Frame reservation is an ABI obligation for callers providing pointers; this is not a memory-safe compiler.
 
 The legacy Rust text bridge remains available. The new compile-llvm command explicitly chooses the C++ backend. Compiler output is assembled and independently timing/feature verified before ELF emission. No scheduled instruction may silently acquire extra stalls.
+
+
+## Build and verification
+
+`make backend` builds `build/strata-llc` using LLVM 22 headers/libLLVM. The driver registers a real TargetMachine and adds a custom ModulePass through addPassesToEmitFile. It parses/verifies LLVM IR, rejects recursive/indirect/unresolved calls, force-inlines reachable definitions, runs SROA/InstCombine/CFG simplification, then emits scalar assembly. Output is buffered until lowering succeeds. This is a prototype custom emission pipeline, not a completed MachineInstr/SelectionDAG/GlobalISel backend, native Clang frontend target, MC object writer or stock llc integration.
+
+C uses the installed RV64 LP64 frontend; Rust uses host LLVM IR only where the checked scalar memory layouts agree. CPU-specific intrinsics and unsupported data layouts fail. Empty-layout hand-written IR explicitly adopts the STRATA layout. Entry arguments must be scalar and cannot use byval/sret/inalloca or varargs. Globals require supported integer/aggregate initializers; pointer relocations, TLS and external globals are unsupported.
+
+## Runtime layout
+
+Global objects are initialized at boot, aligned to at least eight bytes from local offset 32. r7 is initialized to `local_capacity - align32(frame_size)`. Every argument and instruction result gets a unique eight-byte slot; entry-block constant allocas receive aligned objects in the same reserved frame. PHIs capture all incoming operands into separate temporary slots before updating any destination. Consequently register pressure cannot exhaust the old 44-register limit, but frame/code capacity can still fail explicitly.
+
+The runtime layout queries `__strata_global_end` and `__strata_frame_base` are reserved compiler hooks with the exact signature `i64 ()`. The backend replaces them with the final global boundary and r7. `runtime/strata.h` uses them to bound an arena below the frame and above globals. Allocations reject zero bytes, non-power-of-two/over-32 alignment and exhaustion; failed allocation leaves the cursor unchanged. Objects/pointers are local-store offsets. The caller must use this ABI's reserved-region rules; arbitrary pointer arguments are not memory-safe.
+
+## Evidence and next work
+
+`test_llvm.py` compares scalar results and selected externally visible local bytes against independent oracles in both software engines. It includes narrow signed values, packed unaligned accesses, globals, pointer loops, allocator failures, zero lengths, both memmove directions, memcpy, Rust no_std and 80 live volatile loads exceeding the old bridge register limit. Rejection tests cover invalid/unsupported IR and leave no partial assembly.
+
+`test_llvm_rtl.py` executes eleven emitted programs via actual hardware instruction loading/fetch, comparing results, all registers, initialized local bytes and exact issue PC/cycles on small and default-capacity cores.
+
+Next: a general call/return ABI with register allocation and stack frames across real calls; MachineInstr-based instruction selection/scheduling and MC/relocations; custom Clang/Rust targets and core libraries; then vectorization, modulo scheduling, PGO, global-memory placement and install-time STRATA-IR. Current spill lowering is deliberately conservative and much slower than optimized scheduling on small kernels.

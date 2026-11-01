@@ -1,24 +1,27 @@
 # STRATA-64 experimental implementation
 
-Version 0.3 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.4 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
 - Dependency-free Rust assembler/disassembler, ELF64 containers and verified loading.
 - Binary control-flow timing/resource verification, including future writeback reservations and target feature checks.
 - A cycle/event simulator and an **independently evaluated interpreter** covering all 48 enabled scalar instructions: arithmetic, local memory, poison, ACT, SSB, async reads and timed waits.
-- Restricted C/Rust `no_std` compilation through installed host frontends and a checked LLVM-text bridge, local list scheduling and PHI edge copies.
+- A C++ LLVM 22 `TargetMachine` prototype with typed IR validation, scalar local-memory lowering, aligned frames/spills, PHI edges and forced direct-call inlining. The legacy Rust text bridge remains available.
+- Initial local arena and memory-copy/fill/move runtime support. Both C and Rust memory kernels execute on the scalar models and fetched RTL.
 - A fetched **2M/2I/1B scalar core** with synchronous banked instruction SRAM, local memory, 3-/4-cycle multiply pipelines, predicates, branches and terminal faults. The earlier host-fed integer issue engine remains a separate profile.
 - Target-bound executables and verified hexadecimal loader images with manifest files.
 - Architectural tests, independent integer oracles, RTL differential traces and reproducible synthesis scripts.
 
 ## Build and run
 
-Requires Rust/Cargo, Python 3, Clang, Icarus Verilog, Verilator and Yosys on PATH. Cargo has no registry dependencies; builds and checks need no network access.
+Requires Rust/Cargo, Python 3, Clang, Icarus Verilog, Verilator and Yosys on PATH. The new backend also requires clang++, LLVM 22 development headers and the LLVM 22 shared library. Cargo has no registry dependencies. Once these prerequisites are available, builds and checks need no network access.
 
 ```sh
 cargo build --offline
 make demo
+make backend     # compile C++ LLVM target driver
+make check-llvm  # typed frontend/runtime and fetched-RTL tests
 make check
 make synth       # earlier integer engine, generic gates
 make synth-core  # fetched core, coarse logic and SRAM macros
@@ -63,11 +66,11 @@ cargo run --offline -- machine rtl-scalar-core
 
 The hardware host protocol is documented in [docs/scalar-core.md](docs/scalar-core.md). A physical FPGA loader/bus bridge has not been implemented.
 
-## Compiler limits
+## Compiler paths and limits
 
-The bridge accepts one function returning `i64`, up to eight `i64` arguments, integer arithmetic/logic/shifts, comparisons, `i64` select, `i1` zero extension, branches and `i64` PHIs. Unsupported types and instructions fail explicitly. C examples use 64-bit `unsigned long` on the installed host; Rust examples use `u64` and `#![no_std]`.
+The legacy `compile` bridge accepts one function returning `i64`, up to eight `i64` arguments, integer arithmetic/logic/shifts, comparisons, `i64` select, `i1` zero extension, branches and `i64` PHIs. Unsupported types and instructions fail explicitly. C examples use 64-bit `unsigned long` on the installed host; Rust examples use `u64` and `#![no_std]`.
 
-There is no LLVM target backend, target data layout, C pointer/memory lowering, stack, call lowering, spilling, custom Rust target/core library or whole-program compilation. Host LLVM output is used only for the checked pointer-free integer subset. This is not a general C/Rust cross compiler.
+The legacy bridge is still limited to this pointer-free subset. The new `compile-llvm` path uses the C++ TargetMachine described below; neither path is a general C/Rust cross compiler yet.
 
 ## Validation and limits
 
@@ -83,3 +86,27 @@ The core synthesis script preserves full-size SRAM macros and checks synchronous
 The Rust library saves `Fault { pc, cause, reason, issue_cycle, ready_cycle }` after draining older fixed-latency effects. Inspect `machine.fault`, call `service_fault` with a trusted host callback, then `resume` using the identical executable words. `repair_register` clears poison and invalidates that register's ACT record. Context, outstanding async tags and open store-buffer epochs survive. The standalone CLI still reports a fault and exits; it is not an interactive handler runner.
 
 The fetched RTL exposes `trap_ready`, saved fault PC/cause/cycle, register repair and `trap_resume`; existing stopped-state local-memory writes allow host repairs. Resume preserves registers and memory, whereas start/reset remains a destructive restart. Code writes while faulted are blocked. Handler servicing is outside modeled core time. These are host-serviced handlers, not instruction-level trap dispatch, privilege or interrupts. See [docs/faults.md](docs/faults.md).
+
+
+## Typed LLVM backend (0.4)
+
+```sh
+make backend
+cargo run --offline -- compile-llvm examples/memory_kernel.c kernel build/memory.elf --profile rtl-scalar-core-test
+cargo run --offline -- run build/memory.elf --arg 128 --arg 10
+# r8=388
+cargo run --offline -- compile-llvm examples/memory_kernel.rs kernel build/rust-memory.elf --profile rtl-scalar-core
+cargo run --offline -- run build/rust-memory.elf --arg 128 --arg 10
+# r8=345
+cargo run --offline -- compile-llvm examples/arena_kernel.c kernel build/arena.elf
+cargo run --offline -- interpret build/arena.elf --arg 16 --arg 8
+# r8=112
+```
+
+`compile-llvm` accepts `.c`, `.rs` and verified textual `.ll`. C uses Clang's RV64 compatibility frontend to obtain scalar LP64 IR; Rust uses the installed host frontend with compatible scalar layout. The backend checks supported memory-type sizes/alignments and selects its own STRATA data layout. This does not install native STRATA Clang/rustc targets. Unsupported IR fails explicitly. Direct calls must inline; recursion, indirect/external calls, vector/FP, division, atomics/EH and dynamic allocas remain unsupported. The registered TargetMachine is built into our driver; stock `llc` is unchanged. There is no MC object writer or general call ABI yet.
+
+Persistent SSA values spill conservatively to eight-byte frame slots, and no performance parity with the old register-only bridge is claimed. r7 reserves a downward frame below local-store capacity, global objects start at offset 32, and pointer arguments must not alias reserved globals/frame storage. Use `runtime/strata.h` for a local arena bounded by backend layout queries. There is no shared/global allocator, deallocation, standard library or Rust target core library.
+
+`scripts/build_llvm.py` finds installed headers or the private `build/deps/sysroot/usr/include` used in this session; overrides are `LLVM_INCLUDE_DIR`, `LLVM_LIB_DIR` and `CXX`. `STRATA_LLC` overrides the CLI's backend executable. No build script downloads dependencies. The session's matching Fedora llvm-devel RPM was downloaded and extracted only inside ignored `build/deps`; it is not redistributed in the source archive. Install matching development headers or provide the overrides on a fresh checkout. `make clean` retains that private dependency cache.
+
+See [docs/backend.md](docs/backend.md) for ABI and remaining backend work.

@@ -22,4 +22,4 @@ demo: build
 	target/debug/strata run build/sum.elf --arg 100
 clean:
 	cargo clean
-	python3 -c "from pathlib import Path; import shutil; [(shutil.rmtree(p) if p.is_dir() else p.unlink()) for p in Path('build').iterdir() if p.name != 'deps']"
+	python3 -c "from pathlib import Path; import shutil; [(shutil.rmtree(p) if p.is_dir() else p.unlink()) for p in Path('build').glob('*') if p.name != 'deps']"

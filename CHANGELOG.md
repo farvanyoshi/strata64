@@ -1,5 +1,14 @@
 # Changes
 
+## 0.4.0 — 2026-11-01
+
+- Add registered LLVM 22 C++ TargetMachine prototype and typed scalar IR assembly emission, with checked local layout, globals, stack spilling, PHI edges, loads/stores/GEP, narrow integer semantics and forced direct-call inlining.
+- Add explicit compile-llvm CLI; retain the legacy text bridge.
+- Add local arena and memory helper header, driven by final frame/global layout queries.
+- Validate typed compiler/runtime output in independent models and fetched RTL; reject unsupported IR without partial assembly.
+- Full MachineInstr/MC integration, a general call ABI and native Clang/Rust targets remain unfinished.
+
+
 ## 0.3.0 — 2026-11-01
 
 - Initialize Git, baseline v0.2 and commit tested fault milestones separately.
