@@ -28,3 +28,9 @@ The runtime layout queries `__strata_global_end` and `__strata_frame_base` are r
 `test_llvm_rtl.py` executes eleven emitted programs via actual hardware instruction loading/fetch, comparing results, all registers, initialized local bytes and exact issue PC/cycles on small and default-capacity cores.
 
 Next: a general call/return ABI with register allocation and stack frames across real calls; MachineInstr-based instruction selection/scheduling and MC/relocations; custom Clang/Rust targets and core libraries; then vectorization, modulo scheduling, PGO, global-memory placement and install-time STRATA-IR. Current spill lowering is deliberately conservative and much slower than optimized scheduling on small kernels.
+
+## Block-local allocation increment
+
+Reserve r32..r59 for scalar values whose every use is a later non-PHI instruction in the same basic block. Compute exact last-use intervals and assign reusable homes with linear scan. A register may be reused at an instruction that consumes the old value because all operand fetches precede result placement. Arguments, PHIs and cross-block/back-edge values remain frame-resident. No assumption about source instruction order across CFG edges is made. Existing scratch registers and runtime layout queries remain unchanged.
+
+The standalone driver accepts --spill-all for an independent baseline strategy; emitted assembly identifies the selected allocator and home/spill counts. Compare semantic results and externally visible memory, not compiler-private frame bytes or scratch registers between strategies. RTL must still match every register/byte and issue event for each individual emitted executable.

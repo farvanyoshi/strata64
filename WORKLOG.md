@@ -21,3 +21,7 @@ Next tested commits: (1) typed LLVM target/emitter and build tooling, (2) scalar
 LLVM increment: registered typed TargetMachine, frame/spill/local-memory lowering, frontend CLI, runtime arena/memory helpers and independent/RTL tests implemented. General calls and native upstream LLVM/Clang/Rust integration remain future work. System packages were not modified; SDK headers are private build dependencies.
 
 LLVM milestone validated: thirteen acceptance stages passed; 76 typed compiler oracle comparisons, 13 rejection cases and eleven typed programs on fetched RTL. Conservative spilling is correct but slow. Full call ABI, MachineInstr/MC and native frontend/core support remain the next backend steps. Source archive excludes private SDK and Git internals.
+
+## Block-local allocator increment
+
+Implement conservative r32..r59 intervals, retaining spill fallback for CFG/PHI values and pressure. Keep standalone --spill-all baseline; validate distinct outputs in both evaluators, targeted interval/loop/pressure cases, then fetched RTL and the full acceptance suite. Commit implementation and evidence separately.
