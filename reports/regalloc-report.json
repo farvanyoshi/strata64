@@ -1,0 +1,487 @@
+{
+  "result": "pass",
+  "oracle_comparisons": 84,
+  "measurements": [
+    {
+      "case": "arithmetic",
+      "strategy": "spill-all",
+      "input_args": [
+        6,
+        7
+      ],
+      "frame_bytes": 64,
+      "register_homes": 0,
+      "code_bytes": 168,
+      "r8": 43,
+      "cycles": 46,
+      "bundles": 38,
+      "operations": 39,
+      "memory_bytes": 96
+    },
+    {
+      "case": "arithmetic",
+      "strategy": "block-local",
+      "input_args": [
+        6,
+        7
+      ],
+      "frame_bytes": 32,
+      "register_homes": 3,
+      "code_bytes": 124,
+      "r8": 43,
+      "cycles": 34,
+      "bundles": 29,
+      "operations": 30,
+      "memory_bytes": 48
+    },
+    {
+      "case": "memory",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        10
+      ],
+      "frame_bytes": 288,
+      "register_homes": 0,
+      "code_bytes": 1544,
+      "r8": 388,
+      "cycles": 1942,
+      "bundles": 1554,
+      "operations": 1555,
+      "memory_bytes": 3712
+    },
+    {
+      "case": "memory",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        10
+      ],
+      "frame_bytes": 160,
+      "register_homes": 16,
+      "code_bytes": 1224,
+      "r8": 388,
+      "cycles": 1626,
+      "bundles": 1317,
+      "operations": 1318,
+      "memory_bytes": 2448
+    },
+    {
+      "case": "loop",
+      "strategy": "spill-all",
+      "input_args": [
+        9,
+        13
+      ],
+      "frame_bytes": 96,
+      "register_homes": 0,
+      "code_bytes": 488,
+      "r8": 92,
+      "cycles": 862,
+      "bundles": 696,
+      "operations": 697,
+      "memory_bytes": 1696
+    },
+    {
+      "case": "loop",
+      "strategy": "block-local",
+      "input_args": [
+        9,
+        13
+      ],
+      "frame_bytes": 64,
+      "register_homes": 3,
+      "code_bytes": 428,
+      "r8": 92,
+      "cycles": 750,
+      "bundles": 612,
+      "operations": 613,
+      "memory_bytes": 1248
+    },
+    {
+      "case": "self",
+      "strategy": "spill-all",
+      "input_args": [
+        9,
+        7
+      ],
+      "frame_bytes": 96,
+      "register_homes": 0,
+      "code_bytes": 412,
+      "r8": 52,
+      "cycles": 616,
+      "bundles": 504,
+      "operations": 505,
+      "memory_bytes": 1240
+    },
+    {
+      "case": "self",
+      "strategy": "block-local",
+      "input_args": [
+        9,
+        7
+      ],
+      "frame_bytes": 64,
+      "register_homes": 1,
+      "code_bytes": 392,
+      "r8": 52,
+      "cycles": 580,
+      "bundles": 477,
+      "operations": 478,
+      "memory_bytes": 1096
+    },
+    {
+      "case": "pressure",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 1920,
+      "register_homes": 0,
+      "code_bytes": 11104,
+      "r8": 22360,
+      "cycles": 2390,
+      "bundles": 1992,
+      "operations": 2073,
+      "memory_bytes": 5736
+    },
+    {
+      "case": "pressure",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 864,
+      "register_homes": 134,
+      "code_bytes": 8424,
+      "r8": 22360,
+      "cycles": 1854,
+      "bundles": 1590,
+      "operations": 1671,
+      "memory_bytes": 3592
+    },
+    {
+      "case": "dag-0",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 544,
+      "register_homes": 0,
+      "code_bytes": 3048,
+      "r8": 85,
+      "cycles": 642,
+      "bundles": 540,
+      "operations": 573,
+      "memory_bytes": 1608
+    },
+    {
+      "case": "dag-0",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 66,
+      "code_bytes": 2080,
+      "r8": 85,
+      "cycles": 462,
+      "bundles": 398,
+      "operations": 431,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-1",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 608,
+      "register_homes": 0,
+      "code_bytes": 3344,
+      "r8": 7198,
+      "cycles": 712,
+      "bundles": 596,
+      "operations": 629,
+      "memory_bytes": 1752
+    },
+    {
+      "case": "dag-1",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 72,
+      "code_bytes": 2184,
+      "r8": 7198,
+      "cycles": 490,
+      "bundles": 424,
+      "operations": 457,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-2",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 608,
+      "register_homes": 0,
+      "code_bytes": 3436,
+      "r8": 18446744073706685402,
+      "cycles": 734,
+      "bundles": 614,
+      "operations": 647,
+      "memory_bytes": 1800
+    },
+    {
+      "case": "dag-2",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 74,
+      "code_bytes": 2216,
+      "r8": 18446744073706685402,
+      "cycles": 498,
+      "bundles": 432,
+      "operations": 465,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-3",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 576,
+      "register_homes": 0,
+      "code_bytes": 3248,
+      "r8": 0,
+      "cycles": 690,
+      "bundles": 578,
+      "operations": 611,
+      "memory_bytes": 1704
+    },
+    {
+      "case": "dag-3",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 70,
+      "code_bytes": 2152,
+      "r8": 0,
+      "cycles": 482,
+      "bundles": 416,
+      "operations": 449,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-4",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 544,
+      "register_homes": 0,
+      "code_bytes": 3000,
+      "r8": 132,
+      "cycles": 631,
+      "bundles": 531,
+      "operations": 564,
+      "memory_bytes": 1584
+    },
+    {
+      "case": "dag-4",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 65,
+      "code_bytes": 2064,
+      "r8": 132,
+      "cycles": 458,
+      "bundles": 394,
+      "operations": 427,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-5",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 576,
+      "register_homes": 0,
+      "code_bytes": 3196,
+      "r8": 4923,
+      "cycles": 677,
+      "bundles": 568,
+      "operations": 601,
+      "memory_bytes": 1680
+    },
+    {
+      "case": "dag-5",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 69,
+      "code_bytes": 2132,
+      "r8": 4923,
+      "cycles": 476,
+      "bundles": 411,
+      "operations": 444,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-6",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 544,
+      "register_homes": 0,
+      "code_bytes": 3052,
+      "r8": 3484,
+      "cycles": 644,
+      "bundles": 541,
+      "operations": 574,
+      "memory_bytes": 1608
+    },
+    {
+      "case": "dag-6",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 66,
+      "code_bytes": 2084,
+      "r8": 3484,
+      "cycles": 464,
+      "bundles": 399,
+      "operations": 432,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-7",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 640,
+      "register_homes": 0,
+      "code_bytes": 3608,
+      "r8": 2161,
+      "cycles": 774,
+      "bundles": 647,
+      "operations": 680,
+      "memory_bytes": 1880
+    },
+    {
+      "case": "dag-7",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 78,
+      "code_bytes": 2284,
+      "r8": 2161,
+      "cycles": 516,
+      "bundles": 449,
+      "operations": 482,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-8",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 576,
+      "register_homes": 0,
+      "code_bytes": 3136,
+      "r8": 4,
+      "cycles": 664,
+      "bundles": 558,
+      "operations": 591,
+      "memory_bytes": 1656
+    },
+    {
+      "case": "dag-8",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 68,
+      "code_bytes": 2112,
+      "r8": 4,
+      "cycles": 470,
+      "bundles": 406,
+      "operations": 439,
+      "memory_bytes": 776
+    },
+    {
+      "case": "dag-9",
+      "strategy": "spill-all",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 576,
+      "register_homes": 0,
+      "code_bytes": 3148,
+      "r8": 26463,
+      "cycles": 666,
+      "bundles": 559,
+      "operations": 592,
+      "memory_bytes": 1656
+    },
+    {
+      "case": "dag-9",
+      "strategy": "block-local",
+      "input_args": [
+        128,
+        0
+      ],
+      "frame_bytes": 32,
+      "register_homes": 68,
+      "code_bytes": 2116,
+      "r8": 26463,
+      "cycles": 472,
+      "bundles": 407,
+      "operations": 440,
+      "memory_bytes": 776
+    }
+  ],
+  "scope": "block-local only; PHIs and cross-block values spill"
+}

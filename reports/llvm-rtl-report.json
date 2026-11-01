@@ -1,5 +1,5 @@
 {
-  "programs": 11,
+  "programs": 13,
   "result": "pass",
   "checks": [
     "independent_result_oracle",

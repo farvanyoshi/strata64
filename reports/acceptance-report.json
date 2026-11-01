@@ -13,7 +13,7 @@
         "scripts/build_llvm.py"
       ],
       "passed": true,
-      "seconds": 3.599
+      "seconds": 8.024
     },
     {
       "command": [
@@ -21,7 +21,15 @@
         "scripts/test_llvm.py"
       ],
       "passed": true,
-      "seconds": 3.181
+      "seconds": 4.493
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/test_regalloc.py"
+      ],
+      "passed": true,
+      "seconds": 2.73
     },
     {
       "command": [
@@ -29,7 +37,7 @@
         "scripts/test_llvm_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.355
+      "seconds": 3.849
     },
     {
       "command": [
@@ -38,7 +46,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.03
+      "seconds": 0.068
     },
     {
       "command": [
@@ -47,7 +55,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.127
+      "seconds": 0.171
     },
     {
       "command": [
@@ -60,7 +68,7 @@
         "warnings"
       ],
       "passed": true,
-      "seconds": 0.625
+      "seconds": 1.191
     },
     {
       "command": [
@@ -69,7 +77,7 @@
         "--offline"
       ],
       "passed": true,
-      "seconds": 1.229
+      "seconds": 1.937
     },
     {
       "command": [
@@ -77,7 +85,7 @@
         "scripts/test_frontends.py"
       ],
       "passed": true,
-      "seconds": 0.879
+      "seconds": 0.958
     },
     {
       "command": [
@@ -85,7 +93,7 @@
         "scripts/test_rtl.py"
       ],
       "passed": true,
-      "seconds": 0.939
+      "seconds": 1.446
     },
     {
       "command": [
@@ -93,7 +101,7 @@
         "scripts/test_core.py"
       ],
       "passed": true,
-      "seconds": 2.939
+      "seconds": 4.505
     },
     {
       "command": [
@@ -101,7 +109,7 @@
         "scripts/audit_dot.py"
       ],
       "passed": true,
-      "seconds": 0.037
+      "seconds": 0.04
     },
     {
       "command": [
@@ -115,7 +123,7 @@
         "rtl/strata_i1.sv"
       ],
       "passed": true,
-      "seconds": 0.203
+      "seconds": 0.19
     },
     {
       "command": [
@@ -130,7 +138,7 @@
         "rtl/strata_scalar_issue.sv"
       ],
       "passed": true,
-      "seconds": 0.122
+      "seconds": 0.224
     }
   ]
 }

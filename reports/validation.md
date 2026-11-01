@@ -1,6 +1,6 @@
-# Validation — 0.4.0
+# Validation — 0.5.0
 
-All thirteen acceptance stages passed; the complete platform is still unfinished.
+All fourteen acceptance stages passed; the complete platform is still unfinished.
 
 - **49 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests and eight fault-handling tests. These include deterministic randomized programs and 10,000 malformed binary inputs.
 - **184 C/Rust comparisons** against an independent integer oracle, using both the cycle model and independent interpreter.
@@ -23,7 +23,24 @@ Reproduce the evidence using `make check`, `make synth` and `make synth-core`. D
 - Registered LLVM 22 TargetMachine prototype with a custom typed-IR emission pass, checked scalar memory layout, frame slots/spills, PHIs, local loads/stores/GEP, globals and forced direct-call inlining.
 - **76** independent result comparisons across the two software engines, including externally visible local-byte checks for pointer writes, packed objects and memory copies.
 - **13** rejection cases cover unsupported/invalid IR, external/indirect/recursive calls, atomics, division, dynamic/oversized frames, incompatible layout, aggregate entry ABI and invalid runtime layout-query signatures. Failed lowering does not write partial assembly.
-- **11** typed compiler/runtime programs execute through fetched RTL with result oracles, all-register checks, initialized-memory comparison and exact issue PC/cycles. Includes both C and Rust, 80 simultaneously live volatile loads/spill pressure, allocator bounds, unaligned accesses and both overlap directions of memmove.
+- **13** typed compiler/runtime programs execute through fetched RTL with result oracles, all-register checks, initialized-memory comparison and exact issue PC/cycles. Includes both C and Rust, 80 simultaneously live volatile loads/spill pressure, allocator bounds, unaligned accesses and both overlap directions of memmove.
 - The backend builds with strict C++ warnings against matching LLVM 22 development headers extracted into ignored build/deps. System packages were not changed, and SDK headers/libraries are not redistributed in the archive.
 
 This is a custom TargetMachine prototype, not completed upstream LLVM integration. General calls/recursion, efficient register allocation, MachineInstr/SelectionDAG/GlobalISel, MC objects/relocations, native Clang/Rust targets, standard libraries and the original full platform remain unfinished. New code does not change the RTL hardware; existing synthesis evidence remains applicable to that unchanged RTL. No physical-board claim is made.
+
+
+## Block-local allocation
+
+84 oracle comparisons validate spill-all and block-local strategies in both evaluators. Coverage includes same-instruction last use, two-block loops, same-block PHI back-edges, ten seeded dataflow graphs, and eighty distinct simultaneously live loads. Thirteen typed RTL cases include the distinct-value pressure and self-loop tests; each executable matches all hardware registers, initialized local bytes and exact issue timing.
+
+Selected measurements (same input/profile, including identical boot prefix):
+
+| Case | Arguments | Cycles: spill → local | Local bytes: spill → local | Frame bytes: spill → local |
+|---|---|---:|---:|---:|
+| Arithmetic | 6, 7 | 46 → 34 | 96 → 48 | 64 → 32 |
+| Memory kernel | 128, 10 | 1942 → 1626 | 3712 → 2448 | 288 → 160 |
+| Two-block loop | 9, 13 | 862 → 750 | 1696 → 1248 | 96 → 64 |
+| Self-loop PHI | 9, 7 | 616 → 580 | 1240 → 1096 | 96 → 64 |
+| Distinct 80-load pressure | 128, 0 | 2390 → 1854 | 5736 → 3592 | 1920 → 864 |
+
+These are simulator measurements for fixed fixtures, not fleet or FPGA speed claims. Register-home counts in regalloc-report.json count assigned SSA values, not concurrent hardware registers. Frame locations and scratch state legitimately differ between allocator strategies. Whole-function allocation, general calls and the full platform remain unfinished. RTL hardware was unchanged in this increment, so previous coarse-synthesis evidence applies.
