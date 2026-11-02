@@ -8,6 +8,30 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Allocation {
+    SpillAll,
+    #[default]
+    BlockLocal,
+    Global,
+}
+impl Allocation {
+    pub fn parse(value: &str) -> Result<Self> {
+        match value {
+            "spill-all" => Ok(Self::SpillAll),
+            "block-local" => Ok(Self::BlockLocal),
+            "global" => Ok(Self::Global),
+            _ => Err(format!("unknown register-allocation strategy {value}")),
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SpillAll => "spill-all",
+            Self::BlockLocal => "block-local",
+            Self::Global => "global",
+        }
+    }
+}
 fn resolved(path: &Path) -> Result<PathBuf> {
     if path.exists() {
         return path.canonicalize().map_err(|e| e.to_string());
@@ -93,6 +117,7 @@ pub fn compile_units(
     profile: Profile,
     inline: bool,
     native: bool,
+    allocation: Allocation,
 ) -> Result<usize> {
     if native && inline {
         return Err("native calls and inlining cannot be combined".into());
@@ -181,6 +206,7 @@ pub fn compile_units(
     if !inline {
         command.arg(if native { "--native-calls" } else { "--calls" });
     }
+    command.args(["--regalloc", allocation.as_str()]);
     checked(&mut command, "STRATA LLVM code generation")?;
     let assembly = format!(
         ".global _start\n_start:\n{}",

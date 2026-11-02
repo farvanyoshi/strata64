@@ -8,12 +8,13 @@ use strata64::{
     object::{Binding, Object},
     profile::Profile,
     sim::{Config, Machine},
+    toolchain::Allocation,
 };
 fn read(path: &str) -> Result<Vec<u32>> {
     elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -23,6 +24,36 @@ fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
         return Profile::parse(&args[base + 1]);
     }
     Err(usage())
+}
+fn typed_options(args: &[String], base: usize) -> Result<(Profile, Option<Allocation>)> {
+    if args.len() < base {
+        return Err(usage());
+    }
+    let mut profile = None;
+    let mut allocation = None;
+    let mut n = base;
+    while n < args.len() {
+        match args[n].as_str() {
+            "--profile" if profile.is_none() => {
+                profile = Some(Profile::parse(args.get(n + 1).ok_or_else(usage)?)?);
+                n += 2;
+            }
+            "--regalloc" if allocation.is_none() => {
+                allocation = Some(Allocation::parse(args.get(n + 1).ok_or_else(usage)?)?);
+                n += 2;
+            }
+            "--spill-all" if allocation.is_none() => {
+                allocation = Some(Allocation::SpillAll);
+                n += 1;
+            }
+            flag => {
+                return Err(format!(
+                    "unknown, conflicting or duplicate compiler option {flag}"
+                ));
+            }
+        }
+    }
+    Ok((profile.unwrap_or(Profile::Reference), allocation))
 }
 fn go() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
@@ -36,12 +67,21 @@ fn go() -> Result<()> {
             let mut profile = None;
             let mut inline = false;
             let mut native = false;
+            let mut allocation = None;
             let mut n = 3;
             while n < a.len() {
                 match a[n].as_str() {
                     "--profile" if profile.is_none() => {
                         profile = Some(Profile::parse(a.get(n + 1).ok_or_else(usage)?)?);
                         n += 2;
+                    }
+                    "--regalloc" if allocation.is_none() => {
+                        allocation = Some(Allocation::parse(a.get(n + 1).ok_or_else(usage)?)?);
+                        n += 2;
+                    }
+                    "--spill-all" if allocation.is_none() => {
+                        allocation = Some(Allocation::SpillAll);
+                        n += 1;
                     }
                     "--native-calls" if !native => {
                         native = true;
@@ -67,6 +107,7 @@ fn go() -> Result<()> {
                 profile.unwrap_or(Profile::Reference),
                 inline,
                 native,
+                allocation.unwrap_or_default(),
             )?;
             println!(
                 "compiled, linked and verified {} translation unit(s); {} code bytes",
@@ -313,7 +354,11 @@ fn go() -> Result<()> {
         }
         "compile" | "schedule" | "compile-llvm" | "compile-calls" | "compile-native" => {
             let typed = cmd == "compile-llvm" || cmd == "compile-calls" || cmd == "compile-native";
-            let profile = selected_profile(&a, 4)?;
+            let (profile, allocation) = if typed {
+                typed_options(&a, 4)?
+            } else {
+                (selected_profile(&a, 4)?, None)
+            };
             let path = Path::new(&a[1]);
             let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("");
             let mut temp = None;
@@ -377,11 +422,12 @@ fn go() -> Result<()> {
                     .clone()
                     .unwrap_or_else(|| Path::new(&a[1]).to_path_buf());
                 let output = Path::new(&a[3]).with_extension(format!("{}.llvm.s", process::id()));
-                let result = (|| -> Result<String> {
-                    if profile.local_bytes() == 0 {
-                        return Err("LLVM backend requires a local-memory profile".into());
-                    }
-                    let status = Command::new(&backend)
+                let result =
+                    (|| -> Result<String> {
+                        if profile.local_bytes() == 0 {
+                            return Err("LLVM backend requires a local-memory profile".into());
+                        }
+                        let status = Command::new(&backend)
                         .arg(&input)
                         .arg(&a[2])
                         .arg(&output)
@@ -393,20 +439,21 @@ fn go() -> Result<()> {
                         } else {
                             vec![]
                         })
+                        .args(allocation.into_iter().flat_map(|a| ["--regalloc", a.as_str()]))
                         .output()
                         .map_err(|e| {
                             format!(
                                 "cannot run LLVM backend: {e}; run make backend or set STRATA_LLC"
                             )
                         })?;
-                    if !status.status.success() {
-                        return Err(format!(
-                            "LLVM backend failed: {}",
-                            String::from_utf8_lossy(&status.stderr)
-                        ));
-                    }
-                    fs::read_to_string(&output).map_err(|e| e.to_string())
-                })();
+                        if !status.status.success() {
+                            return Err(format!(
+                                "LLVM backend failed: {}",
+                                String::from_utf8_lossy(&status.stderr)
+                            ));
+                        }
+                        fs::read_to_string(&output).map_err(|e| e.to_string())
+                    })();
                 let _ = fs::remove_file(output);
                 result
             } else {
