@@ -25,7 +25,18 @@ fn native_faults_and_repairs_match_full_context_on_fetched_rtl() {
         ("callee","@value=global i64 41\ndefine i64 @leaf(ptr %p){%v=load volatile i64,ptr %p,align 8\nret i64 %v}\ndefine i64 @kernel(){%v=call i64 @leaf(ptr inttoptr(i64 1 to ptr))\n%r=add i64 %v,1\nret i64 %r}".into(),Some((false,16,32))),
         ("overflow","define i64 @kernel(){%v=call i64 @kernel()\nret i64 %v}".into(),None),
     ];
-    for (name, source, repair) in cases {
+    let cases = cases.into_iter().flat_map(|(name, source, repair)| {
+        [
+            (
+                format!("{name}-block-local"),
+                source.clone(),
+                repair,
+                "block-local",
+            ),
+            (format!("{name}-global"), source, repair, "global"),
+        ]
+    });
+    for (name, source, repair, allocation) in cases {
         let assembly = if source.starts_with('{') {
             source
         } else {
@@ -36,7 +47,7 @@ fn native_faults_and_repairs_match_full_context_on_fetched_rtl() {
                 .arg(input)
                 .arg("kernel")
                 .arg(&output)
-                .args(["1024", "--native-calls"])
+                .args(["1024", "--native-calls", "--regalloc", allocation])
                 .output()
                 .expect("make backend first");
             assert!(
@@ -108,7 +119,7 @@ fn native_faults_and_repairs_match_full_context_on_fetched_rtl() {
                 .collect::<String>(),
         )
         .unwrap();
-        let rtl = work.join(name);
+        let rtl = work.join(&name);
         let mut command = Command::new("iverilog");
         command
             .current_dir(root)
