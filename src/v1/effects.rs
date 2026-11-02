@@ -75,6 +75,8 @@ pub enum ResourceEffect {
     SsbCommit,
     SsbAbort,
     Fence,
+    /// None: native call/return searches all entries; Some(k): br.reg owns slot k.
+    ReadPreparation(Option<u8>),
     Prepare(u8),
     InvalidatePreparation(u8),
     CacheLookup,
@@ -410,7 +412,12 @@ impl Instruction {
             Opcode::TagCancel => v.push(Cancel(if self.ra == 0 { Async } else { Dma }, self.rd)),
             Opcode::Bprep => v.push(Prepare(self.rd)),
             Opcode::Bset => v.push(InvalidatePreparation(self.rd)),
-            Opcode::BrCall => v.push(InvalidatePreparation(0)),
+            Opcode::BrReg => v.push(ReadPreparation(Some(self.rd))),
+            Opcode::BrCall => {
+                v.push(ReadPreparation(None));
+                v.push(InvalidatePreparation(0));
+            }
+            Opcode::BrRet => v.push(ReadPreparation(None)),
             Opcode::MovRs if (8..=15).contains(&self.rd) => {
                 v.push(InvalidatePreparation(self.rd - 8))
             }

@@ -14,6 +14,16 @@
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
 
+## Phase1 section closure
+
+The identified specification inconsistencies (E-001–E-006) and decoder/ISA
+representation sections are complete. A small consistency fix explicitly records
+preparation-entry reads for register branches and native calls/returns,matching
+the normative pre-issue rule. All133 Rust tests,strict Clippy and spec/generated
+checks pass. The prior full33-stage regression remains the compiler/RTL baseline.
+The full verifier and shared execution interfaces remain unfinished; see the
+[section-level progress](docs/reference-v1-progress.md#phase1-sections).
+
 ## Full reference engine implementation — Phase1 in progress
 
 The requested four-phase implementation is tracked in

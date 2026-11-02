@@ -15,6 +15,28 @@ No new full-architecture execution claim is made until all gates pass. The new
 architecture errata settle four wait budgets, simultaneous-cycle ordering and
 independently derived resume contracts before either engine is expanded.
 
+## Phase1 sections
+
+| Section | Status after the scoped closure audit |
+|---|---|
+| Resolve specification inconsistencies | Complete: E-001–E-006 have documented decisions; behavior needed by decoding is represented consistently |
+| Remove scalar assumptions from decoder/ISA representations | Complete:163 opcode entries,52 formats,typed descriptors,exact extensions,implicit register/resource effects and destination timing |
+| Implement the full verifier | In progress; remaining proof/deployment checks still required |
+| Include shared execution interfaces | In progress; verified deployment,installation and replay/state interfaces still required |
+
+The closure audit found one small bookkeeping omission: prepared register
+branches read their own preparation slot; native calls/returns consult all slots
+before issue effects. Those resource reads are now explicit,with call b0-token
+invalidation kept separate,and the catalog read lists agree. Existing encoded
+words and legacy scalar behavior are unchanged. V1 catalog identity changes
+because its metadata is now complete; V1 artifacts must be rebuilt.
+
+Follow-up validation: all133 Rust tests pass,strict Clippy passes,and normative/
+generated-table checks pass. This narrow metadata correction did not require
+rerunning the previous33-stage compiler/RTL suite. The scope/evidence is recorded
+in [v1-section-closure.json](../reports/v1-section-closure.json). Closing these two
+sections does not complete the verifier,interfaces or either V1 execution engine.
+
 ## Latest validation
 
 All33 regression stages pass,including132 Rust integration tests (49 V1

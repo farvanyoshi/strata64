@@ -4817,7 +4817,9 @@
       "opcode": 5,
       "latency": 1,
       "format": "call",
-      "reads": [],
+      "reads": [
+        "preparation entries (pre-issue snapshot)"
+      ],
       "writes": [
         "b0",
         "prep[0] invalid",
@@ -4840,7 +4842,8 @@
       "latency": 0,
       "format": "ret",
       "reads": [
-        "b0"
+        "b0",
+        "preparation entries (pre-issue snapshot)"
       ],
       "writes": [
         "PC"

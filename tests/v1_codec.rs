@@ -365,3 +365,34 @@ fn arbitrary_words_never_panic() {
         let _ = decode(&words);
     }
 }
+
+#[test]
+fn preparation_lookups_are_explicit_preissue_effects() {
+    use ResourceEffect::*;
+    let call = base(Opcode::BrCall).resources();
+    assert!(call.contains(&ReadPreparation(None)));
+    assert!(call.contains(&InvalidatePreparation(0)));
+    assert!(
+        base(Opcode::BrRet)
+            .resources()
+            .contains(&ReadPreparation(None))
+    );
+    assert!(
+        Instruction::new(Opcode::BrReg, 0, 7, 0, 0, vec![])
+            .unwrap()
+            .resources()
+            .contains(&ReadPreparation(Some(7)))
+    );
+    assert!(
+        !base(Opcode::Br)
+            .resources()
+            .iter()
+            .any(|e| matches!(e, ReadPreparation(_)))
+    );
+    assert!(
+        !base(Opcode::Bget)
+            .resources()
+            .iter()
+            .any(|e| matches!(e, ReadPreparation(_)))
+    );
+}

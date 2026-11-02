@@ -156,3 +156,20 @@ cycle/event execution work. The four-phase plan is not complete.
 Final loader hardening adds total materialization and complete bitmap allocation
 limits,with two malicious-capacity regressions. The final33-stage suite passes after
 those source/binding changes,with132 Rust tests (49 V1).
+
+
+## Scoped closure: inconsistencies and decoder/ISA representations
+
+Audited the two requested Phase1 sections against E-001–E-006,the normative
+instruction/machine rules,catalog,generated tables and typed operand effects.
+They were nearly complete. Corrected one representation omission: br.reg now
+explicitly reads its own preparation resource; native calls/returns read the
+pre-issue entry set,with b0 invalidation remaining separate. Catalog call/return
+read lists now agree. No opcode/operand encoding,legacy behavior,compiler or RTL
+changes. V1 catalog identity updates deliberately;regenerate V1 artifacts.
+
+One focused regression is added. All133 Rust tests,strict Clippy and spec/table
+checks pass. The existing33-stage full regression is retained as prior evidence;
+it is not misreported as rerun for this small follow-up. Section closure and
+scope are recorded in reports/v1-section-closure.json. These two sections are
+complete;the full verifier/shared interfaces and overall Phase1 gate remain open.

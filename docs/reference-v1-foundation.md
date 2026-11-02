@@ -5,6 +5,10 @@ The V1 namespace has complete structural instruction coverage but **does not yet
 provide full deployment approval or V1 engine execution**. Legacy scalar tools,
 profiles and both legacy engines keep their current behavior.
 
+The specification-inconsistency and decoder/ISA-representation sections are now
+closed after a scoped consistency audit. Full verification and shared execution
+interfaces remain in progress; see the section table in reference-v1-progress.md.
+
 ## Instruction and field tools
 
 `v1::Instruction::new` validates encoded operand fields and extension payloads.

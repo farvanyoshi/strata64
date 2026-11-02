@@ -1,0 +1,22 @@
+{
+  "scope": "Phase 1: specification inconsistency resolution and decoder/ISA representation closure",
+  "sections": {
+    "specification_inconsistencies": "complete for the identified E-001 through E-006 resolutions",
+    "decoder_and_isa_representations": "complete",
+    "full_verifier": "in progress",
+    "shared_interfaces": "in progress"
+  },
+  "cleanup": "Explicit pre-issue preparation-entry reads for br.reg, br.call and br.ret; call invalidation remains a separate effect. Catalog read lists aligned.",
+  "encoding_changes": false,
+  "legacy_semantics_changes": false,
+  "opcode_entries": 163,
+  "formats": 52,
+  "rust_tests_passed": 133,
+  "clippy_passed": true,
+  "spec_and_generated_tables_passed": true,
+  "full_33_stage_suite_rerun_this_followup": false,
+  "previous_full_suite_stages_passed": 33,
+  "v1_catalog_sha256": "84ca787aa7a70a5395c6698bed7b74990fd18880dcbea2321bb9550375528b5b",
+  "phase_1_complete": false,
+  "v1_execution_implemented": false
+}
