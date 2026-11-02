@@ -15,7 +15,11 @@ pub struct ControlFlowMetadata {
 }
 impl ControlFlowMetadata {
     pub fn return_bitmap(&self, words: usize) -> Result<Vec<u32>> {
-        let mut out = vec![0; words.div_ceil(32)];
+        let count = words.div_ceil(32);
+        if count > 4 * 1024 * 1024 {
+            return Err("complete return bitmap exceeds 16 MiB host budget".into());
+        }
+        let mut out = vec![0; count];
         for pc in &self.returns {
             if *pc >= words {
                 return Err("return exceeds code capacity".into());

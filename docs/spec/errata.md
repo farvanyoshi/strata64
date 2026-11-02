@@ -88,8 +88,8 @@ SHT_PROGBITS,flags/address/link/info/entsize0 and alignment1; `.shstrtab` uses
 SHT_STRTAB with those same attributes. All file structures are disjoint and
 unnamed padding bytes are zero. Unknown additional sections are rejected in
 this initial format; debug-section support needs an explicit container revision.
-The installer has a16 MiB per-region materialization budget as well as the16 MiB
-file-size bound; exceeding it is a host loader limit,not an architectural fault.
+The installer has a16 MiB total materialization budget across all regions and
+a separate16 MiB complete-permission-bitmap budget,as well as the16 MiB file-size bound; exceeding it is a host loader limit,not an architectural fault.
 
 An overlay references an existing code-region ID and has that region's byte size.
 Its global source is a bounded DRAM/shared-scratchpad byte range. Entry targets

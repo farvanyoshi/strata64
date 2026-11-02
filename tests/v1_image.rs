@@ -401,3 +401,28 @@ fn inspection_cli_never_reports_full_verification() {
     );
     fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn cumulative_bss_and_full_permission_maps_cannot_exhaust_host_memory() {
+    let base = MachineProfile::reference();
+    let mut profile_json = parse_json(base.bytes()).unwrap();
+    if let Json::Object(ref mut p) = profile_json {
+        p.insert("local_store_bytes".into(), n(64 * 1024 * 1024));
+        p.insert("instruction_store_bytes".into(), n(8 * 1024 * 1024 * 1024));
+    }
+    let p = MachineProfile::parse(&profile_json.canonical()).unwrap();
+    let mut bad = fixture_data(&inst(Opcode::Halt, 0, 0, 0), Some(&[]), |_| {});
+    // Two bounded individual segments still exceed the total materialization limit.
+    put64(&mut bad, 120 + 40, 16 * 1024 * 1024);
+    put64(&mut bad, 176 + 40, 16 * 1024 * 1024);
+    assert!(
+        InspectedImage::parse(&bad, &p)
+            .unwrap_err()
+            .contains("materialization")
+    );
+    assert!(
+        strata64::v1::structure::ControlFlowMetadata::default()
+            .return_bitmap((p.code_bytes() / 4) as usize)
+            .is_err()
+    );
+}

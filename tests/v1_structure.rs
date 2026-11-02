@@ -155,3 +155,12 @@ fn standalone_and_stage_write_rules_are_enforced() {
     w.extend(inst(Opcode::BrCtop, 63, 63, 62).encode(true).unwrap());
     assert!(ProgramStructure::analyze(&[(0, w)], &[0], &profile).is_err());
 }
+
+#[test]
+fn excessive_bitmap_capacity_is_a_bounded_host_error() {
+    assert!(
+        ControlFlowMetadata::default()
+            .return_bitmap(usize::MAX)
+            .is_err()
+    );
+}

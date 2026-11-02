@@ -147,6 +147,7 @@ impl InspectedImage {
         mark(&mut areas, phoff, phnum * 56, file)?;
         mark(&mut areas, shoff, shnum * 64, file)?;
         let mut segments = vec![];
+        let mut materialized = 0usize;
         let mut note = None;
         for n in 0..phnum {
             let a = phoff + n * 56;
@@ -189,6 +190,14 @@ impl InspectedImage {
                     }
                     if seg.memory > MAX_FILE {
                         return Err("image materialization exceeds loader resource budget".into());
+                    }
+                    materialized = materialized
+                        .checked_add(seg.memory)
+                        .ok_or("image materialization overflow")?;
+                    if materialized > MAX_FILE {
+                        return Err(
+                            "total image materialization exceeds loader resource budget".into()
+                        );
                     }
                     mark(&mut areas, seg.offset, seg.size, file)?;
                     segments.push(seg);
