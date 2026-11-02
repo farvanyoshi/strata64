@@ -33,7 +33,7 @@ pub struct OpSpec {
 }
 impl Opcode {
     pub fn spec(self) -> &'static OpSpec {
-        catalog::OPS.iter().find(|o| o.opcode == self).unwrap()
+        &catalog::OPS[self as usize]
     }
     pub fn named(name: &str) -> Option<Self> {
         catalog::OPS
@@ -42,6 +42,7 @@ impl Opcode {
             .map(|o| o.opcode)
     }
 }
+pub mod assembly;
 pub mod deployment;
 pub mod diagnostic;
 pub mod image;

@@ -13,8 +13,20 @@ use strata64::{
 fn read(path: &str) -> Result<Vec<u32>> {
     elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
 }
+fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let f = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    f.take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > limit {
+        return Err("input exceeds V1 tool resource limit".into());
+    }
+    Ok(bytes)
+}
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -80,6 +92,67 @@ fn go() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
     let cmd = a.first().ok_or_else(usage)?;
     match cmd.as_str() {
+        "asm-v1" => {
+            if a.len() != 3 {
+                return Err(usage());
+            }
+            let input = read_bounded(&a[1], 8 * 1024 * 1024)?;
+            let text = std::str::from_utf8(&input).map_err(|_| "V1 field source must be UTF-8")?;
+            let words = strata64::v1::assembly::assemble(text, Default::default())?;
+            let bytes: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            fs::write(&a[2], bytes).map_err(|e| e.to_string())?;
+            println!(
+                "assembled {} V1 syllables (unverified fixture binary)",
+                words.len()
+            );
+        }
+        "dis-v1" => {
+            if a.len() != 2 {
+                return Err(usage());
+            }
+            let bytes = read_bounded(&a[1], 4 * 1024 * 1024)?;
+            if !bytes.len().is_multiple_of(4) {
+                return Err("V1 fixture length is not whole syllables".into());
+            }
+            let words: Vec<_> = bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|w| u32::from_le_bytes(*w))
+                .collect();
+            print!(
+                "{}",
+                strata64::v1::assembly::disassemble(&words, Default::default())?
+            );
+        }
+        "machine-v1" => {
+            if a.len() != 1 {
+                return Err(usage());
+            }
+            let p = strata64::v1::profile::MachineProfile::reference();
+            println!("{}", std::str::from_utf8(p.bytes()).unwrap());
+        }
+        "inspect-v1" => {
+            if a.len() != 2 && !(a.len() == 4 && a[2] == "--profile") {
+                return Err(usage());
+            }
+            let p = if a.len() == 4 {
+                strata64::v1::profile::MachineProfile::parse(&read_bounded(&a[3], 1048576)?)?
+            } else {
+                strata64::v1::profile::MachineProfile::reference()
+            };
+            let image = strata64::v1::image::InspectedImage::parse(
+                &read_bounded(&a[1], 16 * 1024 * 1024)?,
+                &p,
+            )?;
+            println!(
+                "STRATA04 integrity/structure inspected: {} regions, {} bundles, {} calls, {} returns; full deployment approval pending",
+                image.regions().len(),
+                image.structure().bundles().len(),
+                image.structure().control().calls.len(),
+                image.structure().control().returns.len()
+            );
+        }
         "compile-units" => {
             if a.len() < 4 {
                 return Err(usage());

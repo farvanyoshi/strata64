@@ -6,7 +6,7 @@ Execution logic and numerical algorithms remain independent between engines.
 
 | Phase | Required gate | Current state |
 |---|---|---|
-| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: all163 opcode entries/52 formats decode, with typed effects; verification/loading remain |
+| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: codec/field tools,control/register timing,metadata/deployment inputs and STRATA04 integrity; full proof/deployment approval remains |
 | 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Not started; blocked on phase 1 gate |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
@@ -67,3 +67,17 @@ All124 Rust tests pass,including83 legacy tests; strict Clippy passes. Phase1
 remains incomplete: memory/lease and whole-core proofs,validated resume contracts,
 verified installation/deployment and remaining scenario/snapshot interfaces are
 required before either V1 engine begins.
+
+## Field tools and current phase gate
+
+Lossless V1 field assembly/disassembly supports all opcode layouts and symbolic
+18/12/40-bit targets relative to containing-bundle end. Symbolic preparation
+reserves its extension. New asm-v1/dis-v1/machine-v1/inspect-v1 commands are opt-in;
+fixture output and inspection explicitly grant no execution approval. CLI tests
+cover roundtrips,legacy run/verify rejection and preservation of outputs after
+source errors. Detailed syntax and limits are in reference-v1-foundation.md.
+
+Phase1 is still open. The remaining work is full memory/lease/speculation proof
+validation,whole-deployment resource analysis,handler/resume contracts,verified
+image emission/linking/installation and complete scenario/snapshot interfaces.
+Neither V1 execution engine has begun; this preserves the requested phase order.

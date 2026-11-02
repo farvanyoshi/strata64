@@ -367,3 +367,37 @@ fn data_bss_handlers_and_overlays_have_explicit_boundaries() {
     assert_eq!(image.overlays()[0].entry_targets.len(), 1);
     assert_eq!(image.structure().control().returns.len(), 0); // overlays grant no returns
 }
+
+#[test]
+fn inspection_cli_never_reports_full_verification() {
+    use std::{fs, process::Command};
+    let path = std::env::temp_dir().join(format!("strata-v1-image-cli-{}.elf", std::process::id()));
+    fs::write(&path, fixture(&inst(Opcode::Halt, 0, 0, 0), |_| {})).unwrap();
+    let cmd = env!("CARGO_BIN_EXE_strata");
+    let out = Command::new(cmd)
+        .arg("inspect-v1")
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("full deployment approval pending"));
+    assert!(
+        !Command::new(cmd)
+            .arg("verify")
+            .arg(&path)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(
+        !Command::new(cmd)
+            .arg("run")
+            .arg(&path)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    fs::remove_file(&path).unwrap();
+}

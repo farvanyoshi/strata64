@@ -59,6 +59,11 @@ fn every_opcode_and_legal_type_mode_roundtrips() {
         assert_eq!(bs.len(), 1);
         assert_eq!(bs[0].end, words.len());
         assert_eq!(bs[0].instructions[0], i);
+        let text = strata64::v1::assembly::disassemble(&words, Default::default()).unwrap();
+        assert_eq!(
+            strata64::v1::assembly::assemble(&text, Default::default()).unwrap(),
+            words
+        );
         variants += 1;
         for ty in 0..10 {
             for mode in 0..16 {
