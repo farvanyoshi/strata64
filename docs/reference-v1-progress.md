@@ -15,6 +15,14 @@ No new full-architecture execution claim is made until all gates pass. The new
 architecture errata settle four wait budgets, simultaneous-cycle ordering and
 independently derived resume contracts before either engine is expanded.
 
+## Latest validation
+
+All33 regression stages pass,including132 Rust integration tests (49 V1
+foundation and83 legacy),existing compiler/runtime/RTL comparisons and both
+lints. This validates the completed foundation increments,not the unfinished
+Phase1 deployment gate or either full-V1 engine. The machine-readable report is
+[reports/v1-foundation-report.json](../reports/v1-foundation-report.json).
+
 ## Shared decoder increment
 
 Catalog-backed V1 tables and separate typed decoding/encoding now cover all163

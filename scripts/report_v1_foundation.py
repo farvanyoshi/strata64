@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Report tested shared-foundation increments without claiming V1 execution."""
+from pathlib import Path
+import hashlib,json,re,subprocess
+root=Path(__file__).resolve().parents[1]
+acceptance=json.loads((root/'build/acceptance-report.json').read_text())
+assert all(c['passed'] for c in acceptance['checks'])
+assert ['python3','scripts/generate_v1.py','--check'] in [c['command'] for c in acceptance['checks']]
+assert acceptance['v1_phase_1_complete'] is False
+
+def listed(args):
+    p=subprocess.run(['cargo','test','--offline',*args,'--','--list'],cwd=root,capture_output=True,text=True,check=True)
+    return len(re.findall(r'^[A-Za-z_][A-Za-z0-9_:]*: test$',p.stdout,re.M))
+all_tests=listed([])
+v1_args=[arg for path in sorted((root/'tests').glob('v1_*.rs')) for arg in ['--test',path.stem]]
+v1_tests=listed(v1_args)
+assert all_tests-v1_tests>=83
+catalog=json.loads((root/'isa/v1/isa.json').read_text())
+report={
+ 'architecture':'strata64-v1','status':'shared foundation in progress; no V1 execution approval',
+ 'phase_1_complete':False,'phase_2_started':False,'phase_3_started':False,'phase_4_complete':False,
+ 'opcode_entries':len(catalog['instructions']),'operand_formats':len(catalog['formats']),
+ 'sampled_positive_codec_cases':535,'new_rust_tests':v1_tests,'legacy_rust_tests':all_tests-v1_tests,'total_rust_tests':all_tests,
+ 'acceptance_stages_passed':len(acceptance['checks']),
+ 'negative_evidence':{'decoder_arbitrary_inputs':20000,'metadata_arbitrary_inputs':16000,'deployment_and_proof_arbitrary_inputs_each':5000,'elf_mutations':4000,'elf_truncations':'every prefix of canonical fixture'},
+ 'completed_components':['catalog-backed typed codec and implicit effects','lossless field tools','bounded canonical metadata and exact identity hashing','validated immutable profile descriptions','binary-derived control sets and complete return maps','physical register/predicate/counter timing and tag/epoch analysis','deployment/proof input parsing','STRATA04 integrity/structure inspection','structured architectural cause and host-stop identities'],
+ 'remaining_phase_1':['full memory,lease,cache and speculation proofs','whole-deployment resource calendars','handler/resume contracts and entry facts','verified executable emission,linking and installation','complete scenario,checkpoint,snapshot and trace interfaces'],
+ 'catalog_sha256':hashlib.sha256((root/'isa/v1/isa.json').read_bytes()).hexdigest(),
+ 'profile_sha256':hashlib.sha256((root/'isa/v1/reference-profile.json').read_bytes()).hexdigest(),
+ 'legacy_compiler_defaults_unchanged':True,'rtl_unchanged':True,'full_v1_conformance':False,
+}
+(root/'reports/v1-foundation-report.json').write_text(json.dumps(report,indent=2)+'\n')
+print(f"Foundation: {all_tests} Rust tests ({v1_tests} V1); {len(acceptance['checks'])} acceptance stages; Phase 1 remains open")

@@ -116,3 +116,43 @@ Next implementation is the new identity plus paired reference-model/verifier
 expansion,following docs/spec/conformance.md. The full platform,full-spec binary
 freeze and physical FPGA gate remain incomplete. Documentation baseline completion
 does not turn the current scalar implementation into a full ISA implementation.
+
+## Full V1 reference-engine implementation — shared foundation
+
+Started the approved four-phase plan in order,with independent engine execution
+logic retained as a requirement. Phase1 remains in progress;neither new engine
+is started. The durable phase/checkpoint record is docs/reference-v1-progress.md.
+
+Focused commits resolve documented architecture errata,then add full V1 typed
+codec/effects,bounded canonical metadata/SHA-256,validated profiles,binary-derived
+control sets,physical-register timing/deployment inputs,and STRATA04 inspection.
+V1 architecture hashes include the implementation errata;legacy scalar hashes
+and defaults remain unchanged. The codec covers163 entries/52 formats and all
+legal type/mode classes. Timing uses physical mappings and independent readiness
+for post base/data. Predicate facts are derived through actual writes/rotation,
+including adversarial alternative writers and poison;even/odd numbering alone
+is never authority. Structural/timing passes and proof parsers explicitly do
+not create runnable approval. The inspector validates complete return bitmap
+hashes but retains resume/overlay claims for later proof/installation.
+
+Opt-in asm-v1/dis-v1/machine-v1/inspect-v1 commands support lossless field fixtures
+and inspection without enabling V1 run/verify. CLI tests confirm the distinction
+and preserve outputs after invalid input. Field syntax/limits and all remaining
+work are documented in docs/reference-v1-foundation.md.
+
+Full validation passed all33 acceptance stages and132 Rust tests (49 new V1 and
+83 legacy),including both RTL lints and all existing compiler/runtime/RTL tests.
+Foundation evidence includes535 positive codec samples,20,000 decoder inputs,
+16,000 metadata inputs,5,000 deployment/proof inputs each,4,000 ELF mutations
+and every truncation of a valid fixture. RTL is unchanged;no new synthesis or
+physical hardware claim is made. Reports distinguish foundation checks from
+unimplemented full-model conformance. Archive/source checksum verification follows.
+
+The next required implementation is full memory/lease/speculation proof checking
+and whole-deployment resource analysis,then resume contracts and verified image
+installation/state interfaces. Complete that Phase1 gate before functional or
+cycle/event execution work. The four-phase plan is not complete.
+
+Final loader hardening adds total materialization and complete bitmap allocation
+limits,with two malicious-capacity regressions. The final33-stage suite passes after
+those source/binding changes,with132 Rust tests (49 V1).

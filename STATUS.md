@@ -14,6 +14,24 @@
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
 
+## Full reference engine implementation — Phase1 in progress
+
+The requested four-phase implementation is tracked in
+[reference-v1-progress.md](docs/reference-v1-progress.md). The shared V1 namespace
+now has all163 opcode layouts/52 formats,lossless field tools,typed effects,
+bounded canonical metadata,validated profiles,binary-derived control maps,
+physical-register timing analysis,deployment/proof input parsing and STRATA04
+integrity inspection. These partial passes do not grant execution approval.
+
+The full33-stage regression passes with132 Rust tests (49 new V1,83 legacy),
+all existing compiler/runtime/RTL comparisons and both lints. Remaining Phase1
+work includes full memory/lease/speculation proofs,whole-deployment resources,
+resume/handler contracts,verified emission/linking/installation and replay/state
+interfaces. Neither V1 execution engine is started. See the
+[foundation API/tool limits](docs/reference-v1-foundation.md) and
+[validation report](reports/v1-foundation-report.json). The two existing scalar
+engines retain their current57-instruction behavior.
+
 ## Architecture foundation completed (specification 1.0)
 
 Reread the39-page PDF and documented40 retained/clarified/changed decisions,

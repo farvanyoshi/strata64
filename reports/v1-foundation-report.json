@@ -1,0 +1,45 @@
+{
+  "architecture": "strata64-v1",
+  "status": "shared foundation in progress; no V1 execution approval",
+  "phase_1_complete": false,
+  "phase_2_started": false,
+  "phase_3_started": false,
+  "phase_4_complete": false,
+  "opcode_entries": 163,
+  "operand_formats": 52,
+  "sampled_positive_codec_cases": 535,
+  "new_rust_tests": 49,
+  "legacy_rust_tests": 83,
+  "total_rust_tests": 132,
+  "acceptance_stages_passed": 33,
+  "negative_evidence": {
+    "decoder_arbitrary_inputs": 20000,
+    "metadata_arbitrary_inputs": 16000,
+    "deployment_and_proof_arbitrary_inputs_each": 5000,
+    "elf_mutations": 4000,
+    "elf_truncations": "every prefix of canonical fixture"
+  },
+  "completed_components": [
+    "catalog-backed typed codec and implicit effects",
+    "lossless field tools",
+    "bounded canonical metadata and exact identity hashing",
+    "validated immutable profile descriptions",
+    "binary-derived control sets and complete return maps",
+    "physical register/predicate/counter timing and tag/epoch analysis",
+    "deployment/proof input parsing",
+    "STRATA04 integrity/structure inspection",
+    "structured architectural cause and host-stop identities"
+  ],
+  "remaining_phase_1": [
+    "full memory,lease,cache and speculation proofs",
+    "whole-deployment resource calendars",
+    "handler/resume contracts and entry facts",
+    "verified executable emission,linking and installation",
+    "complete scenario,checkpoint,snapshot and trace interfaces"
+  ],
+  "catalog_sha256": "1404a8303d4486f78d738b28b9d467416fd944e24ab7b119c56047c399f8b790",
+  "profile_sha256": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
+  "legacy_compiler_defaults_unchanged": true,
+  "rtl_unchanged": true,
+  "full_v1_conformance": false
+}

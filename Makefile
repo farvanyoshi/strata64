@@ -1,4 +1,4 @@
-.PHONY: check-spec check build backend check-llvm check-calls check-linkage check-arithmetic check-native check-global check-control synth synth-core demo clean
+.PHONY: check-v1-foundation check-spec check build backend check-llvm check-calls check-linkage check-arithmetic check-native check-global check-control synth synth-core demo clean
 build:
 	cargo build --offline
 backend:
@@ -40,6 +40,9 @@ check-control: build backend
 	python3 scripts/test_control_defaults.py
 check-spec:
 	python3 scripts/check_spec.py
+	python3 scripts/generate_v1.py --check
+check-v1-foundation: check-spec
+	cargo test --offline --test v1_codec --test v1_metadata --test v1_structure --test v1_timing --test v1_deployment --test v1_image --test v1_diagnostic --test v1_assembly
 check:
 	python3 scripts/check.py
 synth:

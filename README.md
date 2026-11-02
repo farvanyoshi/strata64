@@ -12,6 +12,14 @@ baseline; the full reference profile is explicitly unimplemented. Existing scala
 profiles, binaries and compiler defaults retain their separate experimental contract.
 Run `make check-spec` for offline specification consistency checks.
 
+## V1 reference foundation in progress
+
+The [four-phase reference-engine implementation](docs/reference-v1-progress.md)
+has started with shared decoding,metadata and static analysis. See the
+[foundation interfaces](docs/reference-v1-foundation.md) for opt-in field tools
+and their limits. V1 execution is not enabled; legacy compiler and scalar engines
+retain their existing behavior.
+
 ## What works
 
 - Dependency-free Rust assembler/disassembler, canonical ELF64 code objects, symbol/branch-relocation linking, executable containers and verified loading.

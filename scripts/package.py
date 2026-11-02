@@ -5,6 +5,7 @@ import hashlib,json,shutil,subprocess,tarfile
 root=Path(__file__).resolve().parents[1]
 reports=root/'reports';reports.mkdir(exist_ok=True)
 subprocess.run(['python3','scripts/check_spec.py'],cwd=root,check=True)
+subprocess.run(['python3','scripts/generate_v1.py','--check'],cwd=root,check=True)
 for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.json','synthesis-report.json','core-synthesis-report.json','llvm-test-report.json','llvm-rtl-report.json','regalloc-report.json','calls-test-report.json','calls-rtl-report.json','linkage-test-report.json','units-test-report.json','linkage-rtl-report.json','division-test-report.json','division-rtl-report.json','native-test-report.json','global-test-report.json','global-rtl-report.json','prepared-test-report.json','counted-test-report.json','counted-full-test-report.json','control-flow-test-report.json','control-default-test-report.json','control-flow-split-test-report.json','loop-exits-test-report.json']:
     shutil.copyfile(root/'build'/name,reports/name)
 shutil.copyfile(root/'build/check-v02.log',reports/'check.log')
@@ -18,7 +19,7 @@ with tarfile.open(archive,'w:gz') as tar:
         tar.add(p,arcname=Path('strata64')/p.relative_to(root))
 with tarfile.open(archive) as tar:
     names=tar.getnames()
-    for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json','docs/spec/README.md','isa/v1/isa.json','reports/specification-report.json']:
+    for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json','docs/spec/README.md','isa/v1/isa.json','reports/specification-report.json','docs/reference-v1-progress.md','src/v1/decode.rs','reports/v1-foundation-report.json']:
         assert 'strata64/'+required in names
     for path in source:
         member=tar.extractfile(str(Path('strata64')/path.relative_to(root)))
