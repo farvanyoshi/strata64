@@ -1,0 +1,44 @@
+//! Full architecture namespace. Legacy scalar APIs retain their existing semantics.
+//! Only structural decoding/verification and data formats may be shared by V1 engines.
+pub mod catalog;
+pub mod decode;
+pub mod effects;
+
+pub use catalog::{Feature, Format, Kind, Opcode};
+pub use decode::{Bundle, Descriptor, Instruction, LaneType, MemoryAddress, decode};
+pub use effects::{Access, Bank, Destination, Register};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Latency {
+    Fixed(u8),
+    Wait,
+    FloatOrInteger(u8),
+}
+#[derive(Clone, Copy, Debug)]
+pub struct OpSpec {
+    pub opcode: Opcode,
+    pub name: &'static str,
+    pub class: u8,
+    pub code: u8,
+    pub format: Format,
+    pub kind: Kind,
+    pub feature: Feature,
+    pub latency: Latency,
+    pub width: u8,
+    pub extensions: u8,
+    pub reserved: u32,
+    pub unguarded: bool,
+    pub types: u16,
+    pub modes: [u16; 10],
+}
+impl Opcode {
+    pub fn spec(self) -> &'static OpSpec {
+        catalog::OPS.iter().find(|o| o.opcode == self).unwrap()
+    }
+    pub fn named(name: &str) -> Option<Self> {
+        catalog::OPS
+            .iter()
+            .find(|o| o.name == name)
+            .map(|o| o.opcode)
+    }
+}

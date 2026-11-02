@@ -297,7 +297,7 @@ are explicit. Extra keys/version combinations rejected. Digests bind exact regio
 bytes after relocation, proofs and deployment resource/range contracts. SHA-256
 is a binding identity, **not a signature**. An untrusted host is not authenticated.
 The catalog binds the exact normative README,machine,instructions,numerics,
-memory and system document bytes through its normative_document_sha256 map.
+memory,system and implementation-errata document bytes through its normative_document_sha256 map.
 Changing their semantics without updating the catalog is a consistency failure;
 the resulting changed catalog hash invalidates scheduled artifacts.
 The return_bitmap_digest hashes the complete little-endian u32-word bitmap

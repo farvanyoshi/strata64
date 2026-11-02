@@ -34,8 +34,8 @@
     1024
   ],
   "source_pdf_checked": false,
-  "normative_documents_bound": 6,
-  "catalog_sha256": "49af613e5db1ba5b7a7f752478a4d1a1b31b53273bc31ae85abd6e28a2890aa2",
+  "normative_documents_bound": 7,
+  "catalog_sha256": "ab4e210ed539f30fab1fc30b71b515d24172ded58bd6299d56ced2037a703c60",
   "profile_sha256": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
   "passed": true
 }

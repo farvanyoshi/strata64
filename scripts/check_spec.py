@@ -176,7 +176,7 @@ def main():
     parser.add_argument('--source-pdf', type=Path)
     args = parser.parse_args()
     catalog, profile = json.loads(ISA.read_text()), json.loads(PROFILE.read_text())
-    bound_names = ['README.md', 'machine.md', 'instructions.md', 'numerics.md', 'memory.md', 'system.md']
+    bound_names = ['README.md', 'machine.md', 'instructions.md', 'numerics.md', 'memory.md', 'system.md', 'errata.md']
     bound = {name: hashlib.sha256((SPEC/name).read_bytes()).hexdigest() for name in bound_names}
     if args.write_index:
         catalog['normative_document_sha256'] = bound
