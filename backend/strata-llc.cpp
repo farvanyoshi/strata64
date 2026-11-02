@@ -53,7 +53,7 @@ using namespace llvm;
 #endif
 static constexpr const char *Layout="e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256";
 static Target StrataTarget;
-static std::string ControlMode="all",LoopExits="staged";
+static std::string ControlMode="all",LoopExits="split";
 #include "control-emission.h"
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
@@ -234,8 +234,8 @@ class Emitter {
     emit("br "+Labels.at(to));
   }
   void countedLatch(CountedLoop &loop) {
-    // Exit values must be captured before changing header PHIs, even when the
-    // global allocator reuses their homes. Captures use disjoint frame slots.
+    // Split exits consume final values before any header home changes. The
+    // diagnostic staged path retains v0.11 capture-before-update semantics.
     bool split=LoopExits=="split" && !loop.exit->phis().empty();
     if(split) {
       auto final=fresh();emit("lc.get r28 = LC");emit("cmp.eq p14, p15 = r28, r0");emit("(p14) br "+final);
@@ -536,7 +536,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 int main(int argc,char **argv){
  bool fallbackAllowed=false;
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v8\n";return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v9\n";return 0;}
    if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
    bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false;

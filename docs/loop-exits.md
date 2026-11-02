@@ -5,8 +5,8 @@ in v0.11. ISA encodings, machine profiles, instruction timing, RTL, native-call
 ABI and register-allocation defaults do not change.
 
 `--loop-exits staged|split` is supported by typed commands and the standalone
-backend. Staged retains v0.11 counted-latch lowering. Split is initially opt-in
-and becomes the default only after differential/oracle/RTL and full-suite gates.
+backend. Staged retains v0.11 counted-latch lowering. Split is the default after the staged/split differential, oracle, RTL and
+full-suite gates.
 It affects eligible counted loops in `counted` and `all` modes.
 
 For a loop with exit PHIs, split reads LC and tests zero using reserved scratch
@@ -30,3 +30,9 @@ objects. Compare exact model/RTL state, complete local memory and issue timing
 for each variant. Require reduced traffic and cycles on designated PHI/pressure
 fixtures, retain no-exit-PHI behavior, publish other regressions, run the existing
 suite and default/option compatibility checks, then refresh the archive/checksums.
+
+The baseline and prepared-only control-flow modes, and counted loops without
+exit PHIs, retain identical executable bytes across strategies. Frame sizes do
+not grow. See reports/loop-exits-summary.md for measured results and remaining
+regressions. Existing v0.11 executables remain compatible because ISA/profile
+fingerprints have not changed. Library TypedOptions includes a loop_exits field.

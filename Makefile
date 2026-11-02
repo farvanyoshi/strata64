@@ -35,6 +35,8 @@ check-control: build backend
 	python3 scripts/test_prepared.py --counted
 	python3 scripts/test_prepared.py --counted --full
 	python3 scripts/test_control_flow.py
+	python3 scripts/test_control_flow.py --loop-exits split
+	python3 scripts/test_loop_exits.py
 	python3 scripts/test_control_defaults.py
 check:
 	python3 scripts/check.py

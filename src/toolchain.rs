@@ -62,8 +62,8 @@ impl ControlFlow {
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LoopExits {
-    #[default]
     Staged,
+    #[default]
     Split,
 }
 impl LoopExits {

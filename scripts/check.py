@@ -9,5 +9,5 @@ for command in steps:
     start=time.monotonic();subprocess.run(command,cwd=root,check=True)
     report.append({'command':command,'passed':True,'seconds':round(time.monotonic()-start,3)})
 (root/'build').mkdir(exist_ok=True)
-(root/'build/acceptance-report.json').write_text(json.dumps({'profiles':['reference-scalar','rtl-i1','rtl-scalar-core','rtl-scalar-core-test'],'full_plan_complete':False,'version':'0.11.0','control_flow_default':'all','native_calls_opt_in':True,'allocator_default':'block-local','checks':report},indent=2)+'\n')
+(root/'build/acceptance-report.json').write_text(json.dumps({'profiles':['reference-scalar','rtl-i1','rtl-scalar-core','rtl-scalar-core-test'],'full_plan_complete':False,'version':'0.12.0','loop_exits_default':'split','control_flow_default':'all','native_calls_opt_in':True,'allocator_default':'block-local','checks':report},indent=2)+'\n')
 print('All subset acceptance checks passed. Full platform remains incomplete; see STATUS.md.')
