@@ -99,3 +99,7 @@ Reference slot utilization divides issued operations by core cycles times eight;
 implemented scalar slot utilization uses five (2 M + 2 I + 1 B). Neither is a
 useful-work throughput or security measure. Frames are sums of static function
 frames, rather than recursive peak stack use; spills count SSA frame homes.
+
+Warm-restart tests inspect cleared branch/LC/preparation state and every loop
+valid bit before re-execution, then compare the second execution against fresh
+reference traces and request counters. Stopped host clocks do not age preparation.

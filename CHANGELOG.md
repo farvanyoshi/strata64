@@ -1,5 +1,14 @@
 # Changes
 
+## 0.11.0 — 2026-11-02
+
+- Add prepared branch/call/return timing, eight actual target buffers, independent synchronous preparation read paths and precise preparation faults.
+- Add LC, counted branches and a banked 128-syllable tagged instruction buffer; retain correct miss/large-loop execution and host repair/retry state.
+- Add LLVM counted-loop proofs, nested/call counter preservation, exit-PHI staging, allocation-aware trip-count lifetimes and preparation placement after allocation.
+- Default typed/backend control flow to `all`, retaining baseline/prepared/counted modes. Native calls remain opt-in, allocation remains block-local and the legacy text bridge is unchanged.
+- Add Prep40 relocations and canonical STRATA03 metadata. Independently verify standalone/driver output and re-emit baseline after unsafe or oversized optimization.
+- Publish four-mode measurements including regressions, exact software/RTL state/timing comparisons and coarse synthesis checks. Physical FPGA execution, fit, frequency and power remain unmeasured.
+
 ## 0.6.0 — 2026-11-01
 
 - Add compile-calls and standalone --calls for real direct scalar calls, checked per-call frames and explicit continuation dispatch over existing branches. Preserve inline mode.

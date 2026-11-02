@@ -1,0 +1,17 @@
+{
+  "result": "pass",
+  "oracle_comparisons": 26,
+  "typed_default": "all",
+  "native_calls_opt_in": true,
+  "allocator_default": "block-local",
+  "legacy_text_compiler_unchanged": true,
+  "standalone_default_verified": true,
+  "relocated_verifier_path_checked": true,
+  "checks": [
+    "default_equals_explicit_all_bytes",
+    "four_typed_commands",
+    "baseline_retained",
+    "call_ABI_defaults_retained",
+    "standalone_deterministic_output"
+  ]
+}

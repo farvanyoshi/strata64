@@ -15,7 +15,7 @@ Poisoned bset sources fault; bget clears scalar poison.
 B5 `br.call b0 = label` uses a signed low-18-bit displacement from bundle end,
 implicitly writes b0 with that end address at latency one, and transfers control.
 B6 `br.ret b0` has all operand bits zero and reads b0. Both must be unguarded
-standalone quiet bundles and consume three cycles including two bubbles.
+standalone quiet bundles. They consume one cycle with a matching ready preparation entry, or three including two bubbles otherwise; prepared-control.md defines the v0.11 preparation rule.
 Extensions and reserved operand bits are rejected. Native target entries and
 continuations require quiet incoming state even via an ordinary branch: no
 pending register writes, async tags, store epoch or commit. ACT entries are
@@ -80,3 +80,7 @@ The RTL target-address host port indexes 32-bit bitmap words, with the same
 address-port width as code; out-of-range word writes are ignored. Reset/start
 clears branch registers but does not clear permission SRAM: the host must reload
 all bitmap words. Debug/repair b-register ports are separate from scalar ports.
+
+Programs containing prepared or counted instructions use the STRATA03 format in
+prepared-control.md, retaining exactly the same derived native return whitelist.
+LC is caller-clobbered, with compiler preservation described in control-flow.md.

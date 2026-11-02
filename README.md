@@ -1,17 +1,32 @@
 # STRATA-64 experimental implementation
 
-Version 0.10 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.11 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
 - Dependency-free Rust assembler/disassembler, canonical ELF64 code objects, symbol/branch-relocation linking, executable containers and verified loading.
 - Binary control-flow timing/resource verification, including future writeback reservations and target feature checks.
-- A cycle/event simulator and an **independently evaluated interpreter** covering all 52 enabled scalar instructions: arithmetic, local memory, poison, ACT, SSB, async reads and timed waits.
-- A C++ LLVM 22 `TargetMachine` prototype with typed IR validation, scalar local-memory lowering, aligned frames/spills, PHI edges and forced direct-call inlining. The legacy Rust text bridge remains available.
+- A cycle/event simulator and an **independently evaluated interpreter** covering all 57 enabled scalar instructions: arithmetic, local memory, poison, ACT, SSB, async reads and timed waits.
+- A C++ LLVM 22 `TargetMachine` prototype with typed IR validation, scalar memory/globals, PHI staging, checked calls and three allocation strategies. Prepared control and proven counted loops are enabled by default; native calls and global allocation remain opt-in. The legacy Rust text bridge remains available.
 - Initial local arena and memory-copy/fill/move runtime support. Both C and Rust memory kernels execute on the scalar models and fetched RTL.
-- A fetched **2M/2I/1B scalar core** with synchronous banked instruction SRAM, local memory, 3-/4-cycle multiply pipelines, predicates, branches and terminal faults. The earlier host-fed integer issue engine remains a separate profile.
+- A fetched **2M/2I/1B scalar core** with synchronous banked instruction SRAM, local memory, 3-/4-cycle multiply pipelines, predicates, precise host-serviced faults, prepared target buffers and a tagged counted-loop buffer. The earlier host-fed integer issue engine remains a separate profile.
 - Target-bound executables and verified hexadecimal loader images with manifest files.
 - Architectural tests, independent integer oracles, RTL differential traces and reproducible synthesis scripts.
+
+## Control flow in v0.11
+
+Typed commands and the standalone backend default to `--control-flow all`.
+Use `baseline`, `prepared`, `counted` or `all` to compare strategies. Native calls
+still require `compile-native` or `--native-calls`; allocation still defaults to
+block-local. Eligible loops preserve LC across nested loops and real calls.
+Final-byte verification can re-emit the baseline when an optimization exceeds
+capacity or cannot be verified. Caching and counter state match both evaluators
+and fetched RTL, including fault/repair paths and full-capacity configurations.
+
+See [control-flow compilation](docs/control-flow.md) and the
+[versioned ISA/loading supplement](docs/prepared-control.md). Measurements include
+regressions: counted PHI staging can increase cycles, traffic and code size.
+Changed ISA/profile fingerprints require rebuilding scheduled artifacts.
 
 ## Build and run
 
@@ -22,6 +37,7 @@ cargo build --offline
 make demo
 make backend     # compile C++ LLVM target driver
 make check-llvm  # typed frontend/runtime and fetched-RTL tests
+make check-control # prepared/counted modes, defaults, faults and fetched RTL
 make check-linkage # objects, separate C/Rust/IR units and fetched RTL
 make check
 make synth       # earlier integer engine, generic gates

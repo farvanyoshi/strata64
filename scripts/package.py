@@ -4,7 +4,7 @@ from pathlib import Path
 import hashlib,json,shutil,tarfile
 root=Path(__file__).resolve().parents[1]
 reports=root/'reports';reports.mkdir(exist_ok=True)
-for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.json','synthesis-report.json','core-synthesis-report.json','llvm-test-report.json','llvm-rtl-report.json','regalloc-report.json','calls-test-report.json','calls-rtl-report.json','linkage-test-report.json','units-test-report.json','linkage-rtl-report.json','division-test-report.json','division-rtl-report.json','native-test-report.json','global-test-report.json','global-rtl-report.json']:
+for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.json','synthesis-report.json','core-synthesis-report.json','llvm-test-report.json','llvm-rtl-report.json','regalloc-report.json','calls-test-report.json','calls-rtl-report.json','linkage-test-report.json','units-test-report.json','linkage-rtl-report.json','division-test-report.json','division-rtl-report.json','native-test-report.json','global-test-report.json','global-rtl-report.json','prepared-test-report.json','counted-test-report.json','counted-full-test-report.json','control-flow-test-report.json','control-default-test-report.json']:
     shutil.copyfile(root/'build'/name,reports/name)
 shutil.copyfile(root/'build/check-v02.log',reports/'check.log')
 acceptance=json.loads((reports/'acceptance-report.json').read_text())
@@ -19,5 +19,12 @@ with tarfile.open(archive) as tar:
     names=tar.getnames()
     for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json']:
         assert 'strata64/'+required in names
+    for path in source:
+        member=tar.extractfile(str(Path('strata64')/path.relative_to(root)))
+        assert member is not None and hashlib.sha256(member.read()).digest()==hashlib.sha256(path.read_bytes()).digest(),path
     assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)
 print(f'Packaged and verified {len(names)} files: {archive}')
+
+checksum=hashlib.sha256(archive.read_bytes()).hexdigest()
+archive.with_name(archive.name+'.sha256').write_text(f'{checksum}  {archive.name}\n')
+print(f'Archive SHA-256: {checksum}')

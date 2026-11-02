@@ -4,6 +4,7 @@
   "records": [
     {
       "case": "age-1",
+      "restart_cleared": true,
       "cycles": 6,
       "fetch_counters": [
         4,
@@ -13,6 +14,7 @@
     },
     {
       "case": "age-2",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         5,
@@ -22,6 +24,7 @@
     },
     {
       "case": "age-3",
+      "restart_cleared": false,
       "cycles": 8,
       "fetch_counters": [
         5,
@@ -31,6 +34,7 @@
     },
     {
       "case": "age-4",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -40,6 +44,7 @@
     },
     {
       "case": "age-5",
+      "restart_cleared": false,
       "cycles": 8,
       "fetch_counters": [
         4,
@@ -49,6 +54,7 @@
     },
     {
       "case": "age-31",
+      "restart_cleared": false,
       "cycles": 34,
       "fetch_counters": [
         4,
@@ -58,6 +64,7 @@
     },
     {
       "case": "age-4097",
+      "restart_cleared": false,
       "cycles": 4100,
       "fetch_counters": [
         4,
@@ -67,6 +74,7 @@
     },
     {
       "case": "call-return",
+      "restart_cleared": false,
       "cycles": 8,
       "fetch_counters": [
         4,
@@ -76,6 +84,7 @@
     },
     {
       "case": "source-overwritten",
+      "restart_cleared": false,
       "cycles": 10,
       "fetch_counters": [
         5,
@@ -85,6 +94,7 @@
     },
     {
       "case": "duplicate",
+      "restart_cleared": false,
       "cycles": 10,
       "fetch_counters": [
         5,
@@ -94,6 +104,7 @@
     },
     {
       "case": "same-register",
+      "restart_cleared": false,
       "cycles": 8,
       "fetch_counters": [
         5,
@@ -103,6 +114,7 @@
     },
     {
       "case": "false-guard",
+      "restart_cleared": false,
       "cycles": 5,
       "fetch_counters": [
         5,
@@ -112,6 +124,7 @@
     },
     {
       "case": "coissue",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -121,6 +134,7 @@
     },
     {
       "case": "back-to-back",
+      "restart_cleared": false,
       "cycles": 11,
       "fetch_counters": [
         10,
@@ -130,6 +144,7 @@
     },
     {
       "case": "invalidate",
+      "restart_cleared": false,
       "cycles": 10,
       "fetch_counters": [
         6,
@@ -139,6 +154,7 @@
     },
     {
       "case": "bank-0",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -148,6 +164,7 @@
     },
     {
       "case": "bank-1",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -157,6 +174,7 @@
     },
     {
       "case": "bank-2",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -166,6 +184,7 @@
     },
     {
       "case": "bank-3",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -175,6 +194,7 @@
     },
     {
       "case": "bank-4",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -184,6 +204,7 @@
     },
     {
       "case": "bank-5",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -193,6 +214,7 @@
     },
     {
       "case": "bank-6",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -202,6 +224,7 @@
     },
     {
       "case": "bank-7",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -211,6 +234,7 @@
     },
     {
       "case": "bank-8",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -220,6 +244,7 @@
     },
     {
       "case": "bank-9",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -229,6 +254,7 @@
     },
     {
       "case": "bank-10",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -238,6 +264,7 @@
     },
     {
       "case": "bank-11",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -247,6 +274,7 @@
     },
     {
       "case": "bank-12",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -256,6 +284,7 @@
     },
     {
       "case": "bank-13",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -265,6 +294,7 @@
     },
     {
       "case": "bank-14",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,
@@ -274,6 +304,7 @@
     },
     {
       "case": "bank-15",
+      "restart_cleared": false,
       "cycles": 7,
       "fetch_counters": [
         4,

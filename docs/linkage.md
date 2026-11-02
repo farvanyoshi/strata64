@@ -92,4 +92,4 @@ spill-all|block-local|global. Their use does not change this source-linkage
 boundary: LLVM modules link before target allocation/emission. The code-object
 ABI remains 1, with exact updated ISA fingerprints. Native executable metadata
 is derived after final linking, including any entry prefix, and is serialized in
-STRATA02; native-free output remains STRATA01. See native-calls.md/allocation.md.
+STRATA02 when no prepared/counted extension is used. Version 0.11 adds Prep40 relocation 4 and STRATA03 for those extensions; baseline native-free output remains STRATA01. See native-calls.md/allocation.md.

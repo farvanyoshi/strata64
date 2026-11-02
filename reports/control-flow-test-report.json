@@ -1,0 +1,4349 @@
+{
+  "result": "pass",
+  "oracle_comparisons": 912,
+  "rtl_cases": 42,
+  "compiler_fault_cases": 6,
+  "records": [
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1941,
+      "code_bytes": 1532,
+      "frame_bytes": 288,
+      "spills": 28,
+      "data_bytes": 3712,
+      "compile_seconds": 0.11302,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 466,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 351
+      },
+      "reference_slot_utilization": 0.10001287995878413,
+      "implemented_slot_utilization": 0.16002060793405462,
+      "fetch_counters": [
+        1554,
+        0,
+        0
+      ],
+      "rtl_cycles": 1942,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1861,
+      "code_bytes": 1604,
+      "frame_bytes": 288,
+      "spills": 28,
+      "data_bytes": 3712,
+      "compile_seconds": 0.12097,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 466,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 393
+      },
+      "reference_slot_utilization": 0.1071332616872649,
+      "implemented_slot_utilization": 0.17141321869962386,
+      "fetch_counters": [
+        1514,
+        42,
+        0
+      ],
+      "rtl_cycles": 1862,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1588,
+      "code_bytes": 1536,
+      "frame_bytes": 320,
+      "spills": 31,
+      "data_bytes": 3392,
+      "compile_seconds": 0.0979,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 426,
+        "I": 580,
+        "F": 0,
+        "X": 0,
+        "B": 299
+      },
+      "reference_slot_utilization": 0.1027235516372796,
+      "implemented_slot_utilization": 0.16435768261964737,
+      "fetch_counters": [
+        289,
+        0,
+        1017
+      ],
+      "rtl_cycles": 1589,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1578,
+      "code_bytes": 1584,
+      "frame_bytes": 320,
+      "spills": 31,
+      "data_bytes": 3392,
+      "compile_seconds": 0.11499,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 426,
+        "I": 580,
+        "F": 0,
+        "X": 0,
+        "B": 304
+      },
+      "reference_slot_utilization": 0.10377059569074779,
+      "implemented_slot_utilization": 0.16603295310519645,
+      "fetch_counters": [
+        284,
+        5,
+        1017
+      ],
+      "rtl_cycles": 1579,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1625,
+      "code_bytes": 1212,
+      "frame_bytes": 160,
+      "spills": 12,
+      "data_bytes": 2448,
+      "compile_seconds": 0.0931,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 308,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 272
+      },
+      "reference_slot_utilization": 0.10123076923076924,
+      "implemented_slot_utilization": 0.16196923076923078,
+      "fetch_counters": [
+        1317,
+        0,
+        0
+      ],
+      "rtl_cycles": 1626,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1545,
+      "code_bytes": 1284,
+      "frame_bytes": 160,
+      "spills": 12,
+      "data_bytes": 2448,
+      "compile_seconds": 0.11613,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 308,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 314
+      },
+      "reference_slot_utilization": 0.1098705501618123,
+      "implemented_slot_utilization": 0.17579288025889966,
+      "fetch_counters": [
+        1277,
+        42,
+        0
+      ],
+      "rtl_cycles": 1546,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1344,
+      "code_bytes": 1216,
+      "frame_bytes": 160,
+      "spills": 13,
+      "data_bytes": 2416,
+      "compile_seconds": 0.09578,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 304,
+        "I": 580,
+        "F": 0,
+        "X": 0,
+        "B": 238
+      },
+      "reference_slot_utilization": 0.10435267857142858,
+      "implemented_slot_utilization": 0.1669642857142857,
+      "fetch_counters": [
+        241,
+        0,
+        882
+      ],
+      "rtl_cycles": 1345,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 1334,
+      "code_bytes": 1264,
+      "frame_bytes": 160,
+      "spills": 13,
+      "data_bytes": 2416,
+      "compile_seconds": 0.10982,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 304,
+        "I": 580,
+        "F": 0,
+        "X": 0,
+        "B": 243
+      },
+      "reference_slot_utilization": 0.10560344827586207,
+      "implemented_slot_utilization": 0.16896551724137931,
+      "fetch_counters": [
+        236,
+        5,
+        882
+      ],
+      "rtl_cycles": 1335,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 1091,
+      "code_bytes": 780,
+      "frame_bytes": 64,
+      "spills": 0,
+      "data_bytes": 672,
+      "compile_seconds": 0.12629,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 86,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 116
+      },
+      "reference_slot_utilization": 0.10747021081576535,
+      "implemented_slot_utilization": 0.17195233730522458,
+      "fetch_counters": [
+        939,
+        0,
+        0
+      ],
+      "rtl_cycles": 1092,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 1011,
+      "code_bytes": 852,
+      "frame_bytes": 64,
+      "spills": 0,
+      "data_bytes": 672,
+      "compile_seconds": 0.10319,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 86,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 158
+      },
+      "reference_slot_utilization": 0.1211671612265084,
+      "implemented_slot_utilization": 0.19386745796241345,
+      "fetch_counters": [
+        899,
+        42,
+        0
+      ],
+      "rtl_cycles": 1012,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 881,
+      "code_bytes": 796,
+      "frame_bytes": 64,
+      "spills": 0,
+      "data_bytes": 808,
+      "compile_seconds": 0.10476,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 103,
+        "I": 580,
+        "F": 0,
+        "X": 0,
+        "B": 107
+      },
+      "reference_slot_utilization": 0.11208853575482407,
+      "implemented_slot_utilization": 0.1793416572077185,
+      "fetch_counters": [
+        179,
+        0,
+        612
+      ],
+      "rtl_cycles": 882,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 871,
+      "code_bytes": 844,
+      "frame_bytes": 64,
+      "spills": 0,
+      "data_bytes": 808,
+      "compile_seconds": 0.113,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 103,
+        "I": 580,
+        "F": 0,
+        "X": 0,
+        "B": 112
+      },
+      "reference_slot_utilization": 0.11409299655568313,
+      "implemented_slot_utilization": 0.182548794489093,
+      "fetch_counters": [
+        174,
+        5,
+        612
+      ],
+      "rtl_cycles": 872,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 3400,
+      "code_bytes": 1884,
+      "frame_bytes": 288,
+      "spills": 25,
+      "data_bytes": 6136,
+      "compile_seconds": 0.11173,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 767,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 598
+      },
+      "reference_slot_utilization": 0.10011029411764706,
+      "implemented_slot_utilization": 0.16017647058823528
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 3212,
+      "code_bytes": 2028,
+      "frame_bytes": 288,
+      "spills": 25,
+      "data_bytes": 6136,
+      "compile_seconds": 0.13923,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 767,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 708
+      },
+      "reference_slot_utilization": 0.11025062266500622,
+      "implemented_slot_utilization": 0.17640099626400996
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 3306,
+      "code_bytes": 1992,
+      "frame_bytes": 384,
+      "spills": 30,
+      "data_bytes": 6448,
+      "compile_seconds": 0.10944,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 806,
+        "I": 1236,
+        "F": 0,
+        "X": 0,
+        "B": 624
+      },
+      "reference_slot_utilization": 0.10080157289776165,
+      "implemented_slot_utilization": 0.16128251663641863
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 3190,
+      "code_bytes": 2104,
+      "frame_bytes": 384,
+      "spills": 30,
+      "data_bytes": 6448,
+      "compile_seconds": 0.12841,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 806,
+        "I": 1236,
+        "F": 0,
+        "X": 0,
+        "B": 685
+      },
+      "reference_slot_utilization": 0.10685736677115988,
+      "implemented_slot_utilization": 0.1709717868338558,
+      "fetch_counters": [
+        2133,
+        61,
+        476
+      ],
+      "rtl_cycles": 3191,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 2976,
+      "code_bytes": 1704,
+      "frame_bytes": 224,
+      "spills": 16,
+      "data_bytes": 4440,
+      "compile_seconds": 0.10462,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 555,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 492
+      },
+      "reference_slot_utilization": 0.10101646505376344,
+      "implemented_slot_utilization": 0.1616263440860215
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 2788,
+      "code_bytes": 1848,
+      "frame_bytes": 224,
+      "spills": 16,
+      "data_bytes": 4440,
+      "compile_seconds": 0.1139,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 555,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 602
+      },
+      "reference_slot_utilization": 0.11276004304160689,
+      "implemented_slot_utilization": 0.18041606886657102
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 2974,
+      "code_bytes": 1832,
+      "frame_bytes": 288,
+      "spills": 19,
+      "data_bytes": 5120,
+      "compile_seconds": 0.10916,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 640,
+        "I": 1236,
+        "F": 0,
+        "X": 0,
+        "B": 541
+      },
+      "reference_slot_utilization": 0.10158876933422999,
+      "implemented_slot_utilization": 0.162542030934768
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 2858,
+      "code_bytes": 1944,
+      "frame_bytes": 288,
+      "spills": 19,
+      "data_bytes": 5120,
+      "compile_seconds": 0.126,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 640,
+        "I": 1236,
+        "F": 0,
+        "X": 0,
+        "B": 602
+      },
+      "reference_slot_utilization": 0.10837998600419874,
+      "implemented_slot_utilization": 0.17340797760671797,
+      "fetch_counters": [
+        1938,
+        61,
+        422
+      ],
+      "rtl_cycles": 2859,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 2324,
+      "code_bytes": 1356,
+      "frame_bytes": 160,
+      "spills": 6,
+      "data_bytes": 2200,
+      "compile_seconds": 0.09923,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 275,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 306
+      },
+      "reference_slot_utilization": 0.1042921686746988,
+      "implemented_slot_utilization": 0.16686746987951806
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 2136,
+      "code_bytes": 1500,
+      "frame_bytes": 160,
+      "spills": 6,
+      "data_bytes": 2200,
+      "compile_seconds": 0.10897,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 275,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 416
+      },
+      "reference_slot_utilization": 0.11990870786516854,
+      "implemented_slot_utilization": 0.19185393258426967
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 2338,
+      "code_bytes": 1480,
+      "frame_bytes": 192,
+      "spills": 7,
+      "data_bytes": 2848,
+      "compile_seconds": 0.10387,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 356,
+        "I": 1236,
+        "F": 0,
+        "X": 0,
+        "B": 365
+      },
+      "reference_slot_utilization": 0.1046300256629598,
+      "implemented_slot_utilization": 0.16740804106073567
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 2222,
+      "code_bytes": 1592,
+      "frame_bytes": 192,
+      "spills": 7,
+      "data_bytes": 2848,
+      "compile_seconds": 0.1205,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 356,
+        "I": 1236,
+        "F": 0,
+        "X": 0,
+        "B": 426
+      },
+      "reference_slot_utilization": 0.11352385238523853,
+      "implemented_slot_utilization": 0.18163816381638165,
+      "fetch_counters": [
+        1503,
+        61,
+        397
+      ],
+      "rtl_cycles": 2223,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1278,
+      "code_bytes": 1232,
+      "frame_bytes": 224,
+      "spills": 18,
+      "data_bytes": 2352,
+      "compile_seconds": 0.084,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 294,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 218
+      },
+      "reference_slot_utilization": 0.10093896713615023,
+      "implemented_slot_utilization": 0.16150234741784036
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1206,
+      "code_bytes": 1344,
+      "frame_bytes": 224,
+      "spills": 18,
+      "data_bytes": 2352,
+      "compile_seconds": 0.10482,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 294,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 263
+      },
+      "reference_slot_utilization": 0.11162935323383084,
+      "implemented_slot_utilization": 0.17860696517412936
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1365,
+      "code_bytes": 1296,
+      "frame_bytes": 256,
+      "spills": 20,
+      "data_bytes": 2664,
+      "compile_seconds": 0.09275,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 333,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 242
+      },
+      "reference_slot_utilization": 0.10164835164835165,
+      "implemented_slot_utilization": 0.16263736263736264
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1299,
+      "code_bytes": 1400,
+      "frame_bytes": 256,
+      "spills": 20,
+      "data_bytes": 2664,
+      "compile_seconds": 0.11215,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 333,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 281
+      },
+      "reference_slot_utilization": 0.11056581986143187,
+      "implemented_slot_utilization": 0.176905311778291,
+      "fetch_counters": [
+        884,
+        39,
+        194
+      ],
+      "rtl_cycles": 1300,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1106,
+      "code_bytes": 1068,
+      "frame_bytes": 160,
+      "spills": 10,
+      "data_bytes": 1664,
+      "compile_seconds": 0.08469,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 175
+      },
+      "reference_slot_utilization": 0.10205696202531646,
+      "implemented_slot_utilization": 0.16329113924050634
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1034,
+      "code_bytes": 1180,
+      "frame_bytes": 160,
+      "spills": 10,
+      "data_bytes": 1664,
+      "compile_seconds": 0.10829,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 220
+      },
+      "reference_slot_utilization": 0.11460348162475822,
+      "implemented_slot_utilization": 0.18336557059961314
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1205,
+      "code_bytes": 1132,
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 2024,
+      "compile_seconds": 0.09344,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 253,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 202
+      },
+      "reference_slot_utilization": 0.10269709543568464,
+      "implemented_slot_utilization": 0.16431535269709543
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 1139,
+      "code_bytes": 1236,
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 2024,
+      "compile_seconds": 0.10778,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 253,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 241
+      },
+      "reference_slot_utilization": 0.11292800702370501,
+      "implemented_slot_utilization": 0.180684811237928,
+      "fetch_counters": [
+        807,
+        39,
+        151
+      ],
+      "rtl_cycles": 1140,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 976,
+      "code_bytes": 916,
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 1168,
+      "compile_seconds": 0.088,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 146,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 141
+      },
+      "reference_slot_utilization": 0.10335553278688525,
+      "implemented_slot_utilization": 0.1653688524590164
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 906,
+      "code_bytes": 1012,
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 1168,
+      "compile_seconds": 0.09957,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 146,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 184
+      },
+      "reference_slot_utilization": 0.11727373068432671,
+      "implemented_slot_utilization": 0.18763796909492272
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 1054,
+      "code_bytes": 972,
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 1456,
+      "compile_seconds": 0.08635,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 182,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 162
+      },
+      "reference_slot_utilization": 0.10424573055028463,
+      "implemented_slot_utilization": 0.1667931688804554
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 990,
+      "code_bytes": 1060,
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 1456,
+      "compile_seconds": 0.11509,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 182,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 199
+      },
+      "reference_slot_utilization": 0.11565656565656565,
+      "implemented_slot_utilization": 0.18505050505050505,
+      "fetch_counters": [
+        729,
+        37,
+        119
+      ],
+      "rtl_cycles": 991,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1285,
+      "code_bytes": 1456,
+      "frame_bytes": 288,
+      "spills": 24,
+      "data_bytes": 2344,
+      "compile_seconds": 0.10487,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 293,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 234
+      },
+      "reference_slot_utilization": 0.0995136186770428,
+      "implemented_slot_utilization": 0.1592217898832685
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1221,
+      "code_bytes": 1536,
+      "frame_bytes": 288,
+      "spills": 24,
+      "data_bytes": 2344,
+      "compile_seconds": 0.13497,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 293,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 271
+      },
+      "reference_slot_utilization": 0.10851760851760851,
+      "implemented_slot_utilization": 0.17362817362817362
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1197,
+      "code_bytes": 1444,
+      "frame_bytes": 320,
+      "spills": 26,
+      "data_bytes": 2304,
+      "compile_seconds": 0.11079,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 288,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 234
+      },
+      "reference_slot_utilization": 0.09972848788638262,
+      "implemented_slot_utilization": 0.1595655806182122
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1161,
+      "code_bytes": 1492,
+      "frame_bytes": 320,
+      "spills": 26,
+      "data_bytes": 2304,
+      "compile_seconds": 0.12079,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 288,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 252
+      },
+      "reference_slot_utilization": 0.1047588285960379,
+      "implemented_slot_utilization": 0.16761412575366064,
+      "fetch_counters": [
+        726,
+        18,
+        212
+      ],
+      "rtl_cycles": 1162,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1073,
+      "code_bytes": 1184,
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1528,
+      "compile_seconds": 0.09067,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 191,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 179
+      },
+      "reference_slot_utilization": 0.10088536812674744,
+      "implemented_slot_utilization": 0.1614165890027959
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1009,
+      "code_bytes": 1264,
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1528,
+      "compile_seconds": 0.09956,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 191,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 216
+      },
+      "reference_slot_utilization": 0.11186818632309217,
+      "implemented_slot_utilization": 0.17898909811694746
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1013,
+      "code_bytes": 1172,
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1600,
+      "compile_seconds": 0.0985,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 200,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 186
+      },
+      "reference_slot_utilization": 0.10106120434353406,
+      "implemented_slot_utilization": 0.16169792694965449
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 977,
+      "code_bytes": 1220,
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1600,
+      "compile_seconds": 0.11057,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 200,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 204
+      },
+      "reference_slot_utilization": 0.10708802456499489,
+      "implemented_slot_utilization": 0.1713408393039918,
+      "fetch_counters": [
+        634,
+        18,
+        168
+      ],
+      "rtl_cycles": 978,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 854,
+      "code_bytes": 972,
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 768,
+      "compile_seconds": 0.09508,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 96,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 117
+      },
+      "reference_slot_utilization": 0.10377634660421546,
+      "implemented_slot_utilization": 0.16604215456674473
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 790,
+      "code_bytes": 1052,
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 768,
+      "compile_seconds": 0.0969,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 96,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 154
+      },
+      "reference_slot_utilization": 0.11803797468354431,
+      "implemented_slot_utilization": 0.1888607594936709
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 813,
+      "code_bytes": 972,
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 864,
+      "compile_seconds": 0.08948,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 108,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 132
+      },
+      "reference_slot_utilization": 0.10347478474784748,
+      "implemented_slot_utilization": 0.16555965559655597
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 777,
+      "code_bytes": 1020,
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 864,
+      "compile_seconds": 0.09922,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 108,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 150
+      },
+      "reference_slot_utilization": 0.11116473616473617,
+      "implemented_slot_utilization": 0.17786357786357787,
+      "fetch_counters": [
+        536,
+        18,
+        120
+      ],
+      "rtl_cycles": 778,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1278,
+      "code_bytes": 2252,
+      "frame_bytes": 384,
+      "spills": 33,
+      "data_bytes": 2352,
+      "compile_seconds": 0.11935,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 294,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 218
+      },
+      "reference_slot_utilization": 0.10093896713615023,
+      "implemented_slot_utilization": 0.16150234741784036
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1210,
+      "code_bytes": 2444,
+      "frame_bytes": 384,
+      "spills": 33,
+      "data_bytes": 2352,
+      "compile_seconds": 0.15524,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 294,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 263
+      },
+      "reference_slot_utilization": 0.1112603305785124,
+      "implemented_slot_utilization": 0.17801652892561984
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1365,
+      "code_bytes": 2380,
+      "frame_bytes": 448,
+      "spills": 37,
+      "data_bytes": 2664,
+      "compile_seconds": 0.14289,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 333,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 242
+      },
+      "reference_slot_utilization": 0.10164835164835165,
+      "implemented_slot_utilization": 0.16263736263736264
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1303,
+      "code_bytes": 2556,
+      "frame_bytes": 448,
+      "spills": 37,
+      "data_bytes": 2664,
+      "compile_seconds": 0.18665,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 333,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 281
+      },
+      "reference_slot_utilization": 0.11022640061396777,
+      "implemented_slot_utilization": 0.17636224098234843,
+      "fetch_counters": [
+        998,
+        39,
+        82
+      ],
+      "rtl_cycles": 1304,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1106,
+      "code_bytes": 1948,
+      "frame_bytes": 288,
+      "spills": 18,
+      "data_bytes": 1664,
+      "compile_seconds": 0.10693,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 175
+      },
+      "reference_slot_utilization": 0.10205696202531646,
+      "implemented_slot_utilization": 0.16329113924050634
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1038,
+      "code_bytes": 2140,
+      "frame_bytes": 288,
+      "spills": 18,
+      "data_bytes": 1664,
+      "compile_seconds": 0.14701,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 220
+      },
+      "reference_slot_utilization": 0.11416184971098266,
+      "implemented_slot_utilization": 0.18265895953757225
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1205,
+      "code_bytes": 2076,
+      "frame_bytes": 288,
+      "spills": 20,
+      "data_bytes": 2024,
+      "compile_seconds": 0.13484,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 253,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 202
+      },
+      "reference_slot_utilization": 0.10269709543568464,
+      "implemented_slot_utilization": 0.16431535269709543
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 1143,
+      "code_bytes": 2252,
+      "frame_bytes": 288,
+      "spills": 20,
+      "data_bytes": 2024,
+      "compile_seconds": 0.19763,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 253,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 241
+      },
+      "reference_slot_utilization": 0.11253280839895013,
+      "implemented_slot_utilization": 0.18005249343832022,
+      "fetch_counters": [
+        922,
+        39,
+        38
+      ],
+      "rtl_cycles": 1144,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 976,
+      "code_bytes": 1668,
+      "frame_bytes": 224,
+      "spills": 8,
+      "data_bytes": 1168,
+      "compile_seconds": 0.10187,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 146,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 141
+      },
+      "reference_slot_utilization": 0.10335553278688525,
+      "implemented_slot_utilization": 0.1653688524590164
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 910,
+      "code_bytes": 1844,
+      "frame_bytes": 224,
+      "spills": 8,
+      "data_bytes": 1168,
+      "compile_seconds": 0.14378,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 146,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 184
+      },
+      "reference_slot_utilization": 0.11675824175824176,
+      "implemented_slot_utilization": 0.18681318681318682
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 1054,
+      "code_bytes": 1780,
+      "frame_bytes": 224,
+      "spills": 8,
+      "data_bytes": 1456,
+      "compile_seconds": 0.13641,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 182,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 162
+      },
+      "reference_slot_utilization": 0.10424573055028463,
+      "implemented_slot_utilization": 0.1667931688804554
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 994,
+      "code_bytes": 1940,
+      "frame_bytes": 224,
+      "spills": 8,
+      "data_bytes": 1456,
+      "compile_seconds": 0.17511,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 182,
+        "I": 535,
+        "F": 0,
+        "X": 0,
+        "B": 199
+      },
+      "reference_slot_utilization": 0.11519114688128773,
+      "implemented_slot_utilization": 0.18430583501006037,
+      "fetch_counters": [
+        792,
+        37,
+        58
+      ],
+      "rtl_cycles": 995,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 685,
+      "code_bytes": 676,
+      "frame_bytes": 128,
+      "spills": 12,
+      "data_bytes": 1392,
+      "compile_seconds": 0.03957,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 174,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 125
+      },
+      "reference_slot_utilization": 0.10054744525547445,
+      "implemented_slot_utilization": 0.16087591240875912,
+      "fetch_counters": [
+        552,
+        0,
+        0
+      ],
+      "rtl_cycles": 686,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 667,
+      "code_bytes": 700,
+      "frame_bytes": 128,
+      "spills": 12,
+      "data_bytes": 1392,
+      "compile_seconds": 0.04383,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 174,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 141
+      },
+      "reference_slot_utilization": 0.10625937031484257,
+      "implemented_slot_utilization": 0.17001499250374813,
+      "fetch_counters": [
+        543,
+        16,
+        0
+      ],
+      "rtl_cycles": 668,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 697,
+      "code_bytes": 1220,
+      "frame_bytes": 256,
+      "spills": 20,
+      "data_bytes": 1664,
+      "compile_seconds": 0.05036,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 247,
+        "F": 0,
+        "X": 0,
+        "B": 124
+      },
+      "reference_slot_utilization": 0.10383787661406026,
+      "implemented_slot_utilization": 0.1661406025824964,
+      "fetch_counters": [
+        208,
+        0,
+        372
+      ],
+      "rtl_cycles": 698,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 691,
+      "code_bytes": 1260,
+      "frame_bytes": 256,
+      "spills": 20,
+      "data_bytes": 1664,
+      "compile_seconds": 0.05702,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 247,
+        "F": 0,
+        "X": 0,
+        "B": 128
+      },
+      "reference_slot_utilization": 0.10546309696092619,
+      "implemented_slot_utilization": 0.1687409551374819,
+      "fetch_counters": [
+        205,
+        4,
+        372
+      ],
+      "rtl_cycles": 692,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 637,
+      "code_bytes": 576,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 1200,
+      "compile_seconds": 0.04407,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 150,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 113
+      },
+      "reference_slot_utilization": 0.1010596546310832,
+      "implemented_slot_utilization": 0.16169544740973313,
+      "fetch_counters": [
+        516,
+        0,
+        0
+      ],
+      "rtl_cycles": 638,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 619,
+      "code_bytes": 600,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 1200,
+      "compile_seconds": 0.04029,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 150,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 129
+      },
+      "reference_slot_utilization": 0.10722940226171244,
+      "implemented_slot_utilization": 0.1715670436187399,
+      "fetch_counters": [
+        507,
+        16,
+        0
+      ],
+      "rtl_cycles": 620,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 673,
+      "code_bytes": 1080,
+      "frame_bytes": 192,
+      "spills": 13,
+      "data_bytes": 1568,
+      "compile_seconds": 0.04505,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 247,
+        "F": 0,
+        "X": 0,
+        "B": 118
+      },
+      "reference_slot_utilization": 0.10419762258543834,
+      "implemented_slot_utilization": 0.16671619613670133,
+      "fetch_counters": [
+        190,
+        0,
+        372
+      ],
+      "rtl_cycles": 674,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 667,
+      "code_bytes": 1120,
+      "frame_bytes": 192,
+      "spills": 13,
+      "data_bytes": 1568,
+      "compile_seconds": 0.05091,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 247,
+        "F": 0,
+        "X": 0,
+        "B": 122
+      },
+      "reference_slot_utilization": 0.10588455772113943,
+      "implemented_slot_utilization": 0.16941529235382308,
+      "fetch_counters": [
+        187,
+        4,
+        372
+      ],
+      "rtl_cycles": 668,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 411,
+      "code_bytes": 356,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 384,
+      "compile_seconds": 0.03334,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 48,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 51
+      },
+      "reference_slot_utilization": 0.10675182481751824,
+      "implemented_slot_utilization": 0.1708029197080292,
+      "fetch_counters": [
+        352,
+        0,
+        0
+      ],
+      "rtl_cycles": 412,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 393,
+      "code_bytes": 380,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 384,
+      "compile_seconds": 0.03078,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 48,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 67
+      },
+      "reference_slot_utilization": 0.11673027989821882,
+      "implemented_slot_utilization": 0.18676844783715013,
+      "fetch_counters": [
+        343,
+        16,
+        0
+      ],
+      "rtl_cycles": 394,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 411,
+      "code_bytes": 704,
+      "frame_bytes": 96,
+      "spills": 0,
+      "data_bytes": 624,
+      "compile_seconds": 0.04095,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 78,
+        "I": 247,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.1128345498783455,
+      "implemented_slot_utilization": 0.1805352798053528,
+      "fetch_counters": [
+        138,
+        0,
+        234
+      ],
+      "rtl_cycles": 412,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 405,
+      "code_bytes": 744,
+      "frame_bytes": 96,
+      "spills": 0,
+      "data_bytes": 624,
+      "compile_seconds": 0.04056,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 78,
+        "I": 247,
+        "F": 0,
+        "X": 0,
+        "B": 50
+      },
+      "reference_slot_utilization": 0.11574074074074074,
+      "implemented_slot_utilization": 0.18518518518518517,
+      "fetch_counters": [
+        135,
+        4,
+        234
+      ],
+      "rtl_cycles": 406,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1617,
+      "code_bytes": 5528,
+      "frame_bytes": 864,
+      "spills": 92,
+      "data_bytes": 3080,
+      "compile_seconds": 0.20572,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 385,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 285
+      },
+      "reference_slot_utilization": 0.10142238713667286,
+      "implemented_slot_utilization": 0.16227581941867655
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1581,
+      "code_bytes": 5720,
+      "frame_bytes": 864,
+      "spills": 92,
+      "data_bytes": 3080,
+      "compile_seconds": 0.22609,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 385,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 307
+      },
+      "reference_slot_utilization": 0.10547122074636306,
+      "implemented_slot_utilization": 0.1687539531941809
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1673,
+      "code_bytes": 5696,
+      "frame_bytes": 960,
+      "spills": 98,
+      "data_bytes": 3304,
+      "compile_seconds": 0.20808,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 413,
+        "I": 650,
+        "F": 0,
+        "X": 0,
+        "B": 298
+      },
+      "reference_slot_utilization": 0.10168858338314406,
+      "implemented_slot_utilization": 0.16270173341303049
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1639,
+      "code_bytes": 5880,
+      "frame_bytes": 960,
+      "spills": 98,
+      "data_bytes": 3304,
+      "compile_seconds": 0.22438,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 413,
+        "I": 650,
+        "F": 0,
+        "X": 0,
+        "B": 317
+      },
+      "reference_slot_utilization": 0.10524710189139719,
+      "implemented_slot_utilization": 0.1683953630262355,
+      "fetch_counters": [
+        1198,
+        19,
+        147
+      ],
+      "rtl_cycles": 1640,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1269,
+      "code_bytes": 4296,
+      "frame_bytes": 384,
+      "spills": 31,
+      "data_bytes": 1704,
+      "compile_seconds": 0.22125,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 213,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 197
+      },
+      "reference_slot_utilization": 0.10362490149724192,
+      "implemented_slot_utilization": 0.16579984239558707
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1233,
+      "code_bytes": 4488,
+      "frame_bytes": 384,
+      "spills": 31,
+      "data_bytes": 1704,
+      "compile_seconds": 0.19922,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 213,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 219
+      },
+      "reference_slot_utilization": 0.10888077858880779,
+      "implemented_slot_utilization": 0.17420924574209246
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1333,
+      "code_bytes": 4464,
+      "frame_bytes": 448,
+      "spills": 35,
+      "data_bytes": 1960,
+      "compile_seconds": 0.20838,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 245,
+        "I": 650,
+        "F": 0,
+        "X": 0,
+        "B": 212
+      },
+      "reference_slot_utilization": 0.10380720180045011,
+      "implemented_slot_utilization": 0.16609152288072018
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 1299,
+      "code_bytes": 4648,
+      "frame_bytes": 448,
+      "spills": 35,
+      "data_bytes": 1960,
+      "compile_seconds": 0.21278,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 245,
+        "I": 650,
+        "F": 0,
+        "X": 0,
+        "B": 231
+      },
+      "reference_slot_utilization": 0.10835257890685142,
+      "implemented_slot_utilization": 0.17336412625096229,
+      "fetch_counters": [
+        959,
+        19,
+        132
+      ],
+      "rtl_cycles": 1300,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 918,
+      "code_bytes": 2988,
+      "frame_bytes": 128,
+      "spills": 0,
+      "data_bytes": 528,
+      "compile_seconds": 0.19412,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 66,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 95
+      },
+      "reference_slot_utilization": 0.10934095860566449,
+      "implemented_slot_utilization": 0.1749455337690632
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 882,
+      "code_bytes": 3180,
+      "frame_bytes": 128,
+      "spills": 0,
+      "data_bytes": 528,
+      "compile_seconds": 0.2148,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 66,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 117
+      },
+      "reference_slot_utilization": 0.116921768707483,
+      "implemented_slot_utilization": 0.1870748299319728
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 961,
+      "code_bytes": 3100,
+      "frame_bytes": 160,
+      "spills": 0,
+      "data_bytes": 680,
+      "compile_seconds": 0.20132,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 85,
+        "I": 650,
+        "F": 0,
+        "X": 0,
+        "B": 106
+      },
+      "reference_slot_utilization": 0.10939125910509885,
+      "implemented_slot_utilization": 0.17502601456815817
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 927,
+      "code_bytes": 3284,
+      "frame_bytes": 160,
+      "spills": 0,
+      "data_bytes": 680,
+      "compile_seconds": 0.20823,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 85,
+        "I": 650,
+        "F": 0,
+        "X": 0,
+        "B": 125
+      },
+      "reference_slot_utilization": 0.11596548004314995,
+      "implemented_slot_utilization": 0.1855447680690399,
+      "fetch_counters": [
+        735,
+        19,
+        90
+      ],
+      "rtl_cycles": 928,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 4118,
+      "code_bytes": 9648,
+      "frame_bytes": 1632,
+      "spills": 163,
+      "data_bytes": 9560,
+      "compile_seconds": 0.20991,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1195,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 707
+      },
+      "reference_slot_utilization": 0.10338756677999028,
+      "implemented_slot_utilization": 0.16542010684798447
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 4108,
+      "code_bytes": 9672,
+      "frame_bytes": 1632,
+      "spills": 163,
+      "data_bytes": 9560,
+      "compile_seconds": 0.22651,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1195,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 715
+      },
+      "reference_slot_utilization": 0.10388266796494644,
+      "implemented_slot_utilization": 0.16621226874391432
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 5494,
+      "code_bytes": 15988,
+      "frame_bytes": 2944,
+      "spills": 245,
+      "data_bytes": 13320,
+      "compile_seconds": 0.30403,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1665,
+        "I": 1959,
+        "F": 0,
+        "X": 0,
+        "B": 936
+      },
+      "reference_slot_utilization": 0.10374954495813615,
+      "implemented_slot_utilization": 0.16599927193301783
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 5488,
+      "code_bytes": 16028,
+      "frame_bytes": 2944,
+      "spills": 245,
+      "data_bytes": 13320,
+      "compile_seconds": 0.32783,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1665,
+        "I": 1959,
+        "F": 0,
+        "X": 0,
+        "B": 940
+      },
+      "reference_slot_utilization": 0.10395408163265306,
+      "implemented_slot_utilization": 0.1663265306122449,
+      "fetch_counters": [
+        4558,
+        4,
+        0
+      ],
+      "rtl_cycles": 5489,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 3834,
+      "code_bytes": 8288,
+      "frame_bytes": 1088,
+      "spills": 95,
+      "data_bytes": 8424,
+      "compile_seconds": 0.17552,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1053,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 636
+      },
+      "reference_slot_utilization": 0.10410146061554512,
+      "implemented_slot_utilization": 0.1665623369848722
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 3824,
+      "code_bytes": 8312,
+      "frame_bytes": 1088,
+      "spills": 95,
+      "data_bytes": 8424,
+      "compile_seconds": 0.18685,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1053,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 644
+      },
+      "reference_slot_utilization": 0.10463519874476987,
+      "implemented_slot_utilization": 0.16741631799163179
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 5218,
+      "code_bytes": 14592,
+      "frame_bytes": 2368,
+      "spills": 175,
+      "data_bytes": 12216,
+      "compile_seconds": 0.27446,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1527,
+        "I": 1959,
+        "F": 0,
+        "X": 0,
+        "B": 867
+      },
+      "reference_slot_utilization": 0.10427845917976236,
+      "implemented_slot_utilization": 0.16684553468761978
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 5212,
+      "code_bytes": 14632,
+      "frame_bytes": 2368,
+      "spills": 175,
+      "data_bytes": 12216,
+      "compile_seconds": 0.29037,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1527,
+        "I": 1959,
+        "F": 0,
+        "X": 0,
+        "B": 871
+      },
+      "reference_slot_utilization": 0.10449443591711435,
+      "implemented_slot_utilization": 0.16719109746738295,
+      "fetch_counters": [
+        4351,
+        4,
+        0
+      ],
+      "rtl_cycles": 5213,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 2862,
+      "code_bytes": 6400,
+      "frame_bytes": 672,
+      "spills": 42,
+      "data_bytes": 4856,
+      "compile_seconds": 0.15568,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 607,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 373
+      },
+      "reference_slot_utilization": 0.10849056603773585,
+      "implemented_slot_utilization": 0.17358490566037735
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 2852,
+      "code_bytes": 6424,
+      "frame_bytes": 672,
+      "spills": 42,
+      "data_bytes": 4856,
+      "compile_seconds": 0.19433,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 607,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 381
+      },
+      "reference_slot_utilization": 0.10922159887798036,
+      "implemented_slot_utilization": 0.1747545582047686
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 3890,
+      "code_bytes": 11364,
+      "frame_bytes": 1504,
+      "spills": 66,
+      "data_bytes": 7400,
+      "compile_seconds": 0.24906,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 925,
+        "I": 1959,
+        "F": 0,
+        "X": 0,
+        "B": 504
+      },
+      "reference_slot_utilization": 0.10886889460154242,
+      "implemented_slot_utilization": 0.17419023136246786
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 3884,
+      "code_bytes": 11404,
+      "frame_bytes": 1504,
+      "spills": 66,
+      "data_bytes": 7400,
+      "compile_seconds": 0.27973,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 925,
+        "I": 1959,
+        "F": 0,
+        "X": 0,
+        "B": 508
+      },
+      "reference_slot_utilization": 0.10916580844490216,
+      "implemented_slot_utilization": 0.17466529351184346,
+      "fetch_counters": [
+        3386,
+        4,
+        0
+      ],
+      "rtl_cycles": 3885,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 870,
+      "code_bytes": 1008,
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.11522,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10258620689655172,
+      "implemented_slot_utilization": 0.16413793103448276
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 848,
+      "code_bytes": 1056,
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.10439,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10701650943396226,
+      "implemented_slot_utilization": 0.1712264150943396
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 829,
+      "code_bytes": 1044,
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1696,
+      "compile_seconds": 0.10484,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 212,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 143
+      },
+      "reference_slot_utilization": 0.1037394451145959,
+      "implemented_slot_utilization": 0.16598311218335343
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 821,
+      "code_bytes": 1084,
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1696,
+      "compile_seconds": 0.11284,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 212,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10535931790499391,
+      "implemented_slot_utilization": 0.16857490864799027
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 671,
+      "code_bytes": 788,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.10944,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10543964232488823,
+      "implemented_slot_utilization": 0.16870342771982116
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 649,
+      "code_bytes": 836,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.10973,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 108
+      },
+      "reference_slot_utilization": 0.1113251155624037,
+      "implemented_slot_utilization": 0.1781201848998459
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 646,
+      "code_bytes": 832,
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 984,
+      "compile_seconds": 0.11326,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 123,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10681114551083591,
+      "implemented_slot_utilization": 0.17089783281733747
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 638,
+      "code_bytes": 872,
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 984,
+      "compile_seconds": 0.1136,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 123,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 100
+      },
+      "reference_slot_utilization": 0.10893416927899686,
+      "implemented_slot_utilization": 0.174294670846395
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 462,
+      "code_bytes": 516,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.11218,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 34
+      },
+      "reference_slot_utilization": 0.11336580086580086,
+      "implemented_slot_utilization": 0.18138528138528137
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 440,
+      "code_bytes": 564,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.11288,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.12244318181818181,
+      "implemented_slot_utilization": 0.19590909090909092
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 440,
+      "code_bytes": 532,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 296,
+      "compile_seconds": 0.10787,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 37,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 36
+      },
+      "reference_slot_utilization": 0.11534090909090909,
+      "implemented_slot_utilization": 0.18454545454545454
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 432,
+      "code_bytes": 572,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 296,
+      "compile_seconds": 0.10221,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 37,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 40
+      },
+      "reference_slot_utilization": 0.11863425925925926,
+      "implemented_slot_utilization": 0.18981481481481483
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 870,
+      "code_bytes": 1008,
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.11186,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10258620689655172,
+      "implemented_slot_utilization": 0.16413793103448276
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 848,
+      "code_bytes": 1056,
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.12236,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10701650943396226,
+      "implemented_slot_utilization": 0.1712264150943396
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 829,
+      "code_bytes": 1044,
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1696,
+      "compile_seconds": 0.11033,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 212,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 143
+      },
+      "reference_slot_utilization": 0.1037394451145959,
+      "implemented_slot_utilization": 0.16598311218335343
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 821,
+      "code_bytes": 1084,
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1696,
+      "compile_seconds": 0.12755,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 212,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10535931790499391,
+      "implemented_slot_utilization": 0.16857490864799027
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 671,
+      "code_bytes": 788,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.11038,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10543964232488823,
+      "implemented_slot_utilization": 0.16870342771982116
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 649,
+      "code_bytes": 836,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.11764,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 108
+      },
+      "reference_slot_utilization": 0.1113251155624037,
+      "implemented_slot_utilization": 0.1781201848998459
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 646,
+      "code_bytes": 832,
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 984,
+      "compile_seconds": 0.11003,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 123,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10681114551083591,
+      "implemented_slot_utilization": 0.17089783281733747
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 638,
+      "code_bytes": 872,
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 984,
+      "compile_seconds": 0.10115,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 123,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 100
+      },
+      "reference_slot_utilization": 0.10893416927899686,
+      "implemented_slot_utilization": 0.174294670846395
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 462,
+      "code_bytes": 516,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.09851,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 34
+      },
+      "reference_slot_utilization": 0.11336580086580086,
+      "implemented_slot_utilization": 0.18138528138528137
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 440,
+      "code_bytes": 564,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.08686,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.12244318181818181,
+      "implemented_slot_utilization": 0.19590909090909092
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 440,
+      "code_bytes": 532,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 296,
+      "compile_seconds": 0.09148,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 37,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 36
+      },
+      "reference_slot_utilization": 0.11534090909090909,
+      "implemented_slot_utilization": 0.18454545454545454
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 432,
+      "code_bytes": 572,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 296,
+      "compile_seconds": 0.10446,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 37,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 40
+      },
+      "reference_slot_utilization": 0.11863425925925926,
+      "implemented_slot_utilization": 0.18981481481481483
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 870,
+      "code_bytes": 1008,
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.13066,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10258620689655172,
+      "implemented_slot_utilization": 0.16413793103448276
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 848,
+      "code_bytes": 1056,
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.09368,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10701650943396226,
+      "implemented_slot_utilization": 0.1712264150943396
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 829,
+      "code_bytes": 1044,
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1696,
+      "compile_seconds": 0.10581,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 212,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 143
+      },
+      "reference_slot_utilization": 0.1037394451145959,
+      "implemented_slot_utilization": 0.16598311218335343
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 821,
+      "code_bytes": 1084,
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1696,
+      "compile_seconds": 0.1032,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 212,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10535931790499391,
+      "implemented_slot_utilization": 0.16857490864799027
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 671,
+      "code_bytes": 788,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.0821,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10543964232488823,
+      "implemented_slot_utilization": 0.16870342771982116
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 649,
+      "code_bytes": 836,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.10034,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 108
+      },
+      "reference_slot_utilization": 0.1113251155624037,
+      "implemented_slot_utilization": 0.1781201848998459
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 646,
+      "code_bytes": 832,
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 984,
+      "compile_seconds": 0.10989,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 123,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10681114551083591,
+      "implemented_slot_utilization": 0.17089783281733747
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 638,
+      "code_bytes": 872,
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 984,
+      "compile_seconds": 0.08606,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 123,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 100
+      },
+      "reference_slot_utilization": 0.10893416927899686,
+      "implemented_slot_utilization": 0.174294670846395
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 462,
+      "code_bytes": 516,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.11955,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 34
+      },
+      "reference_slot_utilization": 0.11336580086580086,
+      "implemented_slot_utilization": 0.18138528138528137
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 440,
+      "code_bytes": 564,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.08152,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.12244318181818181,
+      "implemented_slot_utilization": 0.19590909090909092
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 440,
+      "code_bytes": 532,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 296,
+      "compile_seconds": 0.09345,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 37,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 36
+      },
+      "reference_slot_utilization": 0.11534090909090909,
+      "implemented_slot_utilization": 0.18454545454545454
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 432,
+      "code_bytes": 572,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 296,
+      "compile_seconds": 0.10423,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 37,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 40
+      },
+      "reference_slot_utilization": 0.11863425925925926,
+      "implemented_slot_utilization": 0.18981481481481483
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 870,
+      "code_bytes": 1008,
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.08874,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10258620689655172,
+      "implemented_slot_utilization": 0.16413793103448276
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 848,
+      "code_bytes": 1056,
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.10367,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10701650943396226,
+      "implemented_slot_utilization": 0.1712264150943396
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 829,
+      "code_bytes": 1044,
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1696,
+      "compile_seconds": 0.1037,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 212,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 143
+      },
+      "reference_slot_utilization": 0.1037394451145959,
+      "implemented_slot_utilization": 0.16598311218335343
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 821,
+      "code_bytes": 1084,
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1696,
+      "compile_seconds": 0.09073,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 212,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10535931790499391,
+      "implemented_slot_utilization": 0.16857490864799027
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 671,
+      "code_bytes": 788,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.0869,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10543964232488823,
+      "implemented_slot_utilization": 0.16870342771982116
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 649,
+      "code_bytes": 836,
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.1199,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 108
+      },
+      "reference_slot_utilization": 0.1113251155624037,
+      "implemented_slot_utilization": 0.1781201848998459
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 646,
+      "code_bytes": 832,
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 984,
+      "compile_seconds": 0.08488,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 123,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10681114551083591,
+      "implemented_slot_utilization": 0.17089783281733747
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 638,
+      "code_bytes": 872,
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 984,
+      "compile_seconds": 0.09156,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 123,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 100
+      },
+      "reference_slot_utilization": 0.10893416927899686,
+      "implemented_slot_utilization": 0.174294670846395
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 462,
+      "code_bytes": 516,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.10581,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 34
+      },
+      "reference_slot_utilization": 0.11336580086580086,
+      "implemented_slot_utilization": 0.18138528138528137
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 440,
+      "code_bytes": 564,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.08833,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.12244318181818181,
+      "implemented_slot_utilization": 0.19590909090909092
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 440,
+      "code_bytes": 532,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 296,
+      "compile_seconds": 0.1053,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 37,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 36
+      },
+      "reference_slot_utilization": 0.11534090909090909,
+      "implemented_slot_utilization": 0.18454545454545454
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 432,
+      "code_bytes": 572,
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 296,
+      "compile_seconds": 0.08874,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 37,
+        "I": 333,
+        "F": 0,
+        "X": 0,
+        "B": 40
+      },
+      "reference_slot_utilization": 0.11863425925925926,
+      "implemented_slot_utilization": 0.18981481481481483
+    }
+  ],
+  "metrics": "cycles are core cycles at the last listed input; frame bytes sum static function frames; data bytes count explicit local transfers; compile time includes frontend and independent verification; fetch counters include startup/retry",
+  "all_mode_tested": true,
+  "fetch_counter_order": [
+    "primary",
+    "preparation",
+    "loop_hits"
+  ],
+  "slot_utilization_definition": "issued operations including false guards and nops, excluding L syllables, divided by core cycles times 8 reference slots or 5 implemented scalar slots",
+  "fallback_cases": [
+    "malformed_schedule_driver",
+    "code_capacity_standalone",
+    "early_exit",
+    "unknown_trip_count",
+    "irreducible_CFG"
+  ]
+}

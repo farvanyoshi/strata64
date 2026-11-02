@@ -98,3 +98,11 @@ It uses fixed-point SSA liveness, edge PHI uses and deterministic interference
 coloring; arguments/PHIs can receive homes and real call-live values spill.
 PHI edge copies stage all operands in frame temporaries before updating any
 home/slot, preserving cycles. See allocation.md for details and measurements.
+
+## Control-flow default in v0.11
+
+Typed commands and standalone emission now default to `--control-flow all`.
+`baseline|prepared|counted|all` remain selectable; native-call and allocator
+defaults do not change. Loop normalization/proofs, LC preservation, post-allocation
+preparation placement, independent verification and baseline fallback are described
+in control-flow.md. Historical measurements request baseline explicitly.

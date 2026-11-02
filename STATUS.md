@@ -1,20 +1,43 @@
-# Implementation status — version 0.10
+# Implementation status — version 0.11
 
 **The complete platform remains unfinished.** The scalar foundation includes independent evaluators, fetched RTL, checked calls, canonical code objects and separate C/Rust/IR translation units. No full-ISA or FPGA-board completion gate is claimed.
 
 | Planned subsystem | Implemented and tested | Remaining before the full gate |
 |---|---|---|
-| Architecture contract | Scalar encodings/latencies, experimental ABI, memory/speculation semantics, four fingerprinted software/hardware profiles | Full opcode allocation, vector/FP numerics, privilege/traps, rotation, threading, DMA, cache, atomics, code staging and full ABI |
-| Software reference | Independent Rust interpreter and cycle/event model covering all 52 enabled scalar instructions; cross-checks of values, poison, predicates, local bytes, issue timing, waits and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
-| Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check relocations, verified code linking/maps, target-bound executables/images | Data/pointer relocations, archives/general linker/debugger, indirect-target metadata, staged executable regions and physical host loader transport |
-| Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists and code capacities | Call/return quiet points, rotating/indirect paths, DMA lifetimes, full speculation provenance/security rules |
-| Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; block-local allocation; opt-in direct-call ABI with checked frames, caller-live spills and bounded recursion; legacy inlining preserved; checked LLVM linkage of C/Rust/IR units | Native call ISA/metadata, indirect/unresolved/variadic/aggregate/EH calls, global/rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
-| Runtime | One-time globals, isolated checked call stack, continuation dispatcher, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
-| RTL | Fetched 2M/2I/1B single-context core, synchronous banked instruction SRAM, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, terminal fault cancellation and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/cache hardware, branch preparation, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
+| Architecture contract | Scalar/native/prepared/counted encodings and latencies, experimental ABI, memory/speculation semantics, four fingerprinted profiles | Full opcode allocation, vector/FP numerics, privilege/traps, rotation, threading, DMA, cache, atomics, code staging and full ABI |
+| Software reference | Independent Rust interpreter and cycle/event model covering all 57 enabled scalar instructions; cross-checks of values, branch/counter state, tagged instruction buffers, local bytes, exact issue timing, waits, faults and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
+| Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
+| Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists, finite preparation provenance, all legal return continuations, quiet points and code capacities | Rotation/arbitrary indirect paths, DMA lifetimes, full speculation provenance/security rules |
+| Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | Indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
+| Runtime | One-time globals, isolated checked call stack, native returns and continuation dispatcher, per-loop counter slots, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
+| RTL | Fetched 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
 
-## Newly validated behavior
+## Control-flow gates completed (0.11)
+
+Prepared transfers, counted-loop buffering/preservation and compiler integration
+pass both independent evaluators, fetched RTL and the full regression gate.
+`all` is the typed/backend default; native calls remain opt-in and allocation
+remains block-local. The legacy text compiler is unchanged. The final suite has 29 stages and 83 Rust tests. Four-mode checks cover 912 oracle comparisons, 42 compiled RTL positives and six compiled callee repairs. Measurements and fallbacks are recorded in the current reports; see
+[control-flow compilation](docs/control-flow.md).
+
+The new suite compares all scalar/branch registers, LC, normalized preparation
+state, every tagged loop word, complete local memory/stack and exact issue traces.
+It covers nested and mutual recursion, borrowed caller objects, PHI cycles,
+pressure, cold/conflicting/large buffers, host repair, timing boundaries and legal
+return rejection even when an illegal destination has been prepared.
+Independent final-byte verification also covers standalone output and baseline
+re-emission after capacity/scheduling failures. The synthesis report validates
+both synchronous instruction ports and explicit buffer storage. Frequency, fit,
+power and physical FPGA execution remain unmeasured.
+
+## Earlier validation milestones
+
+The notes below preserve the history of prior releases. The feature table above
+and current reports describe the current implementation.
+
+## Newly validated behavior (historical)
 
 - Independent interpreter tests cover all enabled opcodes, random arithmetic/memory sequences, ACT eviction, 16 async tags, byte forwarding, poison, commit visibility, timed waits and faulting-bundle cancellation.
 - Buffered stores now invalidate pre-existing ACT records immediately upon buffering. Without this fix, `ld.c` could incorrectly retain a stale value despite store-buffer forwarding. The software profile semantics revision is now 3 and old compatibility fingerprints are invalidated.
@@ -28,8 +51,8 @@
 
 1. Finish the full normative ISA supplement: remaining encodings, FP contract, rotation, global ordering, DMA/cache, and instruction-level handler/interrupt rules.
 2. Expand both reference evaluators and the verifier together by feature profile; implement explicit memory hierarchy and instruction-level trap behavior.
-3. Extend the LLVM TargetMachine prototype with native call/return ISA/metadata, global allocation/MachineInstr codegen, MC output and native frontend/core-library support.
-4. Add X/F/vector, speculative/async/DMA/cache hardware and branch preparation to the fetched scalar core, with differential tests for each feature.
+3. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
+4. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.
 5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
 6. Map register/SRAM ports and arithmetic to a selected FPGA, measure device resources, close timing and test the physical board.
 
@@ -122,7 +145,7 @@ synchronous read inference, the new 4 KiB asynchronous return bitmap, 512-bit
 branch bank and no latches/structural errors. Physical FPGA mapping is unfinished.
 
 The following milestone adds opt-in whole-function allocation. MachineInstr/MC, independent
-native function objects, branch preparation, the full ISA/memory hierarchy and
+native function objects, the full ISA/memory hierarchy and
 threads/multicore remain later milestones.
 
 
@@ -148,7 +171,7 @@ All 24 acceptance stages and 71 Rust integration tests pass.
 
 The original full-platform completion gates remain unmet. Native call target/
 timing safety does not prove exact call nesting. Native frontend targets, LLVM
-MachineInstr/MC, general object data/linkage, branch preparation, vector/FP, full
+MachineInstr/MC, general object data/linkage, vector/FP, full
 memory hardware, executable staging, threads/multicore and physical FPGA work
 remain. No protected call stack, hardware authentication, board fit or clock
 frequency is claimed.

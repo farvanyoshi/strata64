@@ -38,7 +38,7 @@ overwritten/invalidated slots. A handoff latch preserves selected data across
 same-edge invalidation/eviction. No hidden arbitration stalls are permitted.
 
 A 128-word direct-mapped loop buffer has full-PC tags/valid bits and 16 banks.
-Accepted issues fill it after counted operation begins. A taken cloop selects
+Accepted lc.set or br.cloop enables filling, including that bundle; lc.get does not enable filling. Subsequent accepted issues fill it. A taken cloop selects
 the active interval [target,bundle end). Buffer hits within that interval avoid
 primary SRAM reads; misses use the ordinary synchronous path without extra
 cycles. Tagged contents survive nesting/calls, with deterministic conflicts and

@@ -4,6 +4,7 @@
   "records": [
     {
       "case": "nested",
+      "restart_cleared": true,
       "cycles": 33,
       "fetch_counters": [
         13,
@@ -13,6 +14,7 @@
     },
     {
       "case": "call-preserved",
+      "restart_cleared": true,
       "cycles": 47,
       "fetch_counters": [
         19,
@@ -22,6 +24,7 @@
     },
     {
       "case": "size-129",
+      "restart_cleared": true,
       "cycles": 390,
       "fetch_counters": [
         134,
@@ -31,6 +34,7 @@
     },
     {
       "case": "cross-bank-15",
+      "restart_cleared": false,
       "cycles": 30,
       "fetch_counters": [
         21,
