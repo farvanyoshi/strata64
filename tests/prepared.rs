@@ -158,3 +158,49 @@ fn canceled_prepare_and_drain_preserve_age_and_exact_context() {
     assert_eq!(m.cycle, i.cycle);
     assert_eq!(m.prepared_snapshot(), i.prepared_snapshot());
 }
+
+#[test]
+fn extended_metadata_spans_pages_without_fixed_padding() {
+    let mut source = String::new();
+    for n in 0..1200 {
+        source.push_str(&format!("{{ bprep b{} = target{n} }}\n", n % 8));
+    }
+    source.push_str("{ halt }\n");
+    for n in 0..1200 {
+        source.push_str(&format!("target{n}: {{ halt }}\n"));
+    }
+    let words = asm::assemble(&source).unwrap();
+    let bytes = elf::pack(&words);
+    let offset = u64::from_le_bytes(bytes[72..80].try_into().unwrap());
+    assert!(offset > 4096);
+    assert_eq!(offset % 4096, 0);
+    assert_eq!(elf::unpack(&bytes).unwrap(), words);
+    let mut bad = bytes;
+    bad[176..184].copy_from_slice(&u64::MAX.to_le_bytes());
+    assert!(elf::unpack(&bad).is_err());
+}
+
+#[test]
+fn modeled_async_waits_advance_preparation_age() {
+    let code=asm::assemble("{ ldg.async t0 = [r0] ; bprep b1 = done }\n{ ldg.wait r8 = t0 }\n{ br.reg b1 }\ndone: { halt }").unwrap();
+    for timed in [false, true] {
+        let mut m = Machine::new(Config {
+            timed,
+            wait_cycles: 6,
+            external_latency: 4,
+            ..Default::default()
+        });
+        let mut i = Interpreter::new(Options {
+            timed,
+            wait_cycles: 6,
+            external_latency: 4,
+            ..Default::default()
+        });
+        m.run(&code).unwrap();
+        i.run(&code).unwrap();
+        assert_eq!(m.cycle, if timed { 9 } else { 6 });
+        assert_eq!(m.cycle, i.cycle);
+        assert_eq!(m.prepared_snapshot(), i.prepared_snapshot());
+        assert_eq!(m.fetch, i.fetch);
+    }
+}

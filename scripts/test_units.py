@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Separate C/Rust/LLVM translation units: independent oracles and failures."""
 from pathlib import Path
+from baseline import command as baseline_command
 import json,subprocess,time
 root=Path(__file__).resolve().parents[1]
 tool=str(root/'target/debug/strata')
 def cmd(*args,ok=True):
-    p=subprocess.run(args,cwd=root,text=True,capture_output=True)
+    p=subprocess.run(baseline_command(args),cwd=root,text=True,capture_output=True)
     if ok and p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
     return p
 cmd('cargo','build','--offline')

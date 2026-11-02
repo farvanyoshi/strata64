@@ -1,6 +1,20 @@
 // STRATA experimental LLVM 22 TargetMachine. Custom typed-IR assembly pass;
 // deliberately independent of the Rust LLVM-text bridge and its register map.
 #include <llvm/Config/llvm-config.h>
+#include <llvm/ADT/PostOrderIterator.h>
+#include <llvm/ADT/SCCIterator.h>
+#include <llvm/ADT/ScopeExit.h>
+#include <llvm/Analysis/AssumptionCache.h>
+#include <llvm/Analysis/LoopInfo.h>
+#include <llvm/Analysis/ScalarEvolution.h>
+#include <llvm/Analysis/ScalarEvolutionExpressions.h>
+#include <llvm/Analysis/TargetLibraryInfo.h>
+#include <llvm/IR/Dominators.h>
+#include <llvm/Passes/PassBuilder.h>
+#include <llvm/Transforms/Utils/LoopSimplify.h>
+#include <llvm/Transforms/Utils/LCSSA.h>
+#include <llvm/Transforms/Utils/ScalarEvolutionExpander.h>
+#include <llvm/Transforms/Scalar/LoopRotation.h>
 #include <llvm/ADT/MapVector.h>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/IR/Constants.h>
@@ -17,6 +31,8 @@
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Pass.h>
 #include <llvm/Support/FileSystem.h>
+#include <llvm/Support/MemoryBuffer.h>
+#include <llvm/Support/Program.h>
 #include <llvm/Support/SourceMgr.h>
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Target/TargetMachine.h>
@@ -25,6 +41,7 @@
 #include <llvm/Transforms/InstCombine/InstCombine.h>
 #include <algorithm>
 #include <functional>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -36,6 +53,8 @@ using namespace llvm;
 #endif
 static constexpr const char *Layout="e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256";
 static Target StrataTarget;
+static std::string ControlMode="baseline";
+#include "control-emission.h"
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
 static unsigned width(Type *t){if(t->isPointerTy()){require(t->getPointerAddressSpace()==0,"only local address space zero supported");return 64;}require(t->isIntegerTy(),"only scalar integer/pointer values supported");auto n=t->getIntegerBitWidth();require(n==1||n==8||n==16||n==32||n==64,"unsupported integer width");return n;}
@@ -47,6 +66,54 @@ class Emitter {
   std::map<const Value*,uint64_t> Slots,Objects,Globals,Temps;
   std::map<const BasicBlock*,std::string> Labels;
   unsigned Unique=0;
+  ControlEmission Code;
+  struct CountedLoop {Loop *loop;BasicBlock *header,*latch,*preheader,*exit;Value *backedges;std::optional<uint64_t> save;};
+  std::unique_ptr<DominatorTree> Dominators;
+  std::unique_ptr<LoopInfo> Loops;
+  std::map<Loop*,CountedLoop> Counted;
+  std::map<BasicBlock*,Loop*> Setups,Latches;
+  static bool realCall(const Instruction &i) {
+    auto *call=dyn_cast<CallBase>(&i);if(!call)return false;auto *callee=call->getCalledFunction();
+    return callee&&!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end";
+  }
+  CountedLoop *activeLoop(BasicBlock *block) {
+    if(!Loops)return nullptr;
+    for(auto *loop=Loops->getLoopFor(block);loop;loop=loop->getParentLoop())if(Counted.count(loop))return &Counted.at(loop);
+    return nullptr;
+  }
+  std::vector<Value*> operands(Instruction &i) {
+    std::vector<Value*> out;for(auto &operand:i.operands())out.push_back(operand.get());
+    if(i.isTerminator()&&Setups.count(i.getParent()))out.push_back(Counted.at(Setups.at(i.getParent())).backedges);
+    return out;
+  }
+  void recognizeLoops() {
+    if(ControlMode!="counted"&&ControlMode!="all")return;
+    Dominators=std::make_unique<DominatorTree>(F);Loops=std::make_unique<LoopInfo>(*Dominators);
+    AssumptionCache ac(F);TargetLibraryInfoImpl impl(Triple(M.getTargetTriple()));TargetLibraryInfo tli(impl);ScalarEvolution se(F,tli,ac,*Dominators,*Loops);
+    SCEVExpander expand(se,"strata.trip");
+    for(auto &block:F) {
+      auto *loop=Loops->getLoopFor(&block);if(!loop||loop->getHeader()!=&block)continue;
+      auto *latch=loop->getLoopLatch(),*preheader=loop->getLoopPreheader(),*exit=loop->getUniqueExitBlock();
+      std::string reason;
+      if(!loop->isLoopSimplifyForm()||!latch||!preheader||!exit||loop->getExitingBlock()!=latch||!loop->isRotatedForm())reason="requires a normalized loop with one exiting latch";
+      auto *branch=latch?dyn_cast<BranchInst>(latch->getTerminator()):nullptr;
+      auto *cmp=branch&&branch->isConditional()?dyn_cast<ICmpInst>(branch->getCondition()):nullptr;
+      auto *iv=reason.empty()?loop->getInductionVariable(se):nullptr;
+      const auto *rec=iv?dyn_cast<SCEVAddRecExpr>(se.getSCEV(iv)):nullptr;
+      const auto *step=rec?dyn_cast<SCEVConstant>(rec->getStepRecurrence(se)):nullptr;
+      if(reason.empty()&&(!cmp||(!cmp->isUnsigned()&&!cmp->isEquality())||!iv||!iv->getType()->isIntegerTy()||!step||!step->getAPInt().isOne()||!rec->hasNoUnsignedWrap()))reason="requires unsigned nonwrapping unit stride";
+      auto *count=reason.empty()?se.getBackedgeTakenCount(loop):nullptr;
+      if(reason.empty()&&(isa<SCEVCouldNotCompute>(count)||!se.isLoopInvariant(count,loop)||count->getType()->getIntegerBitWidth()>64))reason="exact invariant trip count is unproved";
+      if(!reason.empty()){Out<<"// counted fallback "<<F.getName()<<":"<<block.getName()<<": "<<reason<<"\n";continue;}
+      if(!expand.isSafeToExpandAt(count,preheader->getTerminator())){Out<<"// counted fallback "<<F.getName()<<":"<<block.getName()<<": trip expression cannot be safely materialized\n";continue;}
+      auto *value=expand.expandCodeFor(count,count->getType(),preheader->getTerminator());
+      Counted.emplace(loop,CountedLoop{loop,&block,latch,preheader,exit,value,std::nullopt});Setups[preheader]=loop;Latches[latch]=loop;
+    }
+    for(auto it=scc_begin(&F);!it.isAtEnd();++it)if(it.hasCycle())for(auto *block:*it)if(!Loops->getLoopFor(block)){Out<<"// counted fallback "<<F.getName()<<": irreducible CFG component\n";break;}
+  }
+  void saveCounter(CountedLoop &loop) {require(loop.save.has_value(),"missing LC preservation slot");emit("lc.get r25 = LC");frameStore(25,*loop.save);}
+  void restoreCounter(CountedLoop &loop) {require(loop.save.has_value(),"missing LC preservation slot");frameLoad(25,*loop.save);emit("lc.set LC = r25");}
+
   bool SpillAll,Global;
   bool Calls,Root,Native;
   const std::map<const Function*,std::string> *Functions;
@@ -54,8 +121,8 @@ class Emitter {
   uint64_t StackFloor=0;
   std::map<const Value*,unsigned> Homes;
   std::string fresh(){return (Calls?Functions->at(&F)+"_":"")+"L_internal_"+std::to_string(Unique++);}
-  void emit(const std::string &s){Out<<"{ "<<s<<" }\n";}
-  void label(const std::string &s){Out<<s<<":\n";}
+  void emit(const std::string &s){Code.emit(s);}
+  void label(const std::string &s){Code.label(s);}
   void idle(unsigned latency){if(latency>1)emit("nop.n "+std::to_string(latency-1));}
   uint64_t allocate(uint64_t bytes,uint64_t align=8){Next=alignToValue(Next,align);auto offset=Next;require(bytes<=Capacity && Next<=Capacity-bytes,"frame exceeds local memory");Next+=bytes;return offset;}
   uint64_t size(Type *t){auto s=DL.getTypeAllocSize(t);require(!s.isScalable(),"scalable types unsupported");return s.getFixedValue();}
@@ -79,7 +146,7 @@ class Emitter {
     std::map<const BasicBlock*,Values> uses,defs,liveIn,liveOut;
     for(auto &arg:F.args())defs[&F.getEntryBlock()].insert(&arg);
     for(auto &block:F)for(auto &i:block){
-      if(!isa<PHINode>(i))for(auto &operand:i.operands())if(order.count(operand.get())&&!defs[&block].count(operand.get()))uses[&block].insert(operand.get());
+      if(!isa<PHINode>(i))for(auto *operand:operands(i))if(order.count(operand)&&!defs[&block].count(operand))uses[&block].insert(operand);
       if(order.count(&i))defs[&block].insert(&i);
     }
     bool changed=true;unsigned passes=0;
@@ -106,7 +173,7 @@ class Emitter {
         if(Calls)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();
           if(callee&&!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end")forceSpill.insert(live.begin(),live.end());
         }
-        if(!isa<PHINode>(i))for(auto &operand:i.operands())if(order.count(operand.get()))live.insert(operand.get());
+        if(!isa<PHINode>(i))for(auto *operand:operands(i))if(order.count(operand))live.insert(operand);
       }
     }
     // Pointer ordering never decides a color: degrees and source-order IDs do.
@@ -131,6 +198,7 @@ class Emitter {
           if(!use||isa<PHINode>(use)||use->getParent()!=&block||position.at(use)<=start){local=false;break;}
           last=std::max(last,position.at(use));
         }
+        for(auto &setup:Setups)if(Counted.at(setup.second).backedges==&i){if(setup.first!=&block){local=false;break;}last=position.at(block.getTerminator());}
         if(Calls){for(auto &between:block){auto pos=position.at(&between);if(pos<=start||pos>=last)continue;if(auto *call=dyn_cast<CallBase>(&between)){auto *callee=call->getCalledFunction();if(callee&&!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end"){local=false;break;}}}}
         if(!local)continue;
         for(unsigned reg=32;reg<60;reg++){
@@ -152,11 +220,26 @@ class Emitter {
     require(Slots.count(v),"SSA value has no frame slot");frameLoad(dst,Slots.at(v));
   }
   void put(Instruction &i,unsigned src=18){mask(src,width(i.getType()));if(Homes.count(&i))emit("mov "+r(Homes.at(&i))+" = "+r(src));else frameStore(src,Slots.at(&i));}
-  void edge(BasicBlock *from,BasicBlock *to){
-    // Stage every incoming value before changing any PHI destination.
+  void capturePhi(BasicBlock *from,BasicBlock *to) {
     for(auto &i:*to){auto *p=dyn_cast<PHINode>(&i);if(!p)break;get(p->getIncomingValueForBlock(from),16);frameStore(16,Temps.at(p));}
+  }
+  void applyPhi(BasicBlock *to) {
     for(auto &i:*to){auto *p=dyn_cast<PHINode>(&i);if(!p)break;frameLoad(16,Temps.at(p));if(Homes.count(p))emit("mov "+r(Homes.at(p))+" = r16");else frameStore(16,Slots.at(p));}
+  }
+  void edge(BasicBlock *from,BasicBlock *to){
+    bool setup=Setups.count(from)&&Counted.at(Setups.at(from)).header==to;
+    if(setup) {get(Counted.at(Setups.at(from)).backedges,24);if(auto *parent=activeLoop(from))saveCounter(*parent);}
+    capturePhi(from,to);applyPhi(to);
+    if(setup)emit("lc.set LC = r24");
     emit("br "+Labels.at(to));
+  }
+  void countedLatch(CountedLoop &loop) {
+    // Exit values must be captured before changing header PHIs, even when the
+    // global allocator reuses their homes. Captures use disjoint frame slots.
+    capturePhi(loop.latch,loop.exit);capturePhi(loop.latch,loop.header);applyPhi(loop.header);
+    emit("br.cloop "+Labels.at(loop.header));applyPhi(loop.exit);
+    if(auto *parent=activeLoop(loop.exit))restoreCounter(*parent);
+    emit("br "+Labels.at(loop.exit));
   }
   void divide(BinaryOperator &i,unsigned bits) {
     const bool signedOp=i.getOpcode()==Instruction::SDiv||i.getOpcode()==Instruction::SRem;
@@ -255,12 +338,13 @@ class Emitter {
   void instruction(Instruction &i){
     if(isa<PHINode>(i))return;
     if(auto *b=dyn_cast<BinaryOperator>(&i)){binary(*b);return;}
-    if(auto *c=dyn_cast<ICmpInst>(&i)){compare(*c);return;}
+    if(auto *c=dyn_cast<ICmpInst>(&i)){if(Latches.count(i.getParent())&&c->hasOneUse()&&cast<BranchInst>(i.getParent()->getTerminator())->getCondition()==c)return;compare(*c);return;}
     if(auto *l=dyn_cast<LoadInst>(&i)){load(*l);return;}
     if(auto *s=dyn_cast<StoreInst>(&i)){store(*s);return;}
     if(auto *g=dyn_cast<GetElementPtrInst>(&i)){gep(*g);return;}
     if(auto *a=dyn_cast<AllocaInst>(&i)){emit("addi r18 = r7, "+std::to_string(Objects.at(a)));put(i);return;}
     if(auto *b=dyn_cast<BranchInst>(&i)){
+      if(Latches.count(b->getParent())){countedLatch(Counted.at(Latches.at(b->getParent())));return;}
       if(b->isUnconditional())edge(b->getParent(),b->getSuccessor(0));
       else{get(b->getCondition(),16);emit("cmp.eq p2, p3 = r16, r0");auto no=fresh();emit("(p2) br "+no);edge(b->getParent(),b->getSuccessor(0));label(no);edge(b->getParent(),b->getSuccessor(1));}return;
     }
@@ -280,8 +364,10 @@ class Emitter {
       }
       if(Calls&&!callee->isIntrinsic()){
         require(!call->isMustTailCall(),"musttail call unsupported");require(call->arg_size()<=8,"more than eight call arguments unsupported");
+        auto *active=activeLoop(i.getParent());if(active)saveCounter(*active);
         unsigned arg=8;for(auto &value:call->args()){get(value.get(),arg);mask(arg,width(value->getType()));arg++;}
         unsigned site=Sites->at(&i);if(Native)emit("br.call b0 = "+Functions->at(callee));else{constant(6,site);emit("br "+Functions->at(callee));}label("L_call_cont_"+std::to_string(site));
+        if(active)restoreCounter(*active);
         if(!call->getType()->isVoidTy()){emit("mov r18 = r8");put(i);}return;
       }
       auto id=callee->getIntrinsicID();
@@ -318,6 +404,7 @@ public:
     for(auto &g:M.globals()){require(!g.isDeclaration()&&!g.isThreadLocal(),"external/thread-local global unsupported");require(g.getAddressSpace()==0,"nonlocal global unsupported");GlobalEnd=alignToValue(GlobalEnd,std::max<uint64_t>(8,g.getAlign().valueOrOne().value()));Globals[&g]=GlobalEnd;require(size(g.getValueType())<=Capacity-std::min(Capacity,GlobalEnd),"globals exceed local memory");GlobalEnd+=alignToValue(size(g.getValueType()),8);}
     StackFloor=alignToValue(std::max(GlobalEnd,Capacity/2),32);
     if(Calls){allocate(8);allocate(8);}
+    recognizeLoops();
     allocateRegisters();
     for(auto &a:F.args()){require(!a.hasByValAttr()&&!a.hasStructRetAttr()&&!a.hasInAllocaAttr()&&!a.hasByRefAttr()&&!a.hasPreallocatedAttr(),"aggregate argument ABI unsupported");width(a.getType());if(!Homes.count(&a))Slots[&a]=allocate(8);}
     unsigned b=0;for(auto &block:F){Labels[&block]=(Calls?Functions->at(&F)+"_":"")+"L_block_"+std::to_string(b++);for(auto &i:block){
@@ -325,20 +412,24 @@ public:
       if(auto *p=dyn_cast<PHINode>(&i))Temps[p]=allocate(8);
       if(auto *a=dyn_cast<AllocaInst>(&i)){require(&block==&F.getEntryBlock(),"alloca outside entry unsupported");auto *count=dyn_cast<ConstantInt>(a->getArraySize());require(count&&count->getValue().getActiveBits()<=32,"dynamic/huge alloca unsupported");auto bytes=size(a->getAllocatedType());require(count->getZExtValue()<=Capacity/std::max<uint64_t>(bytes,1),"alloca exceeds capacity");Objects[a]=allocate(bytes*count->getZExtValue(),a->getAlign().value());}
     }}
+    for(auto &block:F)if(Setups.count(&block)){auto &child=Counted.at(Setups.at(&block));(void)child;if(auto *parent=activeLoop(&block))if(!parent->save)parent->save=allocate(8);}
+    for(auto &block:F)for(auto &i:block)if(realCall(i))if(auto *loop=activeLoop(&block))if(!loop->save)loop->save=allocate(8);
     Frame=alignToValue(Next,32);require(Frame<=Capacity && GlobalEnd<=Capacity-Frame,"globals and frame overlap");if(Calls)require(StackFloor<=Capacity&&Frame<=Capacity-StackFloor,"function frame exceeds reserved stack");
-    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":Global?"global":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(Native?"native":Calls?"direct":"inlined")<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
+    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":Global?"global":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(Native?"native":Calls?"direct":"inlined")<<" control-flow="<<ControlMode<<" counted="<<Counted.size()<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
     if(!Calls)constant(7,Capacity-Frame);else if(Root){constant(7,Capacity);constant(6,0);}
     if(!Calls||Root)for(auto &g:M.globals()){
       std::vector<uint8_t> bytes(alignToValue(size(g.getValueType()),8),0);serialize(g.getInitializer(),g.getValueType(),bytes,0);
       for(uint64_t n=0;n<bytes.size();n+=8){uint64_t value=0;for(unsigned k=0;k<8;k++)value|=uint64_t(bytes[n+k])<<(8*k);constant(16,Globals.at(&g)+n);constant(17,value);emit("st.lsd [r16] = r17");}
     }
-    if(Native&&Root){emit("br.call b0 = "+Functions->at(&F));emit("halt");}
+    if(Native&&Root){emit("br.call b0 = "+Functions->at(&F));label(fresh());emit("halt");}
     if(Calls){
       label(Functions->at(&F));constant(20,StackFloor+Frame);emit("cmp.ltu p2, p3 = r7, r20");emit("(p2) br L_call_fault");
       emit("mov r5 = r7");emit("addi r7 = r7, -"+std::to_string(Frame));frameStore(5,0);if(Native)emit("bget r6 = b0");frameStore(6,8);
     }
     unsigned arg=8;for(auto &a:F.args()){mask(arg,width(a.getType()));if(Homes.count(&a))emit("mov "+r(Homes.at(&a))+" = "+r(arg));else frameStore(arg,Slots.at(&a));arg++;}
-    for(auto &block:F){label(Labels.at(&block));for(auto &i:block)instruction(i);}
+    if(Counted.empty()){for(auto &block:F){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
+    else {std::set<BasicBlock*> seen;for(auto *block:ReversePostOrderTraversal<Function*>(&F)){seen.insert(block);label(Labels.at(block));for(auto &i:*block)instruction(i);}for(auto &block:F)if(!seen.count(&block)){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
+    Code.write(Out,ControlMode=="prepared"||ControlMode=="all");
   }
 };
 class EmitPass final:public ModulePass {
@@ -434,28 +525,42 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
  }}}
  active.erase(&f);done.insert(&f);
 }
+#include "verify-emission.h"
 int main(int argc,char **argv){
+ bool fallbackAllowed=false;
  try{
    if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v7\n";return 0;}
    if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls]");
-   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false;
+   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false;
    for(int n=5;n<argc;n++){std::string flag=argv[n];
-     if(flag=="--spill-all"&&!allocationSet){spillAll=true;allocationSet=true;}
+     if(flag=="--control-flow"&&!controlSet){require(n+1<argc,"missing control-flow strategy");ControlMode=argv[++n];require(ControlMode=="baseline"||ControlMode=="prepared"||ControlMode=="counted"||ControlMode=="all","unknown control-flow strategy");controlSet=true;}
+     else if(flag=="--verify-tool"&&VerifyTool.empty()){require(n+1<argc,"missing verifier executable");VerifyTool=argv[++n];}
+     else if(flag=="--verify-profile"&&VerifyProfile.empty()){require(n+1<argc,"missing verification profile");VerifyProfile=argv[++n];}
+     else if(flag=="--spill-all"&&!allocationSet){spillAll=true;allocationSet=true;}
      else if(flag=="--regalloc"&&!allocationSet){require(n+1<argc,"missing register-allocation strategy");std::string strategy=argv[++n];require(strategy=="spill-all"||strategy=="block-local"||strategy=="global","unknown register-allocation strategy");spillAll=strategy=="spill-all";global=strategy=="global";allocationSet=true;}
      else if(flag=="--calls"&&!calls)calls=true;
      else if(flag=="--native-calls"&&!calls){calls=true;native=true;}
      else throw std::runtime_error("unknown, conflicting or duplicate backend flag");
    }
    uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
+   fallbackAllowed=ControlMode!="baseline";
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}
    legacy::PassManager prepare;if(!calls)prepare.add(createAlwaysInlinerLegacyPass());prepare.add(createSROAPass());prepare.add(createInstructionCombiningPass());prepare.add(createCFGSimplificationPass());prepare.run(*module);require(!verifyModule(*module,&errs()),"invalid transformed LLVM IR");
+   if(ControlMode=="counted"||ControlMode=="all") {
+     LoopAnalysisManager lam;FunctionAnalysisManager fam;CGSCCAnalysisManager cgam;ModuleAnalysisManager mam;PassBuilder pb;
+     pb.registerModuleAnalyses(mam);pb.registerCGSCCAnalyses(cgam);pb.registerFunctionAnalyses(fam);pb.registerLoopAnalyses(lam);pb.crossRegisterProxies(lam,fam,cgam,mam);
+     FunctionPassManager normalize;normalize.addPass(LoopSimplifyPass());normalize.addPass(createFunctionToLoopPassAdaptor(LoopRotatePass()));normalize.addPass(LCSSAPass());
+     for(auto &function:*module)if(!function.isDeclaration())normalize.run(function,fam);
+     require(!verifyModule(*module,&errs()),"invalid normalized loop IR");
+   }
    TargetRegistry::RegisterTarget(StrataTarget,"strata64","STRATA-64 experimental scalar","STRATA",[](Triple::ArchType arch){return arch==Triple::UnknownArch;});RegisterTargetMachine<StrataTargetMachine> registration(StrataTarget);
    auto tm=std::unique_ptr<TargetMachine>(StrataTarget.createTargetMachine(Triple("strata64-unknown-none"),"generic","",TargetOptions{},Reloc::Static,CodeModel::Small));require(bool(tm),"target registration failed");static_cast<StrataTargetMachine*>(tm.get())->configure(argv[2],capacity,spillAll,calls,native,global);
    // Build into a memory stream first: failed lowering never leaves partial assembly.
    SmallVector<char,0> bytes;raw_svector_ostream buffer(bytes);legacy::PassManager emit;
    require(!tm->addPassesToEmitFile(emit,buffer,nullptr,CodeGenFileType::AssemblyFile),"assembly emission unavailable");emit.run(*module);
+   verifyEmission(StringRef(bytes.data(),bytes.size()),capacity,argv[0]);
    std::error_code ec;raw_fd_ostream file(argv[3],ec);require(!bool(ec),"cannot open output: "+ec.message());file<<StringRef(bytes.data(),bytes.size());file.flush();require(!file.has_error(),"assembly write failed");return 0;
- }catch(const std::exception &error){errs()<<"strata-llc: "<<error.what()<<"\n";return 1;}
+ }catch(const std::exception &error){if(fallbackAllowed){try{return baselineFallback(argc,argv,error.what());}catch(const std::exception &fallback){errs()<<"strata-llc fallback: "<<fallback.what()<<"\n";return 1;}}errs()<<"strata-llc: "<<error.what()<<"\n";return 1;}
 }

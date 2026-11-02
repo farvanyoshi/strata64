@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Execute typed LLVM backend output on actual fetched RTL, without host bundles."""
 from pathlib import Path
+from baseline import command as baseline_command
 import csv,json,subprocess
 root=Path(__file__).resolve().parents[1]
 def cmd(*args):
-    p=subprocess.run(args,cwd=root,text=True,capture_output=True)
+    p=subprocess.run(baseline_command(args),cwd=root,text=True,capture_output=True)
     if p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
     return p.stdout
 if not (root/'build/typed-pressure.ll').exists():cmd('python3','scripts/test_llvm.py')

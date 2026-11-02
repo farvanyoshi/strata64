@@ -15,6 +15,7 @@ fn compile(name: &str, source: &str) -> Vec<u32> {
         .args(["kernel"])
         .arg(&output)
         .args(["1024", "--calls"])
+        .args(["--control-flow", "baseline"])
         .output()
         .expect("build the LLVM backend with make backend first");
     assert!(

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Real direct calls through fetched RTL, compared with event-model timing."""
 from pathlib import Path
+from baseline import command as baseline_command
 import csv,json,subprocess
 root=Path(__file__).resolve().parents[1]
 def cmd(*args):
- p=subprocess.run(args,cwd=root,text=True,capture_output=True)
+ p=subprocess.run(baseline_command(args),cwd=root,text=True,capture_output=True)
  if p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
  return p.stdout
 if not (root/'build/calls-recursive.ll').exists():cmd('python3','scripts/test_calls.py')

@@ -1,0 +1,56 @@
+// Private structured assembly emission. Placement never crosses a label or a
+// previous transfer and never moves an existing operation or adds maturation nops.
+#pragma once
+struct EmittedLine {
+  enum Kind { Bundle, Label } kind;
+  std::string text;
+};
+class ControlEmission {
+  std::vector<EmittedLine> Lines;
+  static std::string operation(std::string text) {
+    if(!text.empty()&&text[0]=='(')text=text.substr(text.find(')')+2);
+    return text.substr(0,text.find(' '));
+  }
+  static bool transfer(const std::string &op) {return op=="br"||op=="br.call"||op=="br.ret"||op=="br.cloop"||op=="halt";}
+  static bool hasB(const std::string &text) {
+    if(text.find(" ; bprep ")!=std::string::npos)return true;
+    auto op=operation(text);return transfer(op)||op=="nop.n"||op=="lc.set";
+  }
+  static uint64_t cycles(const std::string &text) {return operation(text)=="nop.n"?std::stoull(text.substr(text.find_last_of(' ')+1)):1;}
+  bool place(size_t begin,size_t end,unsigned reg,const std::string &target) {
+    uint64_t distance=0;
+    for(size_t n=end;n>begin;) {
+      --n;distance+=cycles(Lines[n].text);
+      if(distance>=4&&!hasB(Lines[n].text)) {
+        Lines[n].text+=" ; bprep b"+std::to_string(reg)+" = "+target;return true;
+      }
+    }
+    return false;
+  }
+public:
+  void emit(const std::string &text){Lines.push_back({EmittedLine::Bundle,text});}
+  void label(const std::string &text){Lines.push_back({EmittedLine::Label,text});}
+  void write(raw_ostream &out,bool prepared) {
+    if(prepared) {
+      size_t begin=0;
+      for(size_t n=0;n<Lines.size();n++) {
+        if(Lines[n].kind==EmittedLine::Label){begin=n+1;continue;}
+        auto text=Lines[n].text;auto op=operation(text);
+        if(op=="br.call") {
+          auto target=text.substr(text.find(" = ")+3);
+          // Destination wins if there is capacity for only one preparation.
+          place(begin,n,1,target);
+          if(n+1<Lines.size()&&Lines[n+1].kind==EmittedLine::Label)place(begin,n,2,Lines[n+1].text);
+        } else if(op=="br") {
+          auto target=text.substr(text.find_last_of(' ')+1);
+          if(place(begin,n,3,target)) {
+            auto guard=text[0]=='('?text.substr(0,text.find(')')+2):std::string();
+            Lines[n].text=guard+"br.reg b3";
+          }
+        }
+        if(transfer(op))begin=n+1;
+      }
+    }
+    for(const auto &line:Lines)if(line.kind==EmittedLine::Label)out<<line.text<<":\n";else out<<"{ "<<line.text<<" }\n";
+  }
+};

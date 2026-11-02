@@ -48,6 +48,7 @@ fn emitted_arithmetic_faults_match_both_evaluators_and_fetched_rtl() {
             .args(["kernel"])
             .arg(&output)
             .arg("1024")
+            .args(["--control-flow", "baseline"])
             .output()
             .expect("build the backend with make backend first");
         assert!(

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Cross-check local interval homes against the spill-all strategy and oracles."""
 from pathlib import Path
+from baseline import command as baseline_command
 import json,re,subprocess,random
 root=Path(__file__).resolve().parents[1]
 def cmd(*args):
-    p=subprocess.run(args,cwd=root,text=True,capture_output=True)
+    p=subprocess.run(baseline_command(args),cwd=root,text=True,capture_output=True)
     if p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
     return p.stdout
 (root/'build').mkdir(exist_ok=True)

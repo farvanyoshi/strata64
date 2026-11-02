@@ -47,7 +47,14 @@ fn native_faults_and_repairs_match_full_context_on_fetched_rtl() {
                 .arg(input)
                 .arg("kernel")
                 .arg(&output)
-                .args(["1024", "--native-calls", "--regalloc", allocation])
+                .args([
+                    "1024",
+                    "--native-calls",
+                    "--regalloc",
+                    allocation,
+                    "--control-flow",
+                    "baseline",
+                ])
                 .output()
                 .expect("make backend first");
             assert!(

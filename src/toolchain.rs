@@ -32,6 +32,114 @@ impl Allocation {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ControlFlow {
+    #[default]
+    Baseline,
+    Prepared,
+    Counted,
+    All,
+}
+impl ControlFlow {
+    pub fn parse(value: &str) -> Result<Self> {
+        match value {
+            "baseline" => Ok(Self::Baseline),
+            "prepared" => Ok(Self::Prepared),
+            "counted" => Ok(Self::Counted),
+            "all" => Ok(Self::All),
+            _ => Err(format!("unknown control-flow strategy {value}")),
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Baseline => "baseline",
+            Self::Prepared => "prepared",
+            Self::Counted => "counted",
+            Self::All => "all",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallAbi {
+    Inline,
+    Dispatch,
+    Native,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct TypedOptions {
+    pub profile: Profile,
+    pub allocation: Allocation,
+    pub control: ControlFlow,
+    pub abi: CallAbi,
+}
+/// Re-emit from the original IR after any optimized lowering/encoding/verification
+/// failure. Verification always decodes final bytes; no schedule annotation can
+/// waive it. A failing baseline remains an error.
+pub fn emit_typed(
+    input: &Path,
+    entry: &str,
+    output: &Path,
+    options: TypedOptions,
+) -> Result<String> {
+    let attempt = |control: ControlFlow| -> Result<String> {
+        let mut command = Command::new(backend());
+        command
+            .arg(input)
+            .arg(entry)
+            .arg(output)
+            .arg(options.profile.local_bytes().to_string());
+        match options.abi {
+            CallAbi::Inline => {}
+            CallAbi::Dispatch => {
+                command.arg("--calls");
+            }
+            CallAbi::Native => {
+                command.arg("--native-calls");
+            }
+        }
+        command.args([
+            "--regalloc",
+            options.allocation.as_str(),
+            "--control-flow",
+            control.as_str(),
+        ]);
+        command
+            .arg("--verify-profile")
+            .arg(options.profile.name())
+            .arg("--verify-tool")
+            .arg(
+                std::env::var_os("STRATA_VERIFY_TOOL")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| {
+                        Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/strata")
+                    }),
+            );
+        checked(&mut command, "STRATA LLVM code generation")?;
+        let assembly = fs::read_to_string(output).map_err(|e| e.to_string())?;
+        options.profile.verify(&asm::assemble(&assembly)?)?;
+        if let Some(note) = assembly
+            .lines()
+            .find(|line| line.starts_with("// control-flow fallback"))
+        {
+            eprintln!("{}", note.trim_start_matches("// "));
+        }
+        Ok(assembly)
+    };
+    match attempt(options.control) {
+        Ok(assembly) => Ok(assembly),
+        Err(reason) if options.control != ControlFlow::Baseline => {
+            let reason = reason.lines().collect::<Vec<_>>().join(" ");
+            let fallback = attempt(ControlFlow::Baseline)?;
+            eprintln!("control-flow fallback to baseline: {reason}");
+            Ok(format!(
+                "// control-flow fallback from {} to baseline: {reason}\n{fallback}",
+                options.control.as_str()
+            ))
+        }
+        Err(reason) => Err(reason),
+    }
+}
 fn resolved(path: &Path) -> Result<PathBuf> {
     if path.exists() {
         return path.canonicalize().map_err(|e| e.to_string());
@@ -122,6 +230,31 @@ pub fn compile_units(
     if native && inline {
         return Err("native calls and inlining cannot be combined".into());
     }
+    compile_units_with_options(
+        inputs,
+        entry,
+        output,
+        TypedOptions {
+            profile,
+            allocation,
+            control: ControlFlow::default(),
+            abi: if native {
+                CallAbi::Native
+            } else if inline {
+                CallAbi::Inline
+            } else {
+                CallAbi::Dispatch
+            },
+        },
+    )
+}
+pub fn compile_units_with_options(
+    inputs: &[PathBuf],
+    entry: &str,
+    output: &Path,
+    options: TypedOptions,
+) -> Result<usize> {
+    let profile = options.profile;
     if inputs.is_empty() {
         return Err("compile-units requires at least one translation unit".into());
     }
@@ -197,20 +330,9 @@ pub fn compile_units(
         "LLVM translation-unit linkage (run make backend if unavailable)",
     )?;
     let emitted = temp.0.join("program.s");
-    let mut command = Command::new(backend());
-    command
-        .arg(&linked_ir)
-        .arg(entry)
-        .arg(&emitted)
-        .arg(profile.local_bytes().to_string());
-    if !inline {
-        command.arg(if native { "--native-calls" } else { "--calls" });
-    }
-    command.args(["--regalloc", allocation.as_str()]);
-    checked(&mut command, "STRATA LLVM code generation")?;
     let assembly = format!(
         ".global _start\n_start:\n{}",
-        fs::read_to_string(emitted).map_err(|e| e.to_string())?
+        emit_typed(&linked_ir, entry, &emitted, options)?
     );
     let object = asm::assemble_object(&assembly, profile)?;
     let object_bytes = object.pack()?;

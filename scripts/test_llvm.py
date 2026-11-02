@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Typed LLVM backend semantic and rejection tests against independent oracles."""
 from pathlib import Path
+from baseline import command as baseline_command
 import json, subprocess
 root=Path(__file__).resolve().parents[1]
 def cmd(*args,ok=True):
-    p=subprocess.run(args,cwd=root,text=True,capture_output=True)
+    p=subprocess.run(baseline_command(args),cwd=root,text=True,capture_output=True)
     if ok and p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
     return p
 (root/'build').mkdir(exist_ok=True)

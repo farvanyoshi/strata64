@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Three allocation strategies, including whole-function homes, on fetched RTL."""
 from pathlib import Path
+from baseline import command as baseline_command
 import csv,json,subprocess,time
 root=Path(__file__).resolve().parents[1];tool=str(root/'target/debug/strata')
 def cmd(*args):
-    p=subprocess.run(args,cwd=root,text=True,capture_output=True)
+    p=subprocess.run(baseline_command(args),cwd=root,text=True,capture_output=True)
     if p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
     return p.stdout
 if not (root/'build/global-alloc/fixtures.json').exists():cmd('python3','scripts/test_global.py')

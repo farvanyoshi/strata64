@@ -8,7 +8,7 @@ use strata64::{
     object::{Binding, Object},
     profile::Profile,
     sim::{Config, Machine},
-    toolchain::Allocation,
+    toolchain::{Allocation, CallAbi, ControlFlow, TypedOptions},
 };
 fn read(path: &str) -> Result<Vec<u32>> {
     elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
@@ -25,17 +25,25 @@ fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     }
     Err(usage())
 }
-fn typed_options(args: &[String], base: usize) -> Result<(Profile, Option<Allocation>)> {
+fn typed_options(
+    args: &[String],
+    base: usize,
+) -> Result<(Profile, Option<Allocation>, Option<ControlFlow>)> {
     if args.len() < base {
         return Err(usage());
     }
     let mut profile = None;
     let mut allocation = None;
+    let mut control = None;
     let mut n = base;
     while n < args.len() {
         match args[n].as_str() {
             "--profile" if profile.is_none() => {
                 profile = Some(Profile::parse(args.get(n + 1).ok_or_else(usage)?)?);
+                n += 2;
+            }
+            "--control-flow" if control.is_none() => {
+                control = Some(ControlFlow::parse(args.get(n + 1).ok_or_else(usage)?)?);
                 n += 2;
             }
             "--regalloc" if allocation.is_none() => {
@@ -53,7 +61,7 @@ fn typed_options(args: &[String], base: usize) -> Result<(Profile, Option<Alloca
             }
         }
     }
-    Ok((profile.unwrap_or(Profile::Reference), allocation))
+    Ok((profile.unwrap_or(Profile::Reference), allocation, control))
 }
 fn go() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
@@ -68,11 +76,16 @@ fn go() -> Result<()> {
             let mut inline = false;
             let mut native = false;
             let mut allocation = None;
+            let mut control = None;
             let mut n = 3;
             while n < a.len() {
                 match a[n].as_str() {
                     "--profile" if profile.is_none() => {
                         profile = Some(Profile::parse(a.get(n + 1).ok_or_else(usage)?)?);
+                        n += 2;
+                    }
+                    "--control-flow" if control.is_none() => {
+                        control = Some(ControlFlow::parse(a.get(n + 1).ok_or_else(usage)?)?);
                         n += 2;
                     }
                     "--regalloc" if allocation.is_none() => {
@@ -100,14 +113,25 @@ fn go() -> Result<()> {
                     }
                 }
             }
-            let words = strata64::toolchain::compile_units(
+            if native && inline {
+                return Err("native calls and inlining cannot be combined".into());
+            }
+            let words = strata64::toolchain::compile_units_with_options(
                 &inputs,
                 &a[1],
                 Path::new(&a[2]),
-                profile.unwrap_or(Profile::Reference),
-                inline,
-                native,
-                allocation.unwrap_or_default(),
+                TypedOptions {
+                    profile: profile.unwrap_or(Profile::Reference),
+                    allocation: allocation.unwrap_or_default(),
+                    control: control.unwrap_or_default(),
+                    abi: if native {
+                        CallAbi::Native
+                    } else if inline {
+                        CallAbi::Inline
+                    } else {
+                        CallAbi::Dispatch
+                    },
+                },
             )?;
             println!(
                 "compiled, linked and verified {} translation unit(s); {} code bytes",
@@ -354,10 +378,10 @@ fn go() -> Result<()> {
         }
         "compile" | "schedule" | "compile-llvm" | "compile-calls" | "compile-native" => {
             let typed = cmd == "compile-llvm" || cmd == "compile-calls" || cmd == "compile-native";
-            let (profile, allocation) = if typed {
+            let (profile, allocation, control) = if typed {
                 typed_options(&a, 4)?
             } else {
-                (selected_profile(&a, 4)?, None)
+                (selected_profile(&a, 4)?, None, None)
             };
             let path = Path::new(&a[1]);
             let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("");
@@ -413,47 +437,31 @@ fn go() -> Result<()> {
                 src
             };
             let result = if typed {
-                let backend = env::var_os("STRATA_LLC")
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| {
-                        Path::new(env!("CARGO_MANIFEST_DIR")).join("build/strata-llc")
-                    });
                 let input = temp
                     .clone()
                     .unwrap_or_else(|| Path::new(&a[1]).to_path_buf());
                 let output = Path::new(&a[3]).with_extension(format!("{}.llvm.s", process::id()));
-                let result =
-                    (|| -> Result<String> {
-                        if profile.local_bytes() == 0 {
-                            return Err("LLVM backend requires a local-memory profile".into());
-                        }
-                        let status = Command::new(&backend)
-                        .arg(&input)
-                        .arg(&a[2])
-                        .arg(&output)
-                        .arg(profile.local_bytes().to_string())
-                        .args(if cmd == "compile-native" {
-                            vec!["--native-calls"]
-                        } else if cmd == "compile-calls" {
-                            vec!["--calls"]
-                        } else {
-                            vec![]
-                        })
-                        .args(allocation.into_iter().flat_map(|a| ["--regalloc", a.as_str()]))
-                        .output()
-                        .map_err(|e| {
-                            format!(
-                                "cannot run LLVM backend: {e}; run make backend or set STRATA_LLC"
-                            )
-                        })?;
-                        if !status.status.success() {
-                            return Err(format!(
-                                "LLVM backend failed: {}",
-                                String::from_utf8_lossy(&status.stderr)
-                            ));
-                        }
-                        fs::read_to_string(&output).map_err(|e| e.to_string())
-                    })();
+                let result = if profile.local_bytes() == 0 {
+                    Err("LLVM backend requires a local-memory profile".into())
+                } else {
+                    strata64::toolchain::emit_typed(
+                        &input,
+                        &a[2],
+                        &output,
+                        TypedOptions {
+                            profile,
+                            allocation: allocation.unwrap_or_default(),
+                            control: control.unwrap_or_default(),
+                            abi: if cmd == "compile-native" {
+                                CallAbi::Native
+                            } else if cmd == "compile-calls" {
+                                CallAbi::Dispatch
+                            } else {
+                                CallAbi::Inline
+                            },
+                        },
+                    )
+                };
                 let _ = fs::remove_file(output);
                 result
             } else {
@@ -610,25 +618,14 @@ fn go() -> Result<()> {
                         out.push_str(&format!("{},{},,,\n", t.cycle, t.pc))
                     } else {
                         for (r, v, p) in &t.writes {
-                            out.push_str(&format!(
-                                "{},{},{}{},{v},{p}\n",
-                                t.cycle,
-                                t.pc,
-                                if *r < 64 {
-                                    "r"
-                                } else if *r < 72 {
-                                    "b"
-                                } else {
-                                    "LC"
-                                },
-                                if *r < 64 {
-                                    *r
-                                } else if *r < 72 {
-                                    r - 64
-                                } else {
-                                    0
-                                }
-                            ))
+                            let register = if *r < 64 {
+                                format!("r{r}")
+                            } else if *r < 72 {
+                                format!("b{}", r - 64)
+                            } else {
+                                "LC".into()
+                            };
+                            out.push_str(&format!("{},{},{register},{v},{p}\n", t.cycle, t.pc));
                         }
                     }
                 }
