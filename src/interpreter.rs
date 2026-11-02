@@ -35,6 +35,7 @@ struct Transfer {
 }
 #[derive(Clone, Debug)]
 enum Change {
+    Branch(u8, u64),
     Register(u8, u64, bool),
     Predicates(u8, bool, bool),
     Forget(u8),
@@ -51,6 +52,7 @@ type Stores = Vec<(usize, Vec<u8>)>;
 #[derive(Clone, Debug)]
 pub struct Interpreter {
     pub r: [u64; 64],
+    pub b: [u64; 8],
     pub poison: [bool; 64],
     pub p: [bool; 16],
     pub ls: Vec<u8>,
@@ -148,6 +150,7 @@ impl Interpreter {
         p[0] = true;
         Self {
             r: [0; 64],
+            b: [0; 8],
             poison: [false; 64],
             p,
             ls: vec![0; 524288],
@@ -234,6 +237,20 @@ impl Interpreter {
         }
         Ok(())
     }
+    pub fn run_program(&mut self, program: &crate::program::VerifiedProgram) -> Result<()> {
+        self.ls.resize(program.profile().local_bytes(), 0);
+        self.run(program.words())
+    }
+    pub fn repair_branch_register(&mut self, register: u8, value: u64) -> Result<()> {
+        if self.fault.is_none() {
+            return Err("repair requires a drained saved fault".into());
+        }
+        if register > 7 {
+            return Err("invalid branch register".into());
+        }
+        self.b[register as usize] = value;
+        Ok(())
+    }
     pub fn resume(&mut self, words: &[u32]) -> Result<()> {
         if words != self.saved_program {
             return Err("restart requires identical verified executable".into());
@@ -278,6 +295,7 @@ impl Interpreter {
     }
     fn execute(&mut self, words: &[u32], entry: usize) -> Result<()> {
         let program = verify::verify(words)?;
+        let control = crate::program::ControlFlowMetadata::derive(&program)?;
         let indices: BTreeMap<_, _> = program.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
         self.r[0] = 0;
         self.poison[0] = false;
@@ -491,6 +509,29 @@ impl Interpreter {
                             1
                         }
                     }
+                    "bget" => result = Some((self.b[inst.ra as usize], false)),
+                    "bset" => {
+                        if self.poison[inst.ra as usize] {
+                            return Err("poisoned branch-register source".into());
+                        }
+                        changes.push(Change::Branch(inst.rd, a));
+                        ready = ready.max(self.cycle + 1);
+                    }
+                    "br.call" => {
+                        changes.push(Change::Branch(0, bundle.end as u64));
+                        ready = ready.max(self.cycle + 1);
+                        next = Some(indices[&isa::target(bundle, inst)?]);
+                        duration = 3;
+                    }
+                    "br.ret" => {
+                        if self.b[0] > usize::MAX as u64
+                            || !control.continuations.contains(&(self.b[0] as usize))
+                        {
+                            return Err("invalid return target".into());
+                        }
+                        next = Some(indices[&(self.b[0] as usize)]);
+                        duration = 3;
+                    }
                     "br" | "chk.s" | "chk.a" => {
                         let taken = match inst.op.name {
                             "br" => true,
@@ -526,6 +567,7 @@ impl Interpreter {
             self.ready_until = self.ready_until.max(ready);
             for change in changes {
                 match change {
+                    Change::Branch(register, value) => self.b[register as usize] = value,
                     Change::Register(register, value, poison) if register != 0 => {
                         self.r[register as usize] = value;
                         self.poison[register as usize] = poison;

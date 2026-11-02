@@ -41,8 +41,8 @@ fn parse(s: &str) -> Result<(Inst, Option<String>)> {
     let expected = match i.op.format {
         "rrr" | "rri" => 3,
         "cmp" => 4,
-        "ri" | "rr" | "load" | "store" | "async" | "wait" | "check" => 2,
-        "branch" | "count" => 1,
+        "ri" | "rr" | "load" | "store" | "async" | "wait" | "check" | "bget" | "bset" | "call" => 2,
+        "branch" | "count" | "ret" => 1,
         _ => 0,
     };
     if a.len() != expected {
@@ -101,6 +101,25 @@ fn parse(s: &str) -> Result<(Inst, Option<String>)> {
         "check" => {
             i.rd = reg(a[0], 'r', 63)?;
             label = Some(a[1].into());
+        }
+        "bget" => {
+            i.rd = reg(a[0], 'r', 63)?;
+            i.ra = reg(a[1], 'b', 7)?;
+        }
+        "bset" => {
+            i.rd = reg(a[0], 'b', 7)?;
+            i.ra = reg(a[1], 'r', 63)?;
+        }
+        "call" => {
+            if reg(a[0], 'b', 7)? != 0 {
+                return Err("native call requires b0".into());
+            }
+            label = Some(a[1].into());
+        }
+        "ret" => {
+            if reg(a[0], 'b', 7)? != 0 {
+                return Err("native return requires b0".into());
+            }
         }
         "branch" => {
             label = Some(a[0].into());
@@ -249,7 +268,9 @@ fn emit(src: &Source, relocatable: bool) -> Result<(Vec<u32>, Vec<Relocation>)> 
                                 at: words.len(),
                                 symbol: name,
                                 addend,
-                                kind: if i.op.format == "branch" {
+                                kind: if i.op.format == "call" {
+                                    RelocationKind::Call18
+                                } else if i.op.format == "branch" {
                                     RelocationKind::Branch18
                                 } else {
                                     RelocationKind::Check12
@@ -333,6 +354,10 @@ pub fn disassemble(words: &[u32]) -> Result<String> {
                 "store" => format!("[r{}] = r{}", i.ra, i.rd),
                 "async" => format!("t{} = [r{}]", i.rd, i.ra),
                 "wait" => format!("r{} = t{}", i.rd, i.ra),
+                "bget" => format!("r{} = b{}", i.rd, i.ra),
+                "bset" => format!("b{} = r{}", i.rd, i.ra),
+                "call" => format!("b0 = L{}", isa::target(&b, i)?),
+                "ret" => "b0".into(),
                 "branch" => format!("L{}", isa::target(&b, i)?),
                 "check" => format!("r{}, L{}", i.rd, isa::target(&b, i)?),
                 "count" => i.imm.to_string(),

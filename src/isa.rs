@@ -61,6 +61,17 @@ impl Inst {
         if self.qp > 15 || self.rd > 63 || self.ra > 63 || self.rb > 63 {
             return Err("operand out of range".into());
         }
+        match self.op.format {
+            "bget" if self.ra > 7 || self.rb != 0 => return Err("invalid bget operands".into()),
+            "bset" if self.rd > 7 || self.rb != 0 => return Err("invalid bset operands".into()),
+            "ret" if self.rd != 0 || self.ra != 0 || self.rb != 0 => {
+                return Err("br.ret requires b0 and zero reserved bits".into());
+            }
+            _ => {}
+        }
+        if matches!(self.op.format, "call" | "ret") && self.qp != 0 {
+            return Err("native transfers must be unguarded".into());
+        }
         let mut w = (self.op.class as u32) << 28
             | (self.qp as u32) << 24
             | (self.op.code as u32) << 18
@@ -81,7 +92,7 @@ impl Inst {
                     ext.push(0x50000000 | ((self.imm as u64 >> 34) as u32 & 0x0fffffff));
                 }
             }
-        } else if self.op.format == "branch" {
+        } else if matches!(self.op.format, "branch" | "call") {
             if !(-(1 << 17)..(1 << 17)).contains(&self.imm) {
                 return Err("branch offset out of range".into());
             }
@@ -99,7 +110,7 @@ impl Inst {
     pub fn reads(&self) -> Vec<u8> {
         match self.op.format {
             "rrr" | "cmp" => vec![self.ra, self.rb],
-            "rri" | "rr" | "load" | "async" => vec![self.ra],
+            "rri" | "rr" | "load" | "async" | "bset" => vec![self.ra],
             "store" => vec![self.ra, self.rd],
             "check" => vec![self.rd],
             _ => vec![],
@@ -108,11 +119,25 @@ impl Inst {
     pub fn writes(&self) -> Vec<u8> {
         if matches!(
             self.op.format,
-            "rrr" | "rri" | "rr" | "ri" | "load" | "wait"
+            "rrr" | "rri" | "rr" | "ri" | "load" | "wait" | "bget"
         ) {
             vec![self.rd]
         } else {
             vec![]
+        }
+    }
+    pub fn branch_reads(&self) -> Vec<u8> {
+        match self.op.format {
+            "bget" => vec![self.ra],
+            "ret" => vec![0],
+            _ => vec![],
+        }
+    }
+    pub fn branch_writes(&self) -> Vec<u8> {
+        match self.op.format {
+            "bset" => vec![self.rd],
+            "call" => vec![0],
+            _ => vec![],
         }
     }
     pub fn predicates(&self) -> Vec<u8> {
@@ -160,11 +185,17 @@ pub fn decode(words: &[u32]) -> Result<Vec<Bundle>> {
                 imm: sext((w & 63) as u64, 6),
                 extended: false,
             };
-            if o.format == "branch" {
+            if matches!(o.format, "branch" | "call") {
                 i.imm = sext((w & 0x3ffff) as u64, 18)
             }
             if o.format == "check" {
                 i.imm = sext((w & 0xfff) as u64, 12)
+            }
+            if matches!(o.format, "bget" | "bset" | "ret") {
+                i.encode()?;
+            }
+            if o.format == "call" && i.qp != 0 {
+                return Err("native transfers must be unguarded".into());
             }
             let mut n = 0;
             let mut value = (w & 63) as u64;

@@ -16,6 +16,7 @@ fn compare(source: &str, config: Config) -> (Machine, Interpreter) {
     model.run(&words).unwrap();
     oracle.run(&words).unwrap();
     assert_eq!(model.r, oracle.r, "{source}");
+    assert_eq!(model.b, oracle.b, "{source}");
     assert_eq!(model.poison, oracle.poison, "{source}");
     assert_eq!(model.p, oracle.p, "{source}");
     assert_eq!(model.ls, oracle.ls, "{source}");
@@ -44,6 +45,10 @@ fn independent_semantics_cover_every_enabled_opcode() {
     ] {
         compare(source, Config::default());
     }
+    compare(
+        "{ br.call b0 = f }\n{ halt }\nf: { bget r8 = b0 }\n{ br.ret b0 }",
+        Config::default(),
+    );
     for operation in isa::ops()
         .iter()
         .filter(|op| op.class == 1 || op.class == 3)
@@ -53,6 +58,8 @@ fn independent_semantics_cover_every_enabled_opcode() {
             "rri" => format!("{} r8 = r1, -17", operation.name),
             "ri" => format!("{} r8 = -99", operation.name),
             "rr" => format!("{} r8 = r1", operation.name),
+            "bget" => "bget r8 = b7".into(),
+            "bset" => "bset b7 = r1".into(),
             "cmp" => format!("{} p2, p3 = r1, r2", operation.name),
             _ => unreachable!(),
         };

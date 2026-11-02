@@ -18,17 +18,19 @@ pub struct Symbol {
 pub enum RelocationKind {
     Branch18 = 1,
     Check12 = 2,
+    Call18 = 3,
 }
 impl RelocationKind {
     pub fn bits(self) -> u32 {
         match self {
-            Self::Branch18 => 18,
+            Self::Branch18 | Self::Call18 => 18,
             Self::Check12 => 12,
         }
     }
     pub fn format(self) -> &'static str {
         match self {
             Self::Branch18 => "branch",
+            Self::Call18 => "call",
             Self::Check12 => "check",
         }
     }
@@ -119,7 +121,7 @@ impl Object {
             relocated.insert(r.at);
         }
         for (at, (b, i)) in sites {
-            if matches!(i.op.format, "branch" | "check")
+            if matches!(i.op.format, "branch" | "check" | "call")
                 && !relocated.contains(&at)
                 && !starts.contains(&isa::target(b, i)?)
             {
@@ -335,6 +337,7 @@ impl Object {
             let kind = match info as u32 {
                 1 => RelocationKind::Branch18,
                 2 => RelocationKind::Check12,
+                3 => RelocationKind::Call18,
                 _ => return Err("unsupported relocation type".into()),
             };
             let addend = u64_at(e, 16)? as i64;

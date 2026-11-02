@@ -40,6 +40,7 @@ struct Tag {
 }
 #[derive(Clone, Debug)]
 enum Effect {
+    Branch(u8, u64),
     Reg(u8, u64, bool),
     Pred(u8, bool, bool),
     Store(usize, Vec<u8>),
@@ -56,6 +57,7 @@ struct Pending {
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub r: [u64; 64],
+    pub b: [u64; 8],
     pub poison: [bool; 64],
     pub p: [bool; 16],
     pub ls: Vec<u8>,
@@ -79,6 +81,7 @@ impl Machine {
         p[0] = true;
         Self {
             r: [0; 64],
+            b: [0; 8],
             poison: [false; 64],
             p,
             ls: vec![0; 524288],
@@ -114,6 +117,10 @@ impl Machine {
         });
         for e in due {
             match e {
+                Effect::Branch(r, v) => {
+                    self.b[r as usize] = v;
+                    writes.push((64 + r, v, false));
+                }
                 Effect::Forget(r) => self.act.retain(|x| x.reg != r),
                 Effect::Reg(r, v, p) => {
                     if r != 0 {
@@ -215,6 +222,20 @@ impl Machine {
         }
         Ok(())
     }
+    pub fn run_program(&mut self, program: &crate::program::VerifiedProgram) -> Result<()> {
+        self.ls.resize(program.profile().local_bytes(), 0);
+        self.run(program.words())
+    }
+    pub fn repair_branch_register(&mut self, register: u8, value: u64) -> Result<()> {
+        if self.fault.is_none() {
+            return Err("repair requires a drained saved fault".into());
+        }
+        if register > 7 {
+            return Err("invalid branch register".into());
+        }
+        self.b[register as usize] = value;
+        Ok(())
+    }
     pub fn resume(&mut self, words: &[u32]) -> Result<()> {
         if words != self.saved_program {
             return Err("restart requires identical verified executable".into());
@@ -252,6 +273,7 @@ impl Machine {
     }
     fn execute(&mut self, words: &[u32], entry: usize) -> Result<()> {
         let bundles = verify::verify(words)?;
+        let control = crate::program::ControlFlowMetadata::derive(&bundles)?;
         self.r[0] = 0;
         self.poison[0] = false;
         let map: BTreeMap<_, _> = bundles.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
@@ -522,6 +544,26 @@ impl Machine {
                         } else {
                             1
                         }
+                    }
+                    "bget" => reg = Some((self.b[i.ra as usize], false)),
+                    "bset" => {
+                        if self.poison[i.ra as usize] {
+                            return Err("poisoned branch-register source".into());
+                        }
+                        effect = Some(Effect::Branch(i.rd, a));
+                    }
+                    "br.call" => {
+                        effect = Some(Effect::Branch(0, b.end as u64));
+                        next = Some(map[&isa::target(b, i)?]);
+                        duration = 3;
+                    }
+                    "br.ret" => {
+                        let target = usize::try_from(self.b[0])
+                            .ok()
+                            .filter(|pc| control.continuations.contains(pc))
+                            .ok_or("invalid return target")?;
+                        next = Some(map[&target]);
+                        duration = 3;
                     }
                     "br" => {
                         next = Some(map[&isa::target(b, i)?]);

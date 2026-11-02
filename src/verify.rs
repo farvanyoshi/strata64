@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 struct State {
     r: [u8; 64],
     p: [u8; 16],
+    b: [u8; 8],
     tags: [bool; 16],
     ssb: u8,
     commit: u8,
@@ -17,6 +18,7 @@ impl Default for State {
         Self {
             r: [0; 64],
             p: [0; 16],
+            b: [0; 8],
             tags: [false; 16],
             ssb: 0,
             commit: 0,
@@ -34,6 +36,7 @@ impl State {
             .r
             .iter_mut()
             .chain(self.p.iter_mut())
+            .chain(self.b.iter_mut())
             .chain(std::iter::once(&mut self.commit))
         {
             *x = x.saturating_sub(n.min(255) as u8)
@@ -91,15 +94,21 @@ pub(crate) fn structure(words: &[u32]) -> Result<Vec<Bundle>> {
             }
             if matches!(
                 i.op.name,
-                "scommit" | "sabort" | "fence" | "halt" | "ldg.wait"
+                "scommit" | "sabort" | "fence" | "halt" | "ldg.wait" | "br.call" | "br.ret"
             ) && b.insts.len() != 1
             {
                 return Err(format!("{} must be in its own bundle", i.op.name));
+            }
+            if matches!(i.op.format, "call" | "ret") && i.qp != 0 {
+                return Err("native transfers must be unguarded".into());
             }
             for r in i.writes() {
                 if r != 0 {
                     writers.entry(r).or_default().push(i.qp);
                 }
+            }
+            for r in i.branch_writes() {
+                writers.entry(64 + r).or_default().push(i.qp);
             }
             for p in i.predicates() {
                 if pwriters.contains(&p) {
@@ -123,10 +132,13 @@ pub(crate) fn structure(words: &[u32]) -> Result<Vec<Bundle>> {
 }
 pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
     let bundles = structure(words)?;
+    let control = crate::program::ControlFlowMetadata::derive(&bundles)?;
     let map: BTreeMap<_, _> = bundles.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
     for b in &bundles {
         for i in &b.insts {
-            if matches!(i.op.format, "branch" | "check") && !map.contains_key(&isa::target(b, i)?) {
+            if matches!(i.op.format, "branch" | "check" | "call")
+                && !map.contains_key(&isa::target(b, i)?)
+            {
                 return Err(format!(
                     "syllable {}: branch target is not a bundle boundary",
                     b.pc
@@ -146,6 +158,23 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
         let b = &bundles[n];
         let mut s = incoming[n].clone().unwrap();
         let err = |m: &str| format!("syllable {}: {m}", b.pc);
+        let quiet =
+            s.r.iter()
+                .chain(s.p.iter())
+                .chain(s.b.iter())
+                .all(|x| *x == 0)
+                && s.commit == 0
+                && s.ssb == 0
+                && !s.tags.iter().any(|t| *t);
+        if (control.call_targets.contains(&b.pc)
+            || control.continuations.contains(&b.pc)
+            || matches!(b.insts[0].op.format, "call" | "ret"))
+            && !quiet
+        {
+            return Err(err(
+                "native transfer/entry requires a quiet point and closed resources",
+            ));
+        }
         for i in &b.insts {
             if s.p[i.qp as usize] > 0 {
                 return Err(err("predicate read before ready"));
@@ -158,6 +187,11 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
             for r in i.writes() {
                 if r != 0 && s.r[r as usize] > 0 {
                     return Err(err("overlapping in-flight register writes are unsupported"));
+                }
+            }
+            for r in i.branch_reads().into_iter().chain(i.branch_writes()) {
+                if s.b[r as usize] > 0 {
+                    return Err(err("branch register used before ready"));
                 }
             }
             for p in i.predicates() {
@@ -198,7 +232,7 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
                 }
                 "sabort" => s.ssb = 0,
                 "halt"
-                    if s.r.iter().any(|x| *x > 0)
+                    if s.r.iter().chain(s.b.iter()).any(|x| *x > 0)
                         || s.p.iter().any(|x| *x > 0)
                         || s.commit > 0
                         || s.ssb > 0
@@ -210,7 +244,9 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
             }
         }
         for i in &b.insts {
-            let writes = i.writes().iter().filter(|r| **r != 0).count() + i.predicates().len();
+            let writes = i.writes().iter().filter(|r| **r != 0).count()
+                + i.predicates().len()
+                + i.branch_writes().len();
             if writes > 0 {
                 let slot = (i.op.latency - 1) as usize;
                 s.writebacks[slot] += writes as u8;
@@ -222,6 +258,9 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
                 if r != 0 {
                     s.r[r as usize] = s.r[r as usize].max(i.op.latency as u8);
                 }
+            }
+            for r in i.branch_writes() {
+                s.b[r as usize] = s.b[r as usize].max(i.op.latency as u8);
             }
             for p in i.predicates() {
                 s.p[p as usize] = i.op.latency as u8;
@@ -235,10 +274,14 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
         };
         s.age(cost);
         let mut succ = vec![];
-        if matches!(last.op.format, "branch" | "check") {
+        if matches!(last.op.format, "branch" | "check" | "call") {
             succ.push(map[&isa::target(b, last)?]);
         }
-        let falls = last.op.name != "halt" && !(last.op.name == "br" && last.qp == 0);
+        if last.op.format == "ret" {
+            succ.extend(control.continuations.iter().map(|pc| map[pc]));
+        }
+        let falls = !matches!(last.op.name, "halt" | "br.call" | "br.ret")
+            && !(last.op.name == "br" && last.qp == 0);
         if falls {
             if n + 1 == bundles.len() {
                 return Err(err("reachable fallthrough beyond executable"));
@@ -259,6 +302,9 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
                 }
                 for (a, v) in joined.writebacks.iter_mut().zip(s.writebacks) {
                     *a = (*a).max(v)
+                }
+                for (a, v) in joined.b.iter_mut().zip(s.b) {
+                    *a = (*a).max(v);
                 }
                 joined.ssb = joined.ssb.max(s.ssb);
                 joined.commit = joined.commit.max(s.commit);

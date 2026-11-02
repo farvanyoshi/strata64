@@ -9,6 +9,7 @@ pub mod verify;
 pub type Result<T> = std::result::Result<T, String>;
 pub mod interpreter;
 pub mod profile;
+pub mod program;
 pub mod schedule;
 pub mod toolchain;
 

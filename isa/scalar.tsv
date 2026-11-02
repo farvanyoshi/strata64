@@ -35,6 +35,8 @@ popc 1 17 1 rr scalar
 clz 1 18 1 rr scalar
 ctz 1 19 1 rr scalar
 bswap 1 20 1 rr scalar
+bget 1 21 1 bget native
+bset 1 22 1 bset native
 vfma.f32 2 16 4 rrr vector-reserved
 crc32c 3 0 2 rrr scalar
 hmix 3 1 2 rrr scalar
@@ -48,3 +50,5 @@ nop.n 4 1 0 count scalar
 halt 4 2 0 none scalar
 chk.s 4 3 0 check speculation
 chk.a 4 4 0 check speculation
+br.call 4 5 1 call native
+br.ret 4 6 0 ret native

@@ -4,6 +4,7 @@
   "module": "strata_scalar_core",
   "contexts": 1,
   "instructions": [
+    "bget", "bset", "br.call", "br.ret",
     "ld.lsd",
     "st.lsd",
     "ld.lsw",

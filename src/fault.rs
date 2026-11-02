@@ -10,7 +10,9 @@ pub enum Cause {
     Illegal = 6,
 }
 pub fn cause(reason: &str) -> Cause {
-    if reason.contains("poison") {
+    if reason.contains("invalid return target") {
+        Cause::Fetch
+    } else if reason.contains("poison") {
         Cause::Poison
     } else if reason.contains("varint") {
         Cause::Varint
