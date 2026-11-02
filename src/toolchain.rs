@@ -35,10 +35,10 @@ impl Allocation {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ControlFlow {
-    #[default]
     Baseline,
     Prepared,
     Counted,
+    #[default]
     All,
 }
 impl ControlFlow {

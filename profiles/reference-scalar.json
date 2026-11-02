@@ -31,9 +31,22 @@
   "act_invalidation": "ordinary stores, buffered stores, and speculative-store commit publication",
   "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context",
   "branch_registers": 8,
-  "native_transfer_cycles": 3,
+  "native_transfer_cycles": {
+    "prepared": 1,
+    "unprepared": 3
+  },
   "prepared_target_cycles": 4,
   "prepared_target_entries": 8,
   "loop_buffer_syllables": 128,
-  "loop_counter_bits": 64
+  "loop_counter_bits": 64,
+  "register_transfer_cycles": {
+    "ready_token": 1,
+    "unready_token": 3,
+    "guard_false": 1
+  },
+  "direct_transfer_cycles": 3,
+  "counted_transfer_cycles": 1,
+  "preparation_write_cycles": 1,
+  "preparation_target_max_syllables": 12,
+  "loop_buffer_banks": 16
 }

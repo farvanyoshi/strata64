@@ -24,7 +24,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire running,halted,fault,issue_valid,pipeline_busy;
     wire [31:0] pc;
     wire [63:0] cycle,debug_value,debug_local_value;
-    integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode;
+    integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
     strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
@@ -49,7 +49,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     initial begin
         expect_fault=$test$plusargs("fault");repair=$test$plusargs("repair");repair_mode=repair;
         inject_write=$test$plusargs("write_while_running");
-        inject_start=$test$plusargs("start_while_running");
+        inject_start=$test$plusargs("start_while_running");restart_once=$test$plusargs("restart_once");
         tick;reset=0;
         fd=$fopen("build/core.hex","r");if(fd==0)$fatal(1,"missing image");
         n=0;
@@ -96,6 +96,23 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                 trap_register_write=1;trap_resume=1;tick;target_write=0;code_write=0;trap_register_write=0;trap_resume=0;repair=0;
             end
             if(fault && !expect_fault)$fatal(1,"unexpected fault at %0d",pc);
+            if(halted && restart_once)begin
+                // Allow running to deassert, then perform a real warm restart.
+                // Host clocks while halted do not consume modeled core cycles.
+                tick;start=1;tick;start=0;restart_once=0;
+                if(loop_started || loop_interval_valid || debug_counter!=0)$fatal(1,"stale loop state after restart");
+                begin:check_restart
+                    integer entry;
+                    for(entry=0;entry<8;entry=entry+1)begin
+                        debug_branch_register=3'(entry);#1;
+                        if(debug_preparation_valid || debug_branch_value!=0)$fatal(1,"stale prepared/branch state after restart");
+                    end
+                    for(entry=0;entry<128;entry=entry+1)begin
+                        debug_loop_index=7'(entry);#1;if(debug_loop_valid)$fatal(1,"stale loop word after restart");
+                    end
+                end
+                $display("RESTART_CLEAR");
+            end
             if(halted || (fault && !pipeline_busy))done=1;
         end
         code_write=0;local_write=0;target_write=0;

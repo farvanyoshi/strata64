@@ -1,4 +1,4 @@
-.PHONY: check build backend check-llvm check-calls check-linkage check-arithmetic check-native check-global synth synth-core demo clean
+.PHONY: check build backend check-llvm check-calls check-linkage check-arithmetic check-native check-global check-control synth synth-core demo clean
 build:
 	cargo build --offline
 backend:
@@ -30,6 +30,12 @@ check-global: backend
 	python3 scripts/test_global.py
 	python3 scripts/test_global_rtl.py
 	cargo test --offline --test native --test native_faults
+check-control: build backend
+	python3 scripts/test_prepared.py
+	python3 scripts/test_prepared.py --counted
+	python3 scripts/test_prepared.py --counted --full
+	python3 scripts/test_control_flow.py
+	python3 scripts/test_control_defaults.py
 check:
 	python3 scripts/check.py
 synth:

@@ -1,8 +1,8 @@
-# Prepared control and counted-loop contract
+# Prepared control and counted-loop contract — supplement v0.11
 
 This extends the experimental scalar contract. It does not implement rotation,
 EC/stage predicates, arbitrary indirect calls or protected call nesting. Compiler
-defaults change only after all gates pass; baseline preserves v0.10 lowering.
+defaults use `all` after the completion gates; `baseline` preserves v0.10 lowering.
 
 ## Instructions
 
@@ -53,7 +53,17 @@ Derive preparation/indirect targets and loop intervals from final bytes. Track
 prep provenance on every incoming path and reject unproved register branches;
 indirect entries are quiet. Analyze timing at the fastest transfer cost. STRATA03
 carries exact canonical extended metadata; annotations grant no extra targets.
-Native-free/native-only files retain STRATA01/02 with new fingerprints.
+Files without native/prepared/counted extensions retain STRATA01. Native-only files retain STRATA02. Any prepared or counted instruction requires STRATA03, with updated fingerprints.
+
+STRATA03 retains the common ELF header and profile binding. Offset 120 contains
+`STRATA03`, offset 152 contains u64 version 2, and u64 counts at 160/168/176/184
+name calls, continuations, preparation targets and derived indirect targets.
+Sorted unique u32 syllable arrays follow at 192 in that order. Code begins at the
+next 4096-byte boundary after bounded metadata. Unused padding is zero. Persisted
+sets must equal independent decoded-byte/dataflow derivation exactly; canonical
+re-emission detects omissions, additions and layout tampering. The same return
+bitmap contains only derived native continuations. Prep40 type 4 requires B7,
+exactly one L, and zero relocation placeholders before linking.
 
 LC is caller-clobbered. Compiler frame slots save active counts around real
 calls and accelerated child loops; recursion uses distinct checked frames. No

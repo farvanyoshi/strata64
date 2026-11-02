@@ -1,7 +1,7 @@
 # Prepared control and counted-loop compilation (v0.11)
 
-The typed LLVM backend supports four control-flow strategies. This milestone is
-explicitly selected while the final default gate is pending. Call ABI and register
+The typed LLVM backend supports four control-flow strategies. `all` is the
+default after the software/RTL and full regression gates. Call ABI and register
 allocation defaults remain unchanged: native calls require `compile-native` or
 `--native-calls`; block-local allocation remains the default.
 

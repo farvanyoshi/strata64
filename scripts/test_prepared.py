@@ -46,7 +46,10 @@ for name,source in cases:
         control=(work/(engine+'.control')).read_text().splitlines()
         results.append((int(output.split('cycles=')[1].split()[0]),issues,(work/(engine+'.bin')).read_bytes(),control))
     assert results[0]==results[1],(name,'reference disagreement')
-    rtl=cmd('vvp',str(work/'core'),'+native','+stale_bitmap','+all_memory','+write_while_running')
+    restart=name in ['age-1','bottom-2','size-129','nested','call-preserved']
+    rtl=cmd('vvp',str(work/'core'),'+native','+stale_bitmap','+all_memory','+write_while_running',*(['+restart_once'] if restart else []))
+    if restart:
+        assert 'RESTART_CLEAR' in rtl;rtl=rtl.split('RESTART_CLEAR\n')[1]
     lines=rtl.splitlines();control=[l for l in lines if l.split()[0] in ['BREG','PREP','PWORD','FETCHES','LC','LOOP','LWORD']]
     cycles=int(next(l.split()[1] for l in lines if l.startswith('CYCLES ')))
     issues=[tuple(map(int,l.split()[1:])) for l in lines if l.startswith('ISSUE ')]
@@ -57,7 +60,7 @@ for name,source in cases:
         if row['register'].startswith('r'):regs[int(row['register'][1:])]=int(row['value'])
     actual=[int(l.split()[2]) for l in lines if l.startswith('REG ')]
     assert actual==regs,(name,'scalar state')
-    records.append({'case':name,'cycles':cycles,'fetch_counters':list(map(int,next(l for l in control if l.startswith('FETCHES ')).split()[1:]))})
+    records.append({'case':name,'restart_cleared':restart,'cycles':cycles,'fetch_counters':list(map(int,next(l for l in control if l.startswith('FETCHES ')).split()[1:]))})
 (root/('build/counted-full-test-report.json' if full else 'build/counted-test-report.json' if counted else 'build/prepared-test-report.json')).write_text(json.dumps({'result':'pass','rtl_cases':len(records),'records':records},indent=2)+'\n')
 print(f'PASS: {len(records)} '+('counted-loop' if counted else 'prepared-control')+f' three-engine comparisons, including target words, ages and fetch counters')
 if full:sys.exit(0)

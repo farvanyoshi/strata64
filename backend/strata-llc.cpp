@@ -53,7 +53,7 @@ using namespace llvm;
 #endif
 static constexpr const char *Layout="e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256";
 static Target StrataTarget;
-static std::string ControlMode="baseline";
+static std::string ControlMode="all";
 #include "control-emission.h"
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
@@ -529,9 +529,9 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 int main(int argc,char **argv){
  bool fallbackAllowed=false;
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v7\n";return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v8\n";return 0;}
    if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
-   require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls]");
+   require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all]");
    bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false;
    for(int n=5;n<argc;n++){std::string flag=argv[n];
      if(flag=="--control-flow"&&!controlSet){require(n+1<argc,"missing control-flow strategy");ControlMode=argv[++n];require(ControlMode=="baseline"||ControlMode=="prepared"||ControlMode=="counted"||ControlMode=="all","unknown control-flow strategy");controlSet=true;}

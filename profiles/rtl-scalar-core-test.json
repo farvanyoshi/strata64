@@ -68,10 +68,25 @@
   "purpose": "Reduced-capacity simulation configuration; not reference hardware capacity",
   "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context",
   "branch_registers": 8,
-  "native_transfer_cycles": "1 with any ready matching preparation; otherwise 3",
+  "native_transfer_cycles": {
+    "prepared": 1,
+    "unprepared": 3
+  },
   "return_bitmap_bytes": 128,
   "prepared_target_cycles": 4,
   "prepared_target_entries": 8,
   "loop_buffer_syllables": 128,
-  "loop_counter_bits": 64
+  "loop_counter_bits": 64,
+  "register_transfer_cycles": {
+    "ready_token": 1,
+    "unready_token": 3,
+    "guard_false": 1
+  },
+  "direct_transfer_cycles": 3,
+  "counted_transfer_cycles": 1,
+  "preparation_write_cycles": 1,
+  "preparation_target_max_syllables": 12,
+  "loop_buffer_banks": 16,
+  "instruction_banks": 16,
+  "instruction_read_ports_per_bank": 2
 }

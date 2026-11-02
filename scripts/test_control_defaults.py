@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""The gated all-mode default must preserve ABI/allocation/legacy defaults."""
+from pathlib import Path
+import json,subprocess
+root=Path(__file__).resolve().parents[1];work=root/'build/control-defaults';work.mkdir(parents=True,exist_ok=True)
+def cmd(*args):
+    p=subprocess.run(args,cwd=root,text=True,capture_output=True)
+    if p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
+    return p.stdout
+src=work/'input.c';src.write_text('''typedef unsigned long U;
+static volatile U table[4];
+__attribute__((noinline)) static U leaf(U i){table[i]=i+1;return i+1;}
+U kernel(U n){U sum=0;for(U i=0;i<n;i++)sum+=leaf(i);return sum;}
+''')
+comparisons=0
+for compiler in ['compile-llvm','compile-calls','compile-native','compile-units']:
+    for mode in ['default','all','baseline']:
+        out=work/(compiler+'-'+mode+'.elf')
+        args=[compiler,'kernel',str(out),str(src)] if compiler=='compile-units' else [compiler,str(src),'kernel',str(out)]
+        cmd('target/debug/strata',*args,'--profile','rtl-scalar-core-test',*(['--control-flow',mode] if mode!='default' else []))
+        assembly=out.with_suffix('.s').read_text();assert 'regalloc=block-local' in assembly
+        if mode=='baseline':assert 'control-flow=baseline' in assembly and 'br.cloop' not in assembly and 'bprep' not in assembly
+        else:assert 'control-flow=all' in assembly and 'br.cloop' in assembly and 'fallback to baseline' not in assembly
+        if compiler in ['compile-calls','compile-units']:assert 'L_return_dispatch' in assembly and 'br.call' not in assembly
+        if compiler=='compile-llvm':assert 'abi=inlined' in assembly and 'br.call' not in assembly
+        if compiler=='compile-native':assert 'abi=native' in assembly and 'br.call b0' in assembly
+        for engine in ['run','interpret']:
+            assert cmd('target/debug/strata',engine,str(out),'--arg','4').startswith('r8=10 ');comparisons+=1
+    assert (work/(compiler+'-default.elf')).read_bytes()==(work/(compiler+'-all.elf')).read_bytes(),compiler
+cmd('target/debug/strata','compile-units','kernel',str(work/'mixed.elf'),'examples/units-main.c','examples/units-leaf.c','examples/units-mix.rs','--profile','rtl-scalar-core-test')
+assert 'L_return_dispatch' in (work/'mixed.s').read_text() and 'control-flow=all' in (work/'mixed.s').read_text()
+for engine in ['run','interpret']:
+    assert cmd('target/debug/strata',engine,str(work/'mixed.elf'),'--arg','6','--arg','7').startswith('r8=72 ');comparisons+=1
+cmd('clang','--target=riscv64-unknown-none-elf','-S','-emit-llvm','-O1','-ffreestanding','-fno-vectorize','-fno-slp-vectorize',str(src),'-o',str(work/'input.ll'))
+for mode in ['default','all']:
+    cmd('build/strata-llc',str(work/'input.ll'),'kernel',str(work/(mode+'.s')),'1024',*(['--control-flow','all'] if mode=='all' else []))
+assert (work/'default.s').read_text()==(work/'all.s').read_text()
+cmd('target/debug/strata','compile','examples/sum.ll','sum',str(work/'legacy.elf'))
+assembly=(work/'legacy.s').read_text();assert 'br.cloop' not in assembly and 'bprep' not in assembly
+assert cmd('target/debug/strata','run',str(work/'legacy.elf'),'--arg','10').startswith('r8=45 ')
+(root/'build/control-default-test-report.json').write_text(json.dumps({'result':'pass','oracle_comparisons':comparisons,'typed_default':'all','native_calls_opt_in':True,'allocator_default':'block-local','legacy_text_compiler_unchanged':True,'standalone_default_verified':True,'checks':['default_equals_explicit_all_bytes','four_typed_commands','baseline_retained','call_ABI_defaults_retained','standalone_deterministic_output']},indent=2)+'\n')
+print(f'PASS: {comparisons} default/explicit/baseline oracle comparisons; ABI/allocator/legacy defaults preserved')

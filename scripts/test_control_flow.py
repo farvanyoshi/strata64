@@ -23,6 +23,21 @@ static volatile uint64_t tick;
 __attribute__((noinline)) uint64_t fold(uint64_t depth,uint64_t n){tick=tick+1;if(!depth)return 1;uint64_t result=0;for(uint64_t i=0;i<n;i++)result+=fold(depth-1,n)+i;return result;}
 uint64_t kernel(uint64_t depth,uint64_t n){return fold(depth,n);}
 ''','c','native',True,[(0,0),(1,0),(2,2)],lambda d,n:sum(n**k for k in range(d))*n*(n-1)//2+n**d))
+fixtures.append(('borrowed','''#include <stdint.h>
+__attribute__((noinline)) void update(uint64_t *p,uint64_t n,uint64_t x){for(uint64_t j=0;j<n;j++)p[j]+=x;}
+uint64_t kernel(uint64_t n,uint64_t seed){uint64_t values[2]={seed,seed+1};for(uint64_t i=0;i<n;i++)update(values,2,i+1);return values[0]*3+values[1]*5;}
+''','c','native',False,[(0,7),(1,7),(4,7)],lambda n,seed:(8*seed+5+4*n*(n+1))&mask))
+def mutual_oracle(d,n):
+    e,o=1,2
+    for _ in range(d):e,o=n*o+n*(n-1)//2,n*e+n*(n-1)//2
+    return e
+fixtures.append(('mutual','''#include <stdint.h>
+static volatile uint64_t tick;
+uint64_t odd(uint64_t,uint64_t);
+__attribute__((noinline)) uint64_t even(uint64_t depth,uint64_t n){tick++;if(!depth)return 1;uint64_t result=0;for(uint64_t i=0;i<n;i++)result+=odd(depth-1,n)+i;return result;}
+__attribute__((noinline)) uint64_t odd(uint64_t depth,uint64_t n){tick++;if(!depth)return 2;uint64_t result=0;for(uint64_t i=0;i<n;i++)result+=even(depth-1,n)+i;return result;}
+uint64_t kernel(uint64_t depth,uint64_t n){return even(depth,n);}
+''','c','native',True,[(0,0),(1,2),(2,2)],mutual_oracle))
 phi='''define i64 @kernel(i64 %n, i64 %seed) {
 entry: br label %header
 header:
@@ -97,6 +112,8 @@ for name,source,ext,abi,full,inputs,oracle in fixtures:
                     assert stats['r8']==oracle(*args),(name,allocator,mode,engine,args,stats,oracle(*args))
                     outputs.append(stats);memories.append((work/(engine+'.bin')).read_bytes());controls.append((work/(engine+'.control')).read_text());comparisons+=1
                 assert outputs[0]==outputs[1] and memories[0]==memories[1] and controls[0]==controls[1],(name,allocator,mode,'engine difference')
+                if name in ['recursive','mutual']:assert int.from_bytes(memories[0][32:40],'little')==sum(args[1]**k for k in range(args[0]+1)),(name,'one-time initialization/recursive side effects')
+                if name=='nested_calls' and args[0] and args[1]>1:assert memories[0][128:128+8*(args[1]-1)]==b''.join((args[0]-1+k).to_bytes(8,'little') for k in range(args[1]-1))
                 if name=='memory':assert memories[0][128:128+args[1]*8]==b''.join((k*7+3).to_bytes(8,'little') for k in range(args[1]))
                 if name.startswith('random'):
                     expected=b''.join(oracle(i+1,args[1]).to_bytes(8,'little') for i in range(args[0]));assert memories[0][128:128+args[0]*8]==expected
