@@ -5,7 +5,8 @@
   "features": [
     "scalar",
     "speculation",
-    "async"
+    "async",
+    "native"
   ],
   "slots": [
     2,
@@ -24,7 +25,9 @@
   "ssb_commit_cycles": 16,
   "default_external_latency": 20,
   "default_timed_wait_cycles": 600,
-  "semantics_revision": 3,
+  "semantics_revision": 4,
   "act_invalidation": "ordinary stores, buffered stores, and speculative-store commit publication",
-  "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context"
+  "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context",
+  "branch_registers": 8,
+  "native_transfer_cycles": 3
 }

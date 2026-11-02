@@ -4,7 +4,10 @@
   "module": "strata_scalar_core",
   "contexts": 1,
   "instructions": [
-    "bget", "bset", "br.call", "br.ret",
+    "bget",
+    "bset",
+    "br.call",
+    "br.ret",
     "ld.lsd",
     "st.lsd",
     "ld.lsw",
@@ -58,5 +61,8 @@
   "parameter_constraints": "CODE_WORDS >= 32 and LOCAL_BYTES >= 16, both powers of two",
   "board_tested": false,
   "purpose": "Reduced-capacity simulation configuration; not reference hardware capacity",
-  "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context"
+  "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context",
+  "branch_registers": 8,
+  "native_transfer_cycles": 3,
+  "return_bitmap_bytes": 128
 }

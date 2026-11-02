@@ -25,6 +25,10 @@ assert len(code)==16 and sum(m['bits'] for m in code)==131072*8
 assert all(m['synchronous_read_ports']==1 for m in code)
 assert len(local)==1 and local[0]['bits']==524288*8
 assert local[0]['synchronous_read_ports']==2,local
-report={'tool':subprocess.check_output(['yosys','-V'],text=True).strip(),'profile':'rtl-scalar-core','stage':'coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts','cells_by_type':dict(sorted(cells.items())),'memories':memories,'latches':0,'check_problems':0,'fpga_part':None,'clock_frequency_hz':None,'board_tested':False,'mapping_limitations':['register file requires multiport mapping','local SRAM has two synchronous compute read ports and an asynchronous debug read port','host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here','multipliers and register bypass must meet device timing']}
+targets=[m for m in memories if m['name']=='return_targets']
+branches=[m for m in memories if m['name']=='breg']
+assert len(targets)==1 and targets[0]['bits']==32768 and targets[0]['synchronous_read_ports']==0,targets
+assert len(branches)==1 and branches[0]['bits']==512,branches
+report={'native_return_bitmap_bits':32768,'branch_register_bits':512,'tool':subprocess.check_output(['yosys','-V'],text=True).strip(),'profile':'rtl-scalar-core','stage':'coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts','cells_by_type':dict(sorted(cells.items())),'memories':memories,'latches':0,'check_problems':0,'fpga_part':None,'clock_frequency_hz':None,'board_tested':False,'mapping_limitations':['register file and branch-register bank require multiport mapping','return bitmap has an asynchronous lookup requiring device-specific mapping','local SRAM has two synchronous compute read ports and an asynchronous debug read port','host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here','multipliers and register bypass must meet device timing']}
 (root/'build/core-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: scalar-core synthesis; {len(code)} synchronous instruction banks, {local[0]['synchronous_read_ports']} synchronous local read ports, zero latches")

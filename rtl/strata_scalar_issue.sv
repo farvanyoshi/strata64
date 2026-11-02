@@ -6,6 +6,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     input wire bundle_fault,
     input wire trap_resume,
     input wire trap_register_write,
+    input wire trap_branch_write,
+    input wire [2:0] trap_branch_register,
+    input wire [31:0] program_words,
+    input wire return_allowed,
+    output wire [63:0] return_address,
+    input wire [2:0] debug_branch_register,
+    output wire [63:0] debug_branch_value,
     input wire [5:0] trap_register,
     input wire [63:0] trap_value,
     output reg [31:0] fault_pc,
@@ -29,6 +36,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
 );
     `include "isa_constants.svh"
     reg [63:0] r [0:63];
+    reg [63:0] breg [0:7];
+    reg [1:0] bwrite_en;
+    reg call_write;
     reg [63:0] local_words [0:LOCAL_BYTES/8-1];
     reg [31:0] memory_word [0:1];
     integer memory_lanes;
@@ -85,11 +95,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     reg active,cond,seen_stop;
     integer k,lane,n_ext,j,bit_index;
     assign preview_pc=next_pc;
+    assign return_address=breg[0];
+    assign debug_branch_value=breg[debug_branch_register];
     assign debug_local_value=local_words[debug_local_address];
     assign pipeline_busy=(|load_valid[0]) || (|load_valid[1]) || (|low_valid[0]) || (|low_valid[1]) || (|high_valid[0]) || (|high_valid[1]);
     assign issue_ready=!halted && !fault && bubble_count==0;
     assign debug_value=debug_register==0 ? 64'b0 : r[debug_register];
     always @* begin
+        bwrite_en=0;call_write=0;
         write_en=0; values[0]=0;values[1]=0;destinations[0]=0;destinations[1]=0;
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_load=0;memory_store=0;memory_active=0;product=0;
@@ -129,6 +142,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                         1:immediate={{30{packed_immediate[33]}},packed_immediate[33:0]};
                         default:immediate={{2{packed_immediate[61]}},packed_immediate};
                     endcase
+                    if(({w[30:28],w[23:18]}==OP_BGET || {w[30:28],w[23:18]}==OP_BSET || {w[30:28],w[23:18]}==OP_BR_CALL || {w[30:28],w[23:18]}==OP_BR_RET) && n_ext!=0)decode_fault=1;
                     if(w[30:28]==0)begin
                         if(memory_lanes>=2)decode_fault=1;
                         else memory_word[memory_lanes]=w;
@@ -162,6 +176,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                     OP_ADDI:value=a+immediate;
                     OP_MOV:value=a;
                     OP_MOVI:value=immediate;
+                    OP_BGET:begin
+                        if(ra>7 || rb!=0)decode_fault=1;
+                        else value=breg[ra[2:0]];
+                    end
+                    OP_BSET:begin
+                        if(rd>7 || rb!=0)decode_fault=1;
+                        value=a;bwrite_en[k]=active;
+                    end
                     OP_MUL,OP_MULHU,OP_MULHS:begin
                         product={64'b0,a}*{64'b0,b};
                         case(operation)
@@ -186,7 +208,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                     default:decode_fault=1;
                 endcase
                 values[k]=value;destinations[k]=rd;
-                write_en[k]=active && rd!=0 && operation!=OP_CMP_EQ && operation!=OP_CMP_LT && operation!=OP_CMP_LTU;
+                write_en[k]=active && rd!=0 && operation!=OP_CMP_EQ && operation!=OP_CMP_LT && operation!=OP_CMP_LTU && operation!=OP_BSET;
             end
         end
         for(k=0;k<2;k=k+1)begin
@@ -217,6 +239,17 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
             w=branch_word;operation={w[30:28],w[23:18]};active=predicates[w[27:24]];
             case(operation)
                 OP_BR:if(active)begin next_pc=pc+{28'b0,bundle_length}+{{14{w[17]}},w[17:0]};duration=3;end
+                OP_BR_CALL:begin
+                    if(w[27:24]!=0 || bundle_length!=1 || pipeline_busy)decode_fault=1;
+                    next_pc=pc+{28'b0,bundle_length}+{{14{w[17]}},w[17:0]};duration=3;
+                    if(next_pc>=program_words)begin decode_fault=1;decoded_cause=2;end
+                    call_write=1;
+                end
+                OP_BR_RET:begin
+                    if(w[27:24]!=0 || w[17:0]!=0 || bundle_length!=1 || pipeline_busy)decode_fault=1;
+                    if(!return_allowed)begin decode_fault=1;decoded_cause=2;end
+                    next_pc=breg[0][31:0];duration=3;
+                end
                 OP_NOP_N:if(active)duration=branch_immediate;
                 OP_HALT:if(active)stop_halt=1;
                 default:decode_fault=1;
@@ -229,10 +262,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
         if(reset)begin
             pc<=0;cycle<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
             for(i=0;i<64;i=i+1)r[i]<=0;
+            for(i=0;i<8;i=i+1)breg[i]<=0;
             for(i=0;i<2;i=i+1)begin load_valid[i]<=0;low_valid[i]<=0;high_valid[i]<=0;end
         end else begin
             if(fault && !pipeline_busy)begin
                 if(trap_register_write && trap_register!=0)r[trap_register]<=trap_value;
+                if(trap_branch_write)breg[trap_branch_register]<=trap_value;
                 if(trap_resume)begin fault<=0;bubble_count<=0;end
             end
             // Older writeback drains before host handler servicing.
@@ -255,6 +290,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                     else begin
                         for(i=0;i<2;i=i+1)begin
                             if(memory_active[i] && memory_load[i])load_valid[i][1]<=1;
+                            if(bwrite_en[i])breg[destinations[i][2:0]]<=values[i];
                             if(write_en[i])begin
                                 case(latency[i])
                                     3:begin low_valid[i][1]<=1;low_rd[i][1]<=destinations[i];low_data[i][1]<=values[i];end
@@ -263,6 +299,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                                 endcase
                             end
                         end
+                        if(call_write)breg[0]<={32'b0,pc}+{60'b0,bundle_length};
                         predicates<=next_predicates;pc<=next_pc;cycle<=cycle+1;
                         bubble_count<=duration-1;halted<=stop_halt;
                     end

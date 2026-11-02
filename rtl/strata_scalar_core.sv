@@ -10,6 +10,9 @@ module strata_scalar_core #(
     input wire trap_resume,input wire trap_register_write,input wire [5:0] trap_register,input wire [63:0] trap_value,
     output wire trap_ready,output wire [31:0] fault_pc,output wire [63:0] fault_cycle,output wire [2:0] fault_cause,
     input wire code_write,input wire [$clog2(CODE_WORDS)-1:0] code_address,input wire [31:0] code_data,
+    input wire target_write,input wire [$clog2(CODE_WORDS)-1:0] target_address,input wire [31:0] target_data,
+    input wire trap_branch_write,input wire [2:0] trap_branch_register,
+    input wire [2:0] debug_branch_register,output wire [63:0] debug_branch_value,
     input wire local_write,input wire [$clog2(LOCAL_BYTES/8)-1:0] local_address,input wire [63:0] local_data,
     output reg running,output wire halted,output wire fault,
     output wire [31:0] pc,output wire [63:0] cycle,
@@ -23,6 +26,14 @@ module strata_scalar_core #(
     localparam integer ROWS=CODE_WORDS/16;
     reg [31:0] bank_read [0:15];
     reg [31:0] fetch_pc, code_limit;
+    reg [31:0] return_targets [0:CODE_WORDS/32-1];
+    wire [63:0] return_address;
+    localparam integer TA=($clog2(CODE_WORDS/32)>0)?$clog2(CODE_WORDS/32):1;
+    wire [TA-1:0] return_word=TA'(return_address>>5);
+    wire return_allowed=(return_address<{32'b0,code_limit}) && (return_address<64'(CODE_WORDS)) && return_targets[return_word][return_address[4:0]];
+    always @(posedge clk)begin
+        if(!reset && !running && !fault && !start && target_write && 32'(target_address)<CODE_WORDS/32)return_targets[TA'(target_address)]<=target_data;
+    end
     wire [31:0] preview_pc;
     wire engine_ready;
     reg [383:0] bundle;
@@ -74,6 +85,9 @@ module strata_scalar_core #(
     end
     strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES)) engine(
         .trap_resume(accepted_resume),.trap_register_write(trap_register_write && trap_ready),.trap_register(trap_register),.trap_value(trap_value),
+        .trap_branch_write(trap_branch_write && trap_ready),.trap_branch_register(trap_branch_register),
+        .program_words(code_limit),.return_allowed(return_allowed),.return_address(return_address),
+        .debug_branch_register(debug_branch_register),.debug_branch_value(debug_branch_value),
         .fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
         .clk(clk),.reset(reset || (start && !running)),.bundle_valid(running),.bundle_fault(fetch_fault),
         .host_local_write(local_write && !running && !start),.host_local_address(local_address),.host_local_data(local_data),
