@@ -43,6 +43,8 @@ impl Opcode {
     }
 }
 pub mod deployment;
+pub mod diagnostic;
+pub mod image;
 pub mod metadata;
 pub mod profile;
 pub mod structure;

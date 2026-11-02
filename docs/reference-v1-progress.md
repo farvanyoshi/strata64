@@ -53,3 +53,17 @@ Deployment parsing validates four budgets,enabled contexts,sorted disjoint local
 ownership and reserved per-context trap stacks. Proof-input shape/location checks
 do not establish their assertions. Four deployment/proof tests and the updated
 metadata/profile tests pass. Full verification and both engines remain pending.
+
+## STRATA04 inspection increment
+
+Added integrity/structure-only STRATA04 inspection with strict ELF bounds,
+canonical manifest/proof/deployment digests,code/data/BSS regions,independently
+derived control sets and complete return-bitmap hashing. Handler contracts and
+overlays remain claims for later verification; this type is not runnable. Six
+image tests include every truncated file prefix,4,000 mutations,tampered targets,
+wrong hashes/flags/padding,BSS,handler privilege and overlay boundaries. Structured
+V1 architectural cause codes and host-stop identities are data-only interfaces.
+All124 Rust tests pass,including83 legacy tests; strict Clippy passes. Phase1
+remains incomplete: memory/lease and whole-core proofs,validated resume contracts,
+verified installation/deployment and remaining scenario/snapshot interfaces are
+required before either V1 engine begins.
