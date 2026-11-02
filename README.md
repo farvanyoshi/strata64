@@ -1,12 +1,12 @@
 # STRATA-64 experimental implementation
 
-Version 0.8 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.9 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
 - Dependency-free Rust assembler/disassembler, canonical ELF64 code objects, symbol/branch-relocation linking, executable containers and verified loading.
 - Binary control-flow timing/resource verification, including future writeback reservations and target feature checks.
-- A cycle/event simulator and an **independently evaluated interpreter** covering all 48 enabled scalar instructions: arithmetic, local memory, poison, ACT, SSB, async reads and timed waits.
+- A cycle/event simulator and an **independently evaluated interpreter** covering all 52 enabled scalar instructions: arithmetic, local memory, poison, ACT, SSB, async reads and timed waits.
 - A C++ LLVM 22 `TargetMachine` prototype with typed IR validation, scalar local-memory lowering, aligned frames/spills, PHI edges and forced direct-call inlining. The legacy Rust text bridge remains available.
 - Initial local arena and memory-copy/fill/move runtime support. Both C and Rust memory kernels execute on the scalar models and fetched RTL.
 - A fetched **2M/2I/1B scalar core** with synchronous banked instruction SRAM, local memory, 3-/4-cycle multiply pipelines, predicates, branches and terminal faults. The earlier host-fed integer issue engine remains a separate profile.
@@ -206,3 +206,41 @@ trapping for all source-language undefined behavior. Success-path timing is fixe
 for a given emitted operation/width; broader constant-time or side-channel claims
 are not established. The legacy Rust text bridge still has its original limited
 operator set. See [docs/arithmetic.md](docs/arithmetic.md).
+
+
+## Opt-in native calls (0.9)
+
+```sh
+make backend
+cargo run --offline -- compile-native examples/memory_kernel.c kernel build/native.elf --profile rtl-scalar-core-test
+cargo run --offline -- run build/native.elf --arg 128 --arg 10
+# r8=388
+cargo run --offline -- compile-units kernel build/native-units.elf examples/units-main.c examples/units-leaf.c examples/units-mix.rs --native-calls --profile rtl-scalar-core-test
+make check-native
+```
+
+Native calls use b0, a checked frame saving caller SP/b0, and br.call/br.ret;
+there is no continuation dispatcher. Eight branch registers are preserved across
+host faults and exposed through bget/bset, debug and repair. Existing commands
+retain their defaults and dispatch ABI. Native transfers are unguarded standalone
+quiet bundles taking three core cycles. Branch preparation is not implemented.
+
+The verifier derives every call target/continuation from relocated bytes and
+checks every possible return edge. Native ELF STRATA02 stores the exact sets;
+missing/extra/tampered metadata is rejected. Native-free ELF keeps STRATA01.
+Instruction/profile fingerprints changed: rebuild earlier scheduled artifacts.
+The loader always verifies anew. VerifiedProgram is an immutable checked library
+container; existing word APIs remain verified adapters.
+
+Runtime returns outside the legal continuation set raise a saved fetch fault.
+This proves scheduling/target safety, not nesting or memory safety: replacing a
+return with another legal continuation is outside the guarantee. Native image
+export writes a complete `.targets.hex` bitmap plus code/metadata/profile
+compatibility fingerprints. The trusted hardware host must load every bitmap
+word before starting; code and bitmap writes are blocked while running/faulted.
+No hardware authentication or untrusted-host protection is claimed.
+
+Trace write IDs 0..63 denote scalar registers and 64..71 branch registers; CLI
+CSV names them r0..r63/b0..b7. The fetched core exposes branch debug/repair ports.
+The host-fed integer engine remains its previous subset. See
+[docs/native-calls.md](docs/native-calls.md) for encoding and ABI details.

@@ -1,0 +1,452 @@
+{
+  "result": "pass",
+  "oracle_comparisons": 60,
+  "rtl_programs": 15,
+  "records": [
+    {
+      "case": "nested",
+      "arguments": [
+        6,
+        7
+      ],
+      "native_cycles": 390,
+      "dispatch_cycles": 446,
+      "code_bytes": 696,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 64,
+      "local_memory_bytes": 576,
+      "compile_seconds": 0.0685,
+      "booted_cycles": 391,
+      "slot_reservations": {
+        "M": 72,
+        "I": 182,
+        "F": 0,
+        "X": 0,
+        "B": 66
+      },
+      "slot_utilization": {
+        "M": 0.09207161125319693,
+        "I": 0.23273657289002558,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.16879795396419436
+      }
+    },
+    {
+      "case": "pointer",
+      "arguments": [
+        3,
+        7
+      ],
+      "native_cycles": 195,
+      "dispatch_cycles": 209,
+      "code_bytes": 500,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 64,
+      "local_memory_bytes": 328,
+      "compile_seconds": 0.0681,
+      "booted_cycles": 196,
+      "slot_reservations": {
+        "M": 41,
+        "I": 84,
+        "F": 0,
+        "X": 0,
+        "B": 35
+      },
+      "slot_utilization": {
+        "M": 0.10459183673469388,
+        "I": 0.21428571428571427,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.17857142857142858
+      }
+    },
+    {
+      "case": "eight",
+      "arguments": [
+        6,
+        7
+      ],
+      "native_cycles": 336,
+      "dispatch_cycles": 350,
+      "code_bytes": 800,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 64,
+      "local_memory_bytes": 416,
+      "compile_seconds": 0.0722,
+      "booted_cycles": 337,
+      "slot_reservations": {
+        "M": 52,
+        "I": 194,
+        "F": 0,
+        "X": 0,
+        "B": 45
+      },
+      "slot_utilization": {
+        "M": 0.0771513353115727,
+        "I": 0.2878338278931751,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.13353115727002968
+      }
+    },
+    {
+      "case": "heap",
+      "arguments": [
+        16,
+        0
+      ],
+      "native_cycles": 2255,
+      "dispatch_cycles": 2260,
+      "code_bytes": 2160,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 96,
+      "local_memory_bytes": 3128,
+      "compile_seconds": 0.097,
+      "booted_cycles": 2256,
+      "slot_reservations": {
+        "M": 419,
+        "I": 1043,
+        "F": 0,
+        "X": 0,
+        "B": 363
+      },
+      "slot_utilization": {
+        "M": 0.09286347517730496,
+        "I": 0.2311613475177305,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.16090425531914893
+      }
+    },
+    {
+      "case": "recursive",
+      "arguments": [
+        3,
+        0
+      ],
+      "native_cycles": 303,
+      "dispatch_cycles": 320,
+      "code_bytes": 320,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 32,
+      "local_memory_bytes": 320,
+      "compile_seconds": 0.0213,
+      "booted_cycles": 304,
+      "slot_reservations": {
+        "M": 40,
+        "I": 159,
+        "F": 0,
+        "X": 0,
+        "B": 47
+      },
+      "slot_utilization": {
+        "M": 0.06578947368421052,
+        "I": 0.26151315789473684,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.15460526315789475
+      }
+    },
+    {
+      "case": "narrow",
+      "arguments": [
+        65535,
+        7
+      ],
+      "native_cycles": 117,
+      "dispatch_cycles": 122,
+      "code_bytes": 476,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 32,
+      "local_memory_bytes": 128,
+      "compile_seconds": 0.0685,
+      "booted_cycles": 118,
+      "slot_reservations": {
+        "M": 16,
+        "I": 72,
+        "F": 0,
+        "X": 0,
+        "B": 15
+      },
+      "slot_utilization": {
+        "M": 0.06779661016949153,
+        "I": 0.3050847457627119,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.1271186440677966
+      }
+    },
+    {
+      "case": "pointer_result",
+      "arguments": [
+        128,
+        7
+      ],
+      "native_cycles": 121,
+      "dispatch_cycles": 126,
+      "code_bytes": 444,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 64,
+      "local_memory_bytes": 162,
+      "compile_seconds": 0.0606,
+      "booted_cycles": 122,
+      "slot_reservations": {
+        "M": 22,
+        "I": 58,
+        "F": 0,
+        "X": 0,
+        "B": 21
+      },
+      "slot_utilization": {
+        "M": 0.09016393442622951,
+        "I": 0.23770491803278687,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.1721311475409836
+      }
+    },
+    {
+      "case": "zero_args",
+      "arguments": [
+        0,
+        0
+      ],
+      "native_cycles": 127,
+      "dispatch_cycles": 141,
+      "code_bytes": 352,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 64,
+      "local_memory_bytes": 168,
+      "compile_seconds": 0.0681,
+      "booted_cycles": 128,
+      "slot_reservations": {
+        "M": 21,
+        "I": 68,
+        "F": 0,
+        "X": 0,
+        "B": 19
+      },
+      "slot_utilization": {
+        "M": 0.08203125,
+        "I": 0.265625,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.1484375
+      }
+    },
+    {
+      "case": "mutual",
+      "arguments": [
+        3,
+        2
+      ],
+      "native_cycles": 561,
+      "dispatch_cycles": 623,
+      "code_bytes": 860,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 64,
+      "local_memory_bytes": 760,
+      "compile_seconds": 0.0353,
+      "booted_cycles": 562,
+      "slot_reservations": {
+        "M": 95,
+        "I": 256,
+        "F": 0,
+        "X": 0,
+        "B": 95
+      },
+      "slot_utilization": {
+        "M": 0.08451957295373666,
+        "I": 0.2277580071174377,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.16903914590747332
+      }
+    },
+    {
+      "case": "void_result",
+      "arguments": [
+        3,
+        7
+      ],
+      "native_cycles": 102,
+      "dispatch_cycles": 107,
+      "code_bytes": 380,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 64,
+      "local_memory_bytes": 184,
+      "compile_seconds": 0.0651,
+      "booted_cycles": 103,
+      "slot_reservations": {
+        "M": 23,
+        "I": 42,
+        "F": 0,
+        "X": 0,
+        "B": 19
+      },
+      "slot_utilization": {
+        "M": 0.11165048543689321,
+        "I": 0.20388349514563106,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.18446601941747573
+      }
+    },
+    {
+      "case": "memory-c",
+      "arguments": [
+        128,
+        10
+      ],
+      "native_cycles": 2002,
+      "dispatch_cycles": 2061,
+      "code_bytes": 1452,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 160,
+      "local_memory_bytes": 2960,
+      "compile_seconds": 0.0839,
+      "booted_cycles": 2003,
+      "slot_reservations": {
+        "M": 372,
+        "I": 910,
+        "F": 0,
+        "X": 0,
+        "B": 337
+      },
+      "slot_utilization": {
+        "M": 0.09286070893659511,
+        "I": 0.2271592611083375,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.16824762855716424
+      }
+    },
+    {
+      "case": "memory-rust",
+      "arguments": [
+        128,
+        10
+      ],
+      "native_cycles": 1269,
+      "dispatch_cycles": 1268,
+      "code_bytes": 4296,
+      "local_bytes_compared": 524288,
+      "frame_bytes": 384,
+      "local_memory_bytes": 1704,
+      "compile_seconds": 0.1282,
+      "booted_cycles": 1270,
+      "slot_reservations": {
+        "M": 213,
+        "I": 644,
+        "F": 0,
+        "X": 0,
+        "B": 197
+      },
+      "slot_utilization": {
+        "M": 0.08385826771653543,
+        "I": 0.25354330708661416,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.15511811023622046
+      }
+    },
+    {
+      "case": "division",
+      "arguments": [
+        17,
+        3
+      ],
+      "native_cycles": 1241,
+      "dispatch_cycles": 1240,
+      "code_bytes": 416,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 32,
+      "local_memory_bytes": 88,
+      "compile_seconds": 0.0696,
+      "booted_cycles": 1242,
+      "slot_reservations": {
+        "M": 11,
+        "I": 1012,
+        "F": 0,
+        "X": 0,
+        "B": 79
+      },
+      "slot_utilization": {
+        "M": 0.004428341384863124,
+        "I": 0.4074074074074074,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.06360708534621579
+      }
+    },
+    {
+      "case": "units",
+      "arguments": [
+        6,
+        7
+      ],
+      "native_cycles": 270,
+      "dispatch_cycles": 308,
+      "code_bytes": 636,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 64,
+      "local_memory_bytes": 368,
+      "compile_seconds": 0.1839,
+      "booted_cycles": 271,
+      "slot_reservations": {
+        "M": 46,
+        "I": 138,
+        "F": 0,
+        "X": 0,
+        "B": 42
+      },
+      "slot_utilization": {
+        "M": 0.08487084870848709,
+        "I": 0.25461254612546125,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.15498154981549817
+      }
+    },
+    {
+      "case": "heap-empty",
+      "arguments": [
+        0,
+        0
+      ],
+      "native_cycles": 143,
+      "dispatch_cycles": 142,
+      "code_bytes": 2160,
+      "local_bytes_compared": 1024,
+      "frame_bytes": 96,
+      "local_memory_bytes": 152,
+      "compile_seconds": 0.0978,
+      "booted_cycles": 144,
+      "slot_reservations": {
+        "M": 19,
+        "I": 86,
+        "F": 0,
+        "X": 0,
+        "B": 19
+      },
+      "slot_utilization": {
+        "M": 0.06597222222222222,
+        "I": 0.2986111111111111,
+        "F": 0.0,
+        "X": 0.0,
+        "B": 0.13194444444444445
+      }
+    }
+  ],
+  "slot_utilization_definition": "issued operations including predicated-off operations and nops, divided by modeled core cycles times reference slot capacity; not useful-work throughput",
+  "checks": [
+    "native_and_dispatch_oracles",
+    "all_scalar_and_branch_registers",
+    "all_1024_memory_bytes",
+    "exact_issue_timing",
+    "bitmap_writes_blocked_while_running",
+    "complete_bitmap_export",
+    "defaults_preserved"
+  ]
+}

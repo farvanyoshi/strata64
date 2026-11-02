@@ -1,8 +1,8 @@
-# Validation — 0.8.0
+# Validation — 0.9.0
 
-All twenty-one acceptance stages passed; the complete platform is still unfinished.
+All twenty-two acceptance stages passed; the complete platform is still unfinished.
 
-- **62 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests, eight fault-handling tests, two call-frame tests ten linkage tests and one arithmetic-fault test. These include deterministic randomized programs and 10,000 malformed binary inputs.
+- **71 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests, eight fault-handling tests, two call-frame tests ten linkage tests and one arithmetic-fault test, eight native architecture tests and one native fault/RTL test. These include deterministic randomized programs and 10,000 malformed binary inputs.
 - **184 C/Rust comparisons** against an independent integer oracle, using both the cycle model and independent interpreter.
 - **17 earlier integer-engine RTL programs**, comparing all 64 final registers and exact issue timing.
 - **46 fetched-core RTL differential programs** plus **four terminal-fault tests**. The smaller configuration compares all registers, all 1 KiB of initialized local memory, exact issue cycles/PCs and total cycles. One default-capacity run fills all 32,768 instruction words and accesses the final 64-bit local word at byte offset 524280.
@@ -110,3 +110,28 @@ cases across both software engines and RTL, including saved PC/cause/issue/drain
 cycles, all registers and all local memory. No hardware or ISA changes were
 required; division is compiler-emitted scalar code. This is not native divide
 hardware, Rust panic-library support or a source undefined-behavior sanitizer.
+
+
+## Native calls and verified return targets
+
+60 oracle comparisons cover native/dispatch ABIs in both engines; fifteen native
+programs match fetched RTL on all 64 scalar/eight branch registers, full local
+memory, every issue PC/cycle and totals. Fourteen reduced cases compare every
+1 KiB byte, including stack; the full-profile Rust case compares all 512 KiB.
+Reports include cycles, code/frame sizes, memory traffic, compile times and slot
+reservation utilization (including guards/nops, not useful-work throughput).
+
+Eight Rust architecture tests cover encodings, reserved operands, quiet entries,
+resources, Call18 objects, verified metadata/tampering, metadata exceeding the old
+header page, poison cancellation, invalid-target repair and deliberately legal
+continuation substitution without claiming protected nesting. A further Rust
+regression compares five native fault cases across both engines/RTL: zero,
+extension and out-of-range return targets, callee load repair and stack exhaustion.
+Saved/final cause, PC, issue/drain cycles, scalar/branch registers and all reduced
+memory agree. Bitmap/code writes during running/fault service are blocked, and
+complete permission reloads clear seeded stale permissions.
+
+Refreshed coarse synthesis passes with sixteen synchronous code banks and two
+synchronous local compute reads, no latches/structural issues, 32,768 permission
+bits and 512 branch-register bits. Device-specific RAM/register mapping and
+frequency remain unmeasured. Native features remain opt-in.

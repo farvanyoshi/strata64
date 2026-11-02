@@ -1,11 +1,11 @@
-# Implementation status — version 0.8
+# Implementation status — version 0.9
 
 **The complete platform remains unfinished.** The scalar foundation includes independent evaluators, fetched RTL, checked calls, canonical code objects and separate C/Rust/IR translation units. No full-ISA or FPGA-board completion gate is claimed.
 
 | Planned subsystem | Implemented and tested | Remaining before the full gate |
 |---|---|---|
 | Architecture contract | Scalar encodings/latencies, experimental ABI, memory/speculation semantics, four fingerprinted software/hardware profiles | Full opcode allocation, vector/FP numerics, privilege/traps, rotation, threading, DMA, cache, atomics, code staging and full ABI |
-| Software reference | Independent Rust interpreter and cycle/event model covering all 48 enabled scalar instructions; cross-checks of values, poison, predicates, local bytes, issue timing, waits and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
+| Software reference | Independent Rust interpreter and cycle/event model covering all 52 enabled scalar instructions; cross-checks of values, poison, predicates, local bytes, issue timing, waits and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check relocations, verified code linking/maps, target-bound executables/images | Data/pointer relocations, archives/general linker/debugger, indirect-target metadata, staged executable regions and physical host loader transport |
 | Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists and code capacities | Call/return quiet points, rotating/indirect paths, DMA lifetimes, full speculation provenance/security rules |
 | Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; block-local allocation; opt-in direct-call ABI with checked frames, caller-live spills and bounded recursion; legacy inlining preserved; checked LLVM linkage of C/Rust/IR units | Native call ISA/metadata, indirect/unresolved/variadic/aggregate/EH calls, global/rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
@@ -100,3 +100,27 @@ register and all test local memory across both evaluators and RTL in five emitte
 arithmetic-fault cases. This brings the full suite to 21 acceptance stages and 62
 Rust integration tests. Native LLVM/MC, native calls, vector/FP and the remaining
 platform gates are still unfinished.
+
+
+## Native call milestone (0.9)
+
+Native bget/bset/br.call/br.ret, branch readiness/writeback accounting, quiet
+entries, conservative return CFGs, exact-byte control metadata, Call18 objects,
+versioned native ELF and full bitmap images work across software and fetched RTL.
+compile-native and compile-units --native-calls opt in; dispatch calls and the
+block-local default remain unchanged. Metadata derives from bytes, never grants
+unchecked targets. Runtime rejects illegal continuations; nesting integrity and
+protection against substituting another legal continuation remain outside scope.
+
+All 22 acceptance stages pass, with 71 Rust integration tests. Sixty native versus
+dispatch oracle comparisons and fifteen native RTL programs cover calls, frames,
+recursion, cross-language units, arrays and arithmetic. The Rust full-profile
+case compares all 512 KiB, and reduced cases compare all 1 KiB including stacks.
+Five native fault scenarios compare saved/final context and retry across both
+engines and RTL. Coarse synthesis confirms the unchanged code/local capacities,
+synchronous read inference, the new 4 KiB asynchronous return bitmap, 512-bit
+branch bank and no latches/structural errors. Physical FPGA mapping is unfinished.
+
+Next in this run: opt-in whole-function allocation; MachineInstr/MC, independent
+native function objects, branch preparation, the full ISA/memory hierarchy and
+threads/multicore remain later milestones.

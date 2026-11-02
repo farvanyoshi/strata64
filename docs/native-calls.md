@@ -61,3 +61,22 @@ default allocator. Only after native software/RTL conformance passes, add
 SSA liveness, deterministic interference coloring in r32..r59, spills call-live
 values and preserves two-phase PHI transfers through frame temporaries. No
 callee-saved allocation, coalescing, splitting or rotating allocation is implied.
+
+
+## Persisted native format
+
+STRATA02 retains the ELF64 single executable segment but places code at the
+next 4096-byte boundary after metadata. Bytes 152/160/168 are u64 version 1,
+call-target count and continuation count. At 176 are sorted unique u32 syllable
+addresses: call targets followed by continuations. Padding is zero; the entire
+layout must match canonical re-emission after independent verification. Counts
+and offsets are bounded by code capacity. STRATA01 cannot carry native opcodes.
+Objects retain ABI 1 with Call18 relocation type 3 and changed ISA fingerprints.
+
+Images include full code-capacity/32 bitmap words in `.targets.hex`; each bit is
+a legal return syllable. Manifests include code, metadata and bitmap FNV-1a
+compatibility hashes and the exact target profile hash. These are not signatures.
+The RTL target-address host port indexes 32-bit bitmap words, with the same
+address-port width as code; out-of-range word writes are ignored. Reset/start
+clears branch registers but does not clear permission SRAM: the host must reload
+all bitmap words. Debug/repair b-register ports are separate from scalar ports.
