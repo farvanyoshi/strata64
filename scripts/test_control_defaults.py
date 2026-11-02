@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The gated all-mode default must preserve ABI/allocation/legacy defaults."""
 from pathlib import Path
-import json,subprocess
+import json,subprocess,os,shutil
 root=Path(__file__).resolve().parents[1];work=root/'build/control-defaults';work.mkdir(parents=True,exist_ok=True)
 def cmd(*args):
     p=subprocess.run(args,cwd=root,text=True,capture_output=True)
@@ -38,5 +38,13 @@ assert (work/'default.s').read_text()==(work/'all.s').read_text()
 cmd('target/debug/strata','compile','examples/sum.ll','sum',str(work/'legacy.elf'))
 assembly=(work/'legacy.s').read_text();assert 'br.cloop' not in assembly and 'bprep' not in assembly
 assert cmd('target/debug/strata','run',str(work/'legacy.elf'),'--arg','10').startswith('r8=45 ')
-(root/'build/control-default-test-report.json').write_text(json.dumps({'result':'pass','oracle_comparisons':comparisons,'typed_default':'all','native_calls_opt_in':True,'allocator_default':'block-local','legacy_text_compiler_unchanged':True,'standalone_default_verified':True,'checks':['default_equals_explicit_all_bytes','four_typed_commands','baseline_retained','call_ABI_defaults_retained','standalone_deterministic_output']},indent=2)+'\n')
+# Relocated/release CLI entry points must verify using the running CLI rather
+# than an assumed debug-build path. The proxy checks the exact process argument.
+relocated=work/'relocated'/'strata';relocated.parent.mkdir(exist_ok=True);shutil.copy2(root/'target/debug/strata',relocated)
+proxy=work/'verifier-proxy.py';proxy.write_text('#!/usr/bin/env python3\nimport os,sys\nassert sys.argv[sys.argv.index("--verify-tool")+1]==os.environ["EXPECTED_VERIFIER"]\nos.execv('+repr(str(root/'build/strata-llc'))+',sys.argv)\n');proxy.chmod(0o700)
+env=os.environ.copy();env.pop('STRATA_VERIFY_TOOL',None);env['EXPECTED_VERIFIER']=str(relocated);env['STRATA_LLC']=str(proxy)
+p=subprocess.run([str(relocated),'compile-llvm',str(src),'kernel',str(work/'relocated.elf'),'--profile','rtl-scalar-core-test'],cwd=root,env=env,text=True,capture_output=True)
+assert p.returncode==0,(p.stdout,p.stderr)
+assert cmd('target/debug/strata','run',str(work/'relocated.elf'),'--arg','4').startswith('r8=10 ')
+(root/'build/control-default-test-report.json').write_text(json.dumps({'result':'pass','oracle_comparisons':comparisons,'typed_default':'all','native_calls_opt_in':True,'allocator_default':'block-local','legacy_text_compiler_unchanged':True,'standalone_default_verified':True,'relocated_verifier_path_checked':True,'checks':['default_equals_explicit_all_bytes','four_typed_commands','baseline_retained','call_ABI_defaults_retained','standalone_deterministic_output']},indent=2)+'\n')
 print(f'PASS: {comparisons} default/explicit/baseline oracle comparisons; ABI/allocator/legacy defaults preserved')

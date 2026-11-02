@@ -112,7 +112,12 @@ pub fn emit_typed(
                 std::env::var_os("STRATA_VERIFY_TOOL")
                     .map(PathBuf::from)
                     .unwrap_or_else(|| {
-                        Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/strata")
+                        std::env::current_exe()
+                            .ok()
+                            .filter(|path| path.file_stem().is_some_and(|name| name == "strata"))
+                            .unwrap_or_else(|| {
+                                Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/strata")
+                            })
                     }),
             );
         checked(&mut command, "STRATA LLVM code generation")?;
