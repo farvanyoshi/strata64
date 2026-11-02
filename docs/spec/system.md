@@ -401,3 +401,15 @@ repair and EPC changes must satisfy the derived contract before user execution.
 
 [Erratum E-004](errata.md) defines Unicode,escaping and integer canonicalization
 for all hashed JSON wire payloads. No duplicate object keys are accepted.
+
+## E4. Deployment range ordering
+
+[Erratum E-005](errata.md) fixes range ordering and per-context trap-stack
+placement. Parsing deployment/proof records establishes their shape only;
+verification must independently establish every asserted program fact.
+
+## E5. Initial container attributes
+
+[Erratum E-006](errata.md) fixes ABI/region representations, ELF structural
+attributes and initial section support. Container inspection validates integrity
+and structure; only full deployment/proof/resource verification grants execution.

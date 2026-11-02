@@ -312,6 +312,7 @@ impl MachineProfile {
             || self.max_syllables > 12
             || self.max_extensions > 4
             || self.slots.iter().any(|n| *n > 8)
+            || self.slots[4] > 1
             || self.slots.iter().all(|n| *n == 0)
         {
             return Err("invalid V1 bundle limits".into());

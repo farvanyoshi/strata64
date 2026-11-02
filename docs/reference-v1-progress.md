@@ -38,3 +38,18 @@ It emits complete return bitmaps including zeros. Structural analysis deliberate
 does not confer timing/resource approval or expose an execution entry point.
 Six metadata/profile and six control-flow tests pass, together with the eight
 codec tests and83 legacy tests (103 total); strict Clippy passes.
+
+## Timing and deployment-input increment
+
+Register timing analysis now tracks physical scalar/vector/predicate/branch/
+counter readiness,future per-bank writeback reservations,rotating mappings,
+actual predicate provenance and reduction rules,quiet entries,tag lifetimes,
+SSB occupancy and16-cycle commit readiness. Nine tests cover earliest reads,
+fixed interleave,rotating writes/predicate pairs,mixed reductions,poison across
+exclusive writes and adversarial alternate predicate writers. The pass remains
+explicitly separate from whole-deployment memory/lease/proof approval.
+
+Deployment parsing validates four budgets,enabled contexts,sorted disjoint local
+ownership and reserved per-context trap stacks. Proof-input shape/location checks
+do not establish their assertions. Four deployment/proof tests and the updated
+metadata/profile tests pass. Full verification and both engines remain pending.

@@ -42,6 +42,8 @@ impl Opcode {
             .map(|o| o.opcode)
     }
 }
+pub mod deployment;
 pub mod metadata;
 pub mod profile;
 pub mod structure;
+pub mod timing;

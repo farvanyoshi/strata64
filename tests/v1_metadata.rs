@@ -197,3 +197,29 @@ fn profile_slot_limits_are_applied_to_decoding() {
     assert!(decode_with_limits(&words, DecodeLimits { operations: 2, ..l }).is_err());
     assert!(decode_with_limits(&words, DecodeLimits { operations: 9, ..l }).is_err());
 }
+
+#[test]
+fn multi_branch_slots_cannot_be_enabled_by_a_profile() {
+    use strata64::v1::{
+        decode::{DecodeLimits, decode_with_limits},
+        profile::MachineProfile,
+    };
+    let mut j = parse_json(MachineProfile::reference().bytes()).unwrap();
+    if let Json::Object(ref mut m) = j {
+        m.insert(
+            "slots".into(),
+            Json::Array([2, 2, 1, 1, 2].into_iter().map(Json::Number).collect()),
+        );
+    }
+    assert!(MachineProfile::parse(&j.canonical()).is_err());
+    assert!(
+        decode_with_limits(
+            &[],
+            DecodeLimits {
+                slots: [2, 2, 1, 1, 2],
+                ..Default::default()
+            }
+        )
+        .is_err()
+    );
+}

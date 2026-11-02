@@ -542,6 +542,7 @@ pub fn decode_with_limits(words: &[u32], limits: DecodeLimits) -> Result<Vec<Bun
         || limits.syllables > 12
         || limits.extensions > 4
         || limits.slots.iter().any(|n| *n > 8)
+        || limits.slots[4] > 1
     {
         return Err("invalid V1 decode limits".into());
     }

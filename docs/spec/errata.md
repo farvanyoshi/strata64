@@ -57,3 +57,42 @@ input but cannot appear in canonical wire output. Integer values use unsigned
 base10 without leading zeros; negative, fractional and exponent forms are not
 part of V1 metadata schemas. Object keys are unique. Canonical metadata therefore
 has one exact byte representation, not multiple equivalent hash inputs.
+
+## E-005 — deployment ordering and trap-stack ownership
+
+Deployment ranges are ordered by (core,thread,kind,base), with kinds in the
+published stack/arena/globals/cache/trap/owned order. Duplicate range keys and
+identical repeated proof records are rejected, rather than allowing ambiguous
+resource descriptions. Each enabled context declares exactly one nonempty,
+32-byte-aligned user stack and its trap range. Context k's trap stack occupies
+[LS_bytes-(k+1)*trap_bytes, LS_bytes-k*trap_bytes). All four trap ranges remain
+reserved even when some contexts are disabled. Nontrap ranges may not enter that
+reserved top region. These are loader ownership declarations, not an implicit
+MMU or automatic stack-pointer initialization.
+
+## E-006 — initial STRATA04 container details
+
+The ABI identifier is `strata64-baremetal-v1`. Region IDs are unsigned32-bit
+integers, unique and increasing; PT_LOAD headers correspond to that region order.
+Region privilege is integer0(user) or1(supervisor). Physical and virtual ELF
+segment addresses are equal in the specified ELF windows. Code uses flags R|X
+and no zero-fill tail; data uses R or R|W and hashes the complete p_memsz bytes,
+including its zero-fill tail. The note uses R,alignment4,zero addresses and equal
+file/memory sizes. Load segments retain4096-byte file alignment. ELF header/table
+sizes are64/56/64, with8-byte-aligned table offsets. Extended section numbering
+and dynamic/interpreter headers are not part of this initial format.
+
+The nonallocated section set is section0 plus `.strata.proofs`,
+`.strata.deployment` and `.shstrtab`; section0 is all zero. Metadata sections use
+SHT_PROGBITS,flags/address/link/info/entsize0 and alignment1; `.shstrtab` uses
+SHT_STRTAB with those same attributes. All file structures are disjoint and
+unnamed padding bytes are zero. Unknown additional sections are rejected in
+this initial format; debug-section support needs an explicit container revision.
+The installer has a16 MiB per-region materialization budget as well as the16 MiB
+file-size bound; exceeding it is a host loader limit,not an architectural fault.
+
+An overlay references an existing code-region ID and has that region's byte size.
+Its global source is a bounded DRAM/shared-scratchpad byte range. Entry targets
+are only claims within the destination interval: actual bytes and bundle starts
+are verified at installation. Overlay declarations grant no executable or return
+permissions, and an inspected image never constitutes execution approval.
