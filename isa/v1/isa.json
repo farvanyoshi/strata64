@@ -1,0 +1,4938 @@
+{
+  "architecture": "strata64-v1",
+  "version": "1.0",
+  "schema_version": 1,
+  "status": "normative design; unimplemented full profile",
+  "source_pdf_sha256": "4b0913dbb735b89a1655fac1ea77b343fed049a46fdc3b69ef778da5fe7431b4",
+  "types": {
+    "f64": 0,
+    "f32": 1,
+    "bf16": 2,
+    "i32": 3,
+    "i16": 4,
+    "i8": 5,
+    "f16": 6,
+    "u32": 7,
+    "u16": 8,
+    "u8": 9
+  },
+  "formats": {
+    "rrr": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "r source",
+        "rb": "r source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Three scalar registers."
+    },
+    "rr": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "r source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Unary scalar."
+    },
+    "rri": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "r source",
+        "rb": "signed imm6"
+      },
+      "extensions": [
+        0,
+        1,
+        2
+      ],
+      "reserved": [],
+      "description": "Immediate concatenation, low extension first."
+    },
+    "ri": {
+      "fields": {
+        "rd": "r destination",
+        "rb": "signed imm6"
+      },
+      "extensions": [
+        0,
+        1,
+        2
+      ],
+      "reserved": [
+        "ra"
+      ],
+      "description": "Immediate move."
+    },
+    "cmp": {
+      "fields": {
+        "rd": "even predicate 2..14",
+        "ra": "r source",
+        "rb": "r source"
+      },
+      "extensions": [
+        0,
+        1
+      ],
+      "reserved": [],
+      "description": "Optional L: mode bits[1:0] 0 normal,1 unc,2 and,3 or; other bits zero."
+    },
+    "mem": {
+      "fields": {
+        "rd": "r destination or store data",
+        "ra": "r base",
+        "rb": "no L: signed6 scaled post-increment, zero means no post; with L must be zero"
+      },
+      "extensions": [
+        0,
+        1,
+        2
+      ],
+      "reserved": [],
+      "description": "No L: rb=0 address ra only, otherwise use old ra then add sext(rb)*access_width to base at latency1. One L (rb=0): signed byte increment bits[15:0], post flag16, bits[27:17] zero. Two L: same nonpost descriptor, second signed28 byte offset; offset incompatible with post. Nonpost increment zero."
+    },
+    "vmem": {
+      "fields": {
+        "rd": "v destination or store data",
+        "ra": "r base",
+        "rb": "no L: signed6 scaled post-increment, zero means no post; with L must be zero"
+      },
+      "extensions": [
+        0,
+        1,
+        2
+      ],
+      "reserved": [],
+      "description": "No L: rb=0 address ra only, otherwise use old ra then add sext(rb)*access_width to base at latency1. One L (rb=0): signed byte increment bits[15:0], post flag16, bits[27:17] zero. Two L: same nonpost descriptor, second signed28 byte offset; offset incompatible with post. Nonpost increment zero."
+    },
+    "gather": {
+      "fields": {
+        "rd": "v destination",
+        "ra": "r local base",
+        "rb": "v indices"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Eight unsigned32 byte offsets; base plus offset per lane."
+    },
+    "async": {
+      "fields": {
+        "rd": "async tag 0..15",
+        "ra": "r global address"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Issue an eight-byte global read."
+    },
+    "wait": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "async tag 0..15"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Consume async value after explicit wait."
+    },
+    "none": {
+      "fields": {},
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rd",
+        "ra",
+        "rb"
+      ],
+      "description": "No operands."
+    },
+    "branch": {
+      "fields": {
+        "rd:ra:rb": "signed18 displacement"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Bundle-end relative."
+    },
+    "check": {
+      "fields": {
+        "rd": "r checked register",
+        "ra:rb": "signed12 displacement"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Bundle-end relative check."
+    },
+    "call": {
+      "fields": {
+        "rd:ra:rb": "signed18 displacement"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Implicit b0 = bundle end."
+    },
+    "ret": {
+      "fields": {},
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rd",
+        "ra",
+        "rb"
+      ],
+      "description": "Implicit b0 source."
+    },
+    "count": {
+      "fields": {
+        "rb": "signed imm6"
+      },
+      "extensions": [
+        0,
+        1,
+        2
+      ],
+      "reserved": [
+        "rd",
+        "ra"
+      ],
+      "description": "Nonnegative nop count."
+    },
+    "bget": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "b register 0..7"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Read branch state."
+    },
+    "bset": {
+      "fields": {
+        "rd": "b register 0..7",
+        "ra": "r source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Write branch state and invalidate preparation."
+    },
+    "prep": {
+      "fields": {
+        "rd": "b register 0..7",
+        "ra:rb": "signed12 displacement"
+      },
+      "extensions": [
+        0,
+        1
+      ],
+      "reserved": [],
+      "description": "Optional L signed40 concatenation; symbolic forms reserve L."
+    },
+    "bbranch": {
+      "fields": {
+        "rd": "b register 0..7"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "ra",
+        "rb"
+      ],
+      "description": "Branch via preparation token."
+    },
+    "lcget": {
+      "fields": {
+        "rd": "r destination"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "ra",
+        "rb"
+      ],
+      "description": "Implicit LC read."
+    },
+    "lcset": {
+      "fields": {
+        "ra": "r source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rd",
+        "rb"
+      ],
+      "description": "Implicit LC write."
+    },
+    "loopbranch": {
+      "fields": {
+        "rd:ra:rb": "signed18 displacement"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Backward/self target, implicit LC and possibly EC/RRB/stage effects."
+    },
+    "loopset": {
+      "fields": {
+        "rd:rb": "unsigned12 EC: high6 rd, low6 rb",
+        "ra": "r LC source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Initialize loop counters and stage predicates."
+    },
+    "bitfield": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "r source for extr; zero for dep",
+        "rb": "r insertion source for dep; zero for extr"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [],
+      "description": "L: start[5:0], width_minus_one[11:6], rest zero. start+width<=64. dep preserves old rd outside the field; extr zero extends."
+    },
+    "select": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "r true value",
+        "rb": "r false value"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [],
+      "description": "L low4 is selector predicate, remaining bits zero."
+    },
+    "tbit": {
+      "fields": {
+        "rd": "even predicate 2..14",
+        "ra": "r source",
+        "rb": "unsigned bit index"
+      },
+      "extensions": [
+        0,
+        1
+      ],
+      "reserved": [],
+      "description": "Same optional compare-mode descriptor as cmp."
+    },
+    "plogic": {
+      "fields": {
+        "rd": "predicate 1..15",
+        "ra": "predicate 0..15",
+        "rb": "predicate 0..15; zero for pnot"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Explicit predicate logic; loses complement proofs unless established by dataflow."
+    },
+    "srget": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "special-register ID"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Read only IDs listed in system.md."
+    },
+    "srset": {
+      "fields": {
+        "rd": "special-register ID",
+        "ra": "r source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Write only listed writable IDs; standalone quiet."
+    },
+    "dma": {
+      "fields": {
+        "rd": "r destination address",
+        "ra": "r source address",
+        "rb": "r byte count"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [],
+      "description": "L: dtag[2:0], other bits zero."
+    },
+    "dma2d": {
+      "fields": {
+        "rd": "r local address",
+        "ra": "r global address",
+        "rb": "r row count"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [],
+      "description": "L: dtag[2:0], rowbytes register[8:3], global-stride register[14:9], rest zero. Local rows packed; global stride signed64."
+    },
+    "dmalist": {
+      "fields": {
+        "rd": "r local address",
+        "ra": "r local address-list pointer",
+        "rb": "r block count"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [],
+      "description": "L: dtag[2:0], blockbytes register[8:3], rest zero. List contains u64 global addresses."
+    },
+    "dwait": {
+      "fields": {
+        "rd": "DMA tag 0..7"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "ra",
+        "rb"
+      ],
+      "description": "Wait for and consume a DMA/cache/code request."
+    },
+    "tagwrite": {
+      "fields": {
+        "rd": "async tag 0..15",
+        "ra": "r global address",
+        "rb": "r data"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Store/add/swap; result returned by ldg.wait; stg result zero."
+    },
+    "cas": {
+      "fields": {
+        "rd": "async tag 0..15",
+        "ra": "r global address",
+        "rb": "r desired value"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [],
+      "description": "L low6 is expected-value scalar register; remaining bits zero."
+    },
+    "ifetch": {
+      "fields": {
+        "rd": "r instruction-store destination syllable",
+        "ra": "r global source",
+        "rb": "r byte count"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [],
+      "description": "L: dtag[2:0], rest zero. Requires supervisor stopped-image staging."
+    },
+    "send": {
+      "fields": {
+        "rd": "async tag 0..15",
+        "ra": "r destination core/context",
+        "rb": "r payload"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Nonblocking mailbox send, acknowledged through ldg.wait."
+    },
+    "recv": {
+      "fields": {
+        "rd": "r destination"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "ra",
+        "rb"
+      ],
+      "description": "Standalone mailbox wait/pop."
+    },
+    "scconfig": {
+      "fields": {
+        "ra": "r local base",
+        "rb": "r configuration"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rd"
+      ],
+      "description": "Packed configuration specified in memory.md."
+    },
+    "scload": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "r global address",
+        "rb": "miss predicate 1..15"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Implicit configured local data/tag and replacement state."
+    },
+    "scstore": {
+      "fields": {
+        "rd": "r store data",
+        "ra": "r global address",
+        "rb": "miss predicate 1..15"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Same cache lookup; low32/64 data."
+    },
+    "scdma": {
+      "fields": {
+        "ra": "r global address"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [
+        "rd",
+        "rb"
+      ],
+      "description": "L low3 DMA tag, rest zero. sc.flush requires ra zero and flushes all lines."
+    },
+    "scaddr": {
+      "fields": {
+        "ra": "r global address"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rd",
+        "rb"
+      ],
+      "description": "Explicit line control."
+    },
+    "cancel": {
+      "fields": {
+        "rd": "tag index; 0..15 async or 0..7 DMA",
+        "ra": "0 async; 1 DMA"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Supervisor discard of a completed/error tag, never live work."
+    },
+    "typed": {
+      "fields": {
+        "rd": "destination bank by operation",
+        "ra": "source bank by operation",
+        "rb": "source bank by operation or zero for unary"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [],
+      "description": "D descriptor: type[3:0], aux[9:4], c[15:10], mode[19:16], explicit-accumulator flag[20], rest zero. Unused fields zero; restrictions per operation."
+    },
+    "vfma": {
+      "fields": {
+        "rd": "v destination/implicit accumulator",
+        "ra": "v multiplicand",
+        "rb": "v multiplicand"
+      },
+      "extensions": [
+        0,
+        1
+      ],
+      "reserved": [],
+      "description": "No L means f32 destructive (published encoding). L uses D and optional separate accumulator."
+    },
+    "convert": {
+      "fields": {
+        "rd": "v destination",
+        "ra": "v source"
+      },
+      "extensions": [
+        1
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "L: source type[3:0], destination type[7:4], rest zero."
+    },
+    "vvv": {
+      "fields": {
+        "rd": "v destination",
+        "ra": "v source",
+        "rb": "v source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Raw 256-bit operation."
+    },
+    "vv": {
+      "fields": {
+        "rd": "v destination/implicit state",
+        "ra": "v source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [
+        "rb"
+      ],
+      "description": "Raw 256-bit unary/accumulate."
+    },
+    "rvv": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "v source",
+        "rb": "v source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Vector sources, scalar result."
+    },
+    "rvr": {
+      "fields": {
+        "rd": "r destination",
+        "ra": "v source",
+        "rb": "r source"
+      },
+      "extensions": [
+        0
+      ],
+      "reserved": [],
+      "description": "Vector and scalar sources."
+    }
+  },
+  "instructions": [
+    {
+      "name": "ld.lsd",
+      "cls": 0,
+      "opcode": 0,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes"
+      ],
+      "writes": [
+        "r[rd]",
+        "r[ra] if post"
+      ],
+      "semantics": "Load 8 aligned bytes; zero extend; clear result poison. Address descriptors follow mem.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 8,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "st.lsd",
+      "cls": 0,
+      "opcode": 1,
+      "latency": 1,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "r[rd]"
+      ],
+      "writes": [
+        "local bytes",
+        "r[ra] if post"
+      ],
+      "semantics": "Store low 8 aligned bytes, reject poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 8,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "ld.lsw",
+      "cls": 0,
+      "opcode": 2,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes"
+      ],
+      "writes": [
+        "r[rd]",
+        "r[ra] if post"
+      ],
+      "semantics": "Load 4 aligned bytes; sign extend; clear result poison. Address descriptors follow mem.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 4,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "st.lsw",
+      "cls": 0,
+      "opcode": 3,
+      "latency": 1,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "r[rd]"
+      ],
+      "writes": [
+        "local bytes",
+        "r[ra] if post"
+      ],
+      "semantics": "Store low 4 aligned bytes, reject poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 4,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "ld.lsb.u",
+      "cls": 0,
+      "opcode": 4,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes"
+      ],
+      "writes": [
+        "r[rd]",
+        "r[ra] if post"
+      ],
+      "semantics": "Load 1 aligned bytes; zero extend; clear result poison. Address descriptors follow mem.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 1,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "st.lsb",
+      "cls": 0,
+      "opcode": 5,
+      "latency": 1,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "r[rd]"
+      ],
+      "writes": [
+        "local bytes",
+        "r[ra] if post"
+      ],
+      "semantics": "Store low 1 aligned bytes, reject poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 1,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "ld.s",
+      "cls": 0,
+      "opcode": 6,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes",
+        "ACT for ld.c"
+      ],
+      "writes": [
+        "r[rd]",
+        "ACT",
+        "r[ra] if post"
+      ],
+      "semantics": "Eight-byte speculation load as memory.md S1; poison/address and ACT identity rules there. Post increment is prohibited on speculative loads.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 8,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "ld.a",
+      "cls": 0,
+      "opcode": 7,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes",
+        "ACT for ld.c"
+      ],
+      "writes": [
+        "r[rd]",
+        "ACT",
+        "r[ra] if post"
+      ],
+      "semantics": "Eight-byte speculation load as memory.md S1; poison/address and ACT identity rules there. Post increment is prohibited on speculative loads.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 8,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "ld.c",
+      "cls": 0,
+      "opcode": 8,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes",
+        "ACT for ld.c"
+      ],
+      "writes": [
+        "r[rd]",
+        "ACT",
+        "r[ra] if post"
+      ],
+      "semantics": "Eight-byte speculation load as memory.md S1; poison/address and ACT identity rules there. Post increment is prohibited on speculative loads.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 8,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "st.s",
+      "cls": 0,
+      "opcode": 9,
+      "latency": 1,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "r[rd]",
+        "SSB"
+      ],
+      "writes": [
+        "SSB",
+        "ACT"
+      ],
+      "semantics": "Buffer eight-byte store in the one epoch; poison faults; post increment prohibited.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 8,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "scommit",
+      "cls": 0,
+      "opcode": 10,
+      "latency": 16,
+      "format": "none",
+      "reads": [
+        "SSB"
+      ],
+      "writes": [
+        "local bytes",
+        "SSB",
+        "ACT"
+      ],
+      "semantics": "Fixed 16-cycle commit and publication; memory.md S2.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sabort",
+      "cls": 0,
+      "opcode": 11,
+      "latency": 1,
+      "format": "none",
+      "reads": [
+        "SSB"
+      ],
+      "writes": [
+        "SSB"
+      ],
+      "semantics": "Drop open epoch without restoring ACT; memory.md S2.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "ldg.async",
+      "cls": 0,
+      "opcode": 12,
+      "latency": 1,
+      "format": "async",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "async[rd]"
+      ],
+      "semantics": "Reserve tag and issue aligned eight-byte global read; value/error consumed at ldg.wait.",
+      "feature": "async",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "ldg.wait",
+      "cls": 0,
+      "opcode": 13,
+      "latency": "wait",
+      "format": "wait",
+      "reads": [
+        "async[ra]"
+      ],
+      "writes": [
+        "r[rd]",
+        "async[ra]"
+      ],
+      "semantics": "Wait, publish result or report recorded error, consume on success.",
+      "feature": "async",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "fence",
+      "cls": 0,
+      "opcode": 14,
+      "latency": "wait",
+      "format": "none",
+      "reads": [
+        "prior async/DMA sequences"
+      ],
+      "writes": [
+        "ordering watermark"
+      ],
+      "semantics": "Wait until all prior own global operations complete; retain all tags and unpublished inbound data.",
+      "feature": "async",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "ld.lsh",
+      "cls": 0,
+      "opcode": 15,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes"
+      ],
+      "writes": [
+        "r[rd]",
+        "r[ra] if post"
+      ],
+      "semantics": "Load 2 aligned bytes; sign extend; clear result poison. Address descriptors follow mem.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 2,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "ld.lsh.u",
+      "cls": 0,
+      "opcode": 16,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes"
+      ],
+      "writes": [
+        "r[rd]",
+        "r[ra] if post"
+      ],
+      "semantics": "Load 2 aligned bytes; zero extend; clear result poison. Address descriptors follow mem.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 2,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "ld.lsw.u",
+      "cls": 0,
+      "opcode": 17,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes"
+      ],
+      "writes": [
+        "r[rd]",
+        "r[ra] if post"
+      ],
+      "semantics": "Load 4 aligned bytes; zero extend; clear result poison. Address descriptors follow mem.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 4,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "ld.lsb",
+      "cls": 0,
+      "opcode": 18,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes"
+      ],
+      "writes": [
+        "r[rd]",
+        "r[ra] if post"
+      ],
+      "semantics": "Load 1 aligned bytes; sign extend; clear result poison. Address descriptors follow mem.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 1,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "vld",
+      "cls": 0,
+      "opcode": 19,
+      "latency": 3,
+      "format": "vmem",
+      "reads": [
+        "r[ra]",
+        "local bytes"
+      ],
+      "writes": [
+        "v[rd]",
+        "r[ra] if post"
+      ],
+      "semantics": "Load 32 aligned bytes, clear poison.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "vst",
+      "cls": 0,
+      "opcode": 20,
+      "latency": 1,
+      "format": "vmem",
+      "reads": [
+        "r[ra]",
+        "v[rd]"
+      ],
+      "writes": [
+        "local bytes",
+        "r[ra] if post"
+      ],
+      "semantics": "Store 32 aligned bytes, reject poison.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "vgather",
+      "cls": 0,
+      "opcode": 21,
+      "latency": 5,
+      "format": "gather",
+      "reads": [
+        "r[ra]",
+        "v[rb]",
+        "local bytes"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "Load eight aligned32 lanes from base + unsigned32 lane offsets. Whole vector faults if any lane invalid; duplicate read addresses legal.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "ld.sa",
+      "cls": 0,
+      "opcode": 22,
+      "latency": 3,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "local bytes",
+        "ACT for ld.c"
+      ],
+      "writes": [
+        "r[rd]",
+        "ACT",
+        "r[ra] if post"
+      ],
+      "semantics": "Eight-byte speculation load as memory.md S1; poison/address and ACT identity rules there. Post increment is prohibited on speculative loads.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 8,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "dma.get",
+      "cls": 0,
+      "opcode": 23,
+      "latency": 1,
+      "format": "dma",
+      "reads": [
+        "r operands and L-named r operands"
+      ],
+      "writes": [
+        "DMA[dtag]",
+        "range leases"
+      ],
+      "semantics": "dma.get direction, ordering, overlap and completion protocol in memory.md D1.",
+      "feature": "dma",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "dma.get2d",
+      "cls": 0,
+      "opcode": 24,
+      "latency": 1,
+      "format": "dma2d",
+      "reads": [
+        "r operands and L-named r operands"
+      ],
+      "writes": [
+        "DMA[dtag]",
+        "range leases"
+      ],
+      "semantics": "dma.get2d direction, ordering, overlap and completion protocol in memory.md D1.",
+      "feature": "dma",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "dma.put",
+      "cls": 0,
+      "opcode": 25,
+      "latency": 1,
+      "format": "dma",
+      "reads": [
+        "r operands and L-named r operands"
+      ],
+      "writes": [
+        "DMA[dtag]",
+        "range leases"
+      ],
+      "semantics": "dma.put direction, ordering, overlap and completion protocol in memory.md D1.",
+      "feature": "dma",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "dma.copy",
+      "cls": 0,
+      "opcode": 26,
+      "latency": 1,
+      "format": "dma",
+      "reads": [
+        "r operands and L-named r operands"
+      ],
+      "writes": [
+        "DMA[dtag]",
+        "range leases"
+      ],
+      "semantics": "dma.copy direction, ordering, overlap and completion protocol in memory.md D1.",
+      "feature": "dma",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "dma.gather",
+      "cls": 0,
+      "opcode": 27,
+      "latency": 1,
+      "format": "dmalist",
+      "reads": [
+        "r operands and L-named r operands"
+      ],
+      "writes": [
+        "DMA[dtag]",
+        "range leases"
+      ],
+      "semantics": "dma.gather direction, ordering, overlap and completion protocol in memory.md D1.",
+      "feature": "dma",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "dma.scatter",
+      "cls": 0,
+      "opcode": 28,
+      "latency": 1,
+      "format": "dmalist",
+      "reads": [
+        "r operands and L-named r operands"
+      ],
+      "writes": [
+        "DMA[dtag]",
+        "range leases"
+      ],
+      "semantics": "dma.scatter direction, ordering, overlap and completion protocol in memory.md D1.",
+      "feature": "dma",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "dma.wait",
+      "cls": 0,
+      "opcode": 29,
+      "latency": "wait",
+      "format": "dwait",
+      "reads": [
+        "DMA[rd]"
+      ],
+      "writes": [
+        "DMA[rd]",
+        "inbound bytes/cache/code staging"
+      ],
+      "semantics": "Wait for completion; publish inbound data and consume tag on success.",
+      "feature": "dma",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "stg",
+      "cls": 0,
+      "opcode": 30,
+      "latency": 1,
+      "format": "tagwrite",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "r[L.expected] for cas"
+      ],
+      "writes": [
+        "async[rd]",
+        "global memory at external linearization"
+      ],
+      "semantics": "stg aligned64 global operation; memory.md G1.",
+      "feature": "async",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "amo.add",
+      "cls": 0,
+      "opcode": 31,
+      "latency": 1,
+      "format": "tagwrite",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "r[L.expected] for cas"
+      ],
+      "writes": [
+        "async[rd]",
+        "global memory at external linearization"
+      ],
+      "semantics": "amo.add aligned64 global operation; memory.md G1.",
+      "feature": "async",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "amo.cas",
+      "cls": 0,
+      "opcode": 32,
+      "latency": 1,
+      "format": "cas",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "r[L.expected] for cas"
+      ],
+      "writes": [
+        "async[rd]",
+        "global memory at external linearization"
+      ],
+      "semantics": "amo.cas aligned64 global operation; memory.md G1.",
+      "feature": "async",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "amo.swap",
+      "cls": 0,
+      "opcode": 33,
+      "latency": 1,
+      "format": "tagwrite",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "r[L.expected] for cas"
+      ],
+      "writes": [
+        "async[rd]",
+        "global memory at external linearization"
+      ],
+      "semantics": "amo.swap aligned64 global operation; memory.md G1.",
+      "feature": "async",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "ifetch",
+      "cls": 0,
+      "opcode": 34,
+      "latency": 1,
+      "format": "ifetch",
+      "reads": [
+        "r[rd]",
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "DMA[dtag]",
+        "nonexecutable staging bytes"
+      ],
+      "semantics": "Supervisor only; never grants execute permission. system.md E1.",
+      "feature": "staging",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "mbox.send",
+      "cls": 0,
+      "opcode": 35,
+      "latency": 1,
+      "format": "send",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "async[rd]",
+        "mailbox at external delivery"
+      ],
+      "semantics": "Send payload with release ordering; acknowledgement zero through ldg.wait.",
+      "feature": "mailbox",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "mbox.recv",
+      "cls": 0,
+      "opcode": 36,
+      "latency": "wait",
+      "format": "recv",
+      "reads": [
+        "own mailbox"
+      ],
+      "writes": [
+        "r[rd]",
+        "own mailbox"
+      ],
+      "semantics": "Wait, acquire and pop oldest delivered message; memory.md B1.",
+      "feature": "mailbox",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sc.cfg",
+      "cls": 0,
+      "opcode": 37,
+      "latency": 1,
+      "format": "scconfig",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "cache state"
+      ],
+      "writes": [
+        "cache config/tags"
+      ],
+      "semantics": "Configure empty clean cache at quiet point; memory.md C1.",
+      "feature": "cache",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sc.ldw",
+      "cls": 0,
+      "opcode": 38,
+      "latency": 4,
+      "format": "scload",
+      "reads": [
+        "r[ra]",
+        "cache data/tags",
+        "r[rd] for store"
+      ],
+      "writes": [
+        "p[rb]",
+        "r[rd] on load hit or cache bytes on store hit",
+        "cache replacement/dirty"
+      ],
+      "semantics": "Fixed-latency lookup; miss leaves destination/data unchanged, pMiss=1; memory.md C1.",
+      "feature": "cache",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency",
+        "cache-set for 4 cycles"
+      ],
+      "section": "instructions.md",
+      "width": 4
+    },
+    {
+      "name": "sc.ldd",
+      "cls": 0,
+      "opcode": 39,
+      "latency": 4,
+      "format": "scload",
+      "reads": [
+        "r[ra]",
+        "cache data/tags",
+        "r[rd] for store"
+      ],
+      "writes": [
+        "p[rb]",
+        "r[rd] on load hit or cache bytes on store hit",
+        "cache replacement/dirty"
+      ],
+      "semantics": "Fixed-latency lookup; miss leaves destination/data unchanged, pMiss=1; memory.md C1.",
+      "feature": "cache",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency",
+        "cache-set for 4 cycles"
+      ],
+      "section": "instructions.md",
+      "width": 8
+    },
+    {
+      "name": "sc.stw",
+      "cls": 0,
+      "opcode": 40,
+      "latency": 4,
+      "format": "scstore",
+      "reads": [
+        "r[ra]",
+        "cache data/tags",
+        "r[rd] for store"
+      ],
+      "writes": [
+        "p[rb]",
+        "r[rd] on load hit or cache bytes on store hit",
+        "cache replacement/dirty"
+      ],
+      "semantics": "Fixed-latency lookup; miss leaves destination/data unchanged, pMiss=1; memory.md C1.",
+      "feature": "cache",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency",
+        "cache-set for 4 cycles"
+      ],
+      "section": "instructions.md",
+      "width": 4
+    },
+    {
+      "name": "sc.std",
+      "cls": 0,
+      "opcode": 41,
+      "latency": 4,
+      "format": "scstore",
+      "reads": [
+        "r[ra]",
+        "cache data/tags",
+        "r[rd] for store"
+      ],
+      "writes": [
+        "p[rb]",
+        "r[rd] on load hit or cache bytes on store hit",
+        "cache replacement/dirty"
+      ],
+      "semantics": "Fixed-latency lookup; miss leaves destination/data unchanged, pMiss=1; memory.md C1.",
+      "feature": "cache",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency",
+        "cache-set for 4 cycles"
+      ],
+      "section": "instructions.md",
+      "width": 8
+    },
+    {
+      "name": "sc.fill",
+      "cls": 0,
+      "opcode": 42,
+      "latency": 1,
+      "format": "scdma",
+      "reads": [
+        "cache state",
+        "r[ra] except flush"
+      ],
+      "writes": [
+        "cache state",
+        "DMA[dtag] for fill/flush"
+      ],
+      "semantics": "sc.fill explicit state transition; memory.md C1.",
+      "feature": "cache",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sc.pin",
+      "cls": 0,
+      "opcode": 43,
+      "latency": 1,
+      "format": "scaddr",
+      "reads": [
+        "cache state",
+        "r[ra] except flush"
+      ],
+      "writes": [
+        "cache state",
+        "DMA[dtag] for fill/flush"
+      ],
+      "semantics": "sc.pin explicit state transition; memory.md C1.",
+      "feature": "cache",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sc.unpin",
+      "cls": 0,
+      "opcode": 44,
+      "latency": 1,
+      "format": "scaddr",
+      "reads": [
+        "cache state",
+        "r[ra] except flush"
+      ],
+      "writes": [
+        "cache state",
+        "DMA[dtag] for fill/flush"
+      ],
+      "semantics": "sc.unpin explicit state transition; memory.md C1.",
+      "feature": "cache",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sc.flush",
+      "cls": 0,
+      "opcode": 45,
+      "latency": 1,
+      "format": "scdma",
+      "reads": [
+        "cache state",
+        "r[ra] except flush"
+      ],
+      "writes": [
+        "cache state",
+        "DMA[dtag] for fill/flush"
+      ],
+      "semantics": "sc.flush explicit state transition; memory.md C1.",
+      "feature": "cache",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sc.inv",
+      "cls": 0,
+      "opcode": 46,
+      "latency": 1,
+      "format": "scaddr",
+      "reads": [
+        "cache state",
+        "r[ra] except flush"
+      ],
+      "writes": [
+        "cache state",
+        "DMA[dtag] for fill/flush"
+      ],
+      "semantics": "sc.inv explicit state transition; memory.md C1.",
+      "feature": "cache",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "st.lsh",
+      "cls": 0,
+      "opcode": 47,
+      "latency": 1,
+      "format": "mem",
+      "reads": [
+        "r[ra]",
+        "r[rd]"
+      ],
+      "writes": [
+        "local bytes",
+        "r[ra] if post"
+      ],
+      "semantics": "Store low 2 aligned bytes, reject poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "width": 2,
+      "write_latencies": {
+        "data_result": "latency",
+        "post_base": 1
+      }
+    },
+    {
+      "name": "tag.cancel",
+      "cls": 0,
+      "opcode": 48,
+      "latency": 1,
+      "format": "cancel",
+      "reads": [
+        "tag status"
+      ],
+      "writes": [
+        "tag free"
+      ],
+      "semantics": "Supervisor discards completed/error resource after recording side effects; never cancels in-flight writes.",
+      "feature": "system",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "add",
+      "cls": 1,
+      "opcode": 0,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "a+b modulo 2^64; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sub",
+      "cls": 1,
+      "opcode": 1,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "a-b modulo 2^64; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "and",
+      "cls": 1,
+      "opcode": 2,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "a & b; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "or",
+      "cls": 1,
+      "opcode": 3,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "a | b; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "xor",
+      "cls": 1,
+      "opcode": 4,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "a XOR b; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "shl",
+      "cls": 1,
+      "opcode": 5,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "a << (b&63), low64; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "shr",
+      "cls": 1,
+      "opcode": 6,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "unsigned a >> (b&63); source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sra",
+      "cls": 1,
+      "opcode": 7,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "signed a >> (b&63), sign fill; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "mul",
+      "cls": 1,
+      "opcode": 8,
+      "latency": 3,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "low64 of unsigned a*b; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "mulhu",
+      "cls": 1,
+      "opcode": 9,
+      "latency": 4,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "high64 of unsigned a*b; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "mulhs",
+      "cls": 1,
+      "opcode": 10,
+      "latency": 4,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "high64 of signed a*b; source poison OR propagates.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "addi",
+      "cls": 1,
+      "opcode": 11,
+      "latency": 1,
+      "format": "rri",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "a + sign-extended immediate modulo 2^64; poison from a.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "mov",
+      "cls": 1,
+      "opcode": 12,
+      "latency": 1,
+      "format": "rr",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Copy data and poison; forget destination ACT identity.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "movi",
+      "cls": 1,
+      "opcode": 13,
+      "latency": 1,
+      "format": "ri",
+      "reads": [],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Sign-extended immediate, clear poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.eq",
+      "cls": 1,
+      "opcode": 14,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "eq comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.lt",
+      "cls": 1,
+      "opcode": 15,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "lt comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.ltu",
+      "cls": 1,
+      "opcode": 16,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "ltu comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "popc",
+      "cls": 1,
+      "opcode": 17,
+      "latency": 1,
+      "format": "rr",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Number of set bits in a. Propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "clz",
+      "cls": 1,
+      "opcode": 18,
+      "latency": 1,
+      "format": "rr",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Leading zero count; zero input gives 64. Propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "ctz",
+      "cls": 1,
+      "opcode": 19,
+      "latency": 1,
+      "format": "rr",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Trailing zero count; zero input gives 64. Propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "bswap",
+      "cls": 1,
+      "opcode": 20,
+      "latency": 1,
+      "format": "rr",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Reverse eight bytes. Propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "bget",
+      "cls": 1,
+      "opcode": 21,
+      "latency": 1,
+      "format": "bget",
+      "reads": [
+        "b[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Read branch register, clear scalar poison.",
+      "feature": "native",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "bset",
+      "cls": 1,
+      "opcode": 22,
+      "latency": 1,
+      "format": "bset",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "b[rd]",
+        "prep[rd] invalid"
+      ],
+      "semantics": "Reject poison; write branch value and invalidate token.",
+      "feature": "native",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "lc.get",
+      "cls": 1,
+      "opcode": 23,
+      "latency": 1,
+      "format": "lcget",
+      "reads": [
+        "LC"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Read LC, clear poison.",
+      "feature": "counted",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.ne",
+      "cls": 1,
+      "opcode": 24,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "ne comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.le",
+      "cls": 1,
+      "opcode": 25,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "le comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.gt",
+      "cls": 1,
+      "opcode": 26,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "gt comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.ge",
+      "cls": 1,
+      "opcode": 27,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "ge comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.leu",
+      "cls": 1,
+      "opcode": 28,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "leu comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.gtu",
+      "cls": 1,
+      "opcode": 29,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "gtu comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "cmp.geu",
+      "cls": 1,
+      "opcode": 30,
+      "latency": 1,
+      "format": "cmp",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old predicate pair in and/or modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "geu comparison with complement, poison and reduction modes in instructions.md I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "shli",
+      "cls": 1,
+      "opcode": 31,
+      "latency": 1,
+      "format": "rri",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Immediate shift/rotate-right by imm&63, same as corresponding register operation; propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "shri",
+      "cls": 1,
+      "opcode": 32,
+      "latency": 1,
+      "format": "rri",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Immediate shift/rotate-right by imm&63, same as corresponding register operation; propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "srai",
+      "cls": 1,
+      "opcode": 33,
+      "latency": 1,
+      "format": "rri",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Immediate shift/rotate-right by imm&63, same as corresponding register operation; propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "roti",
+      "cls": 1,
+      "opcode": 34,
+      "latency": 1,
+      "format": "rri",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Immediate shift/rotate-right by imm&63, same as corresponding register operation; propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "rot",
+      "cls": 1,
+      "opcode": 35,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Rotate right a by b&63. Propagate source poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "andn",
+      "cls": 1,
+      "opcode": 36,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "a & ~b. Propagate source poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "min",
+      "cls": 1,
+      "opcode": 37,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Signed min(a,b). Propagate source poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "max",
+      "cls": 1,
+      "opcode": 38,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Signed max(a,b). Propagate source poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "minu",
+      "cls": 1,
+      "opcode": 39,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Unsigned min(a,b). Propagate source poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "maxu",
+      "cls": 1,
+      "opcode": 40,
+      "latency": 1,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Unsigned max(a,b). Propagate source poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "extr",
+      "cls": 1,
+      "opcode": 41,
+      "latency": 1,
+      "format": "bitfield",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Zero-extend selected contiguous field; propagate poison.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "dep",
+      "cls": 1,
+      "opcode": 42,
+      "latency": 1,
+      "format": "bitfield",
+      "reads": [
+        "r[rd]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Insert low width bits of rb at start into old rd; ra MUST encode zero (unused); poison from old rd and rb.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sel",
+      "cls": 1,
+      "opcode": 43,
+      "latency": 1,
+      "format": "select",
+      "reads": [
+        "p[L.selector]",
+        "selected r[ra] or r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Copy selected value and poison only; nonselected operand is not consumed.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "tbit",
+      "cls": 1,
+      "opcode": 44,
+      "latency": 1,
+      "format": "tbit",
+      "reads": [
+        "r[ra]",
+        "old predicate pair in reduction modes"
+      ],
+      "writes": [
+        "p[rd]",
+        "p[rd+1]"
+      ],
+      "semantics": "Condition is bit rb of ra equals one; compare modes as I1.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "pand",
+      "cls": 1,
+      "opcode": 45,
+      "latency": 1,
+      "format": "plogic",
+      "reads": [
+        "p[ra]",
+        "p[rb] except pnot"
+      ],
+      "writes": [
+        "p[rd]"
+      ],
+      "semantics": "Boolean and of explicit predicates; guard false suppresses write.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "por",
+      "cls": 1,
+      "opcode": 46,
+      "latency": 1,
+      "format": "plogic",
+      "reads": [
+        "p[ra]",
+        "p[rb] except pnot"
+      ],
+      "writes": [
+        "p[rd]"
+      ],
+      "semantics": "Boolean or of explicit predicates; guard false suppresses write.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "pnot",
+      "cls": 1,
+      "opcode": 47,
+      "latency": 1,
+      "format": "plogic",
+      "reads": [
+        "p[ra]",
+        "p[rb] except pnot"
+      ],
+      "writes": [
+        "p[rd]"
+      ],
+      "semantics": "Boolean not of explicit predicates; guard false suppresses write.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "mov.sr",
+      "cls": 1,
+      "opcode": 48,
+      "latency": 1,
+      "format": "srget",
+      "reads": [
+        "SR[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Read specified special register, clear poison; system.md S1.",
+      "feature": "system",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "mov.rs",
+      "cls": 1,
+      "opcode": 49,
+      "latency": 1,
+      "format": "srset",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "SR[rd]",
+        "associated invalidations"
+      ],
+      "semantics": "Reject poison, enforce write permissions/quiet point and validation; system.md S1.",
+      "feature": "system",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "varint.len",
+      "cls": 1,
+      "opcode": 50,
+      "latency": 2,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Unsigned LEB128 length in low16 bytes, 1..10; malformed/incomplete gives zero; poison propagates.",
+      "feature": "parsing",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "varint.elen",
+      "cls": 1,
+      "opcode": 51,
+      "latency": 1,
+      "format": "rr",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "LEB128 encoded length 1..8 for value <2^56; otherwise zero; poison propagates.",
+      "feature": "parsing",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "fadd",
+      "cls": 2,
+      "opcode": 0,
+      "latency": 4,
+      "format": "typed",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "scalar-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "float",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "scalar-binary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "fsub",
+      "cls": 2,
+      "opcode": 1,
+      "latency": 4,
+      "format": "typed",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "scalar-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "float",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "scalar-binary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "fmul",
+      "cls": 2,
+      "opcode": 2,
+      "latency": 4,
+      "format": "typed",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "scalar-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "float",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "scalar-binary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "fma",
+      "cls": 2,
+      "opcode": 3,
+      "latency": 4,
+      "format": "typed",
+      "reads": [
+        "r[ra]",
+        "r[rb]",
+        "old destination or L.c accumulator"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "scalar-fma: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "float",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "scalar-fma",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vadd",
+      "cls": 2,
+      "opcode": 4,
+      "latency": "type: float=4,int=1",
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vsub",
+      "cls": 2,
+      "opcode": 5,
+      "latency": "type: float=4,int=1",
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vmul",
+      "cls": 2,
+      "opcode": 6,
+      "latency": "type: float=4,int=3",
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vmin",
+      "cls": 2,
+      "opcode": 7,
+      "latency": "type: float=4,int=1",
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vmax",
+      "cls": 2,
+      "opcode": 8,
+      "latency": "type: float=4,int=1",
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vabs",
+      "cls": 2,
+      "opcode": 9,
+      "latency": "type: float=4,int=1",
+      "format": "typed",
+      "reads": [
+        "v[ra]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-unary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-unary",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vcmp",
+      "cls": 2,
+      "opcode": 10,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "vector-compare: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-compare",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "name": "vsel",
+      "cls": 2,
+      "opcode": 11,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]",
+        "r[L.c]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-select: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-select",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vbcast",
+      "cls": 2,
+      "opcode": 12,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "broadcast: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "broadcast",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vext",
+      "cls": 2,
+      "opcode": 13,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "extract: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "extract",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vred.add",
+      "cls": 2,
+      "opcode": 14,
+      "latency": 4,
+      "format": "typed",
+      "reads": [
+        "v[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "reduction: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "reduction",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vred.max",
+      "cls": 2,
+      "opcode": 15,
+      "latency": 4,
+      "format": "typed",
+      "reads": [
+        "v[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "reduction: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "reduction",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vfma",
+      "cls": 2,
+      "opcode": 16,
+      "latency": "type: float=4,int=3",
+      "format": "vfma",
+      "reads": [
+        "v[ra]",
+        "v[rb]",
+        "old destination or L.c accumulator"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-fma: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-fma",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vcvt",
+      "cls": 2,
+      "opcode": 17,
+      "latency": 2,
+      "format": "convert",
+      "reads": [
+        "v[ra]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "convert: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "convert",
+      "types": [
+        "f64",
+        "f32",
+        "bf16",
+        "f16",
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vdotb.f32",
+      "cls": 2,
+      "opcode": 18,
+      "latency": 4,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]",
+        "old destination or L.c accumulator"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "bf16-dot: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "bf16-dot",
+      "types": [
+        "f32"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vdot8.i32",
+      "cls": 2,
+      "opcode": 19,
+      "latency": 4,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]",
+        "old destination or L.c accumulator"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "int8-dot: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "int8-dot",
+      "types": [
+        "i32"
+      ],
+      "modes": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "vrcp",
+      "cls": 2,
+      "opcode": 20,
+      "latency": 6,
+      "format": "typed",
+      "reads": [
+        "v[ra]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-unary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-unary",
+      "types": [
+        "f32"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vrsq",
+      "cls": 2,
+      "opcode": 21,
+      "latency": 6,
+      "format": "typed",
+      "reads": [
+        "v[ra]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-unary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-unary",
+      "types": [
+        "f32"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vexp2",
+      "cls": 2,
+      "opcode": 22,
+      "latency": 6,
+      "format": "typed",
+      "reads": [
+        "v[ra]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-unary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-unary",
+      "types": [
+        "f32"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vand",
+      "cls": 2,
+      "opcode": 23,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vor",
+      "cls": 2,
+      "opcode": 24,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vxor",
+      "cls": 2,
+      "opcode": 25,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vshl",
+      "cls": 2,
+      "opcode": 26,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vshr",
+      "cls": 2,
+      "opcode": 27,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vsra",
+      "cls": 2,
+      "opcode": 28,
+      "latency": 1,
+      "format": "typed",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "vector-binary: exact algorithm and type/mode restrictions in numerics.md N1\u2013N4.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md",
+      "kind": "vector-binary",
+      "types": [
+        "i32",
+        "i16",
+        "i8",
+        "u32",
+        "u16",
+        "u8"
+      ],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "name": "vperm",
+      "cls": 2,
+      "opcode": 29,
+      "latency": 1,
+      "format": "vvv",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "For byte i: index=v[rb].byte[i]; result=va.byte[index] if index<32 else zero. Poison OR propagates.",
+      "feature": "vector",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "vfindb",
+      "cls": 2,
+      "opcode": 30,
+      "latency": 1,
+      "format": "rvr",
+      "reads": [
+        "v[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "First equal byte to rb&255, index0..31 or32 if absent; poison OR propagates.",
+      "feature": "parsing",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "vcmpeqb",
+      "cls": 2,
+      "opcode": 31,
+      "latency": 1,
+      "format": "rvv",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Low32 mask of equal byte lanes, upper32 zero; poison OR propagates.",
+      "feature": "parsing",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "crc32c",
+      "cls": 3,
+      "opcode": 0,
+      "latency": 2,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Raw CRC-32C update; numerics.md X1. Propagate source poison.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "hmix",
+      "cls": 3,
+      "opcode": 1,
+      "latency": 2,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "t=(a XOR b)*0x9e3779b97f4a7c15 as unsigned128; high64 XOR low64. Propagate source poison.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "clmul",
+      "cls": 3,
+      "opcode": 2,
+      "latency": 2,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Low64 of polynomial product over GF(2). Propagate source poison.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "clmulh",
+      "cls": 3,
+      "opcode": 3,
+      "latency": 2,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "High64 of polynomial product over GF(2). Propagate source poison.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "pext",
+      "cls": 3,
+      "opcode": 4,
+      "latency": 2,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Gather a bits selected by b in increasing bit order into low contiguous bits. Propagate source poison.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "pdep",
+      "cls": 3,
+      "opcode": 5,
+      "latency": 2,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Scatter low a bits into b set-bit positions in increasing order; other result bits zero. Propagate source poison.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "varint.d",
+      "cls": 3,
+      "opcode": 6,
+      "latency": 2,
+      "format": "rrr",
+      "reads": [
+        "r[ra]",
+        "r[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Decode unsigned LEB128, malformed/incomplete faults unless input poisoned; numerics.md X1. Propagate source poison.",
+      "feature": "parsing",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "varint.e",
+      "cls": 3,
+      "opcode": 7,
+      "latency": 2,
+      "format": "rr",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Encode value<2^56 into low up-to-eight LEB128 bytes, unused bytes zero; larger value faults unless poisoned.",
+      "feature": "parsing",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "aesenc",
+      "cls": 3,
+      "opcode": 8,
+      "latency": 3,
+      "format": "vvv",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "Independent AES rounds on both 128-bit halves with rb round keys; numerics.md X2.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "aesenclast",
+      "cls": 3,
+      "opcode": 9,
+      "latency": 3,
+      "format": "vvv",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "Independent AES rounds on both 128-bit halves with rb round keys; numerics.md X2.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "aesdec",
+      "cls": 3,
+      "opcode": 10,
+      "latency": 3,
+      "format": "vvv",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "Independent AES rounds on both 128-bit halves with rb round keys; numerics.md X2.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "aesdeclast",
+      "cls": 3,
+      "opcode": 11,
+      "latency": 3,
+      "format": "vvv",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "Independent AES rounds on both 128-bit halves with rb round keys; numerics.md X2.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sha256r",
+      "cls": 3,
+      "opcode": 12,
+      "latency": 4,
+      "format": "vv",
+      "reads": [
+        "v[rd]",
+        "v[ra]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "Two SHA-256 rounds of destination state with source low two K+W words; numerics.md X2.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "sha256msg",
+      "cls": 3,
+      "opcode": 13,
+      "latency": 4,
+      "format": "vvv",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "v[rd]"
+      ],
+      "semantics": "Generate next eight schedule words from 16 supplied words; numerics.md X2.",
+      "feature": "crypto",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "vmatchlen",
+      "cls": 3,
+      "opcode": 14,
+      "latency": 3,
+      "format": "rvv",
+      "reads": [
+        "v[ra]",
+        "v[rb]"
+      ],
+      "writes": [
+        "r[rd]"
+      ],
+      "semantics": "Count equal leading bytes starting at byte zero, result0..32; propagate source poison.",
+      "feature": "parsing",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "br",
+      "cls": 4,
+      "opcode": 0,
+      "latency": 0,
+      "format": "branch",
+      "reads": [],
+      "writes": [
+        "PC"
+      ],
+      "semantics": "Guarded direct branch, machine.md M4.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "nop.n",
+      "cls": 4,
+      "opcode": 1,
+      "latency": 0,
+      "format": "count",
+      "reads": [],
+      "writes": [],
+      "semantics": "Idle max(1,k) total cycles; nonnegative immediate.",
+      "feature": "base",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "halt",
+      "cls": 4,
+      "opcode": 2,
+      "latency": 0,
+      "format": "none",
+      "reads": [],
+      "writes": [
+        "context halted"
+      ],
+      "semantics": "Standalone quiet; resume only through supervisor service, PC=next bundle.",
+      "feature": "base",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "chk.s",
+      "cls": 4,
+      "opcode": 3,
+      "latency": 0,
+      "format": "check",
+      "reads": [
+        "r[rd].poison"
+      ],
+      "writes": [
+        "PC"
+      ],
+      "semantics": "Branch iff source poison set; does not consume poison.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "chk.a",
+      "cls": 4,
+      "opcode": 4,
+      "latency": 0,
+      "format": "check",
+      "reads": [
+        "r[rd]",
+        "ACT"
+      ],
+      "writes": [
+        "PC"
+      ],
+      "semantics": "Branch iff ACT identity absent, invalid or poisoned; does not consume record.",
+      "feature": "speculation",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "br.call",
+      "cls": 4,
+      "opcode": 5,
+      "latency": 1,
+      "format": "call",
+      "reads": [],
+      "writes": [
+        "b0",
+        "prep[0] invalid",
+        "PC"
+      ],
+      "semantics": "Standalone quiet; b0=bundle end at latency1; target call metadata checked.",
+      "feature": "native",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "br.ret",
+      "cls": 4,
+      "opcode": 6,
+      "latency": 0,
+      "format": "ret",
+      "reads": [
+        "b0"
+      ],
+      "writes": [
+        "PC"
+      ],
+      "semantics": "Standalone quiet; exact return whitelist checked before effects.",
+      "feature": "native",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "bprep",
+      "cls": 4,
+      "opcode": 7,
+      "latency": 1,
+      "format": "prep",
+      "reads": [],
+      "writes": [
+        "b[rd]",
+        "prep[rd]"
+      ],
+      "semantics": "Write PC-relative target at latency1, target bundle ready at issue+4; machine.md M6.",
+      "feature": "prepared",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "lc.set",
+      "cls": 4,
+      "opcode": 8,
+      "latency": 1,
+      "format": "lcset",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "LC"
+      ],
+      "semantics": "Reject poison; write LC; enable loop buffer.",
+      "feature": "counted",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "br.reg",
+      "cls": 4,
+      "opcode": 9,
+      "latency": 0,
+      "format": "bbranch",
+      "reads": [
+        "b[rd]",
+        "prep[rd]"
+      ],
+      "writes": [
+        "PC"
+      ],
+      "semantics": "Guarded prepared-register branch; own matching token required when taken.",
+      "feature": "prepared",
+      "guard": "any",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "br.cloop",
+      "cls": 4,
+      "opcode": 10,
+      "latency": 1,
+      "format": "loopbranch",
+      "reads": [
+        "LC"
+      ],
+      "writes": [
+        "LC if nonzero",
+        "PC"
+      ],
+      "semantics": "Snapshot LC nonzero -> decrement and branch, else fallthrough; machine.md M5.",
+      "feature": "counted",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "loop.set",
+      "cls": 4,
+      "opcode": 11,
+      "latency": 1,
+      "format": "loopset",
+      "reads": [
+        "r[ra]"
+      ],
+      "writes": [
+        "LC",
+        "EC",
+        "RRB",
+        "physical p8..15"
+      ],
+      "semantics": "Standalone quiet, initialize full loop state; machine.md M5.",
+      "feature": "rotation",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "br.ctop",
+      "cls": 4,
+      "opcode": 12,
+      "latency": 1,
+      "format": "loopbranch",
+      "reads": [
+        "LC",
+        "EC",
+        "RRB",
+        "p8..15"
+      ],
+      "writes": [
+        "LC or EC",
+        "RRB",
+        "new logical p8",
+        "PC"
+      ],
+      "semantics": "Rotate, inject and branch according to machine.md M5.",
+      "feature": "rotation",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "trap",
+      "cls": 4,
+      "opcode": 13,
+      "latency": 0,
+      "format": "none",
+      "reads": [],
+      "writes": [
+        "trap record",
+        "PC"
+      ],
+      "semantics": "Explicit synchronous supervisor trap, cancel bundle; system.md T1.",
+      "feature": "system",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    },
+    {
+      "name": "eret",
+      "cls": 4,
+      "opcode": 14,
+      "latency": 0,
+      "format": "none",
+      "reads": [
+        "saved trap state"
+      ],
+      "writes": [
+        "restored context",
+        "PC"
+      ],
+      "semantics": "Supervisor only; standalone quiet trap return; system.md T1.",
+      "feature": "system",
+      "guard": "p0",
+      "issue_interval": 1,
+      "reservations": [
+        "class-slot@issue",
+        "destinations@latency"
+      ],
+      "section": "instructions.md"
+    }
+  ]
+}
