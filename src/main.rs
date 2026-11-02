@@ -485,6 +485,7 @@ fn go() -> Result<()> {
             let mut args = vec![];
             let mut trace = None;
             let mut dump_local = None;
+            let mut dump_control = None;
             let mut functional = cmd == "interpret";
             let mut n = 2;
             while n < a.len() {
@@ -492,11 +493,13 @@ fn go() -> Result<()> {
                     "--timed" => config.timed = true,
                     "--functional" => functional = true,
                     "--wait" | "--external" | "--max-cycles" | "--arg" | "--trace"
-                    | "--dump-local" => {
+                    | "--dump-local" | "--dump-control" => {
                         let key = &a[n];
                         n += 1;
                         let v = a.get(n).ok_or("option needs a value")?;
-                        if key == "--dump-local" {
+                        if key == "--dump-control" {
+                            dump_control = Some(v.clone())
+                        } else if key == "--dump-local" {
                             dump_local = Some(v.clone())
                         } else if key == "--trace" {
                             trace = Some(v.clone())
@@ -532,6 +535,10 @@ fn go() -> Result<()> {
                     m.r[8 + n] = *v;
                 }
                 m.run(&words)?;
+                if let Some(path) = &dump_control {
+                    fs::write(path, control_dump(&m.b, &m.prepared_snapshot(), m.fetch))
+                        .map_err(|e| e.to_string())?;
+                }
                 let events = m
                     .issues
                     .iter()
@@ -557,6 +564,10 @@ fn go() -> Result<()> {
                     m.r[8 + n] = *v;
                 }
                 m.run(&words)?;
+                if let Some(path) = &dump_control {
+                    fs::write(path, control_dump(&m.b, &m.prepared_snapshot(), m.fetch))
+                        .map_err(|e| e.to_string())?;
+                }
                 (
                     m.r,
                     m.ls,
@@ -597,6 +608,33 @@ fn go() -> Result<()> {
         _ => return Err(usage()),
     }
     Ok(())
+}
+fn control_dump(
+    b: &[u64; 8],
+    prepared: &[strata64::control::PreparedSnapshot; 8],
+    fetch: strata64::control::FetchCounters,
+) -> String {
+    let mut out = String::new();
+    for (n, v) in b.iter().enumerate() {
+        out.push_str(&format!("BREG {n} {v}\n"));
+    }
+    out.push_str(&format!(
+        "FETCHES {} {} {}\n",
+        fetch.primary, fetch.preparation, fetch.loop_hits
+    ));
+    for (n, p) in prepared.iter().enumerate() {
+        out.push_str(&format!(
+            "PREP {n} {} {} {} {}\n",
+            u8::from(p.target.is_some()),
+            p.target.unwrap_or(0),
+            p.remaining,
+            p.length
+        ));
+        for (w, value) in p.words.iter().enumerate() {
+            out.push_str(&format!("PWORD {n} {w} {value}\n"));
+        }
+    }
+    out
 }
 fn main() {
     if let Err(e) = go() {

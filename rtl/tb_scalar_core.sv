@@ -3,6 +3,13 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     reg trap_resume=0,trap_register_write=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
     reg [2:0] debug_branch_register=0;wire [63:0] debug_branch_value;
+    reg [3:0] debug_preparation_word=0;
+    wire debug_preparation_valid;
+    wire [31:0] debug_preparation_pc,debug_preparation_data;
+    wire [2:0] debug_preparation_remaining;
+    wire [3:0] debug_preparation_length;
+    wire [63:0] primary_fetches,preparation_fetches;
+    integer control_word_index;
     wire trap_ready;wire [31:0] fault_pc;wire [63:0] fault_cycle;wire [2:0] fault_cause;
     reg clk=0,reset=1,start=0,code_write=0,local_write=0;
     reg [31:0] program_words=0,code_data=0;
@@ -20,6 +27,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
         .debug_branch_register(debug_branch_register),.debug_branch_value(debug_branch_value),
+        .debug_preparation_register(debug_branch_register),.debug_preparation_word(debug_preparation_word),
+        .debug_preparation_valid(debug_preparation_valid),.debug_preparation_pc(debug_preparation_pc),
+        .debug_preparation_remaining(debug_preparation_remaining),.debug_preparation_length(debug_preparation_length),.debug_preparation_data(debug_preparation_data),
+        .primary_fetches(primary_fetches),.preparation_fetches(preparation_fetches),
         .trap_ready(trap_ready),.fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
         .clk(clk),.reset(reset),.start(start),.program_words(program_words),
         .code_write(code_write),.code_address(code_address),.code_data(code_data),
@@ -88,6 +99,14 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         for(i=0;i<64;i=i+1)begin debug_register=6'(i);#1;$display("REG %0d %0d",i,debug_value);end
         for(i=0;i<8;i=i+1)begin debug_branch_register=3'(i);#1;$display("BREG %0d %0d",i,debug_branch_value);end
         for(i=0;i<($test$plusargs("all_memory")?LOCAL_BYTES/8:128);i=i+1)begin debug_local_address=LA'(i);#1;$display("MEM %0d %0d",i,debug_local_value);end
+        $display("FETCHES %0d %0d 0",primary_fetches,preparation_fetches);
+        for(i=0;i<8;i=i+1)begin
+            debug_branch_register=3'(i);#1;
+            $display("PREP %0d %0d %0d %0d %0d",i,debug_preparation_valid,debug_preparation_pc,debug_preparation_remaining,debug_preparation_length);
+            for(control_word_index=0;control_word_index<12;control_word_index=control_word_index+1)begin
+                debug_preparation_word=4'(control_word_index);#1;$display("PWORD %0d %0d %0d",i,control_word_index,debug_preparation_data);
+            end
+        end
         $finish;
     end
 endmodule

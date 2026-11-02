@@ -39,3 +39,9 @@ Direct-call implementation and targeted tests pass: 48 oracle comparisons, three
 Final direct-call coverage includes void/narrow/pointer returns, zero/eight arguments, nested/mutual recursion and live caller data: 50 oracle comparisons, three rejections, ten fetched-RTL successes, plus software/RTL overflow equality and host retry tests.
 
 Final v0.6 validation: all sixteen stages passed; 51 Rust tests, 50 direct-call comparisons, three rejection cases and ten fetched-RTL call programs. Both stack overflow and repaired callee return chains match RTL and independent software state. Native call ISA/linkage and indirect calls remain unfinished.
+
+## Prepared-control hardware gate
+
+Implemented independent synchronous preparation reads in all sixteen instruction banks, eight complete target-bundle entries, fixed four-cycle visibility, stale-response cancellation and a pre-invalidation handoff latch. A read-only control dump exposes tokens, normalized ages/payloads and accepted next-fetch counters; startup and host retry fetches are excluded from these counters consistently in both models and RTL. The existing host-fed engine remains unchanged.
+
+Thirty-one three-engine programs compare all scalar/branch registers, complete reduced local memory, issue timing, target payloads and request counters. Three additional fault cases compare bundle cancellation, pending preparation aging during drain, host time exclusion and repaired retry. Existing fetched-core cases and Rust tests pass; coarse synthesis confirms two synchronous instruction read ports per bank, no latches and no structural check failures. Native regression is rerun sequentially because its image files are shared with Rust RTL tests. Counted loops and compiler integration remain pending; compiler defaults are unchanged.

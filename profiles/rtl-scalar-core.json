@@ -49,7 +49,7 @@
   "local_store_bytes": 524288,
   "instruction_store_bytes": 131072,
   "instruction_store_implemented": true,
-  "fetch": "16 synchronous 32-bit SRAM banks; bank read for next bundle at issue edge",
+  "fetch": "16 banks with independent synchronous primary/preparation read ports; eight buffered first bundles and pre-invalidation handoff",
   "latencies": {
     "integer": 1,
     "multiply_low": 3,
@@ -64,7 +64,7 @@
   "board_tested": false,
   "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context",
   "branch_registers": 8,
-  "native_transfer_cycles": 3,
+  "native_transfer_cycles": "1 with any ready matching preparation; otherwise 3",
   "return_bitmap_bytes": 4096,
   "prepared_target_cycles": 4,
   "prepared_target_entries": 8
