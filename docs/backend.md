@@ -86,3 +86,15 @@ quotient overflow branch to an invalid local load, using the existing data-fault
 ABI. Earlier LLVM undefined/poison transformations can remove an operation, so
 this is an emission contract, not a source-language sanitizer. See arithmetic.md
 for numerical behavior, limits and validation.
+
+
+## Whole-function allocation (0.10)
+
+All typed CLI modes and the standalone backend accept --regalloc
+spill-all|block-local|global; --spill-all aliases the first and conflicts with any
+explicit strategy. Defaults remain block-local. The global option is orthogonal
+to inlined/dispatch/native call selection and separate translation-unit linkage.
+It uses fixed-point SSA liveness, edge PHI uses and deterministic interference
+coloring; arguments/PHIs can receive homes and real call-live values spill.
+PHI edge copies stage all operands in frame temporaries before updating any
+home/slot, preserving cycles. See allocation.md for details and measurements.

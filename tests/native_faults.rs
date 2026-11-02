@@ -15,7 +15,7 @@ fn native_faults_and_repairs_match_full_context_on_fetched_rtl() {
     fs::create_dir_all(&work).unwrap();
     let bad = |value: &str| {
         format!(
-            "{{ br.call b0 = f }}\n{{ halt }}\nf: {{ movi r2 = 123456 }}\n{{ movi r1 = {value} }}\n{{ bset b0 = r1 ; bset b7 = r2 }}\n{{ movi r8 = 42 }}\n{{ br.ret b0 }}"
+            "{{ br.call b0 = f }}\n{{ halt }}\nf: {{ movi r2 = 123456 }}\n{{ movi r1 = {value} }}\n{{ bset b0 = r1 ; bset b7 = r2 }}\n{{ bget r9 = b7 }}\n{{ movi r8 = 42 }}\n{{ br.ret b0 }}"
         )
     };
     let cases=[

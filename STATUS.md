@@ -1,4 +1,4 @@
-# Implementation status — version 0.9
+# Implementation status — version 0.10
 
 **The complete platform remains unfinished.** The scalar foundation includes independent evaluators, fetched RTL, checked calls, canonical code objects and separate C/Rust/IR translation units. No full-ISA or FPGA-board completion gate is claimed.
 
@@ -121,6 +121,34 @@ engines and RTL. Coarse synthesis confirms the unchanged code/local capacities,
 synchronous read inference, the new 4 KiB asynchronous return bitmap, 512-bit
 branch bank and no latches/structural errors. Physical FPGA mapping is unfinished.
 
-Next in this run: opt-in whole-function allocation; MachineInstr/MC, independent
+The following milestone adds opt-in whole-function allocation. MachineInstr/MC, independent
 native function objects, branch preparation, the full ISA/memory hierarchy and
 threads/multicore remain later milestones.
+
+
+## Whole-function allocation milestone (0.10)
+
+The opt-in global strategy computes edge-aware SSA liveness and deterministic
+interference coloring, including arguments and PHIs, in r32..r59. Values live
+across actual calls and pressure overflow spill; PHI transfers retain complete
+capture-before-write staging. Spill-all/block-local remain selectable and the
+existing defaults are unchanged. This is still a typed-IR TargetMachine prototype,
+not MachineInstr/MC, a coalescing/rotating allocator or independently emitted
+native compiler function objects.
+
+318 independent oracle comparisons cover 21 fixtures with three strategies and
+two engines, including diamonds, joins, irreducible CFGs, PHI cycles/self edges,
+nested loops, call-live/loop spills, dead values, pressure, division and eight
+seeded CFGs. Repeated global compilations produce identical assembly/executable
+bytes. Sixty-six strategy/fixture executions match fetched RTL, including mixed
+C/Rust units, every scalar/branch register, all local memory/stack and exact timing.
+Three pressure runs compare the full 512 KiB; other cases compare complete 1 KiB.
+Native fault tests additionally run both block-local/global lowering strategies.
+All 24 acceptance stages and 71 Rust integration tests pass.
+
+The original full-platform completion gates remain unmet. Native call target/
+timing safety does not prove exact call nesting. Native frontend targets, LLVM
+MachineInstr/MC, general object data/linkage, branch preparation, vector/FP, full
+memory hardware, executable staging, threads/multicore and physical FPGA work
+remain. No protected call stack, hardware authentication, board fit or clock
+frequency is claimed.

@@ -118,6 +118,30 @@ fn native_container_and_call_relocation_tampering() {
     assert_eq!(bitmap.len(), 32);
     assert_eq!(bitmap[0], 2);
     assert!(bitmap[1..].iter().all(|b| *b == 0));
+    let caller = asm::assemble_object(
+        ".global start\n.extern leaf\nstart: { br.call b0 = leaf }\n{ halt }",
+        Profile::ScalarCoreTest,
+    )
+    .unwrap();
+    let callee = asm::assemble_object(
+        ".global leaf\nleaf: { movi r8 = 42 }\n{ br.ret b0 }",
+        Profile::ScalarCoreTest,
+    )
+    .unwrap();
+    let shifted = linker::link(&[callee, caller], Some("start")).unwrap();
+    let loaded = elf::load(&elf::pack_for(&shifted.words, shifted.profile)).unwrap();
+    let mut m = Machine::new(Config::default());
+    m.run_program(&loaded).unwrap();
+    assert_eq!(m.r[8], 42);
+    assert_eq!(
+        loaded
+            .control()
+            .continuations
+            .iter()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![5]
+    );
     let plain = elf::pack(&words("{ halt }"));
     assert_eq!(&plain[120..128], b"STRATA01");
 }

@@ -56,7 +56,7 @@ The host-fed integer engine remains its existing subset.
 ## Rollout and allocation gate
 
 compile-native / compile-units --native-calls opt in. Block-local remains the
-default allocator. Only after native software/RTL conformance passes, add
+default allocator. After native software/RTL conformance passed, version 0.10 added
 --regalloc spill-all|block-local|global. Global allocation computes edge-aware
 SSA liveness, deterministic interference coloring in r32..r59, spills call-live
 values and preserves two-phase PHI transfers through frame temporaries. No

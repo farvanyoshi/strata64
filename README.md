@@ -1,6 +1,6 @@
 # STRATA-64 experimental implementation
 
-Version 0.9 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.10 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
@@ -244,3 +244,35 @@ Trace write IDs 0..63 denote scalar registers and 64..71 branch registers; CLI
 CSV names them r0..r63/b0..b7. The fetched core exposes branch debug/repair ports.
 The host-fed integer engine remains its previous subset. See
 [docs/native-calls.md](docs/native-calls.md) for encoding and ABI details.
+
+
+## Opt-in whole-function allocation (0.10)
+
+```sh
+cargo run --offline -- compile-native examples/memory_kernel.c kernel build/global.elf --profile rtl-scalar-core-test --regalloc global
+cargo run --offline -- run build/global.elf --arg 128 --arg 10
+# r8=388
+cargo run --offline -- compile-units kernel build/global-units.elf examples/units-main.c examples/units-leaf.c examples/units-mix.rs --native-calls --regalloc global --profile rtl-scalar-core-test
+make check-global
+```
+
+Typed commands and the standalone backend accept `--regalloc spill-all`,
+`--regalloc block-local` or `--regalloc global`; `--spill-all` remains an alias.
+Unknown, missing, conflicting and duplicate allocation options fail explicitly.
+The default is still block-local, and native calls remain opt-in.
+
+Global allocation computes SSA liveness across the whole CFG with PHI inputs on
+predecessor edges. Deterministic interference coloring assigns r32..r59; pressure
+and values live across real calls spill. Arguments and PHIs may now have register
+homes. Parallel PHI transfers still capture every source into temporary frame
+slots before writing destinations, preserving swaps/cycles and self-loop edges.
+Scratch/ABI/branch registers remain outside the pool. There is no callee-saved,
+coalescing, live-range splitting, rotating or modulo allocator.
+
+`reports/global-test-report.json` compares all three strategies with independent
+oracles; `reports/global-rtl-report.json` records complete register/branch/memory
+and timing checks. Designated cross-block fixtures strictly reduce spills and
+traffic; the 80-load pressure fixture shows equal results/traffic for block-local
+and global. Measurements include boot code, exact arguments and profile; they
+are not broad performance or physical FPGA claims. See
+[docs/allocation.md](docs/allocation.md) for the algorithm and measured examples.
