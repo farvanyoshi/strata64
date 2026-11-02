@@ -29,7 +29,7 @@ Symbol values and relocation offsets/addends in ELF are **bytes**, divisible by
 four. `.strata.profile` binds the common ISA fingerprint and exact target
 ID/descriptor fingerprint. Object ABI version 1 is separate from ISA versioning.
 
-Relocations 1/2 are signed PC-relative branch18/check12 immediates. The PC base
+Relocations 1/2 are signed PC-relative branch18/check12 immediates; type 3 is native Call18 and uses the branch18 displacement. The PC base
 is the end of the containing bundle, including its other operations and extension
 syllables. Symbolic immediates are zero in unlinked text. No absolute-address,
 data, pointer, weak, archive, dynamic-link or relaxation relocation is defined.
@@ -73,8 +73,8 @@ explicit unmangled C-compatible scalar signatures.
 
 The output includes assembly, a relocatable whole-program code object and a
 link map. This enables C/Rust/IR source modularity, not independently generated
-STRATA machine-code functions with linkable return dispatchers. The latter still
-requires a native call/return ABI and compiler/MC integration. Runtime globals
+STRATA machine-code functions with linkable return dispatchers. Independent native C/Rust function objects still require separate code/data
+emission and compiler/MC integration; the native b0 ABI itself is now available. Runtime globals
 and call continuations are laid out only after LLVM linkage; boot initialization
 occurs once. No host functions or libraries are executed or silently substituted.
 
@@ -85,3 +85,11 @@ writing the linked module; the normal backend command lowers that module. This
 is independent of the Rust code-object linker. `compile-units` drives both stages
 and publishes its artifact set only after semantic checks succeed. I/O errors
 are still ordinary filesystem errors, not an atomic multi-file transaction.
+
+
+Version 0.9 adds --native-calls to compile-units and version 0.10 adds --regalloc
+spill-all|block-local|global. Their use does not change this source-linkage
+boundary: LLVM modules link before target allocation/emission. The code-object
+ABI remains 1, with exact updated ISA fingerprints. Native executable metadata
+is derived after final linking, including any entry prefix, and is serialized in
+STRATA02; native-free output remains STRATA01. See native-calls.md/allocation.md.

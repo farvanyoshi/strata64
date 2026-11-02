@@ -41,3 +41,29 @@ The debug register port reads registers asynchronously and always reports r0 as 
 `scripts/synthesize_core.py` checks the full default capacities, sixteen synchronous instruction banks, two synchronous local read ports, structural consistency and absence of latches. It preserves memories and word-level arithmetic; it does not map a device, close timing or validate physical hardware.
 
 After trap_ready, repair registers with trap_register_write/trap_register/trap_value or local memory using the stopped host port. Pulse trap_resume to refetch the saved fault PC without resetting context. Code writes remain blocked while fault is saved. Host servicing and the resume fetch do not advance the architectural cycle counter. Fault codes: 1 data access, 2 fetch, 6 illegal instruction; software additionally supports 3 poison, 4 malformed varint and 5 deadline.
+
+
+## Native control extension (0.9)
+
+The fetched core adds eight 64-bit branch registers, bget/bset, native call/return
+and a one-bit-per-syllable return bitmap (4 KiB at full capacity). The target host
+ports are target_write, target_address (32-bit bitmap-word index, code-address
+port width) and target_data. Load every word, including zeros, from the exported
+.targets.hex before starting. Code and bitmap writes are accepted only while
+stopped, not faulted and not starting. Reset/start clears branch registers but
+permission SRAM is retained, making complete reload mandatory.
+
+Return membership is asynchronously checked with full-width bounds before
+issue, so legal native calls/returns retain three cycles with no hidden fetch
+stall. The trusted software loader verifies bytes/metadata; hardware does not
+authenticate the host or prove call nesting. Debug ports debug_branch_register/
+debug_branch_value and repair ports trap_branch_write/trap_branch_register use
+3-bit branch indices; repair shares trap_value and is admitted at trap_ready.
+Saved branch registers survive faults/resume. Scalar repair interfaces remain.
+
+The testbench loads the native bitmap with +native, seeds stale permissions with
++stale_bitmap and can initialize/dump full local memory with +all_memory. New
+native/global tests compare all branch registers and complete stack memory.
+The refreshed coarse report separately lists 32,768 permission bits and 512
+branch-register bits. The asynchronous bitmap and multiport branch bank require
+device-specific mapping; no clock frequency, fit or board result is claimed.
