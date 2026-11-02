@@ -1,4 +1,4 @@
-strata-llc LLVM 22.1.8 typed-ir-backend-v6
+strata-llc LLVM 22.1.8 typed-ir-backend-v7
 PASS: LLVM TargetMachine, 76 oracle comparisons and 13 rejection cases
 arithmetic: cycles 46 -> 34; local bytes 96 -> 48; frame 64 -> 32
 memory: cycles 1942 -> 1626; local bytes 3712 -> 2448; frame 288 -> 160
@@ -25,50 +25,51 @@ PASS: 12 linked programs match fetched RTL, including every stack byte
 PASS: 760 division/remainder oracle comparisons and 10 arithmetic fault executions
 PASS: 18 division/remainder programs match fetched RTL
 PASS: 60 native/dispatch oracle comparisons and 15 native fetched-RTL programs
+PASS: 318 global-allocation oracle comparisons across 21 fixtures
+PASS: 66 allocation-strategy programs match fetched RTL with complete memory/stack checks
 53 unique encodings; maximum per-class capacity 64
-    Checking strata64 v0.9.0 (/home/njoshi/Documents/Codex/2026-11-01/f/outputs/strata64)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.45s
-   Compiling strata64 v0.9.0 (/home/njoshi/Documents/Codex/2026-11-01/f/outputs/strata64)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.83s
-     Running unittests src/lib.rs (target/debug/deps/strata64-1a516276fc88a7c3)
+    Checking strata64 v0.10.0 (/home/njoshi/Documents/Codex/2026-11-01/f/outputs/strata64)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug/deps/strata64-18f87fcf4bceb1b6)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/main.rs (target/debug/deps/strata-b82895c9b155a32c)
+     Running unittests src/main.rs (target/debug/deps/strata-8d2e7c63128b48c8)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/architecture.rs (target/debug/deps/architecture-997fb8b2131c862a)
+     Running tests/architecture.rs (target/debug/deps/architecture-544b9bd46d8d1a63)
 
 running 28 tests
 test branch_into_extension_rejected ... ok
 test compiler_rejects_unknown_semantics ... ok
 test async_lifetimes ... ok
-test load_timing ... ok
 test malformed_code_rejected ... ok
 test opcode_capacity ... ok
-test crc_and_carryless_known_answers ... ok
+test load_timing ... ok
+test complementary_writes_use_max_latency ... ok
 test elf_tampering_and_profile ... ok
 test alias_partial_overlap_reloads ... ok
-test parallel_swap ... ok
+test numeric_llvm_labels_are_symbols_not_offsets ... ok
 test published_encodings ... ok
-test poison_propagates_and_compare_clears ... ok
-test complementary_writes_use_max_latency ... ok
+test crc_and_carryless_known_answers ... ok
 test overwritten_alias_destination_fails_check ... ok
+test parallel_swap ... ok
+test poison_propagates_and_compare_clears ... ok
 test paths_and_loop_hazards ... ok
 test poison_recovery_and_bundle_cancel ... ok
-test numeric_llvm_labels_are_symbols_not_offsets ... ok
-test same_bundle_memory_fault_is_atomic ... ok
-test scheduler_fills_independent_integer_slots ... ok
 test speculative_load_through_poison_faults ... ok
+test same_bundle_memory_fault_is_atomic ... ok
 test writeback_reservations_are_checked ... ok
+test scheduler_fills_independent_integer_slots ... ok
 test varint_known_answers_and_overflow ... ok
-test timed_wait_and_deadline ... ok
 test ssb_forward_commit_and_abort ... ok
+test timed_wait_and_deadline ... ok
 test roundtrip_immediates ... ok
 test compiled_phi_loop_and_zero_length ... ok
 test arbitrary_binary_verification_does_not_panic ... ok
@@ -76,42 +77,42 @@ test randomized_functional_cycle_agreement ... ok
 
 test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
 
-     Running tests/arithmetic.rs (target/debug/deps/arithmetic-3eaa79180b66539f)
+     Running tests/arithmetic.rs (target/debug/deps/arithmetic-4a9fd028bd0b6baa)
 
 running 1 test
 test emitted_arithmetic_faults_match_both_evaluators_and_fetched_rtl ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
 
-     Running tests/calls.rs (target/debug/deps/calls-b1e64786b01da52a)
+     Running tests/calls.rs (target/debug/deps/calls-02765bf938669f18)
 
 running 2 tests
 test recursive_stack_exhaustion_faults_before_touching_heap ... ok
 test host_fault_retry_inside_callee_preserves_return_chain ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
 
-     Running tests/faults.rs (target/debug/deps/faults-680c26ece3627c54)
+     Running tests/faults.rs (target/debug/deps/faults-88449a070fdb290a)
 
 running 8 tests
-test deadline_wait_fault_saves_the_same_context_without_consuming_tag ... ok
-test exhausted_host_budget_does_not_admit_a_partial_handler_context ... ok
 test unchanged_bad_input_retraps_and_changed_code_is_rejected ... ok
-test previous_commit_finishes_before_handler_entry ... ok
-test async_tags_and_open_ssb_survive_a_fault ... ok
+test exhausted_host_budget_does_not_admit_a_partial_handler_context ... ok
 test drain_repair_and_retry_match_without_replaying_stores ... ok
+test deadline_wait_fault_saves_the_same_context_without_consuming_tag ... ok
+test previous_commit_finishes_before_handler_entry ... ok
 test pending_poison_and_existing_alias_records_survive_host_service ... ok
+test async_tags_and_open_ssb_survive_a_fault ... ok
 test fetched_rtl_retries_the_same_bundle_at_the_same_drained_cycle ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
 
-     Running tests/interpreter.rs (target/debug/deps/interpreter-cb31cf89074b3fa6)
+     Running tests/interpreter.rs (target/debug/deps/interpreter-0632a5818fb1cc61)
 
 running 9 tests
-test global_data_zero_wait_budget_and_completion_overflow ... ok
 test commit_invalidation_is_visible_at_publication_not_issue ... ok
-test special_operation_fault_cancels_earlier_memory_operation_in_bundle ... ok
 test buffered_stores_invalidate_advanced_loads_before_commit ... ok
+test global_data_zero_wait_budget_and_completion_overflow ... ok
+test special_operation_fault_cancels_earlier_memory_operation_in_bundle ... ok
 test interpreter_preserves_parallel_reads_and_cancels_faulting_bundle ... ok
 test independent_wait_timing_and_deadlines ... ok
 test act_eviction_tag_capacity_and_byte_forwarding_agree ... ok
@@ -120,44 +121,44 @@ test random_integer_memory_and_branch_sequences ... ok
 
 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
 
-     Running tests/linkage.rs (target/debug/deps/linkage-962ca8ae413f139c)
+     Running tests/linkage.rs (target/debug/deps/linkage-b24d11542be14f5b)
 
 running 10 tests
-test invalid_relocation_sites_and_unsupported_features_are_rejected ... ok
-test final_verification_checks_cross_object_hazards_and_resources ... ok
 test bundle_end_is_relocation_base_including_extensions ... ok
+test invalid_relocation_sites_and_unsupported_features_are_rejected ... ok
 test local_names_are_scoped_and_entry_has_explicit_stub ... ok
-test relocatable_roundtrip_and_cross_object_execution ... ok
+test final_verification_checks_cross_object_hazards_and_resources ... ok
 test addends_and_numeric_labels_preserve_target_rules ... ok
+test relocatable_roundtrip_and_cross_object_execution ... ok
 test object_reader_rejects_corrupt_headers_tables_and_metadata ... ok
 test imports_duplicates_profiles_and_capacity_are_strict ... ok
 test check_relocation_signed_boundaries_are_checked ... ok
 test arbitrary_object_inputs_never_panic ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
 
-     Running tests/native.rs (target/debug/deps/native-66f78719469a545b)
+     Running tests/native.rs (target/debug/deps/native-e4e925933c03ccdf)
 
 running 8 tests
 test native_codec_register_limits_and_reserved_bits ... ok
 test all_legal_continuations_are_allowed_without_nesting_claim ... ok
-test quiet_points_cover_writes_resources_and_ordinary_incoming_edges ... ok
 test poisoned_branch_source_faults_atomically ... ok
-test native_models_and_verified_program ... ok
+test quiet_points_cover_writes_resources_and_ordinary_incoming_edges ... ok
 test invalid_return_preserves_context_and_host_can_repair_branch_register ... ok
+test native_models_and_verified_program ... ok
 test native_container_and_call_relocation_tampering ... ok
 test native_metadata_grows_beyond_the_old_header_page ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
-     Running tests/native_faults.rs (target/debug/deps/native_faults-f6ce9ca141b1d25d)
+     Running tests/native_faults.rs (target/debug/deps/native_faults-6973c33578c6e5aa)
 
 running 1 test
 test native_faults_and_repairs_match_full_context_on_fetched_rtl ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
 
-     Running tests/profiles.rs (target/debug/deps/profiles-4943df4e5567cc4d)
+     Running tests/profiles.rs (target/debug/deps/profiles-435b74bb37e7108d)
 
 running 4 tests
 test built_in_profile_contracts_are_consistent ... ok
@@ -165,7 +166,7 @@ test targets_reject_unsupported_code_even_when_unreachable ... ok
 test executable_target_binding_and_fingerprint_are_enforced ... ok
 test reduced_capacity_has_a_distinct_contract ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
    Doc-tests strata64
 
@@ -179,8 +180,8 @@ PASS: 46 fetched-core differential programs (one at full capacity) and 4 fault t
 PASS: PDF dot-product rotation/seeds and N+22 cycles for nine positive trip counts; zero trips require a guard
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
 - Verilator: Built from 0.036 MB sources in 2 modules, into 0.530 MB in 3 C++ files needing 0.000 MB
-- Verilator: Walltime 0.070 s (elab=0.002, cvt=0.045, bld=0.000); cpu 0.067 s on 1 threads; allocated 34.297 MB
+- Verilator: Walltime 0.075 s (elab=0.003, cvt=0.052, bld=0.000); cpu 0.074 s on 1 threads; allocated 34.297 MB
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
 - Verilator: Built from 0.068 MB sources in 3 modules, into 0.704 MB in 3 C++ files needing 0.000 MB
-- Verilator: Walltime 0.124 s (elab=0.010, cvt=0.089, bld=0.000); cpu 0.123 s on 1 threads; allocated 36.297 MB
+- Verilator: Walltime 0.116 s (elab=0.009, cvt=0.084, bld=0.000); cpu 0.115 s on 1 threads; allocated 36.293 MB
 All subset acceptance checks passed. Full platform remains incomplete; see STATUS.md.

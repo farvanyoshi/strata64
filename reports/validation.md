@@ -1,6 +1,6 @@
-# Validation — 0.9.0
+# Validation — 0.10.0
 
-All twenty-two acceptance stages passed; the complete platform is still unfinished.
+All twenty-four acceptance stages passed; the complete platform is still unfinished.
 
 - **71 Rust integration tests**: 28 architecture tests, nine independent-interpreter tests, four profile tests, eight fault-handling tests, two call-frame tests ten linkage tests and one arithmetic-fault test, eight native architecture tests and one native fault/RTL test. These include deterministic randomized programs and 10,000 malformed binary inputs.
 - **184 C/Rust comparisons** against an independent integer oracle, using both the cycle model and independent interpreter.
@@ -135,3 +135,38 @@ Refreshed coarse synthesis passes with sixteen synchronous code banks and two
 synchronous local compute reads, no latches/structural issues, 32,768 permission
 bits and 512 branch-register bits. Device-specific RAM/register mapping and
 frequency remain unmeasured. Native features remain opt-in.
+
+
+## Whole-function allocation
+
+318 independent oracle comparisons exercise three strategies in both evaluators
+across 21 fixtures. Eight seeded multi-diamond CFGs join coverage of loop/self
+PHIs, a three-value PHI cycle, irreducible control flow, nested loops, dead volatile
+results, caller-live values, call-loop spills, 80-load pressure, recursion, memory
+and division scratch. Identical global recompilation produces byte-identical
+assembly/executables. Flag/default/legacy-inline/dispatch/mixed-unit paths pass.
+
+Sixty-six allocation-strategy/fixture cases match fetched RTL on all scalar and
+branch registers, complete local memory including stack, every issue PC/cycle and
+total cycles. Three pressure cases compare all 512 KiB; the other 63 compare all
+1 KiB. Five native fault scenarios also pass under both block-local and global
+lowering, comparing saved/final context across both models and RTL. LLVM-native
+call verification still establishes targets/timing, not protected call nesting.
+
+Selected block-local -> global comparisons use native calls, the same full
+profile, exact arguments and identical boot construction:
+
+| Fixture | Arguments | Cycles | Local bytes transferred | Root frame bytes |
+|---|---|---:|---:|---:|
+| Loop | 9, 13 | 778 -> 510 | 1280 -> 352 | 96 -> 32 |
+| Self PHI | 9, 7 | 608 -> 381 | 1128 -> 320 | 96 -> 32 |
+| Three-value PHI cycle | 9, 13 | 862 -> 590 | 1680 -> 672 | 128 -> 64 |
+| Memory kernel | 128, 10 | 2004 -> 1669 | 2960 -> 1736 | 160 -> 128 |
+| 80-load pressure | 128, 0 | 1882 -> 1882 | 3624 -> 3624 | 864 -> 864 |
+
+Designated cross-block cases require fewer spilled SSA values and lower memory
+traffic. No across-the-board speedup is assumed. Detailed reports include compile
+time, code size and per-slot reservation utilization, explicitly including nops
+and predicated-off instructions. RTL logic is unchanged after the native-call
+milestone; its refreshed synthesis report remains applicable. Physical FPGA
+mapping/frequency/power and the original full platform remain unfinished.
