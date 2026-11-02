@@ -16,8 +16,8 @@ already exists. No pending user choice is required for this baseline.
 | 04 | D | §6.1 vs existing implementation | Direct even predicate destination plus optional mode L replaces unfinished pair-index layout; p1 exists but is not a compare-pair destination | instructions I1 |
 | 05 | C | §6.1 | Immediate L signed34/62, descriptor L explicitly distinct; memory scaled short post/long byte post/offset,FMA/DMA operands fully packed | instructions I3–4; catalog formats |
 | 06 | C | §6.3 | Full64 constants require multiple ops, not impossible signed62 representation | machine M3 |
-| 07 | D | §§6.2,9.1 | WAW exceptions only proved complementary guards or homogeneous componentwise predicate reductions; guard false `.unc` writes included | machine M4; instructions I1 |
-| 08 | C | §7 | Core-cycle latency versus per-thread opportunity, pre-issue reads, physical destination binding and explicit writeback ports | machine M4; system H1 |
+| 07 | D | §§6.2,9.1 | WAW exceptions only proved complementary guards or homogeneous componentwise predicate reductions; guard false `.unc` writes included; poisoned reductions force both outputs clear | machine M4; instructions I1 |
+| 08 | C | §7 | Core-cycle latency versus per-thread opportunity, pre-issue reads, physical destination binding and explicit9-scalar/5-vector/3-branch writeback ports plus wait paths; includes implicit post destinations | machine M4; system H1 |
 | 09 | D | §7.2 | Forbid any new pending-destination write until previous readiness, stronger than merely ordered landing; simplifies restart and finite verification | machine M4 |
 | 10 | C | §§7.3,13 | Four **core** cycles for bprep, explicit tokens/generations, duplicate selection, real buffers and handoff; no physical-host-time aging | machine M6 |
 | 11 | C | §6.2 fetch claim | Bank-crossing fetch required; an aligned64-byte read alone cannot cover every48-byte unaligned bundle | machine M6 |

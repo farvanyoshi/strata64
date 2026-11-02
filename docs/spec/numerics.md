@@ -23,8 +23,10 @@ to the destination format; overflow rounds to signed infinity according to RNE,
 underflow rounds into subnormals/zero. fma/vfma compute exact a*b+acc with a
 single final rounding. Infinity×zero and addition of opposite infinities are
 invalid NaN, including such product in an FMA. NaN inputs canonicalize before
-other special cases. Exact zero cancellation gives +0 under RNE; two -0 addends
-give -0. Multiplication uses XOR of signs including zero; sub is add with b's
+other special cases. Exact zero cancellation gives +0 under RNE; a sum of only negative-zero
+additive terms gives -0. For FMA the product is one signed term; for dot the
+two products and accumulator are three signed terms. Any nonzero-term exact
+cancellation or mixed zero signs yields +0. Multiplication uses XOR of signs including zero; sub is add with b's
 sign negated. Integer vector multiply/FMA compute exact products/sums then wrap
 once to lane width, with no carry between lanes; their latency is three.
 

@@ -913,7 +913,8 @@
       "reads": [
         "r[ra]",
         "local bytes",
-        "ACT for ld.c"
+        "ACT for ld.c",
+        "old r[rd] on ACT hit"
       ],
       "writes": [
         "r[rd]",
@@ -3556,7 +3557,113 @@
         7,
         8,
         9
-      ]
+      ],
+      "modes_by_type": {
+        "f64": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "f32": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "bf16": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "f16": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "i32": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "i16": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "i8": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "u32": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "u16": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "u8": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      }
     },
     {
       "name": "vsel",
@@ -4934,5 +5041,13 @@
       ],
       "section": "instructions.md"
     }
-  ]
+  ],
+  "normative_document_sha256": {
+    "README.md": "5b93f0332fdee6c3f143ac8f2e2b0a72442fad832e97dc8d6c1457f3d42cd022",
+    "machine.md": "060d61bb6db12f8f66103139105cd8fa76dacd5ce30b8b0cc715905252c370f0",
+    "instructions.md": "6f253eee6369caada521857c9cec5f6d38e88bf6e16b68174746086c8cb9d950",
+    "numerics.md": "4d081ab1be6c41cdf2f6e99f95e5bb1f972f6e09d4acc082b3d22f2d760d10ab",
+    "memory.md": "20bbaf5868c2e2362348e591bbf373dbc92a88768dea11e1e8cf48f5cb60eec6",
+    "system.md": "b03e2ecf86313ef0e9209e840540215d75200c2002b66657a835a184b2fafed2"
+  }
 }

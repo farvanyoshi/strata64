@@ -94,7 +94,8 @@ External failures are recorded in the tag, then reported at the consuming wait
 generation and whether external writes may already have happened. Tags are
 unchanged by failed waits/fences; retrying never reissues their command. A
 supervisor may discard a completed/error tag with tag.cancel after inspecting
-side effects; cancellation of pending work is illegal. A service may skip a failed
+side effects; it frees the tag/leases and drops unpublished inbound staging,
+restoring any retained cache victim state rather than installing partial data; cancellation of pending work is illegal. A service may skip a failed
 wait by explicitly repairing its result/PC; it cannot promise rollback of completed
 external stores/DMA. Deadline and external-write errors are nonretryable by
 default; only a documented supervisor recovery can resume. This qualifies the
@@ -127,7 +128,10 @@ is no implied overread or overwrite beyond the requested range.
 - dma.put: local source ra -> global destination rd, rb bytes.
 - dma.copy: global source ra -> global destination rd, rb bytes. Overlap has
   memmove snapshot semantics; read all logical source bytes before changing any
-  overlapping destination bytes. Separate transfers have no shared snapshot.
+  overlapping destination bytes. Separate transfers have no shared snapshot. Global DMA writes linearize as
+contiguous chunks of at most32 bytes in transfer order; list/row boundaries may
+shorten chunks. A chunk is atomic at its fabric event; a whole transfer need not
+be atomic. Confirmed byte/block progress survives errors.
 - dma.get2d: local destination rd, global source ra, row count rb; L selects
   rowbytes and signed64 global stride registers. Destination rows are packed.
   Row j copies [global+j*stride, +rowbytes) into [local+j*rowbytes,...).

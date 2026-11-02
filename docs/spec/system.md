@@ -30,7 +30,7 @@ illegal. Read-only writes fault Privilege; reserved bits set fault Illegal.
 | 24..27 | WAIT_ASYNC/DMA/MBOX/FENCE | supervisor R/W | W>=1, applied only to newly started waits |
 | 28 | IRQMASK | supervisor R/W | low16 enabled interrupt sources |
 | 29 | IRQPENDING | supervisor read/write-one-clear | low16 pending level/edge snapshot |
-| 30 | PROFILE_ID | user read | low64 of SHA-256 profile digest, compatibility hint only |
+| 30 | PROFILE_ID | user read | first8 SHA-256 profile digest bytes as little-endian u64; compatibility hint only |
 | 31 | IMAGE_EPOCH | supervisor read | nonreused executable identity generation |
 | 32 | CTXSEL | supervisor R/W | saved-state repair selector, see below |
 | 33 | CTXDATA | supervisor R/W | selected suspended r/v chunk/predicate/b/counter |
@@ -261,7 +261,14 @@ marker **STRATA04**, never STRATA01/02/03. Existing prototype files retain their
 old decoder/profile hashes and are not reinterpreted as v1. This namespace split
 is intentional: broader rotations, numerics and ordering are not binary-compatible
 with all old scalar assumptions. Objects carry the same architecture identity;
-linking mixed identities is an error. ELF addresses/sizes are bytes; conversion
+linking mixed identities is an error. Files are ET_EXEC with ELFCLASS64,
+ELFDATA2LSB,OSABI0,ABI-version0,e_flags0. ELF code addresses are
+0x8000000000000000 + 4*syllable_PC; local-data segment addresses are LS byte
+offsets. e_entry uses the code address mapping. Only nonoverlap within the same
+address space is permitted; code/data map to different ELF virtual windows.
+Other virtual windows and load flags beyond R/W/X are rejected. Code-pointer
+ABS relocations explicitly remove that ELF window and divide by4; ordinary data
+pointers remain byte addresses. ELF addresses/sizes are bytes; conversion
 to syllables checks divisibility by4. Linker relocations are Branch18=1,Check12=2,
 Call18=3,Prep40=4 (unchanged site rules) and ABS64=5 for data64, ABS32=6 for
 bounded data32. Code relocation sites must match the exact expected opcode,
@@ -271,7 +278,7 @@ untyped address arithmetic cannot manufacture an executable permission.
 
 STRATA04's one PT_NOTE is little endian, name `STRATA64\0` (namesz9 padded to12),
 type1. Descriptor starts magic8 `STRATA04`, u32 major1,u32 minor0, followed by
-SHA-256(isa.json exact bytes), SHA-256(profile exact bytes), SHA-256(manifest bytes),
+SHA-256(isa.json exact bytes, including normative-document hashes), SHA-256(profile exact bytes), SHA-256(manifest bytes),
 all32-byte digests. Remaining descriptor bytes are the canonical UTF-8 JSON
 manifest (no BOM, sorted keys, separators comma/colon, no whitespace, integer
 numbers only). File maximum16 MiB reference; manifest maximum1 MiB. Code/data
@@ -289,6 +296,10 @@ of {pc,resume_contract_digest}), proofs_digest, deployment_digest, return_bitmap
 are explicit. Extra keys/version combinations rejected. Digests bind exact region
 bytes after relocation, proofs and deployment resource/range contracts. SHA-256
 is a binding identity, **not a signature**. An untrusted host is not authenticated.
+The catalog binds the exact normative README,machine,instructions,numerics,
+memory and system document bytes through its normative_document_sha256 map.
+Changing their semantics without updating the catalog is a consistency failure;
+the resulting changed catalog hash invalidates scheduled artifacts.
 The return_bitmap_digest hashes the complete little-endian u32-word bitmap
 (including zero entries) derived from returns and the bound IS capacity.
 Canonical note/hash validation and independent verification are both mandatory.

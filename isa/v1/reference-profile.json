@@ -21,10 +21,10 @@
   "endianness": "little",
   "latency_unit": "core_cycles",
   "writeback_ports": {
-    "scalar": 8,
-    "vector": 4,
+    "scalar": 9,
+    "vector": 5,
     "predicate_bits": 8,
-    "branch": 2,
+    "branch": 3,
     "LC": 1,
     "EC": 1,
     "RRB": 1,

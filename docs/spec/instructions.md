@@ -32,12 +32,14 @@ An optional one-L descriptor has mode in bits[1:0]:
 |---|---|---|---|
 | normal (0, also no L) | pair=(cond,!cond) | no writes | pair=(0,0) |
 | unc (1) | pair=(cond,!cond) | pair=(0,0) | pair=(0,0) |
-| and (2) | pair=old pair AND (cond,!cond) | identity (no change) | contribution=(0,0) |
-| or (3) | pair=old pair OR (cond,!cond) | identity (no change) | contribution=(0,0) |
+| and (2) | pair=old pair AND (cond,!cond) | identity (no change) | force final pair=(0,0) |
+| or (3) | pair=old pair OR (cond,!cond) | identity (no change) | force final pair=(0,0) |
 
 Two compares in a bundle may target the same pair only when both use the same
 reduction mode, AND or OR. Read the old pair once, combine all active
-contributions component-wise, write once at latency one. No active contributions
+contributions component-wise, write once at latency one. Any active poisoned
+compare forces the entire final pair to(0,0), including in OR mode; this explicit
+poison exception overrides ordinary only-set behavior. No active contributions
 means no change. Mixed reductions/normal writes to that pair are illegal even
 under ordinary guards; complementary-guard normal writes remain the separate
 mutually-exclusive-write exception. `.unc` false writes count in WAW analysis.

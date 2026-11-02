@@ -98,14 +98,14 @@ Issue at c captures all reads from the start-of-cycle snapshot. A result of
 latency L is written at the end of c+L-1 and readable at c+L. An operation may
 not read an older value of a pending destination (LEQ). Physical destinations,
 including poison and ACT identity, are bound at issue using that snapshot's RRB.
-Later rotation cannot redirect a writeback. r0 writes need no writeback port;
+Later rotation cannot redirect a writeback. r0 writes need no writeback port and are excluded from destination hazards;
 their instructions still execute and can fault.
 
 A fixed-latency result cannot appear architecturally early. Each slot accepts one
 operation per core cycle unless its catalog reservation says otherwise. All
 reference arithmetic pipelines, including gather, FP and crypto, have initiation
-interval one. Reference writeback budgets per cycle are eight scalar, four
-vector, eight predicate bits, two branch registers, and one each LC, EC and RRB.
+interval one. Reference writeback budgets per cycle are nine scalar, five
+vector, eight predicate bits, three branch registers, and one each LC, EC and RRB.
 A multi-destination operation reserves every destination at its listed latency;
 post-increment's base update occurs at latency one, independently of load data. Stores
 reserve two 32-byte local write paths, not register ports. Compare reductions
@@ -113,7 +113,10 @@ share one predicate-pair write after combining. Each context additionally has on
 nonlocal responses publish only through it at the explicit wait boundary.
 Standalone waits exclude same-context conflicting issue, and different contexts
 do not steal fixed-pipeline ports.
-A profile must also describe local/DMA paths, per-set cache exclusions and
+Nine scalar ports cover two post-increment scalar loads plus two I, two scalar
+F and one scalar X result streams; five vector ports cover two M,two F and one
+vector X. Three branch ports cover two I bset plus B bprep. A profile must also
+describe local/DMA paths, per-set cache exclusions and
 nonpipelined control state reservations. The verifier checks future writeback
 collisions across all reachable paths, not merely issue-slot usage.
 
