@@ -209,3 +209,9 @@ and executable replacement invalidate it. Preparation hits take precedence.
 Counters count primary fetch requests, prep requests and complete loop hits,
 including startup and retry primary fetches. These are logical requests, not
 power estimates or counts of individual SRAM bank toggles.
+
+## M7. Cycle boundary ordering
+
+The normative ordering in [errata E-002](errata.md) governs simultaneous fixed
+results, external events, deadlines, interrupts, wait publication and issue.
+New external requests are eligible no earlier than the following core cycle.

@@ -5043,11 +5043,11 @@
     }
   ],
   "normative_document_sha256": {
-    "README.md": "5b93f0332fdee6c3f143ac8f2e2b0a72442fad832e97dc8d6c1457f3d42cd022",
-    "machine.md": "060d61bb6db12f8f66103139105cd8fa76dacd5ce30b8b0cc715905252c370f0",
+    "README.md": "635691278060ee711684e59dc1c5e0c16a3bc474c5bcc79d9c04ee2e50eb87f5",
+    "machine.md": "0d04f2acb9ea940b35e36e9eb835b2c4fdfa29a03025fd443c7875577ad7d0e6",
     "instructions.md": "6f253eee6369caada521857c9cec5f6d38e88bf6e16b68174746086c8cb9d950",
     "numerics.md": "4d081ab1be6c41cdf2f6e99f95e5bb1f972f6e09d4acc082b3d22f2d760d10ab",
-    "memory.md": "20bbaf5868c2e2362348e591bbf373dbc92a88768dea11e1e8cf48f5cb60eec6",
-    "system.md": "b03e2ecf86313ef0e9209e840540215d75200c2002b66657a835a184b2fafed2"
+    "memory.md": "c928975741e837677a864c3f3de5882eb831d9f1e9b68915b0a3d07eccc2930f",
+    "system.md": "8d1281488d276298f337cc2f017f34049c6e4358d7658eeb791e932257f84dcf"
   }
 }

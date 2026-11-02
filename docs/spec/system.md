@@ -390,3 +390,9 @@ Unallocated bytes cannot be claimed by an optimization as implicitly resident.
 The loader verifies entries,initial register bounds/ABI setup and whole-core
 resource compatibility with this declared deployment. Dynamic supervisor changes
 must revalidate the affected deployment before allowing user execution.
+
+## T2. Resume contract representation
+
+Handler resume contracts are independently derived abstract entry states as
+defined in [errata E-003](errata.md). Persisted digests never grant new facts;
+repair and EPC changes must satisfy the derived contract before user execution.

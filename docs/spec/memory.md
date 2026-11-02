@@ -82,9 +82,8 @@ response remains invisible until c+W. A response not available by c+W records
 Deadline at that boundary, cancels wait effects and stops that context for
 supervisor recovery. Completion exactly at c+W meets the deadline.
 
-Wait configuration has five64-bit budgets: async, DMA (including cache/ifetch),
-mailbox, fence, and trap-service return policy (the last does not hide handler
-execution). W must cover transfer size, explicit publication service and fabric
+Wait configuration has four64-bit budgets: async, DMA (including cache/ifetch),
+mailbox and fence. Trap service has no implicit duration budget (erratum E-001). W must cover transfer size, explicit publication service and fabric
 worst case for the deployment. Default600 is a simulation choice, not proof of a
 physical DRAM bound. Zero budgets are rejected, unlike the prototype's historical
 normalization. No byte/data result is exposed on deadline failure.

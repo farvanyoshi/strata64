@@ -41,6 +41,9 @@ The full reference profile includes every feature in this baseline. Partial
 implementations MUST identify themselves as subsets and cannot load unsupported
 instructions, including unreachable ones.
 
+Implementation corrections are recorded in [errata.md](errata.md), with their
+behavior reflected in the bound normative documents.
+
 ## Scope of completion
 
 Every instruction family and architectural mechanism proposed in PDF §§4–13
