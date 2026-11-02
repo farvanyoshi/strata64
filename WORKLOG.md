@@ -73,3 +73,46 @@ The split lowering passed the full 31-stage suite while opt-in: 1,968 staged/spl
 Enabled split exits by default after the opt-in 31-stage gate, preserving staged diagnostics and no-exit-PHI bytes. Default command checks compare explicit split output against implicit defaults for typed commands. The final validation repeats the full suite at v0.12; hardware and ISA/profile hashes remain unchanged.
 
 Final v0.12 validation passed all 31 stages and 83 Rust tests, including 1,968 paired oracle checks, 90 compiled RTL positives, 12 callee-fault repair variants and 15 malformed-option rejections. Block-local PHI cycles improve 667→543 and pressure 5212→4248 versus v0.11 staged lowering, with less local traffic and identical frames. Pressure remains slower than the original non-counted baseline and is reported explicitly. Both RTL lints pass; unchanged hardware retains its existing synthesis evidence. Archive/source checksums and publication complete delivery.
+
+## Architecture foundation reset — specification 1.0
+
+At the user's request, paused optional compiler/RTL expansion and reread all39
+pages of the original PDF, including visual checks of encoding,cache and dot
+example pages. Source SHA-256 is pinned in the new specification. Earlier scalar
+milestones were subset gates, not completion of the original architecture gate.
+
+Completed docs/spec as the normative `strata64-v1` design baseline, with a shorter
+review summary,40 retained/clarified/changed decisions and full source-section
+coverage. Added isa/v1 with163 opcode entries,52 operand formats and an explicitly
+unimplemented full reference profile. Definitions cover all PDF instruction
+families,FP/vector/crypto numerical details,rotation,resources,memory/DMA/cache/
+speculation,mailboxes,threading,privilege/traps,ABI and verified code installation.
+
+Cross-feature review supplied compact scaled post increments and independent
+latency1 base/latency3 load writebacks; counted nine scalar,five vector and three
+branch writeback paths plus dedicated per-context wait completion. Clarified
+suspended wait deadlines,poisoned predicate reductions and irreversible external
+errors. Full16-cycle commit/drain and explicit multi-pumped service capacity
+replace the PDF's unsupported six-cycle bound. The PDF's N+22 microkernel passes
+a heterogeneous signed-lane/physical-readiness audit,but full ABI RRB restoration,
+zero-trip guards and vector tails add their actual costs.
+
+STRATA04 and full-spec hashes are a separate compatibility namespace. Six exact
+normative documents are bound into the catalog identity; changed prose cannot
+silently retain a stale semantics fingerprint. Legacy scalar source/profiles,
+RTL,compiler defaults and binary compatibility are unchanged.
+
+Validation: make check-spec and explicit source-PDF hash check pass (163 entries,
+52 formats,both published words,signed immediate boundaries,five rejection
+mutations,11 heterogeneous dot trip counts,document links and normative hashes).
+All83 existing Rust integration tests pass,including their fetched-RTL fault
+checks. Existing generated scalar constants remain current; Python compilation
+and git diff whitespace checks pass. No RTL changed; the prior full31-stage and
+synthesis reports remain historical evidence,not rerun full-v1 conformance.
+Future make check runs the new spec gate before existing stages. Source packaging
+now requires the spec check and includes the specification,catalog and report.
+
+Next implementation is the new identity plus paired reference-model/verifier
+expansion,following docs/spec/conformance.md. The full platform,full-spec binary
+freeze and physical FPGA gate remain incomplete. Documentation baseline completion
+does not turn the current scalar implementation into a full ISA implementation.

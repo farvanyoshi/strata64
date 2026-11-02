@@ -33,7 +33,7 @@
     512,
     1024
   ],
-  "source_pdf_checked": true,
+  "source_pdf_checked": false,
   "normative_documents_bound": 6,
   "catalog_sha256": "17f54c054dd1402a8b5c6b2158b0f17c2fd30a45e73628ec5cf132c6f523d198",
   "profile_sha256": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",

@@ -1,5 +1,9 @@
 # Experimental scalar architecture 0.1
 
+The completed full-architecture design is [specification 1.0](spec/README.md).
+This document remains the historical compatibility contract of the implemented
+scalar prototype, not an incomplete replacement for the full baseline.
+
 This contract applies only to `reference-scalar` and its `rtl-i1`, `rtl-scalar-core`, and reduced-capacity `rtl-scalar-core-test` subsets. It is not the complete normative supplement for the PDF. Binary compatibility remains experimental. `isa/scalar.tsv` is the authoritative opcode/latency/format inventory; the software profile is `profiles/reference-scalar.json`. Generated RTL constants are checked against that table.
 
 ## Retained PDF rules

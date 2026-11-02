@@ -4,7 +4,7 @@
 
 | Planned subsystem | Implemented and tested | Remaining before the full gate |
 |---|---|---|
-| Architecture contract | Scalar/native/prepared/counted encodings and latencies, experimental ABI, memory/speculation semantics, four fingerprinted profiles | Full opcode allocation, vector/FP numerics, privilege/traps, rotation, threading, DMA, cache, atomics, code staging and full ABI |
+| Architecture contract | Complete normative [v1 design baseline](docs/spec/README.md),163 opcode entries,52 formats,FP/vector numerics,privilege/traps,rotation,threads,DMA/cache/atomics,staging and full bare-metal ABI; legacy scalar contract retained | Implementation conformance and eventual binary freeze; full-reference profile is explicitly unimplemented |
 | Software reference | Independent Rust interpreter and cycle/event model covering all 57 enabled scalar instructions; cross-checks of values, branch/counter state, tagged instruction buffers, local bytes, exact issue timing, waits, faults and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
 | Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists, finite preparation provenance, all legal return continuations, quiet points and code capacities | Rotation/arbitrary indirect paths, DMA lifetimes, full speculation provenance/security rules |
@@ -13,6 +13,17 @@
 | RTL | Fetched 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
+
+## Architecture foundation completed (specification 1.0)
+
+Reread the39-page PDF and documented40 retained/clarified/changed decisions,
+including the16-cycle commit/drain bound,core-cycle timing,compact post-increment
+and full writeback/service costs. The [review summary](docs/spec/summary.md)
+explains the major choices. The full specification has its own `strata64-v1`
+identity and proposed STRATA04 container; existing code and scheduled binaries
+are unchanged. Specification checks do not constitute full executable conformance.
+Optional compiler expansion is paused; subsequent work follows the foundation
+and paired model/verifier gates in [conformance.md](docs/spec/conformance.md).
 
 ## Loop exit lowering completed (0.12)
 
@@ -61,7 +72,7 @@ and current reports describe the current implementation.
 
 ## Next implementation gates
 
-1. Finish the full normative ISA supplement: remaining encodings, FP contract, rotation, global ordering, DMA/cache, and instruction-level handler/interrupt rules.
+1. Use the completed v1 architecture baseline as the foundation; implement its explicit architecture identity and reconcile scalar semantic differences before adding dependent features.
 2. Expand both reference evaluators and the verifier together by feature profile; implement explicit memory hierarchy and instruction-level trap behavior.
 3. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
 4. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.

@@ -1,6 +1,16 @@
 # STRATA-64 experimental implementation
 
-Version 0.12 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.12 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA implementation, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+
+## Complete architecture baseline
+
+The full [architecture specification 1.0](docs/spec/README.md) now defines the
+proposal's instruction families, encodings, numerical/memory behavior, ABI, traps,
+threads and executable lifecycle. Start with its [review summary](docs/spec/summary.md)
+and [source decision ledger](docs/spec/decisions.md). This is a normative design
+baseline; the full reference profile is explicitly unimplemented. Existing scalar
+profiles, binaries and compiler defaults retain their separate experimental contract.
+Run `make check-spec` for offline specification consistency checks.
 
 ## What works
 
