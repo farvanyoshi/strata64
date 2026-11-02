@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Four lowering modes x three allocators, independent oracles and fetched RTL."""
 from pathlib import Path
-import csv,json,os,random,re,subprocess,time,sys
+import csv,json,os,random,re,subprocess,time,sys,hashlib
 root=Path(__file__).resolve().parents[1];work=root/'build/control';work.mkdir(parents=True,exist_ok=True)
 tool=str(root/'target/debug/strata');mask=(1<<64)-1
+exit_mode=sys.argv[sys.argv.index('--loop-exits')+1] if '--loop-exits' in sys.argv else 'staged'
+assert exit_mode in ['staged','split']
 def cmd(*args,ok=True,env=None):
+    args=list(args)
+    typed=Path(args[0]).name=='strata' and len(args)>1 and args[1] in ['compile-llvm','compile-native','compile-calls','compile-units']
+    backend=Path(args[0]).name=='strata-llc' and len(args)>=5 and args[1]!='--link'
+    if (typed or backend) and '--loop-exits' not in args:args+=['--loop-exits',exit_mode]
     p=subprocess.run(args,cwd=root,text=True,capture_output=True,env=env)
     if ok and p.returncode:raise RuntimeError(f'{args}\n{p.stdout}\n{p.stderr}')
     return p
@@ -64,6 +70,9 @@ def phi_oracle(n,seed):
     return (3*a+5*b+n)&mask
 fixtures.append(('phi_cycles',phi,'ll','inline',False,[(0,3),(1,3),(2,3),(7,3)],phi_oracle))
 fixtures.append(('rust_memory',(root/'examples/memory_kernel.rs').read_text(),'rs','native',True,[(128,0),(128,1),(128,10)],lambda base,n:sum(i*7+3 for i in range(n))))
+fixtures.append(('division_loop',"""#include <stdint.h>
+uint64_t kernel(uint64_t n,uint64_t seed){volatile uint64_t *p=(volatile uint64_t*)(uintptr_t)128;uint64_t sum=0,d=(seed&7)+1;for(uint64_t i=0;i<n;i++){sum+=((i+seed)/d)^((i*7+5)%d);p[i]=sum;}return sum;}
+""",'c','inline',False,[(0,7),(1,7),(4,7)],lambda n,seed:sum(((i+seed)//((seed&7)+1))^((i*7+5)%((seed&7)+1)) for i in range(n))))
 # Forty live cyclic PHIs force pressure overflow and preserve final exit values.
 pressure='define i64 @kernel(i64 %n,i64 %seed) {\nentry: br label %header\nheader:\n%i = phi i64 [0,%entry],[%inc,%body]\n'
 for k in range(40):pressure+=f'%v{k} = phi i64 [{k+1},%entry],[%u{k},%body]\n'
@@ -124,7 +133,7 @@ for name,source,ext,abi,full,inputs,oracle in fixtures:
             for row in issue_rows:
                 for instruction in bundles[int(row['pc'])].strip('{} ').split(' ; '):slots[op_classes[instruction.split(') ')[-1].split()[0]]]+=1
             code_bytes=int.from_bytes(executable.read_bytes()[96:104],'little')
-            record={'case':name,'abi':abi,'profile':profile,'arguments':inputs[-1],'allocator':allocator,'mode':mode,'cycles':stats['cycles'],'code_bytes':code_bytes,'frame_bytes':sum(map(int,re.findall(r'frame=(\d+)',text))),'spills':sum(map(int,re.findall(r'spills=(\d+)',text))),'data_bytes':stats['memory_bytes'],'compile_seconds':round(elapsed,5),'counted_loops':sum(map(int,re.findall(r'counted=(\d+)',text))),'fallback':'control-flow fallback' in text,'slot_reservations':slots,'reference_slot_utilization':sum(slots.values())/(8*stats['cycles']),'implemented_slot_utilization':sum(slots.values())/(5*stats['cycles'])}
+            record={'case':name,'abi':abi,'profile':profile,'arguments':inputs[-1],'allocator':allocator,'mode':mode,'cycles':stats['cycles'],'code_bytes':code_bytes,'code_sha256':hashlib.sha256(executable.read_bytes()).hexdigest(),'frame_bytes':sum(map(int,re.findall(r'frame=(\d+)',text))),'spills':sum(map(int,re.findall(r'spills=(\d+)',text))),'data_bytes':stats['memory_bytes'],'compile_seconds':round(elapsed,5),'counted_loops':sum(map(int,re.findall(r'counted=(\d+)',text))),'fallback':'control-flow fallback' in text,'slot_reservations':slots,'reference_slot_utilization':sum(slots.values())/(8*stats['cycles']),'implemented_slot_utilization':sum(slots.values())/(5*stats['cycles'])}
             # Compare fetched RTL for all modes on core cross-block/PHI fixtures,
             # plus all allocators on nested calls, recursion and pressure.
             if (name in ['memory','phi_cycles'] or mode=='all') and not name.startswith('random'):
@@ -211,6 +220,6 @@ for allocator in ['spill-all','block-local','global']:
         assert 'REG 8 3' in expected
 if '--tail' in sys.argv:
     print('PASS: standalone capacity fallback, unsupported-loop diagnostics and six counted-callee fault repairs');sys.exit(0)
-report={'result':'pass','oracle_comparisons':comparisons,'rtl_cases':rtl_cases,'compiler_fault_cases':6,'records':records,'metrics':'cycles are core cycles at the last listed input; frame bytes sum static function frames; data bytes count explicit local transfers; compile time includes frontend and independent verification; fetch counters include startup/retry','all_mode_tested':True,'fetch_counter_order':['primary','preparation','loop_hits'],'slot_utilization_definition':'issued operations including false guards and nops, excluding L syllables, divided by core cycles times 8 reference slots or 5 implemented scalar slots','fallback_cases':['malformed_schedule_driver','code_capacity_standalone','early_exit','unknown_trip_count','irreducible_CFG']}
-(root/'build/control-flow-test-report.json').write_text(json.dumps(report,indent=2)+'\n')
-print(f'PASS: {comparisons} four-mode/three-allocator oracle comparisons and {rtl_cases} fetched RTL programs')
+report={'loop_exits':exit_mode,'result':'pass','oracle_comparisons':comparisons,'rtl_cases':rtl_cases,'compiler_fault_cases':6,'records':records,'metrics':'cycles are core cycles at the last listed input; frame bytes sum static function frames; data bytes count explicit local transfers; compile time includes frontend and independent verification; fetch counters include startup/retry','all_mode_tested':True,'fetch_counter_order':['primary','preparation','loop_hits'],'slot_utilization_definition':'issued operations including false guards and nops, excluding L syllables, divided by core cycles times 8 reference slots or 5 implemented scalar slots','fallback_cases':['malformed_schedule_driver','code_capacity_standalone','early_exit','unknown_trip_count','irreducible_CFG']}
+(root/('build/control-flow-split-test-report.json' if exit_mode=='split' else 'build/control-flow-test-report.json')).write_text(json.dumps(report,indent=2)+'\n')
+print(f'PASS ({exit_mode}): {comparisons} four-mode/three-allocator oracle comparisons and {rtl_cases} fetched RTL programs')

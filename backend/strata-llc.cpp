@@ -53,7 +53,7 @@ using namespace llvm;
 #endif
 static constexpr const char *Layout="e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256";
 static Target StrataTarget;
-static std::string ControlMode="all";
+static std::string ControlMode="all",LoopExits="staged";
 #include "control-emission.h"
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
@@ -236,8 +236,15 @@ class Emitter {
   void countedLatch(CountedLoop &loop) {
     // Exit values must be captured before changing header PHIs, even when the
     // global allocator reuses their homes. Captures use disjoint frame slots.
-    capturePhi(loop.latch,loop.exit);capturePhi(loop.latch,loop.header);applyPhi(loop.header);
-    emit("br.cloop "+Labels.at(loop.header));applyPhi(loop.exit);
+    bool split=LoopExits=="split" && !loop.exit->phis().empty();
+    if(split) {
+      auto final=fresh();emit("lc.get r28 = LC");emit("cmp.eq p14, p15 = r28, r0");emit("(p14) br "+final);
+      capturePhi(loop.latch,loop.header);applyPhi(loop.header);emit("br.cloop "+Labels.at(loop.header));
+      label(final);capturePhi(loop.latch,loop.exit);applyPhi(loop.exit);
+    } else {
+      capturePhi(loop.latch,loop.exit);capturePhi(loop.latch,loop.header);applyPhi(loop.header);
+      emit("br.cloop "+Labels.at(loop.header));applyPhi(loop.exit);
+    }
     if(auto *parent=activeLoop(loop.exit))restoreCounter(*parent);
     emit("br "+Labels.at(loop.exit));
   }
@@ -415,7 +422,7 @@ public:
     for(auto &block:F)if(Setups.count(&block)){auto &child=Counted.at(Setups.at(&block));(void)child;if(auto *parent=activeLoop(&block))if(!parent->save)parent->save=allocate(8);}
     for(auto &block:F)for(auto &i:block)if(realCall(i))if(auto *loop=activeLoop(&block))if(!loop->save)loop->save=allocate(8);
     Frame=alignToValue(Next,32);require(Frame<=Capacity && GlobalEnd<=Capacity-Frame,"globals and frame overlap");if(Calls)require(StackFloor<=Capacity&&Frame<=Capacity-StackFloor,"function frame exceeds reserved stack");
-    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":Global?"global":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(Native?"native":Calls?"direct":"inlined")<<" control-flow="<<ControlMode<<" counted="<<Counted.size()<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
+    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":Global?"global":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(Native?"native":Calls?"direct":"inlined")<<" control-flow="<<ControlMode<<" loop-exits="<<LoopExits<<" counted="<<Counted.size()<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
     if(!Calls)constant(7,Capacity-Frame);else if(Root){constant(7,Capacity);constant(6,0);}
     if(!Calls||Root)for(auto &g:M.globals()){
       std::vector<uint8_t> bytes(alignToValue(size(g.getValueType()),8),0);serialize(g.getInitializer(),g.getValueType(),bytes,0);
@@ -531,10 +538,11 @@ int main(int argc,char **argv){
  try{
    if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v8\n";return 0;}
    if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
-   require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all]");
-   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false;
+   require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
+   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false;
    for(int n=5;n<argc;n++){std::string flag=argv[n];
      if(flag=="--control-flow"&&!controlSet){require(n+1<argc,"missing control-flow strategy");ControlMode=argv[++n];require(ControlMode=="baseline"||ControlMode=="prepared"||ControlMode=="counted"||ControlMode=="all","unknown control-flow strategy");controlSet=true;}
+     else if(flag=="--loop-exits"&&!exitsSet){require(n+1<argc,"missing loop-exit strategy");LoopExits=argv[++n];require(LoopExits=="staged"||LoopExits=="split","unknown loop-exit strategy");exitsSet=true;}
      else if(flag=="--verify-tool"&&VerifyTool.empty()){require(n+1<argc,"missing verifier executable");VerifyTool=argv[++n];}
      else if(flag=="--verify-profile"&&VerifyProfile.empty()){require(n+1<argc,"missing verification profile");VerifyProfile=argv[++n];}
      else if(flag=="--spill-all"&&!allocationSet){spillAll=true;allocationSet=true;}

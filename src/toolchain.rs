@@ -60,6 +60,27 @@ impl ControlFlow {
         }
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LoopExits {
+    #[default]
+    Staged,
+    Split,
+}
+impl LoopExits {
+    pub fn parse(value: &str) -> Result<Self> {
+        match value {
+            "staged" => Ok(Self::Staged),
+            "split" => Ok(Self::Split),
+            _ => Err(format!("unknown loop-exit strategy {value}")),
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Staged => "staged",
+            Self::Split => "split",
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallAbi {
     Inline,
@@ -71,6 +92,7 @@ pub struct TypedOptions {
     pub profile: Profile,
     pub allocation: Allocation,
     pub control: ControlFlow,
+    pub loop_exits: LoopExits,
     pub abi: CallAbi,
 }
 /// Re-emit from the original IR after any optimized lowering/encoding/verification
@@ -103,6 +125,8 @@ pub fn emit_typed(
             options.allocation.as_str(),
             "--control-flow",
             control.as_str(),
+            "--loop-exits",
+            options.loop_exits.as_str(),
         ]);
         command
             .arg("--verify-profile")
@@ -243,6 +267,7 @@ pub fn compile_units(
             profile,
             allocation,
             control: ControlFlow::default(),
+            loop_exits: LoopExits::default(),
             abi: if native {
                 CallAbi::Native
             } else if inline {

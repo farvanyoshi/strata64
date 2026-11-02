@@ -8,13 +8,13 @@ use strata64::{
     object::{Binding, Object},
     profile::Profile,
     sim::{Config, Machine},
-    toolchain::{Allocation, CallAbi, ControlFlow, TypedOptions},
+    toolchain::{Allocation, CallAbi, ControlFlow, LoopExits, TypedOptions},
 };
 fn read(path: &str) -> Result<Vec<u32>> {
     elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -25,16 +25,20 @@ fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     }
     Err(usage())
 }
-fn typed_options(
-    args: &[String],
-    base: usize,
-) -> Result<(Profile, Option<Allocation>, Option<ControlFlow>)> {
+type ParsedOptions = (
+    Profile,
+    Option<Allocation>,
+    Option<ControlFlow>,
+    Option<LoopExits>,
+);
+fn typed_options(args: &[String], base: usize) -> Result<ParsedOptions> {
     if args.len() < base {
         return Err(usage());
     }
     let mut profile = None;
     let mut allocation = None;
     let mut control = None;
+    let mut exits = None;
     let mut n = base;
     while n < args.len() {
         match args[n].as_str() {
@@ -44,6 +48,10 @@ fn typed_options(
             }
             "--control-flow" if control.is_none() => {
                 control = Some(ControlFlow::parse(args.get(n + 1).ok_or_else(usage)?)?);
+                n += 2;
+            }
+            "--loop-exits" if exits.is_none() => {
+                exits = Some(LoopExits::parse(args.get(n + 1).ok_or_else(usage)?)?);
                 n += 2;
             }
             "--regalloc" if allocation.is_none() => {
@@ -61,7 +69,12 @@ fn typed_options(
             }
         }
     }
-    Ok((profile.unwrap_or(Profile::Reference), allocation, control))
+    Ok((
+        profile.unwrap_or(Profile::Reference),
+        allocation,
+        control,
+        exits,
+    ))
 }
 fn go() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
@@ -77,6 +90,7 @@ fn go() -> Result<()> {
             let mut native = false;
             let mut allocation = None;
             let mut control = None;
+            let mut exits = None;
             let mut n = 3;
             while n < a.len() {
                 match a[n].as_str() {
@@ -86,6 +100,10 @@ fn go() -> Result<()> {
                     }
                     "--control-flow" if control.is_none() => {
                         control = Some(ControlFlow::parse(a.get(n + 1).ok_or_else(usage)?)?);
+                        n += 2;
+                    }
+                    "--loop-exits" if exits.is_none() => {
+                        exits = Some(LoopExits::parse(a.get(n + 1).ok_or_else(usage)?)?);
                         n += 2;
                     }
                     "--regalloc" if allocation.is_none() => {
@@ -124,6 +142,7 @@ fn go() -> Result<()> {
                     profile: profile.unwrap_or(Profile::Reference),
                     allocation: allocation.unwrap_or_default(),
                     control: control.unwrap_or_default(),
+                    loop_exits: exits.unwrap_or_default(),
                     abi: if native {
                         CallAbi::Native
                     } else if inline {
@@ -378,10 +397,10 @@ fn go() -> Result<()> {
         }
         "compile" | "schedule" | "compile-llvm" | "compile-calls" | "compile-native" => {
             let typed = cmd == "compile-llvm" || cmd == "compile-calls" || cmd == "compile-native";
-            let (profile, allocation, control) = if typed {
+            let (profile, allocation, control, exits) = if typed {
                 typed_options(&a, 4)?
             } else {
-                (selected_profile(&a, 4)?, None, None)
+                (selected_profile(&a, 4)?, None, None, None)
             };
             let path = Path::new(&a[1]);
             let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("");
@@ -452,6 +471,7 @@ fn go() -> Result<()> {
                             profile,
                             allocation: allocation.unwrap_or_default(),
                             control: control.unwrap_or_default(),
+                            loop_exits: exits.unwrap_or_default(),
                             abi: if cmd == "compile-native" {
                                 CallAbi::Native
                             } else if cmd == "compile-calls" {

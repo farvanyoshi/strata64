@@ -67,3 +67,5 @@ Refreshed synthesis passes for both RTL profiles. The fetched core preserves two
 ## Next compiler milestone: exit-PHI traffic
 
 Use the measured v0.11 regressions to split final loop exits from counted back-edges. Retain staged lowering for diagnosis and loops without exit PHIs. Start opt-in; require all allocator/result/memory/RTL comparisons and the full suite before enabling the new default. The contract is in docs/loop-exits.md; no ISA, timing or RTL change is planned.
+
+The split lowering passed the full 31-stage suite while opt-in: 1,968 staged/split oracle checks, 90 compiled RTL positives, 12 callee repair variants and 15 option rejections. Baseline/prepared-only and no-exit-PHI binaries remain identical; all allocator strategies reduce designated cycles/traffic with unchanged frame sizes. Division/remainder loops exercise the reserved latch scratch register. Default activation follows this completed gate.
