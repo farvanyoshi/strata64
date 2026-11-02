@@ -46,7 +46,7 @@ class Emitter {
   std::map<const BasicBlock*,std::string> Labels;
   unsigned Unique=0;
   bool SpillAll;
-  bool Calls,Root;
+  bool Calls,Root,Native;
   const std::map<const Function*,std::string> *Functions;
   const std::map<const Instruction*,unsigned> *Sites;
   uint64_t StackFloor=0;
@@ -214,7 +214,7 @@ class Emitter {
       if(b->isUnconditional())edge(b->getParent(),b->getSuccessor(0));
       else{get(b->getCondition(),16);emit("cmp.eq p2, p3 = r16, r0");auto no=fresh();emit("(p2) br "+no);edge(b->getParent(),b->getSuccessor(0));label(no);edge(b->getParent(),b->getSuccessor(1));}return;
     }
-    if(auto *ret=dyn_cast<ReturnInst>(&i)){if(ret->getReturnValue())get(ret->getReturnValue(),8);else constant(8,0);if(Calls){frameLoad(6,8);frameLoad(5,0);emit("mov r7 = r5");emit("br L_return_dispatch");}else emit("halt");return;}
+    if(auto *ret=dyn_cast<ReturnInst>(&i)){if(ret->getReturnValue())get(ret->getReturnValue(),8);else constant(8,0);if(Calls){frameLoad(6,8);frameLoad(5,0);emit("mov r7 = r5");if(Native){emit("bset b0 = r6");emit("br.ret b0");}else emit("br L_return_dispatch");}else emit("halt");return;}
     if(auto *s=dyn_cast<SelectInst>(&i)){get(s->getCondition(),16);get(s->getTrueValue(),17);get(s->getFalseValue(),18);emit("cmp.eq p2, p3 = r16, r0");emit("(p3) mov r18 = r17");put(i);return;}
     if(auto *c=dyn_cast<CastInst>(&i)){
       auto code=c->getOpcode();require(code==Instruction::Trunc||code==Instruction::ZExt||code==Instruction::SExt||code==Instruction::PtrToInt||code==Instruction::IntToPtr||code==Instruction::BitCast,"unsupported cast");
@@ -231,7 +231,7 @@ class Emitter {
       if(Calls&&!callee->isIntrinsic()){
         require(!call->isMustTailCall(),"musttail call unsupported");require(call->arg_size()<=8,"more than eight call arguments unsupported");
         unsigned arg=8;for(auto &value:call->args()){get(value.get(),arg);mask(arg,width(value->getType()));arg++;}
-        unsigned site=Sites->at(&i);constant(6,site);emit("br "+Functions->at(callee));label("L_call_cont_"+std::to_string(site));
+        unsigned site=Sites->at(&i);if(Native)emit("br.call b0 = "+Functions->at(callee));else{constant(6,site);emit("br "+Functions->at(callee));}label("L_call_cont_"+std::to_string(site));
         if(!call->getType()->isVoidTy()){emit("mov r18 = r8");put(i);}return;
       }
       auto id=callee->getIntrinsicID();
@@ -262,7 +262,7 @@ class Emitter {
     throw std::runtime_error("unsupported global initializer");
   }
 public:
-  Emitter(Module &m,Function &f,raw_ostream &out,uint64_t capacity,bool spillAll,bool calls=false,bool root=true,const std::map<const Function*,std::string>* functions=nullptr,const std::map<const Instruction*,unsigned>* sites=nullptr):M(m),F(f),DL(m.getDataLayout()),Out(out),Capacity(capacity),SpillAll(spillAll),Calls(calls),Root(root),Functions(functions),Sites(sites){}
+  Emitter(Module &m,Function &f,raw_ostream &out,uint64_t capacity,bool spillAll,bool calls=false,bool root=true,const std::map<const Function*,std::string>* functions=nullptr,const std::map<const Instruction*,unsigned>* sites=nullptr,bool native=false):M(m),F(f),DL(m.getDataLayout()),Out(out),Capacity(capacity),SpillAll(spillAll),Calls(calls),Root(root),Native(native),Functions(functions),Sites(sites){}
   void run(){
     require(!F.isVarArg(),"variadic entry unsupported");require(F.arg_size()<=8,"at most eight scalar arguments supported");if(!F.getReturnType()->isVoidTy())width(F.getReturnType());
     for(auto &g:M.globals()){require(!g.isDeclaration()&&!g.isThreadLocal(),"external/thread-local global unsupported");require(g.getAddressSpace()==0,"nonlocal global unsupported");GlobalEnd=alignToValue(GlobalEnd,std::max<uint64_t>(8,g.getAlign().valueOrOne().value()));Globals[&g]=GlobalEnd;require(size(g.getValueType())<=Capacity-std::min(Capacity,GlobalEnd),"globals exceed local memory");GlobalEnd+=alignToValue(size(g.getValueType()),8);}
@@ -276,23 +276,24 @@ public:
       if(auto *a=dyn_cast<AllocaInst>(&i)){require(&block==&F.getEntryBlock(),"alloca outside entry unsupported");auto *count=dyn_cast<ConstantInt>(a->getArraySize());require(count&&count->getValue().getActiveBits()<=32,"dynamic/huge alloca unsupported");auto bytes=size(a->getAllocatedType());require(count->getZExtValue()<=Capacity/std::max<uint64_t>(bytes,1),"alloca exceeds capacity");Objects[a]=allocate(bytes*count->getZExtValue(),a->getAlign().value());}
     }}
     Frame=alignToValue(Next,32);require(Frame<=Capacity && GlobalEnd<=Capacity-Frame,"globals and frame overlap");if(Calls)require(StackFloor<=Capacity&&Frame<=Capacity-StackFloor,"function frame exceeds reserved stack");
-    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(Calls?"direct":"inlined")<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
+    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(Native?"native":Calls?"direct":"inlined")<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
     if(!Calls)constant(7,Capacity-Frame);else if(Root){constant(7,Capacity);constant(6,0);}
     if(!Calls||Root)for(auto &g:M.globals()){
       std::vector<uint8_t> bytes(alignToValue(size(g.getValueType()),8),0);serialize(g.getInitializer(),g.getValueType(),bytes,0);
       for(uint64_t n=0;n<bytes.size();n+=8){uint64_t value=0;for(unsigned k=0;k<8;k++)value|=uint64_t(bytes[n+k])<<(8*k);constant(16,Globals.at(&g)+n);constant(17,value);emit("st.lsd [r16] = r17");}
     }
+    if(Native&&Root){emit("br.call b0 = "+Functions->at(&F));emit("halt");}
     if(Calls){
       label(Functions->at(&F));constant(20,StackFloor+Frame);emit("cmp.ltu p2, p3 = r7, r20");emit("(p2) br L_call_fault");
-      emit("mov r5 = r7");emit("addi r7 = r7, -"+std::to_string(Frame));frameStore(5,0);frameStore(6,8);
+      emit("mov r5 = r7");emit("addi r7 = r7, -"+std::to_string(Frame));frameStore(5,0);if(Native)emit("bget r6 = b0");frameStore(6,8);
     }
     unsigned arg=8;for(auto &a:F.args()){mask(arg,width(a.getType()));frameStore(arg++,Slots.at(&a));}
     for(auto &block:F){label(Labels.at(&block));for(auto &i:block)instruction(i);}
   }
 };
 class EmitPass final:public ModulePass {
- raw_ostream &Out;std::string Entry;uint64_t Capacity;bool SpillAll,Calls;
-public:static char ID;EmitPass(raw_ostream &out,std::string entry,uint64_t capacity,bool spillAll,bool calls):ModulePass(ID),Out(out),Entry(std::move(entry)),Capacity(capacity),SpillAll(spillAll),Calls(calls){}
+ raw_ostream &Out;std::string Entry;uint64_t Capacity;bool SpillAll,Calls,Native;
+public:static char ID;EmitPass(raw_ostream &out,std::string entry,uint64_t capacity,bool spillAll,bool calls,bool native):ModulePass(ID),Out(out),Entry(std::move(entry)),Capacity(capacity),SpillAll(spillAll),Calls(calls),Native(native){}
  bool runOnModule(Module &m)override{
    auto *f=m.getFunction(Entry);require(f&&!f->isDeclaration(),"entry function missing");
    if(!Calls){Emitter(m,*f,Out,Capacity,SpillAll).run();return false;}
@@ -300,21 +301,22 @@ public:static char ID;EmitPass(raw_ostream &out,std::string entry,uint64_t capac
    while(!queue.empty()){auto *next=queue.back();queue.pop_back();if(!reachable.insert(next).second)continue;for(auto &block:*next)for(auto &i:block)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");if(!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end")queue.push_back(callee);}}
    std::map<const Function*,std::string> functions;std::map<const Instruction*,unsigned> sites;unsigned id=0,site=1;
    for(auto &fn:m)if(reachable.count(&fn)){functions[&fn]="L_function_"+std::to_string(id++);for(auto &block:fn)for(auto &i:block)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();if(!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end")sites[&i]=site++;}}
-   Emitter(m,*f,Out,Capacity,SpillAll,true,true,&functions,&sites).run();
-   for(auto &fn:m)if(&fn!=f&&reachable.count(&fn))Emitter(m,fn,Out,Capacity,SpillAll,true,false,&functions,&sites).run();
-   Out<<"L_return_dispatch:\n{ cmp.eq p2, p3 = r6, r0 }\n{ (p2) br L_program_halt }\n";
+   Emitter(m,*f,Out,Capacity,SpillAll,true,true,&functions,&sites,Native).run();
+   for(auto &fn:m)if(&fn!=f&&reachable.count(&fn))Emitter(m,fn,Out,Capacity,SpillAll,true,false,&functions,&sites,Native).run();
+   if(!Native){Out<<"L_return_dispatch:\n{ cmp.eq p2, p3 = r6, r0 }\n{ (p2) br L_program_halt }\n";
    for(unsigned n=1;n<site;n++)Out<<"{ movi r16 = "<<n<<" }\n{ cmp.eq p2, p3 = r6, r16 }\n{ (p2) br L_call_cont_"<<n<<" }\n";
-   Out<<"{ br L_call_fault }\nL_program_halt:\n{ halt }\nL_call_fault:\n{ movi r60 = -8 }\n{ ld.lsd r0 = [r60] }\n{ nop.n 2 }\n{ halt }\n";
+   Out<<"{ br L_call_fault }\nL_program_halt:\n{ halt }\n";}
+   Out<<"L_call_fault:\n{ movi r60 = -8 }\n{ ld.lsd r0 = [r60] }\n{ nop.n 2 }\n{ halt }\n";
    return false;
  }
 };char EmitPass::ID=0;
 class StrataTargetMachine final:public TargetMachine {
- std::string Entry;uint64_t Capacity;bool SpillAll=false,Calls=false;
+ std::string Entry;uint64_t Capacity;bool SpillAll=false,Calls=false,Native=false;
 public:
  StrataTargetMachine(const Target &t,const Triple &triple,StringRef cpu,StringRef fs,const TargetOptions &options,std::optional<Reloc::Model>,std::optional<CodeModel::Model>,CodeGenOptLevel,bool):TargetMachine(t,Layout,triple,cpu,fs,options),Capacity(524288){}
- void configure(std::string entry,uint64_t capacity,bool spillAll,bool calls){Entry=std::move(entry);Capacity=capacity;SpillAll=spillAll;Calls=calls;}
+ void configure(std::string entry,uint64_t capacity,bool spillAll,bool calls,bool native){Entry=std::move(entry);Capacity=capacity;SpillAll=spillAll;Calls=calls;Native=native;}
  bool addPassesToEmitFile(PassManagerBase &pm,raw_pwrite_stream &out,raw_pwrite_stream*,CodeGenFileType type,bool,MachineModuleInfoWrapperPass*)override{
-   if(type!=CodeGenFileType::AssemblyFile)return true;pm.add(new EmitPass(out,Entry,Capacity,SpillAll,Calls));return false;
+   if(type!=CodeGenFileType::AssemblyFile)return true;pm.add(new EmitPass(out,Entry,Capacity,SpillAll,Calls,Native));return false;
  }
 };
 static void validateMemory(Type *t,const DataLayout &input,const DataLayout &target) {
@@ -384,14 +386,14 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 }
 int main(int argc,char **argv){
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v5\n";return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v6\n";return 0;}
    if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
-   require(argc>=5&&argc<=7,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all] [--calls]");bool spillAll=false,calls=false;for(int n=5;n<argc;n++){std::string flag=argv[n];if(flag=="--spill-all"&&!spillAll)spillAll=true;else if(flag=="--calls"&&!calls)calls=true;else throw std::runtime_error("unknown or duplicate backend flag");}uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
+   require(argc>=5&&argc<=7,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all] [--calls|--native-calls]");bool spillAll=false,calls=false,native=false;for(int n=5;n<argc;n++){std::string flag=argv[n];if(flag=="--spill-all"&&!spillAll)spillAll=true;else if(flag=="--calls"&&!calls)calls=true;else if(flag=="--native-calls"&&!calls){calls=true;native=true;}else throw std::runtime_error("unknown or duplicate backend flag");}uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}
    legacy::PassManager prepare;if(!calls)prepare.add(createAlwaysInlinerLegacyPass());prepare.add(createSROAPass());prepare.add(createInstructionCombiningPass());prepare.add(createCFGSimplificationPass());prepare.run(*module);require(!verifyModule(*module,&errs()),"invalid transformed LLVM IR");
    TargetRegistry::RegisterTarget(StrataTarget,"strata64","STRATA-64 experimental scalar","STRATA",[](Triple::ArchType arch){return arch==Triple::UnknownArch;});RegisterTargetMachine<StrataTargetMachine> registration(StrataTarget);
-   auto tm=std::unique_ptr<TargetMachine>(StrataTarget.createTargetMachine(Triple("strata64-unknown-none"),"generic","",TargetOptions{},Reloc::Static,CodeModel::Small));require(bool(tm),"target registration failed");static_cast<StrataTargetMachine*>(tm.get())->configure(argv[2],capacity,spillAll,calls);
+   auto tm=std::unique_ptr<TargetMachine>(StrataTarget.createTargetMachine(Triple("strata64-unknown-none"),"generic","",TargetOptions{},Reloc::Static,CodeModel::Small));require(bool(tm),"target registration failed");static_cast<StrataTargetMachine*>(tm.get())->configure(argv[2],capacity,spillAll,calls,native);
    // Build into a memory stream first: failed lowering never leaves partial assembly.
    SmallVector<char,0> bytes;raw_svector_ostream buffer(bytes);legacy::PassManager emit;
    require(!tm->addPassesToEmitFile(emit,buffer,nullptr,CodeGenFileType::AssemblyFile),"assembly emission unavailable");emit.run(*module);

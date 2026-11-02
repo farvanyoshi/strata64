@@ -13,7 +13,7 @@ fn read(path: &str) -> Result<Vec<u32>> {
     elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile|compile-llvm|compile-calls <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile]".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -35,12 +35,17 @@ fn go() -> Result<()> {
             let mut inputs = vec![];
             let mut profile = None;
             let mut inline = false;
+            let mut native = false;
             let mut n = 3;
             while n < a.len() {
                 match a[n].as_str() {
                     "--profile" if profile.is_none() => {
                         profile = Some(Profile::parse(a.get(n + 1).ok_or_else(usage)?)?);
                         n += 2;
+                    }
+                    "--native-calls" if !native => {
+                        native = true;
+                        n += 1;
                     }
                     "--inline" if !inline => {
                         inline = true;
@@ -61,6 +66,7 @@ fn go() -> Result<()> {
                 Path::new(&a[2]),
                 profile.unwrap_or(Profile::Reference),
                 inline,
+                native,
             )?;
             println!(
                 "compiled, linked and verified {} translation unit(s); {} code bytes",
@@ -160,6 +166,14 @@ fn go() -> Result<()> {
             if profile == Profile::Reference {
                 return Err("select a hardware profile for a loader image".into());
             }
+            strata64::toolchain::check_outputs(
+                &[Path::new(&a[1])],
+                &[
+                    Path::new(&a[2]),
+                    &Path::new(&a[2]).with_extension("json"),
+                    &Path::new(&a[2]).with_extension("targets.hex"),
+                ],
+            )?;
             let words = read(&a[1])?;
             profile.verify(&words)?;
             let hex = words
@@ -173,11 +187,30 @@ fn go() -> Result<()> {
                 .fold(0xcbf29ce484222325u64, |h, b| {
                     (h ^ b as u64).wrapping_mul(0x100000001b3)
                 });
+            let metadata =
+                strata64::program::ControlFlowMetadata::derive(&strata64::isa::decode(&words)?)?;
+            let metadata_hash = metadata.fingerprint();
+            let bitmap = metadata.bitmap(profile.code_bytes() / 4);
+            let bitmap_hash = bitmap
+                .iter()
+                .flat_map(|w| w.to_le_bytes())
+                .fold(0xcbf29ce484222325u64, |h, b| {
+                    (h ^ b as u64).wrapping_mul(0x100000001b3)
+                });
+            fs::write(
+                Path::new(&a[2]).with_extension("targets.hex"),
+                bitmap
+                    .iter()
+                    .map(|w| format!("{w:08x}\n"))
+                    .collect::<String>(),
+            )
+            .map_err(|e| e.to_string())?;
             let manifest = format!(
-                "{{\n  \"profile\": \"{}\",\n  \"profile_fingerprint\": \"{:016x}\",\n  \"code_fingerprint\": \"{hash:016x}\",\n  \"program_words\": {},\n  \"entry_syllable\": 0,\n  \"fingerprint_algorithm\": \"FNV-1a-64 (compatibility only)\"\n}}\n",
+                "{{\n  \"profile\": \"{}\",\n  \"profile_fingerprint\": \"{:016x}\",\n  \"code_fingerprint\": \"{hash:016x}\",\n  \"program_words\": {},\n  \"entry_syllable\": 0,\n  \"control_metadata_fingerprint\": \"{metadata_hash:016x}\",\n  \"return_bitmap_fingerprint\": \"{bitmap_hash:016x}\",\n  \"return_bitmap_words\": {},\n  \"fingerprint_algorithm\": \"FNV-1a-64 (compatibility only)\"\n}}\n",
                 profile.name(),
                 profile.fingerprint(),
-                words.len()
+                words.len(),
+                bitmap.len()
             );
             fs::write(Path::new(&a[2]).with_extension("json"), manifest)
                 .map_err(|e| e.to_string())?;
@@ -278,8 +311,8 @@ fn go() -> Result<()> {
                 linked.profile.name()
             );
         }
-        "compile" | "schedule" | "compile-llvm" | "compile-calls" => {
-            let typed = cmd == "compile-llvm" || cmd == "compile-calls";
+        "compile" | "schedule" | "compile-llvm" | "compile-calls" | "compile-native" => {
+            let typed = cmd == "compile-llvm" || cmd == "compile-calls" || cmd == "compile-native";
             let profile = selected_profile(&a, 4)?;
             let path = Path::new(&a[1]);
             let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("");
@@ -344,31 +377,36 @@ fn go() -> Result<()> {
                     .clone()
                     .unwrap_or_else(|| Path::new(&a[1]).to_path_buf());
                 let output = Path::new(&a[3]).with_extension(format!("{}.llvm.s", process::id()));
-                let result =
-                    (|| -> Result<String> {
-                        if profile.local_bytes() == 0 {
-                            return Err("LLVM backend requires a local-memory profile".into());
-                        }
-                        let status = Command::new(&backend)
+                let result = (|| -> Result<String> {
+                    if profile.local_bytes() == 0 {
+                        return Err("LLVM backend requires a local-memory profile".into());
+                    }
+                    let status = Command::new(&backend)
                         .arg(&input)
                         .arg(&a[2])
                         .arg(&output)
                         .arg(profile.local_bytes().to_string())
-                        .args(if cmd=="compile-calls" {vec!["--calls"]}else{vec![]})
+                        .args(if cmd == "compile-native" {
+                            vec!["--native-calls"]
+                        } else if cmd == "compile-calls" {
+                            vec!["--calls"]
+                        } else {
+                            vec![]
+                        })
                         .output()
                         .map_err(|e| {
                             format!(
                                 "cannot run LLVM backend: {e}; run make backend or set STRATA_LLC"
                             )
                         })?;
-                        if !status.status.success() {
-                            return Err(format!(
-                                "LLVM backend failed: {}",
-                                String::from_utf8_lossy(&status.stderr)
-                            ));
-                        }
-                        fs::read_to_string(&output).map_err(|e| e.to_string())
-                    })();
+                    if !status.status.success() {
+                        return Err(format!(
+                            "LLVM backend failed: {}",
+                            String::from_utf8_lossy(&status.stderr)
+                        ));
+                    }
+                    fs::read_to_string(&output).map_err(|e| e.to_string())
+                })();
                 let _ = fs::remove_file(output);
                 result
             } else {
@@ -496,7 +534,13 @@ fn go() -> Result<()> {
                         out.push_str(&format!("{},{},,,\n", t.cycle, t.pc))
                     } else {
                         for (r, v, p) in &t.writes {
-                            out.push_str(&format!("{},{},r{r},{v},{p}\n", t.cycle, t.pc))
+                            out.push_str(&format!(
+                                "{},{},{}{},{v},{p}\n",
+                                t.cycle,
+                                t.pc,
+                                if *r < 64 { "r" } else { "b" },
+                                if *r < 64 { *r } else { r - 64 }
+                            ))
                         }
                     }
                 }

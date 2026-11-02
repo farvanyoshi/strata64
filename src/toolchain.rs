@@ -92,7 +92,11 @@ pub fn compile_units(
     output: &Path,
     profile: Profile,
     inline: bool,
+    native: bool,
 ) -> Result<usize> {
+    if native && inline {
+        return Err("native calls and inlining cannot be combined".into());
+    }
     if inputs.is_empty() {
         return Err("compile-units requires at least one translation unit".into());
     }
@@ -175,7 +179,7 @@ pub fn compile_units(
         .arg(&emitted)
         .arg(profile.local_bytes().to_string());
     if !inline {
-        command.arg("--calls");
+        command.arg(if native { "--native-calls" } else { "--calls" });
     }
     checked(&mut command, "STRATA LLVM code generation")?;
     let assembly = format!(

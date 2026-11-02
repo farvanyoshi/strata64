@@ -39,6 +39,24 @@ impl ControlFlowMetadata {
         }
         Ok(out)
     }
+    pub fn fingerprint(&self) -> u64 {
+        [
+            1u64,
+            self.call_targets.len() as u64,
+            self.continuations.len() as u64,
+        ]
+        .into_iter()
+        .chain(
+            self.call_targets
+                .iter()
+                .chain(self.continuations.iter())
+                .map(|pc| *pc as u64),
+        )
+        .flat_map(|word| word.to_le_bytes())
+        .fold(0xcbf29ce484222325u64, |h, b| {
+            (h ^ b as u64).wrapping_mul(0x100000001b3)
+        })
+    }
     pub fn bitmap(&self, code_words: usize) -> Vec<u32> {
         let mut out = vec![0; code_words.div_ceil(32)];
         for &pc in &self.continuations {
