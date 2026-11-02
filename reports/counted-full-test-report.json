@@ -1,0 +1,42 @@
+{
+  "result": "pass",
+  "rtl_cases": 4,
+  "records": [
+    {
+      "case": "nested",
+      "cycles": 33,
+      "fetch_counters": [
+        13,
+        0,
+        20
+      ]
+    },
+    {
+      "case": "call-preserved",
+      "cycles": 47,
+      "fetch_counters": [
+        19,
+        0,
+        12
+      ]
+    },
+    {
+      "case": "size-129",
+      "cycles": 390,
+      "fetch_counters": [
+        134,
+        0,
+        256
+      ]
+    },
+    {
+      "case": "cross-bank-15",
+      "cycles": 30,
+      "fetch_counters": [
+        21,
+        0,
+        9
+      ]
+    }
+  ]
+}

@@ -54,3 +54,6 @@ br.call 4 5 1 call native
 br.ret 4 6 0 ret native
 bprep 4 7 1 prep prepared
 br.reg 4 9 0 bbranch prepared
+lc.get 1 23 1 lcget counted
+lc.set 4 8 1 lcset counted
+br.cloop 4 10 1 loopbranch counted

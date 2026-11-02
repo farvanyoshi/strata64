@@ -77,7 +77,7 @@ impl ControlFlowMetadata {
                 }
             }
             let last = b.insts.last().unwrap();
-            if matches!(last.op.format, "branch" | "check" | "call")
+            if matches!(last.op.format, "branch" | "check" | "call" | "loopbranch")
                 && let Ok(pc) = isa::target(b, last)
                 && let Some(&next) = map.get(&pc)
             {

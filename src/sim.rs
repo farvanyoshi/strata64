@@ -40,6 +40,7 @@ struct Tag {
 }
 #[derive(Clone, Debug)]
 enum Effect {
+    Counter(u64),
     Prepare(u8, usize, u64, [u32; 12], u8),
     Branch(u8, u64),
     Reg(u8, u64, bool),
@@ -66,6 +67,10 @@ struct Pending {
 pub struct Machine {
     pub r: [u64; 64],
     pub b: [u64; 8],
+    pub lc: u64,
+    loop_started: bool,
+    loop_interval: Option<(usize, usize)>,
+    loop_cache: [Option<(usize, u32)>; 128],
     pub poison: [bool; 64],
     pub p: [bool; 16],
     pub ls: Vec<u8>,
@@ -92,6 +97,10 @@ impl Machine {
         Self {
             r: [0; 64],
             b: [0; 8],
+            lc: 0,
+            loop_started: false,
+            loop_interval: None,
+            loop_cache: [None; 128],
             poison: [false; 64],
             p,
             ls: vec![0; 524288],
@@ -129,6 +138,10 @@ impl Machine {
         });
         for e in due {
             match e {
+                Effect::Counter(v) => {
+                    self.lc = v;
+                    writes.push((72, v, false));
+                }
                 Effect::Prepare(r, target, ready, words, length) => {
                     self.b[r as usize] = target as u64;
                     self.prepared[r as usize] = Some(Prepared {
@@ -208,6 +221,14 @@ impl Machine {
         }
         verify::verify(words)?;
         self.prepared = std::array::from_fn(|_| None);
+        self.fetch = crate::control::FetchCounters {
+            primary: 1,
+            ..Default::default()
+        };
+        self.lc = 0;
+        self.loop_started = false;
+        self.loop_interval = None;
+        self.loop_cache = [None; 128];
         self.saved_program = words.to_vec();
         self.drive(words, 0)
     }
@@ -261,6 +282,27 @@ impl Machine {
         self.b[register as usize] = value;
         Ok(())
     }
+    pub fn repair_counter(&mut self, value: u64) -> Result<()> {
+        if self.fault.is_none() || !self.pending.is_empty() {
+            return Err("counter repair requires drained fault".into());
+        }
+        self.lc = value;
+        Ok(())
+    }
+    pub fn loop_snapshot(&self) -> crate::control::LoopSnapshot {
+        let mut s = crate::control::LoopSnapshot {
+            started: self.loop_started,
+            interval: self.loop_interval,
+            ..Default::default()
+        };
+        for (n, e) in self.loop_cache.iter().enumerate() {
+            if let Some((pc, w)) = e {
+                s.tags[n] = Some(*pc);
+                s.words[n] = *w;
+            }
+        }
+        s
+    }
     pub fn prepared_snapshot(&self) -> [crate::control::PreparedSnapshot; 8] {
         std::array::from_fn(|k| {
             self.prepared[k]
@@ -290,6 +332,7 @@ impl Machine {
         }
         verify::verify(words)?;
         let fault = self.fault.take().ok_or("no saved fault")?;
+        self.fetch.primary += 1;
         self.drive(words, fault.pc)
     }
     fn drive(&mut self, words: &[u32], entry: usize) -> Result<()> {
@@ -341,6 +384,8 @@ impl Machine {
             let mut duration = 1;
             let mut fast_fetch = false;
             let mut preparation = false;
+            let mut counted_start = false;
+            let mut counted_interval = None;
             let mut effects = vec![];
             let mut tag_issue = vec![];
             let mut tag_wait = vec![];
@@ -595,6 +640,23 @@ impl Machine {
                             1
                         }
                     }
+                    "lc.get" => reg = Some((self.lc, false)),
+                    "lc.set" => {
+                        if self.poison[i.ra as usize] {
+                            return Err("poisoned counter source".into());
+                        }
+                        effect = Some(Effect::Counter(a));
+                        counted_start = true;
+                    }
+                    "br.cloop" => {
+                        counted_start = true;
+                        if self.lc != 0 {
+                            let target = isa::target(b, i)?;
+                            effect = Some(Effect::Counter(self.lc - 1));
+                            next = Some(map[&target]);
+                            counted_interval = Some((target, b.end));
+                        }
+                    }
                     "bget" => reg = Some((self.b[i.ra as usize], false)),
                     "bset" => {
                         if self.poison[i.ra as usize] {
@@ -686,6 +748,28 @@ impl Machine {
             for t in tag_wait {
                 self.tags[t as usize] = None
             }
+            if counted_start {
+                self.loop_started = true;
+            }
+            if let Some(interval) = counted_interval {
+                self.loop_interval = Some(interval);
+            }
+            let loop_hit = next.is_some_and(|n| {
+                let dest = &bundles[n];
+                self.loop_interval
+                    .is_some_and(|(lo, hi)| dest.pc >= lo && dest.end <= hi)
+                    && (dest.pc..dest.end)
+                        .all(|pc| self.loop_cache[pc % 128].is_some_and(|(tag, _)| tag == pc))
+            });
+            // Next data is selected before accepted current-issue fills evict it.
+            if self.loop_started {
+                for (offset, w) in words[b.pc..b.end].iter().enumerate() {
+                    let pc = b.pc + offset;
+                    self.loop_cache[pc % 128] = Some((pc, *w));
+                }
+            }
+            self.fetch.loop_hits += u64::from(loop_hit && !fast_fetch);
+            fast_fetch |= loop_hit;
             self.fetch.preparation += u64::from(preparation);
             self.fetch.primary += u64::from(next.is_some() && !fast_fetch);
             self.pending.extend(effects);

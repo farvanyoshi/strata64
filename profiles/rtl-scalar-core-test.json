@@ -39,7 +39,10 @@
     "nop.n",
     "halt",
     "bprep",
-    "br.reg"
+    "br.reg",
+    "lc.get",
+    "lc.set",
+    "br.cloop"
   ],
   "issue_slots": {
     "M": 2,
@@ -68,5 +71,7 @@
   "native_transfer_cycles": "1 with any ready matching preparation; otherwise 3",
   "return_bitmap_bytes": 128,
   "prepared_target_cycles": 4,
-  "prepared_target_entries": 8
+  "prepared_target_entries": 8,
+  "loop_buffer_syllables": 128,
+  "loop_counter_bits": 64
 }

@@ -35,6 +35,7 @@ struct Transfer {
 }
 #[derive(Clone, Debug)]
 enum Change {
+    Counter(u64),
     Preparation(u8, usize, u64, Vec<u32>),
     Branch(u8, u64),
     Register(u8, u64, bool),
@@ -54,6 +55,11 @@ type Stores = Vec<(usize, Vec<u8>)>;
 pub struct Interpreter {
     pub r: [u64; 64],
     pub b: [u64; 8],
+    pub lc: u64,
+    loop_started: bool,
+    loop_interval: Option<(usize, usize)>,
+    loop_tags: [Option<usize>; 128],
+    loop_words: [u32; 128],
     pub poison: [bool; 64],
     pub p: [bool; 16],
     pub ls: Vec<u8>,
@@ -154,6 +160,11 @@ impl Interpreter {
         Self {
             r: [0; 64],
             b: [0; 8],
+            lc: 0,
+            loop_started: false,
+            loop_interval: None,
+            loop_tags: [None; 128],
+            loop_words: [0; 128],
             poison: [false; 64],
             p,
             ls: vec![0; 524288],
@@ -206,6 +217,15 @@ impl Interpreter {
         }
         verify::verify(words)?;
         self.prepared = std::array::from_fn(|_| None);
+        self.fetch = crate::control::FetchCounters {
+            primary: 1,
+            ..Default::default()
+        };
+        self.lc = 0;
+        self.loop_started = false;
+        self.loop_interval = None;
+        self.loop_tags = [None; 128];
+        self.loop_words = [0; 128];
         self.saved_program = words.to_vec();
         self.drive(words, 0)
     }
@@ -258,6 +278,21 @@ impl Interpreter {
         self.b[register as usize] = value;
         Ok(())
     }
+    pub fn repair_counter(&mut self, value: u64) -> Result<()> {
+        if self.fault.is_none() {
+            return Err("counter repair requires drained fault".into());
+        }
+        self.lc = value;
+        Ok(())
+    }
+    pub fn loop_snapshot(&self) -> crate::control::LoopSnapshot {
+        crate::control::LoopSnapshot {
+            started: self.loop_started,
+            interval: self.loop_interval,
+            tags: self.loop_tags,
+            words: self.loop_words,
+        }
+    }
     pub fn prepared_snapshot(&self) -> [crate::control::PreparedSnapshot; 8] {
         std::array::from_fn(|k| {
             let Some((target, ready, words)) = &self.prepared[k] else {
@@ -285,6 +320,7 @@ impl Interpreter {
         }
         verify::verify(words)?;
         let fault = self.fault.take().ok_or("no saved fault")?;
+        self.fetch.primary += 1;
         self.drive(words, fault.pc)
     }
     fn drive(&mut self, words: &[u32], entry: usize) -> Result<()> {
@@ -337,6 +373,8 @@ impl Interpreter {
             let mut duration = 1;
             let mut fast_fetch = false;
             let mut preparation = false;
+            let mut begins_counting = false;
+            let mut new_interval = None;
             let mut memory_bytes = 0;
             let mut ready = self.cycle;
             for inst in &bundle.insts {
@@ -539,6 +577,25 @@ impl Interpreter {
                             1
                         }
                     }
+                    "lc.get" => result = Some((self.lc, false)),
+                    "lc.set" => {
+                        if self.poison[inst.ra as usize] {
+                            return Err("poisoned counter source".into());
+                        }
+                        changes.push(Change::Counter(a));
+                        ready = ready.max(self.cycle + 1);
+                        begins_counting = true;
+                    }
+                    "br.cloop" => {
+                        begins_counting = true;
+                        if self.lc > 0 {
+                            let destination = isa::target(bundle, inst)?;
+                            next = Some(indices[&destination]);
+                            changes.push(Change::Counter(self.lc - 1));
+                            ready = ready.max(self.cycle + 1);
+                            new_interval = Some((destination, bundle.end));
+                        }
+                    }
                     "bget" => result = Some((self.b[inst.ra as usize], false)),
                     "bset" => {
                         if self.poison[inst.ra as usize] {
@@ -628,6 +685,7 @@ impl Interpreter {
             self.ready_until = self.ready_until.max(ready);
             for change in changes {
                 match change {
+                    Change::Counter(value) => self.lc = value,
                     Change::Preparation(register, pc, at, data) => {
                         self.b[register as usize] = pc as u64;
                         self.prepared[register as usize] = Some((pc, at, data));
@@ -675,6 +733,28 @@ impl Interpreter {
                     }
                 }
             }
+            self.loop_started |= begins_counting;
+            if new_interval.is_some() {
+                self.loop_interval = new_interval;
+            }
+            let mut buffered = false;
+            if let (Some(next), Some((begin, end))) = (next, self.loop_interval) {
+                let dest = &program[next];
+                buffered = dest.pc >= begin && dest.end <= end;
+                for pc in dest.pc..dest.end {
+                    buffered &= self.loop_tags[pc % 128] == Some(pc);
+                }
+            }
+            if self.loop_started {
+                for (pc, word) in words.iter().enumerate().take(bundle.end).skip(bundle.pc) {
+                    self.loop_tags[pc % 128] = Some(pc);
+                    self.loop_words[pc % 128] = *word;
+                }
+            }
+            if buffered && !fast_fetch {
+                self.fetch.loop_hits += 1;
+            }
+            fast_fetch |= buffered;
             self.fetch.preparation += u64::from(preparation);
             self.fetch.primary += u64::from(next.is_some() && !fast_fetch);
             self.cycle = end;

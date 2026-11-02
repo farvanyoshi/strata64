@@ -1,4 +1,8 @@
 {
+  "loop_payload_bits": 4096,
+  "loop_tag_bits": 4096,
+  "loop_valid_bits": 128,
+  "counter_bits": 64,
   "preparation_payload_bits": 3072,
   "preparation_slots": 8,
   "instruction_read_ports_per_bank": 2,
@@ -8,37 +12,37 @@
   "profile": "rtl-scalar-core",
   "stage": "coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts",
   "cells_by_type": {
-    "$add": 239,
-    "$and": 22,
+    "$add": 294,
+    "$and": 38,
     "$dffe": 28,
-    "$eq": 599,
-    "$ge": 70,
-    "$gt": 35,
-    "$logic_and": 196,
-    "$logic_not": 150,
-    "$logic_or": 92,
-    "$lt": 78,
-    "$mem_v2": 24,
+    "$eq": 836,
+    "$ge": 83,
+    "$gt": 51,
+    "$logic_and": 221,
+    "$logic_not": 189,
+    "$logic_or": 160,
+    "$lt": 94,
+    "$mem_v2": 56,
     "$mul": 2,
-    "$mux": 1979,
-    "$ne": 24,
-    "$neg": 9,
-    "$not": 41,
-    "$or": 21,
+    "$mux": 2220,
+    "$ne": 39,
+    "$neg": 25,
+    "$not": 57,
+    "$or": 37,
     "$paramod\\strata_scalar_issue\\LOCAL_BYTES=s32'00000000000010000000000000000000": 1,
-    "$pmux": 130,
-    "$reduce_and": 12,
-    "$reduce_bool": 42,
+    "$pmux": 158,
+    "$reduce_and": 16,
+    "$reduce_bool": 48,
     "$reduce_or": 36,
     "$sdff": 17,
     "$sdffce": 4,
-    "$sdffe": 16,
-    "$shift": 16,
-    "$shiftx": 27,
+    "$sdffe": 40,
+    "$shift": 32,
+    "$shiftx": 88,
     "$shl": 2,
     "$shr": 4,
     "$sshr": 2,
-    "$sub": 34,
+    "$sub": 51,
     "$xor": 2
   },
   "memories": [
@@ -68,8 +72,28 @@
       "bits": 4096,
       "width": 64,
       "words": 64,
-      "read_ports": 9,
+      "read_ports": 10,
       "write_ports": 72,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[0].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[0].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
       "synchronous_read_ports": 0
     },
     {
@@ -84,6 +108,26 @@
     },
     {
       "module": "strata_scalar_core",
+      "name": "banks[10].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[10].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
       "name": "banks[10].words",
       "bits": 65536,
       "width": 32,
@@ -91,6 +135,26 @@
       "read_ports": 2,
       "write_ports": 1,
       "synchronous_read_ports": 2
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[11].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[11].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",
@@ -104,6 +168,26 @@
     },
     {
       "module": "strata_scalar_core",
+      "name": "banks[12].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[12].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
       "name": "banks[12].words",
       "bits": 65536,
       "width": 32,
@@ -111,6 +195,26 @@
       "read_ports": 2,
       "write_ports": 1,
       "synchronous_read_ports": 2
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[13].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[13].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",
@@ -124,6 +228,26 @@
     },
     {
       "module": "strata_scalar_core",
+      "name": "banks[14].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[14].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
       "name": "banks[14].words",
       "bits": 65536,
       "width": 32,
@@ -131,6 +255,26 @@
       "read_ports": 2,
       "write_ports": 1,
       "synchronous_read_ports": 2
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[15].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[15].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",
@@ -144,6 +288,26 @@
     },
     {
       "module": "strata_scalar_core",
+      "name": "banks[1].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[1].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
       "name": "banks[1].words",
       "bits": 65536,
       "width": 32,
@@ -151,6 +315,26 @@
       "read_ports": 2,
       "write_ports": 1,
       "synchronous_read_ports": 2
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[2].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[2].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",
@@ -164,6 +348,26 @@
     },
     {
       "module": "strata_scalar_core",
+      "name": "banks[3].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[3].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
       "name": "banks[3].words",
       "bits": 65536,
       "width": 32,
@@ -171,6 +375,26 @@
       "read_ports": 2,
       "write_ports": 1,
       "synchronous_read_ports": 2
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[4].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[4].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",
@@ -184,6 +408,26 @@
     },
     {
       "module": "strata_scalar_core",
+      "name": "banks[5].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[5].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
       "name": "banks[5].words",
       "bits": 65536,
       "width": 32,
@@ -191,6 +435,26 @@
       "read_ports": 2,
       "write_ports": 1,
       "synchronous_read_ports": 2
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[6].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[6].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",
@@ -204,6 +468,26 @@
     },
     {
       "module": "strata_scalar_core",
+      "name": "banks[7].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[7].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
       "name": "banks[7].words",
       "bits": 65536,
       "width": 32,
@@ -214,6 +498,26 @@
     },
     {
       "module": "strata_scalar_core",
+      "name": "banks[8].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[8].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
       "name": "banks[8].words",
       "bits": 65536,
       "width": 32,
@@ -221,6 +525,26 @@
       "read_ports": 2,
       "write_ports": 1,
       "synchronous_read_ports": 2
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[9].loop_tags",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
+    },
+    {
+      "module": "strata_scalar_core",
+      "name": "banks[9].loop_words",
+      "bits": 256,
+      "width": 32,
+      "words": 8,
+      "read_ports": 2,
+      "write_ports": 1,
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",
@@ -260,7 +584,7 @@
       "words": 8,
       "read_ports": 2,
       "write_ports": 9,
-      "synchronous_read_ports": 1
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",
@@ -270,7 +594,7 @@
       "words": 8,
       "read_ports": 2,
       "write_ports": 9,
-      "synchronous_read_ports": 1
+      "synchronous_read_ports": 0
     },
     {
       "module": "strata_scalar_core",

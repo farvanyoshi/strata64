@@ -24,9 +24,11 @@ pub fn pack_for(words: &[u32], profile: Profile) -> Vec<u8> {
     let native = bundles
         .iter()
         .any(|b| b.insts.iter().any(|i| i.op.feature == "native"));
-    let extended = bundles
-        .iter()
-        .any(|b| b.insts.iter().any(|i| i.op.feature == "prepared"));
+    let extended = bundles.iter().any(|b| {
+        b.insts
+            .iter()
+            .any(|i| matches!(i.op.feature, "prepared" | "counted"))
+    });
     let control = crate::program::ControlFlowMetadata::derive(&bundles).unwrap_or_default();
     let code_offset = if extended {
         (192 + 4

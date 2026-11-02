@@ -1,6 +1,6 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
-    reg trap_resume=0,trap_register_write=0;
+    reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
     reg [2:0] debug_branch_register=0;wire [63:0] debug_branch_value;
     reg [3:0] debug_preparation_word=0;
@@ -10,6 +10,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [3:0] debug_preparation_length;
     wire [63:0] primary_fetches,preparation_fetches;
     integer control_word_index;
+    reg [6:0] debug_loop_index=0;
+    wire debug_loop_valid,loop_started,loop_interval_valid;
+    wire [31:0] debug_loop_pc,debug_loop_data,loop_begin,loop_end;
+    wire [63:0] debug_counter,loop_buffer_hits;
     wire trap_ready;wire [31:0] fault_pc;wire [63:0] fault_cycle;wire [2:0] fault_cause;
     reg clk=0,reset=1,start=0,code_write=0,local_write=0;
     reg [31:0] program_words=0,code_data=0;
@@ -23,10 +27,13 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode;
     reg [31:0] word;
     strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES)) dut(
-        .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
+        .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
         .debug_branch_register(debug_branch_register),.debug_branch_value(debug_branch_value),
+        .trap_counter_write(trap_counter_repair || (trap_register_write && TRAP_COUNTER!=0)),.debug_counter(debug_counter),
+        .debug_loop_index(debug_loop_index),.debug_loop_valid(debug_loop_valid),.debug_loop_pc(debug_loop_pc),.debug_loop_data(debug_loop_data),
+        .loop_started(loop_started),.loop_interval_valid(loop_interval_valid),.loop_begin(loop_begin),.loop_end(loop_end),.loop_buffer_hits(loop_buffer_hits),
         .debug_preparation_register(debug_branch_register),.debug_preparation_word(debug_preparation_word),
         .debug_preparation_valid(debug_preparation_valid),.debug_preparation_pc(debug_preparation_pc),
         .debug_preparation_remaining(debug_preparation_remaining),.debug_preparation_length(debug_preparation_length),.debug_preparation_data(debug_preparation_data),
@@ -85,6 +92,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                     for(saved_index=0;saved_index<128;saved_index=saved_index+1)begin debug_local_address=LA'(saved_index);#1;$display("SAVED_MEM %0d %0d",saved_index,debug_local_value);end
                 end
                 target_write=1;target_address=0;target_data=0;code_write=1;code_address=CA'(fault_pc);code_data=0;
+                if($test$plusargs("repair_lc"))begin trap_counter_repair=1;tick;trap_counter_repair=0;end
                 trap_register_write=1;trap_resume=1;tick;target_write=0;code_write=0;trap_register_write=0;trap_resume=0;repair=0;
             end
             if(fault && !expect_fault)$fatal(1,"unexpected fault at %0d",pc);
@@ -99,13 +107,18 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         for(i=0;i<64;i=i+1)begin debug_register=6'(i);#1;$display("REG %0d %0d",i,debug_value);end
         for(i=0;i<8;i=i+1)begin debug_branch_register=3'(i);#1;$display("BREG %0d %0d",i,debug_branch_value);end
         for(i=0;i<($test$plusargs("all_memory")?LOCAL_BYTES/8:128);i=i+1)begin debug_local_address=LA'(i);#1;$display("MEM %0d %0d",i,debug_local_value);end
-        $display("FETCHES %0d %0d 0",primary_fetches,preparation_fetches);
+        $display("FETCHES %0d %0d %0d",primary_fetches,preparation_fetches,loop_buffer_hits);
         for(i=0;i<8;i=i+1)begin
             debug_branch_register=3'(i);#1;
             $display("PREP %0d %0d %0d %0d %0d",i,debug_preparation_valid,debug_preparation_pc,debug_preparation_remaining,debug_preparation_length);
             for(control_word_index=0;control_word_index<12;control_word_index=control_word_index+1)begin
                 debug_preparation_word=4'(control_word_index);#1;$display("PWORD %0d %0d %0d",i,control_word_index,debug_preparation_data);
             end
+        end
+        $display("LC %0d",debug_counter);
+        $display("LOOP %0d %0d %0d %0d",loop_started,loop_interval_valid,loop_begin,loop_end);
+        for(i=0;i<128;i=i+1)begin
+            debug_loop_index=7'(i);#1;$display("LWORD %0d %0d %0d %0d",i,debug_loop_valid,debug_loop_pc,debug_loop_data);
         end
         $finish;
     end

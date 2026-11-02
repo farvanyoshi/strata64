@@ -54,3 +54,6 @@ localparam [8:0] OP_BR_CALL = 9'd261;
 localparam [8:0] OP_BR_RET = 9'd262;
 localparam [8:0] OP_BPREP = 9'd263;
 localparam [8:0] OP_BR_REG = 9'd265;
+localparam [8:0] OP_LC_GET = 9'd87;
+localparam [8:0] OP_LC_SET = 9'd264;
+localparam [8:0] OP_BR_CLOOP = 9'd266;

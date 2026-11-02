@@ -536,8 +536,17 @@ fn go() -> Result<()> {
                 }
                 m.run(&words)?;
                 if let Some(path) = &dump_control {
-                    fs::write(path, control_dump(&m.b, &m.prepared_snapshot(), m.fetch))
-                        .map_err(|e| e.to_string())?;
+                    fs::write(
+                        path,
+                        control_dump(
+                            &m.b,
+                            &m.prepared_snapshot(),
+                            m.fetch,
+                            m.lc,
+                            &m.loop_snapshot(),
+                        ),
+                    )
+                    .map_err(|e| e.to_string())?;
                 }
                 let events = m
                     .issues
@@ -565,8 +574,17 @@ fn go() -> Result<()> {
                 }
                 m.run(&words)?;
                 if let Some(path) = &dump_control {
-                    fs::write(path, control_dump(&m.b, &m.prepared_snapshot(), m.fetch))
-                        .map_err(|e| e.to_string())?;
+                    fs::write(
+                        path,
+                        control_dump(
+                            &m.b,
+                            &m.prepared_snapshot(),
+                            m.fetch,
+                            m.lc,
+                            &m.loop_snapshot(),
+                        ),
+                    )
+                    .map_err(|e| e.to_string())?;
                 }
                 (
                     m.r,
@@ -596,8 +614,20 @@ fn go() -> Result<()> {
                                 "{},{},{}{},{v},{p}\n",
                                 t.cycle,
                                 t.pc,
-                                if *r < 64 { "r" } else { "b" },
-                                if *r < 64 { *r } else { r - 64 }
+                                if *r < 64 {
+                                    "r"
+                                } else if *r < 72 {
+                                    "b"
+                                } else {
+                                    "LC"
+                                },
+                                if *r < 64 {
+                                    *r
+                                } else if *r < 72 {
+                                    r - 64
+                                } else {
+                                    0
+                                }
                             ))
                         }
                     }
@@ -613,6 +643,8 @@ fn control_dump(
     b: &[u64; 8],
     prepared: &[strata64::control::PreparedSnapshot; 8],
     fetch: strata64::control::FetchCounters,
+    lc: u64,
+    loops: &strata64::control::LoopSnapshot,
 ) -> String {
     let mut out = String::new();
     for (n, v) in b.iter().enumerate() {
@@ -633,6 +665,21 @@ fn control_dump(
         for (w, value) in p.words.iter().enumerate() {
             out.push_str(&format!("PWORD {n} {w} {value}\n"));
         }
+    }
+    out.push_str(&format!(
+        "LC {lc}\nLOOP {} {} {} {}\n",
+        u8::from(loops.started),
+        u8::from(loops.interval.is_some()),
+        loops.interval.unwrap_or_default().0,
+        loops.interval.unwrap_or_default().1
+    ));
+    for (n, tag) in loops.tags.iter().enumerate() {
+        out.push_str(&format!(
+            "LWORD {n} {} {} {}\n",
+            u8::from(tag.is_some()),
+            tag.unwrap_or_default(),
+            loops.words[n]
+        ));
     }
     out
 }

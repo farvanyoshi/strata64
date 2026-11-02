@@ -58,6 +58,7 @@ fn independent_semantics_cover_every_enabled_opcode() {
             "rri" => format!("{} r8 = r1, -17", operation.name),
             "ri" => format!("{} r8 = -99", operation.name),
             "rr" => format!("{} r8 = r1", operation.name),
+            "lcget" => "lc.get r8 = LC".into(),
             "bget" => "bget r8 = b7".into(),
             "bset" => "bset b7 = r1".into(),
             "cmp" => format!("{} p2, p3 = r1, r2", operation.name),

@@ -45,7 +45,7 @@ cycles. Tagged contents survive nesting/calls, with deterministic conflicts and
 refill. Large bodies remain correct. Selected next data is latched before fills
 can evict it. Restart/image replacement invalidates buffers; fault/resume retains
 defined state. Counters count primary/preparation requests and loop-buffer hits,
-not physical power. Cache state is available through read-only debug snapshots.
+not physical power. Primary requests include startup and verified host retries; only accepted next-bundle misses increment during ordinary execution. Preparation and loop-hit counts increment only on accepted issues. Cache state is available through read-only debug snapshots.
 
 ## Verification, ABI and rollout
 

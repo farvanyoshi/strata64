@@ -7,6 +7,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     input wire trap_resume,
     input wire trap_register_write,
     input wire trap_branch_write,
+    input wire trap_counter_write,output wire [63:0] debug_counter,
+    output wire counter_begin,output wire counted_taken,
     input wire [2:0] trap_branch_register,
     input wire [31:0] program_words,
     input wire prepared_ready,input wire prepared_token,
@@ -44,6 +46,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     wire issue_fire;
     reg [63:0] r [0:63];
     reg [63:0] breg [0:7];
+    reg [63:0] lc,counter_value;
+    reg counter_write;
     reg [1:0] bwrite_en;
     reg call_write;
     reg [63:0] local_words [0:LOCAL_BYTES/8-1];
@@ -127,6 +131,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     assign transfer_address=control_operation==OP_BR_CALL ?
         {32'b0,pc}+{60'b0,bundle_length}+{{46{control_word[17]}},control_word[17:0]} :
         breg[control_operation==OP_BR_REG ? control_word[14:12] : 3'b0];
+    assign debug_counter=lc;
+    assign counter_begin=issue_fire && (control_operation==OP_LC_SET || control_operation==OP_BR_CLOOP);
+    assign counted_taken=issue_fire && control_operation==OP_BR_CLOOP && lc!=0;
     assign preparation_address={32'b0,pc}+{60'b0,bundle_length}+preparation_displacement;
     assign preparation_register=control_word[14:12];
     assign preparation_request=issue_fire && control_operation==OP_BPREP;
@@ -142,7 +149,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     assign issue_ready=!halted && !fault && bubble_count==0;
     assign debug_value=debug_register==0 ? 64'b0 : r[debug_register];
     always @* begin
-        bwrite_en=0;call_write=0;branch_invalidate=0;
+        bwrite_en=0;call_write=0;branch_invalidate=0;counter_write=0;counter_value=lc;
         write_en=0; values[0]=0;values[1]=0;destinations[0]=0;destinations[1]=0;
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_load=0;memory_store=0;memory_active=0;product=0;
@@ -182,7 +189,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                         1:immediate={{30{packed_immediate[33]}},packed_immediate[33:0]};
                         default:immediate={{2{packed_immediate[61]}},packed_immediate};
                     endcase
-                    if(({w[30:28],w[23:18]}==OP_BGET || {w[30:28],w[23:18]}==OP_BSET || {w[30:28],w[23:18]}==OP_BR_CALL || {w[30:28],w[23:18]}==OP_BR_RET || {w[30:28],w[23:18]}==OP_BR_REG) && n_ext!=0)decode_fault=1;
+                    if(({w[30:28],w[23:18]}==OP_BGET || {w[30:28],w[23:18]}==OP_BSET || {w[30:28],w[23:18]}==OP_BR_CALL || {w[30:28],w[23:18]}==OP_BR_RET || {w[30:28],w[23:18]}==OP_BR_REG || {w[30:28],w[23:18]}==OP_LC_GET || {w[30:28],w[23:18]}==OP_LC_SET || {w[30:28],w[23:18]}==OP_BR_CLOOP) && n_ext!=0)decode_fault=1;
                     if({w[30:28],w[23:18]}==OP_BPREP && n_ext>1)decode_fault=1;
                     if(w[30:28]==0)begin
                         if(memory_lanes>=2)decode_fault=1;
@@ -217,6 +224,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                     OP_ADDI:value=a+immediate;
                     OP_MOV:value=a;
                     OP_MOVI:value=immediate;
+                    OP_LC_GET:begin if(ra!=0 || rb!=0)decode_fault=1;value=lc;end
                     OP_BGET:begin
                         if(ra>7 || rb!=0)decode_fault=1;
                         else value=breg[ra[2:0]];
@@ -292,6 +300,18 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                     if(!return_allowed)begin decode_fault=1;decoded_cause=2;end
                     next_pc=breg[0][31:0];duration=prepared_ready?1:3;
                 end
+                OP_LC_SET:begin
+                    if(w[27:24]!=0 || w[17:12]!=0 || w[5:0]!=0)decode_fault=1;
+                    counter_write=1;counter_value=w[11:6]==0?64'b0:r[w[11:6]];
+                end
+                OP_BR_CLOOP:begin
+                    if(w[27:24]!=0)decode_fault=1;
+                    if(lc!=0)begin
+                        next_pc=pc+{28'b0,bundle_length}+{{14{w[17]}},w[17:0]};
+                        counter_write=1;counter_value=lc-1;
+                        if(next_pc>pc || next_pc>=program_words)begin decode_fault=1;decoded_cause=2;end
+                    end
+                end
                 OP_BPREP:begin
                     if(w[27:24]!=0 || w[17:15]!=0)decode_fault=1;
                     if(preparation_address>={32'b0,program_words})begin decode_fault=1;decoded_cause=2;end
@@ -313,13 +333,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     integer i,stage;
     always @(posedge clk)begin
         if(reset)begin
-            pc<=0;cycle<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
+            pc<=0;cycle<=0;lc<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
             for(i=0;i<64;i=i+1)r[i]<=0;
             for(i=0;i<8;i=i+1)breg[i]<=0;
             for(i=0;i<2;i=i+1)begin load_valid[i]<=0;low_valid[i]<=0;high_valid[i]<=0;end
         end else begin
             if(fault && !pipeline_busy)begin
                 if(trap_register_write && trap_register!=0)r[trap_register]<=trap_value;
+                if(trap_counter_write)lc<=trap_value;
                 if(trap_branch_write)breg[trap_branch_register]<=trap_value;
                 if(trap_resume)begin fault<=0;bubble_count<=0;end
             end
@@ -352,6 +373,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                                 endcase
                             end
                         end
+                        if(counter_write)lc<=counter_value;
                         if(preparation_request)breg[preparation_register]<=preparation_address;
                         if(call_write)breg[0]<={32'b0,pc}+{60'b0,bundle_length};
                         predicates<=next_predicates;pc<=next_pc;cycle<=cycle+1;

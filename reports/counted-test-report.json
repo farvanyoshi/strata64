@@ -1,0 +1,294 @@
+{
+  "result": "pass",
+  "rtl_cases": 31,
+  "records": [
+    {
+      "case": "bottom-0",
+      "cycles": 6,
+      "fetch_counters": [
+        6,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "bottom-1",
+      "cycles": 8,
+      "fetch_counters": [
+        6,
+        0,
+        2
+      ]
+    },
+    {
+      "case": "bottom-2",
+      "cycles": 10,
+      "fetch_counters": [
+        6,
+        0,
+        4
+      ]
+    },
+    {
+      "case": "bottom-31",
+      "cycles": 68,
+      "fetch_counters": [
+        6,
+        0,
+        62
+      ]
+    },
+    {
+      "case": "maximum-counter",
+      "cycles": 8,
+      "fetch_counters": [
+        6,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "nested",
+      "cycles": 33,
+      "fetch_counters": [
+        13,
+        0,
+        20
+      ]
+    },
+    {
+      "case": "call-preserved",
+      "cycles": 47,
+      "fetch_counters": [
+        19,
+        0,
+        12
+      ]
+    },
+    {
+      "case": "prepared-in-loop",
+      "cycles": 60,
+      "fetch_counters": [
+        15,
+        1,
+        24
+      ]
+    },
+    {
+      "case": "size-2",
+      "cycles": 9,
+      "fetch_counters": [
+        5,
+        0,
+        4
+      ]
+    },
+    {
+      "case": "size-120",
+      "cycles": 363,
+      "fetch_counters": [
+        123,
+        0,
+        240
+      ]
+    },
+    {
+      "case": "size-127",
+      "cycles": 384,
+      "fetch_counters": [
+        130,
+        0,
+        254
+      ]
+    },
+    {
+      "case": "size-128",
+      "cycles": 387,
+      "fetch_counters": [
+        131,
+        0,
+        256
+      ]
+    },
+    {
+      "case": "size-129",
+      "cycles": 390,
+      "fetch_counters": [
+        134,
+        0,
+        256
+      ]
+    },
+    {
+      "case": "size-144",
+      "cycles": 435,
+      "fetch_counters": [
+        211,
+        0,
+        224
+      ]
+    },
+    {
+      "case": "size-240",
+      "cycles": 723,
+      "fetch_counters": [
+        691,
+        0,
+        32
+      ]
+    },
+    {
+      "case": "cross-bank-0",
+      "cycles": 15,
+      "fetch_counters": [
+        6,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-1",
+      "cycles": 16,
+      "fetch_counters": [
+        7,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-2",
+      "cycles": 17,
+      "fetch_counters": [
+        8,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-3",
+      "cycles": 18,
+      "fetch_counters": [
+        9,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-4",
+      "cycles": 19,
+      "fetch_counters": [
+        10,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-5",
+      "cycles": 20,
+      "fetch_counters": [
+        11,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-6",
+      "cycles": 21,
+      "fetch_counters": [
+        12,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-7",
+      "cycles": 22,
+      "fetch_counters": [
+        13,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-8",
+      "cycles": 23,
+      "fetch_counters": [
+        14,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-9",
+      "cycles": 24,
+      "fetch_counters": [
+        15,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-10",
+      "cycles": 25,
+      "fetch_counters": [
+        16,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-11",
+      "cycles": 26,
+      "fetch_counters": [
+        17,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-12",
+      "cycles": 27,
+      "fetch_counters": [
+        18,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-13",
+      "cycles": 28,
+      "fetch_counters": [
+        19,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-14",
+      "cycles": 29,
+      "fetch_counters": [
+        20,
+        0,
+        9
+      ]
+    },
+    {
+      "case": "cross-bank-15",
+      "cycles": 30,
+      "fetch_counters": [
+        21,
+        0,
+        9
+      ]
+    }
+  ],
+  "fault_cases": 6,
+  "checks": [
+    "all_scalar_and_branch_registers",
+    "preparation_tokens_ages_and_payload",
+    "all_local_memory",
+    "exact_issue_timing",
+    "independent_fetch_counters",
+    "fault_cancellation_drain_retry"
+  ]
+}

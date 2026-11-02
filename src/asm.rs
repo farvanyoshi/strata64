@@ -42,8 +42,8 @@ fn parse(s: &str) -> Result<(Inst, Option<String>)> {
         "rrr" | "rri" => 3,
         "cmp" => 4,
         "ri" | "rr" | "load" | "store" | "async" | "wait" | "check" | "bget" | "bset" | "call"
-        | "prep" => 2,
-        "branch" | "count" | "ret" | "bbranch" => 1,
+        | "prep" | "lcget" | "lcset" => 2,
+        "branch" | "count" | "ret" | "bbranch" | "loopbranch" => 1,
         _ => 0,
     };
     if a.len() != expected {
@@ -103,6 +103,18 @@ fn parse(s: &str) -> Result<(Inst, Option<String>)> {
             i.rd = reg(a[0], 'r', 63)?;
             label = Some(a[1].into());
         }
+        "lcget" => {
+            i.rd = reg(a[0], 'r', 63)?;
+            if a[1] != "LC" {
+                return Err("lc.get requires LC".into());
+            }
+        }
+        "lcset" => {
+            if a[0] != "LC" {
+                return Err("lc.set requires LC".into());
+            }
+            i.ra = reg(a[1], 'r', 63)?;
+        }
         "prep" => {
             i.rd = reg(a[0], 'b', 7)?;
             i.extended = true;
@@ -128,7 +140,7 @@ fn parse(s: &str) -> Result<(Inst, Option<String>)> {
                 return Err("native return requires b0".into());
             }
         }
-        "branch" => {
+        "branch" | "loopbranch" => {
             label = Some(a[0].into());
         }
         "count" => {
@@ -279,7 +291,7 @@ fn emit(src: &Source, relocatable: bool) -> Result<(Vec<u32>, Vec<Relocation>)> 
                                     RelocationKind::Prep40
                                 } else if i.op.format == "call" {
                                     RelocationKind::Call18
-                                } else if i.op.format == "branch" {
+                                } else if matches!(i.op.format, "branch" | "loopbranch") {
                                     RelocationKind::Branch18
                                 } else {
                                     RelocationKind::Check12
@@ -364,12 +376,14 @@ pub fn disassemble(words: &[u32]) -> Result<String> {
                 "async" => format!("t{} = [r{}]", i.rd, i.ra),
                 "wait" => format!("r{} = t{}", i.rd, i.ra),
                 "prep" => format!("b{} = L{}", i.rd, isa::target(&b, i)?),
+                "lcget" => format!("r{} = LC", i.rd),
+                "lcset" => format!("LC = r{}", i.ra),
                 "bbranch" => format!("b{}", i.rd),
                 "bget" => format!("r{} = b{}", i.rd, i.ra),
                 "bset" => format!("b{} = r{}", i.rd, i.ra),
                 "call" => format!("b0 = L{}", isa::target(&b, i)?),
                 "ret" => "b0".into(),
-                "branch" => format!("L{}", isa::target(&b, i)?),
+                "branch" | "loopbranch" => format!("L{}", isa::target(&b, i)?),
                 "check" => format!("r{}, L{}", i.rd, isa::target(&b, i)?),
                 "count" => i.imm.to_string(),
                 _ => String::new(),

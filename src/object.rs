@@ -112,7 +112,8 @@ impl Object {
             let (_, i) = sites
                 .get(&r.at)
                 .ok_or("relocation is not at an instruction")?;
-            if i.op.format != r.kind.format()
+            if (i.op.format != r.kind.format()
+                && !(r.kind == RelocationKind::Branch18 && i.op.format == "loopbranch"))
                 || i.imm != 0
                 || (r.kind == RelocationKind::Prep40 && !i.extended)
             {
@@ -127,8 +128,10 @@ impl Object {
             relocated.insert(r.at);
         }
         for (at, (b, i)) in sites {
-            if matches!(i.op.format, "branch" | "check" | "call" | "prep")
-                && !relocated.contains(&at)
+            if matches!(
+                i.op.format,
+                "branch" | "check" | "call" | "prep" | "loopbranch"
+            ) && !relocated.contains(&at)
                 && !starts.contains(&isa::target(b, i)?)
             {
                 return Err(format!(

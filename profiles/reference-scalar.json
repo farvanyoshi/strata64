@@ -7,7 +7,8 @@
     "speculation",
     "async",
     "native",
-    "prepared"
+    "prepared",
+    "counted"
   ],
   "slots": [
     2,
@@ -26,11 +27,13 @@
   "ssb_commit_cycles": 16,
   "default_external_latency": 20,
   "default_timed_wait_cycles": 600,
-  "semantics_revision": 5,
+  "semantics_revision": 6,
   "act_invalidation": "ordinary stores, buffered stores, and speculative-store commit publication",
   "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context",
   "branch_registers": 8,
   "native_transfer_cycles": 3,
   "prepared_target_cycles": 4,
-  "prepared_target_entries": 8
+  "prepared_target_entries": 8,
+  "loop_buffer_syllables": 128,
+  "loop_counter_bits": 64
 }

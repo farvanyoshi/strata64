@@ -44,7 +44,7 @@ fn cycle_three_four_five_and_nop_aging() {
         assert_eq!(m.fetch.preparation, 1);
         assert_eq!(
             m.fetch.primary,
-            if cost == 1 {
+            1 + if cost == 1 {
                 if age > 1 { 3 } else { 2 }
             } else if age > 1 {
                 4

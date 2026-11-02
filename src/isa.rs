@@ -62,6 +62,12 @@ impl Inst {
             return Err("operand out of range".into());
         }
         match self.op.format {
+            "lcget" if self.ra != 0 || self.rb != 0 => {
+                return Err("invalid lc.get reserved bits".into());
+            }
+            "lcset" if self.rd != 0 || self.rb != 0 => {
+                return Err("invalid lc.set reserved bits".into());
+            }
             "bget" if self.ra > 7 || self.rb != 0 => return Err("invalid bget operands".into()),
             "prep" if self.rd > 7 => return Err("invalid preparation register".into()),
             "bbranch" if self.rd > 7 || self.ra != 0 || self.rb != 0 => {
@@ -73,7 +79,11 @@ impl Inst {
             }
             _ => {}
         }
-        if matches!(self.op.format, "call" | "ret" | "prep") && self.qp != 0 {
+        if matches!(
+            self.op.format,
+            "call" | "ret" | "prep" | "lcset" | "loopbranch"
+        ) && self.qp != 0
+        {
             return Err("native transfers must be unguarded".into());
         }
         let mut w = (self.op.class as u32) << 28
@@ -104,7 +114,7 @@ impl Inst {
             if self.extended || !(-2048..2048).contains(&self.imm) {
                 ext.push(0x50000000 | ((self.imm as u64 >> 12) as u32 & 0x0fffffff));
             }
-        } else if matches!(self.op.format, "branch" | "call") {
+        } else if matches!(self.op.format, "branch" | "call" | "loopbranch") {
             if !(-(1 << 17)..(1 << 17)).contains(&self.imm) {
                 return Err("branch offset out of range".into());
             }
@@ -122,7 +132,7 @@ impl Inst {
     pub fn reads(&self) -> Vec<u8> {
         match self.op.format {
             "rrr" | "cmp" => vec![self.ra, self.rb],
-            "rri" | "rr" | "load" | "async" | "bset" => vec![self.ra],
+            "rri" | "rr" | "load" | "async" | "bset" | "lcset" => vec![self.ra],
             "store" => vec![self.ra, self.rd],
             "check" => vec![self.rd],
             _ => vec![],
@@ -131,7 +141,7 @@ impl Inst {
     pub fn writes(&self) -> Vec<u8> {
         if matches!(
             self.op.format,
-            "rrr" | "rri" | "rr" | "ri" | "load" | "wait" | "bget"
+            "rrr" | "rri" | "rr" | "ri" | "load" | "wait" | "bget" | "lcget"
         ) {
             vec![self.rd]
         } else {
@@ -152,6 +162,12 @@ impl Inst {
             "call" => vec![0],
             _ => vec![],
         }
+    }
+    pub fn counter_reads(&self) -> bool {
+        matches!(self.op.format, "lcget" | "loopbranch")
+    }
+    pub fn counter_writes(&self) -> bool {
+        matches!(self.op.format, "lcset" | "loopbranch")
     }
     pub fn predicates(&self) -> Vec<u8> {
         if self.op.format == "cmp" {
@@ -198,13 +214,16 @@ pub fn decode(words: &[u32]) -> Result<Vec<Bundle>> {
                 imm: sext((w & 63) as u64, 6),
                 extended: false,
             };
-            if matches!(o.format, "branch" | "call") {
+            if matches!(o.format, "branch" | "call" | "loopbranch") {
                 i.imm = sext((w & 0x3ffff) as u64, 18)
             }
             if matches!(o.format, "check" | "prep") {
                 i.imm = sext((w & 0xfff) as u64, 12)
             }
-            if matches!(o.format, "bget" | "bset" | "ret" | "bbranch" | "prep") {
+            if matches!(
+                o.format,
+                "bget" | "bset" | "ret" | "bbranch" | "prep" | "lcget" | "lcset" | "loopbranch"
+            ) {
                 i.encode()?;
             }
             if o.format == "call" && i.qp != 0 {

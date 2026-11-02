@@ -6,7 +6,7 @@
       "case": "age-1",
       "cycles": 6,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -15,7 +15,7 @@
       "case": "age-2",
       "cycles": 7,
       "fetch_counters": [
-        4,
+        5,
         1,
         0
       ]
@@ -24,7 +24,7 @@
       "case": "age-3",
       "cycles": 8,
       "fetch_counters": [
-        4,
+        5,
         1,
         0
       ]
@@ -33,7 +33,7 @@
       "case": "age-4",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -42,7 +42,7 @@
       "case": "age-5",
       "cycles": 8,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -51,7 +51,7 @@
       "case": "age-31",
       "cycles": 34,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -60,7 +60,7 @@
       "case": "age-4097",
       "cycles": 4100,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -69,7 +69,7 @@
       "case": "call-return",
       "cycles": 8,
       "fetch_counters": [
-        3,
+        4,
         2,
         0
       ]
@@ -78,7 +78,7 @@
       "case": "source-overwritten",
       "cycles": 10,
       "fetch_counters": [
-        4,
+        5,
         1,
         0
       ]
@@ -87,7 +87,7 @@
       "case": "duplicate",
       "cycles": 10,
       "fetch_counters": [
-        4,
+        5,
         2,
         0
       ]
@@ -96,7 +96,7 @@
       "case": "same-register",
       "cycles": 8,
       "fetch_counters": [
-        4,
+        5,
         2,
         0
       ]
@@ -105,7 +105,7 @@
       "case": "false-guard",
       "cycles": 5,
       "fetch_counters": [
-        4,
+        5,
         1,
         0
       ]
@@ -114,7 +114,7 @@
       "case": "coissue",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -123,7 +123,7 @@
       "case": "back-to-back",
       "cycles": 11,
       "fetch_counters": [
-        9,
+        10,
         8,
         0
       ]
@@ -132,7 +132,7 @@
       "case": "invalidate",
       "cycles": 10,
       "fetch_counters": [
-        5,
+        6,
         1,
         0
       ]
@@ -141,7 +141,7 @@
       "case": "bank-0",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -150,7 +150,7 @@
       "case": "bank-1",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -159,7 +159,7 @@
       "case": "bank-2",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -168,7 +168,7 @@
       "case": "bank-3",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -177,7 +177,7 @@
       "case": "bank-4",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -186,7 +186,7 @@
       "case": "bank-5",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -195,7 +195,7 @@
       "case": "bank-6",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -204,7 +204,7 @@
       "case": "bank-7",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -213,7 +213,7 @@
       "case": "bank-8",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -222,7 +222,7 @@
       "case": "bank-9",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -231,7 +231,7 @@
       "case": "bank-10",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -240,7 +240,7 @@
       "case": "bank-11",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -249,7 +249,7 @@
       "case": "bank-12",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -258,7 +258,7 @@
       "case": "bank-13",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -267,7 +267,7 @@
       "case": "bank-14",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
@@ -276,13 +276,13 @@
       "case": "bank-15",
       "cycles": 7,
       "fetch_counters": [
-        3,
+        4,
         1,
         0
       ]
     }
   ],
-  "fault_cases": 3,
+  "fault_cases": 6,
   "checks": [
     "all_scalar_and_branch_registers",
     "preparation_tokens_ages_and_payload",
