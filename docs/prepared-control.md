@@ -25,7 +25,7 @@ lc.get clears poison and poisoned lc.set faults. B10 br.cloop uses signed18,
 reads LC and, if nonzero, decrements and branches in one cycle. Otherwise it
 falls through in one cycle. lc.set/cloop are unguarded; cloop targets are
 backward or self bundle starts. LC starts at zero. Counter writes use a unified
-writeback reservation. Bundled faults cancel counter/preparation effects.
+writeback reservation. Bundled faults cancel counter/preparation effects. Simultaneous operation faults select the first in the existing M/I/F/X/B syllable order; a failed register transfer cannot replace an earlier data fault.
 For N iterations the compiler guards zero and loads N-1; the bottom branch
 counts remaining back-edges. Full PDF loop.set remains deferred.
 

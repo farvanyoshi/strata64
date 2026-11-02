@@ -319,7 +319,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                 OP_BR_REG:begin
                     if(w[17:15]!=0 || w[11:0]!=0)decode_fault=1;
                     if(active)begin
-                        if(!prepared_token || transfer_address>={32'b0,program_words})begin decode_fault=1;decoded_cause=2;end
+                        if(!prepared_token || transfer_address>={32'b0,program_words})begin
+                            if(!decode_fault)decoded_cause=2;decode_fault=1;
+                        end
                         next_pc=transfer_address[31:0];duration=prepared_ready?1:3;
                     end
                 end

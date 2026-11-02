@@ -282,7 +282,7 @@
       ]
     }
   ],
-  "fault_cases": 6,
+  "fault_cases": 8,
   "checks": [
     "all_scalar_and_branch_registers",
     "preparation_tokens_ages_and_payload",

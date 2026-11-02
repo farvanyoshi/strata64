@@ -64,23 +64,26 @@ if full:sys.exit(0)
 # Fault cancellation, drain ages, stopped host clocks and retry are compared to
 # a separately compiled probe that asserts both reference engines agree.
 cmd('rustc','--edition=2024','tests/support/control_fault_probe.rs','--extern','strata64=target/debug/libstrata64.rlib','-L','dependency=target/debug/deps','-o',str(work/'fault-probe'))
+cmd('iverilog','-g2012','-Irtl','-s','tb_scalar_core','-Ptb_scalar_core.TRAP_BRANCH=1','-Ptb_scalar_core.TRAP_REGISTER=1','-o',str(work/'core-branch-repair'),'rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv','rtl/tb_scalar_core.sv')
 for name,source,repair in [
  ('cancel','{ bprep b1 = done }\n{ movi r3 = -8 }\n{ ld.lsd r8 = [r3] ; bprep b2 = done }\n{ nop.n 2 }\n{ br.reg b1 }\ndone: { halt }',True),
  ('drain','{ movi r3 = -8 }\n{ mul r9 = r0, r0 ; bprep b1 = done }\n{ ld.lsd r8 = [r3] ; bprep b2 = done }\n{ nop.n 2 }\n{ br.reg b1 }\ndone: { halt }',True),
  ('loop-counter-cancel','{ movi r1 = 2 }\n{ lc.set LC = r1 }\nbody: { lc.get r5 = LC }\n{ movi r3 = -8 }\n{ ld.lsd r8 = [r3] ; lc.set LC = r0 }\n{ lc.set LC = r5 }\n{ br.cloop body }\n{ halt }',False),
  ('loop-branch-cancel','{ movi r1 = 2 }\n{ lc.set LC = r1 }\nbody: { movi r3 = -8 }\n{ nop.n 2 }\n{ ld.lsd r8 = [r3] ; br.cloop body }\n{ nop.n 2 }\n{ halt }',False),
  ('counter-repair','{ movi r1 = 2 }\n{ lc.set LC = r1 }\nbody: { movi r3 = -8 }\n{ ld.lsd r8 = [r3] }\n{ nop.n 2 }\n{ br.cloop body }\n{ halt }',True),
+ ('whitelist-ready','{ bprep b1 = forged }\n{ br.call b0 = f }\n{ halt }\nf: { bget r1 = b1 }\n{ bset b0 = r1 }\n{ br.ret b0 }\nforged: { halt }',False),
+ ('fault-priority','{ bprep b1 = target }\n{ movi r3 = -8 }\n{ ld.lsd r0 = [r3] ; br.reg b1 }\ntarget: { halt }',True),
  ('stopped','{ movi r3 = -8 }\n{ bprep b1 = done }\n{ ld.lsd r8 = [r3] ; bprep b2 = done }\n{ nop.n 2 }\n{ br.reg b1 }\ndone: { halt }',False),
 ]:
     (work/'fault.s').write_text(source)
     cmd('target/debug/strata','asm',str(work/'fault.s'),str(work/'fault.elf'),'--profile',profile)
     cmd('target/debug/strata','image',str(work/'fault.elf'),'build/core.hex','--profile',profile)
-    expected=cmd(str(work/'fault-probe'),str(work/'fault.s'),*(['3'] if repair else []),*(['lc'] if name=='counter-repair' else []))
-    rtl=cmd('vvp',str(work/'core'),'+native','+fault',*(['+repair'] if repair else []),*(['+repair_lc'] if name=='counter-repair' else []))
-    keys=['REG','BREG','MEM','PREP','PWORD','FETCHES','ISSUE','CYCLES','LC','LOOP','LWORD']+(['TRAP','CAUSE'] if repair else [])
+    expected=cmd(str(work/'fault-probe'),str(work/'fault.s'),*(['1' if name=='fault-priority' else '3'] if repair else []),*(['branch','retrap'] if name=='fault-priority' else []),*(['lc'] if name=='counter-repair' else []))
+    rtl=cmd('vvp',str(work/('core-branch-repair' if name=='fault-priority' else 'core')),'+native','+fault',*(['+repair'] if repair else []),*(['+repair_lc'] if name=='counter-repair' else []))
+    keys=['REG','BREG','MEM','PREP','PWORD','FETCHES','ISSUE','CYCLES','LC','LOOP','LWORD','FAULT_CONTEXT']+(['TRAP','CAUSE'] if repair else [])
     for key in keys:
         want=[l for l in expected.splitlines() if l.split()[0]==key];got=[l for l in rtl.splitlines() if l.split()[0]==key]
         assert want==got,(name,key,want,got)
 print('PASS: prepared bundle cancellation, pending-target drain and repair/retry match both engines and RTL')
 
-report=json.loads((root/('build/counted-full-test-report.json' if full else 'build/counted-test-report.json' if counted else 'build/prepared-test-report.json')).read_text());report['fault_cases']=6;report['checks']=['all_scalar_and_branch_registers','preparation_tokens_ages_and_payload','all_local_memory','exact_issue_timing','independent_fetch_counters','fault_cancellation_drain_retry'];(root/('build/counted-full-test-report.json' if full else 'build/counted-test-report.json' if counted else 'build/prepared-test-report.json')).write_text(json.dumps(report,indent=2)+'\n')
+report=json.loads((root/('build/counted-full-test-report.json' if full else 'build/counted-test-report.json' if counted else 'build/prepared-test-report.json')).read_text());report['fault_cases']=8;report['checks']=['all_scalar_and_branch_registers','preparation_tokens_ages_and_payload','all_local_memory','exact_issue_timing','independent_fetch_counters','fault_cancellation_drain_retry'];(root/('build/counted-full-test-report.json' if full else 'build/counted-test-report.json' if counted else 'build/prepared-test-report.json')).write_text(json.dumps(report,indent=2)+'\n')
