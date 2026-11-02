@@ -133,9 +133,16 @@ pub fn link(objects: &[Object], entry: Option<&str>) -> Result<Linked> {
                     r.at, r.symbol
                 ));
             }
-            let mask = (1u32 << bits) - 1;
-            let site = &mut words[bases[n] + r.at];
-            *site = (*site & !mask) | ((offset as u32) & mask);
+            if r.kind == crate::object::RelocationKind::Prep40 {
+                let at = bases[n] + r.at;
+                words[at] = (words[at] & !0xfff) | (offset as u32 & 0xfff);
+                words[at + 1] =
+                    (words[at + 1] & 0xf0000000) | ((offset as u64 >> 12) as u32 & 0x0fffffff);
+            } else {
+                let mask = (1u32 << bits) - 1;
+                let site = &mut words[bases[n] + r.at];
+                *site = (*site & !mask) | ((offset as u32) & mask);
+            }
         }
     }
     if let Some(entry) = entry {

@@ -99,7 +99,7 @@ pub(crate) fn structure(words: &[u32]) -> Result<Vec<Bundle>> {
             {
                 return Err(format!("{} must be in its own bundle", i.op.name));
             }
-            if matches!(i.op.format, "call" | "ret") && i.qp != 0 {
+            if matches!(i.op.format, "call" | "ret" | "prep") && i.qp != 0 {
                 return Err("native transfers must be unguarded".into());
             }
             for r in i.writes() {
@@ -136,7 +136,7 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
     let map: BTreeMap<_, _> = bundles.iter().enumerate().map(|(n, b)| (b.pc, n)).collect();
     for b in &bundles {
         for i in &b.insts {
-            if matches!(i.op.format, "branch" | "check" | "call")
+            if matches!(i.op.format, "branch" | "check" | "call" | "prep")
                 && !map.contains_key(&isa::target(b, i)?)
             {
                 return Err(format!(
@@ -168,6 +168,7 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
                 && !s.tags.iter().any(|t| *t);
         if (control.call_targets.contains(&b.pc)
             || control.continuations.contains(&b.pc)
+            || control.indirect_targets.contains(&b.pc)
             || matches!(b.insts[0].op.format, "call" | "ret"))
             && !quiet
         {
@@ -277,11 +278,14 @@ pub fn verify(words: &[u32]) -> Result<Vec<Bundle>> {
         if matches!(last.op.format, "branch" | "check" | "call") {
             succ.push(map[&isa::target(b, last)?]);
         }
+        if last.op.format == "bbranch" {
+            succ.extend(control.indirect_targets.iter().map(|pc| map[pc]));
+        }
         if last.op.format == "ret" {
             succ.extend(control.continuations.iter().map(|pc| map[pc]));
         }
         let falls = !matches!(last.op.name, "halt" | "br.call" | "br.ret")
-            && !(last.op.name == "br" && last.qp == 0);
+            && !(matches!(last.op.format, "branch" | "bbranch") && last.qp == 0);
         if falls {
             if n + 1 == bundles.len() {
                 return Err(err("reachable fallthrough beyond executable"));

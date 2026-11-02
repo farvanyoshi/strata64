@@ -40,6 +40,7 @@ struct Tag {
 }
 #[derive(Clone, Debug)]
 enum Effect {
+    Prepare(u8, usize, u64, [u32; 12], u8),
     Branch(u8, u64),
     Reg(u8, u64, bool),
     Pred(u8, bool, bool),
@@ -48,6 +49,13 @@ enum Effect {
     Alias(u8, usize, usize),
     Commit(Vec<(usize, Vec<u8>)>),
     Forget(u8),
+}
+#[derive(Clone, Debug)]
+struct Prepared {
+    target: usize,
+    ready: u64,
+    words: [u32; 12],
+    length: u8,
 }
 #[derive(Clone, Debug)]
 struct Pending {
@@ -69,6 +77,8 @@ pub struct Machine {
     pub memory_bytes: u64,
     pub fault: Option<crate::fault::Fault>,
     saved_program: Vec<u32>,
+    prepared: [Option<Prepared>; 8],
+    pub fetch: crate::control::FetchCounters,
     pending: Vec<Pending>,
     tags: [Option<Tag>; 16],
     act: Vec<Alias>,
@@ -93,6 +103,8 @@ impl Machine {
             memory_bytes: 0,
             fault: None,
             saved_program: vec![],
+            prepared: std::array::from_fn(|_| None),
+            fetch: Default::default(),
             pending: vec![],
             tags: std::array::from_fn(|_| None),
             act: vec![],
@@ -117,7 +129,18 @@ impl Machine {
         });
         for e in due {
             match e {
+                Effect::Prepare(r, target, ready, words, length) => {
+                    self.b[r as usize] = target as u64;
+                    self.prepared[r as usize] = Some(Prepared {
+                        target,
+                        ready,
+                        words,
+                        length,
+                    });
+                    writes.push((64 + r, target as u64, false));
+                }
                 Effect::Branch(r, v) => {
+                    self.prepared[r as usize] = None;
                     self.b[r as usize] = v;
                     writes.push((64 + r, v, false));
                 }
@@ -184,6 +207,7 @@ impl Machine {
             return Err("saved fault requires service and resume".into());
         }
         verify::verify(words)?;
+        self.prepared = std::array::from_fn(|_| None);
         self.saved_program = words.to_vec();
         self.drive(words, 0)
     }
@@ -233,8 +257,32 @@ impl Machine {
         if register > 7 {
             return Err("invalid branch register".into());
         }
+        self.prepared[register as usize] = None;
         self.b[register as usize] = value;
         Ok(())
+    }
+    pub fn prepared_snapshot(&self) -> [crate::control::PreparedSnapshot; 8] {
+        std::array::from_fn(|k| {
+            self.prepared[k]
+                .as_ref()
+                .map(|p| crate::control::PreparedSnapshot {
+                    target: Some(p.target),
+                    remaining: p.ready.saturating_sub(self.cycle).min(4) as u8,
+                    length: if self.cycle >= p.ready { p.length } else { 0 },
+                    words: if self.cycle >= p.ready {
+                        p.words
+                    } else {
+                        [0; 12]
+                    },
+                })
+                .unwrap_or_default()
+        })
+    }
+    fn ready_target(&self, target: usize) -> bool {
+        self.prepared
+            .iter()
+            .flatten()
+            .any(|p| p.target == target && self.cycle >= p.ready)
     }
     pub fn resume(&mut self, words: &[u32]) -> Result<()> {
         if words != self.saved_program {
@@ -291,6 +339,8 @@ impl Machine {
                 None
             };
             let mut duration = 1;
+            let mut fast_fetch = false;
+            let mut preparation = false;
             let mut effects = vec![];
             let mut tag_issue = vec![];
             let mut tag_wait = vec![];
@@ -552,10 +602,34 @@ impl Machine {
                         }
                         effect = Some(Effect::Branch(i.rd, a));
                     }
+                    "bprep" => {
+                        let target = isa::target(b, i)?;
+                        let tb = &bundles[map[&target]];
+                        let mut data = [0; 12];
+                        data[..tb.end - tb.pc].copy_from_slice(&words[tb.pc..tb.end]);
+                        effect = Some(Effect::Prepare(
+                            i.rd,
+                            target,
+                            self.cycle + 4,
+                            data,
+                            (tb.end - tb.pc) as u8,
+                        ));
+                        preparation = true;
+                    }
+                    "br.reg" => {
+                        let p = self.prepared[i.rd as usize]
+                            .as_ref()
+                            .filter(|p| p.target as u64 == self.b[i.rd as usize])
+                            .ok_or("invalid prepared branch target")?;
+                        next = Some(map[&p.target]);
+                        fast_fetch = self.cycle >= p.ready;
+                        duration = if fast_fetch { 1 } else { 3 };
+                    }
                     "br.call" => {
                         effect = Some(Effect::Branch(0, b.end as u64));
                         next = Some(map[&isa::target(b, i)?]);
-                        duration = 3;
+                        fast_fetch = self.ready_target(isa::target(b, i)?);
+                        duration = if fast_fetch { 1 } else { 3 };
                     }
                     "br.ret" => {
                         let target = usize::try_from(self.b[0])
@@ -563,7 +637,8 @@ impl Machine {
                             .filter(|pc| control.continuations.contains(pc))
                             .ok_or("invalid return target")?;
                         next = Some(map[&target]);
-                        duration = 3;
+                        fast_fetch = self.ready_target(target);
+                        duration = if fast_fetch { 1 } else { 3 };
                     }
                     "br" => {
                         next = Some(map[&isa::target(b, i)?]);
@@ -611,6 +686,8 @@ impl Machine {
             for t in tag_wait {
                 self.tags[t as usize] = None
             }
+            self.fetch.preparation += u64::from(preparation);
+            self.fetch.primary += u64::from(next.is_some() && !fast_fetch);
             self.pending.extend(effects);
             self.memory_bytes += bytes;
             self.issued += 1;

@@ -52,3 +52,5 @@ localparam [8:0] OP_CHK_S = 9'd259;
 localparam [8:0] OP_CHK_A = 9'd260;
 localparam [8:0] OP_BR_CALL = 9'd261;
 localparam [8:0] OP_BR_RET = 9'd262;
+localparam [8:0] OP_BPREP = 9'd263;
+localparam [8:0] OP_BR_REG = 9'd265;

@@ -52,3 +52,5 @@ chk.s 4 3 0 check speculation
 chk.a 4 4 0 check speculation
 br.call 4 5 1 call native
 br.ret 4 6 0 ret native
+bprep 4 7 1 prep prepared
+br.reg 4 9 0 bbranch prepared

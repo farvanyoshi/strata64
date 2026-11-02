@@ -1,5 +1,6 @@
 pub mod asm;
 pub mod compiler;
+pub mod control;
 pub mod elf;
 pub mod isa;
 pub mod linker;

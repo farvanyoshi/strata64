@@ -19,18 +19,21 @@ pub enum RelocationKind {
     Branch18 = 1,
     Check12 = 2,
     Call18 = 3,
+    Prep40 = 4,
 }
 impl RelocationKind {
     pub fn bits(self) -> u32 {
         match self {
             Self::Branch18 | Self::Call18 => 18,
             Self::Check12 => 12,
+            Self::Prep40 => 40,
         }
     }
     pub fn format(self) -> &'static str {
         match self {
             Self::Branch18 => "branch",
             Self::Call18 => "call",
+            Self::Prep40 => "prep",
             Self::Check12 => "check",
         }
     }
@@ -109,7 +112,10 @@ impl Object {
             let (_, i) = sites
                 .get(&r.at)
                 .ok_or("relocation is not at an instruction")?;
-            if i.op.format != r.kind.format() || i.imm != 0 {
+            if i.op.format != r.kind.format()
+                || i.imm != 0
+                || (r.kind == RelocationKind::Prep40 && !i.extended)
+            {
                 return Err(format!(
                     "relocation at {} has wrong opcode or nonzero placeholder",
                     r.at
@@ -121,7 +127,7 @@ impl Object {
             relocated.insert(r.at);
         }
         for (at, (b, i)) in sites {
-            if matches!(i.op.format, "branch" | "check" | "call")
+            if matches!(i.op.format, "branch" | "check" | "call" | "prep")
                 && !relocated.contains(&at)
                 && !starts.contains(&isa::target(b, i)?)
             {
@@ -338,6 +344,7 @@ impl Object {
                 1 => RelocationKind::Branch18,
                 2 => RelocationKind::Check12,
                 3 => RelocationKind::Call18,
+                4 => RelocationKind::Prep40,
                 _ => return Err("unsupported relocation type".into()),
             };
             let addend = u64_at(e, 16)? as i64;

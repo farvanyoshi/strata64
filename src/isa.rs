@@ -63,13 +63,17 @@ impl Inst {
         }
         match self.op.format {
             "bget" if self.ra > 7 || self.rb != 0 => return Err("invalid bget operands".into()),
+            "prep" if self.rd > 7 => return Err("invalid preparation register".into()),
+            "bbranch" if self.rd > 7 || self.ra != 0 || self.rb != 0 => {
+                return Err("invalid register branch operands".into());
+            }
             "bset" if self.rd > 7 || self.rb != 0 => return Err("invalid bset operands".into()),
             "ret" if self.rd != 0 || self.ra != 0 || self.rb != 0 => {
                 return Err("br.ret requires b0 and zero reserved bits".into());
             }
             _ => {}
         }
-        if matches!(self.op.format, "call" | "ret") && self.qp != 0 {
+        if matches!(self.op.format, "call" | "ret" | "prep") && self.qp != 0 {
             return Err("native transfers must be unguarded".into());
         }
         let mut w = (self.op.class as u32) << 28
@@ -91,6 +95,14 @@ impl Inst {
                 if !(-(1i64 << 33)..(1i64 << 33)).contains(&self.imm) {
                     ext.push(0x50000000 | ((self.imm as u64 >> 34) as u32 & 0x0fffffff));
                 }
+            }
+        } else if self.op.format == "prep" {
+            if !(-(1i64 << 39)..(1i64 << 39)).contains(&self.imm) {
+                return Err("preparation offset exceeds signed40".into());
+            }
+            w = (w & !0xfff) | (self.imm as u32 & 0xfff);
+            if self.extended || !(-2048..2048).contains(&self.imm) {
+                ext.push(0x50000000 | ((self.imm as u64 >> 12) as u32 & 0x0fffffff));
             }
         } else if matches!(self.op.format, "branch" | "call") {
             if !(-(1 << 17)..(1 << 17)).contains(&self.imm) {
@@ -130,12 +142,13 @@ impl Inst {
         match self.op.format {
             "bget" => vec![self.ra],
             "ret" => vec![0],
+            "bbranch" => vec![self.rd],
             _ => vec![],
         }
     }
     pub fn branch_writes(&self) -> Vec<u8> {
         match self.op.format {
-            "bset" => vec![self.rd],
+            "bset" | "prep" => vec![self.rd],
             "call" => vec![0],
             _ => vec![],
         }
@@ -188,29 +201,33 @@ pub fn decode(words: &[u32]) -> Result<Vec<Bundle>> {
             if matches!(o.format, "branch" | "call") {
                 i.imm = sext((w & 0x3ffff) as u64, 18)
             }
-            if o.format == "check" {
+            if matches!(o.format, "check" | "prep") {
                 i.imm = sext((w & 0xfff) as u64, 12)
             }
-            if matches!(o.format, "bget" | "bset" | "ret") {
+            if matches!(o.format, "bget" | "bset" | "ret" | "bbranch" | "prep") {
                 i.encode()?;
             }
             if o.format == "call" && i.qp != 0 {
                 return Err("native transfers must be unguarded".into());
             }
             let mut n = 0;
-            let mut value = (w & 63) as u64;
+            let base_bits = if o.format == "prep" { 12 } else { 6 };
+            let mut value = (w & ((1 << base_bits) - 1)) as u64;
             while !stop && words.get(pc).is_some_and(|x| (x >> 28) & 7 == 5) {
-                if !matches!(o.format, "rri" | "ri" | "count") || n == 2 {
+                if !matches!(o.format, "rri" | "ri" | "count" | "prep")
+                    || n == 2
+                    || (o.format == "prep" && n == 1)
+                {
                     return Err(format!("syllable {pc}: illegal extension"));
                 }
                 let x = words[pc];
                 pc += 1;
                 stop = x >> 31 != 0;
-                value |= ((x & 0x0fffffff) as u64) << (6 + n * 28);
+                value |= ((x & 0x0fffffff) as u64) << (base_bits + n * 28);
                 n += 1;
             }
             if n > 0 {
-                i.imm = sext(value, 6 + n * 28);
+                i.imm = sext(value, base_bits + n * 28);
                 i.extended = true;
             }
             insts.push(i);

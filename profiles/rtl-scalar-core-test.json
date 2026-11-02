@@ -37,7 +37,9 @@
     "bswap",
     "br",
     "nop.n",
-    "halt"
+    "halt",
+    "bprep",
+    "br.reg"
   ],
   "issue_slots": {
     "M": 2,
@@ -64,5 +66,7 @@
   "fault_service": "drain prior fixed-latency effects; host repair; retry saved PC without resetting context",
   "branch_registers": 8,
   "native_transfer_cycles": 3,
-  "return_bitmap_bytes": 128
+  "return_bitmap_bytes": 128,
+  "prepared_target_cycles": 4,
+  "prepared_target_entries": 8
 }

@@ -24,8 +24,18 @@ pub fn pack_for(words: &[u32], profile: Profile) -> Vec<u8> {
     let native = bundles
         .iter()
         .any(|b| b.insts.iter().any(|i| i.op.feature == "native"));
+    let extended = bundles
+        .iter()
+        .any(|b| b.insts.iter().any(|i| i.op.feature == "prepared"));
     let control = crate::program::ControlFlowMetadata::derive(&bundles).unwrap_or_default();
-    let code_offset = if native {
+    let code_offset = if extended {
+        (192 + 4
+            * (control.call_targets.len()
+                + control.continuations.len()
+                + control.preparation_targets.len()
+                + control.indirect_targets.len()))
+        .next_multiple_of(4096)
+    } else if native {
         (176 + 4 * (control.call_targets.len() + control.continuations.len()))
             .next_multiple_of(4096)
     } else {
@@ -64,6 +74,26 @@ pub fn pack_for(words: &[u32], profile: Profile) -> Vec<u8> {
             put32(&mut b, 176 + 4 * n, *pc as u32);
         }
     }
+    if extended {
+        b[120..128].copy_from_slice(b"STRATA03");
+        put64(&mut b, 152, 2);
+        put64(&mut b, 160, control.call_targets.len() as u64);
+        put64(&mut b, 168, control.continuations.len() as u64);
+        put64(&mut b, 176, control.preparation_targets.len() as u64);
+        put64(&mut b, 184, control.indirect_targets.len() as u64);
+        // Clear the old native layout before writing canonical extended tables.
+        b[192..code_offset].fill(0);
+        for (n, pc) in control
+            .call_targets
+            .iter()
+            .chain(control.continuations.iter())
+            .chain(control.preparation_targets.iter())
+            .chain(control.indirect_targets.iter())
+            .enumerate()
+        {
+            put32(&mut b, 192 + 4 * n, *pc as u32);
+        }
+    }
     put64(&mut b, 128, isa::fingerprint());
     put64(&mut b, 136, profile.id());
     if profile != Profile::Reference {
@@ -83,10 +113,13 @@ pub fn load(b: &[u8]) -> Result<crate::program::VerifiedProgram> {
 }
 pub fn inspect(b: &[u8]) -> Result<(Vec<u32>, Profile)> {
     if b.len() < 4096
-        || b.len() > 524288
+        || b.len() > 1048576
         || b.get(..7) != Some(b"\x7fELF\x02\x01\x01")
         || b.get(16..20) != Some(&[2, 0, 0x64, 0xff])
-        || !matches!(b.get(120..128), Some(b"STRATA01" | b"STRATA02"))
+        || !matches!(
+            b.get(120..128),
+            Some(b"STRATA01" | b"STRATA02" | b"STRATA03")
+        )
     {
         return Err("not a STRATA experimental ELF64 executable".into());
     }

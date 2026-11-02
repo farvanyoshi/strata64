@@ -10,7 +10,8 @@ pub enum Cause {
     Illegal = 6,
 }
 pub fn cause(reason: &str) -> Cause {
-    if reason.contains("invalid return target") {
+    if reason.contains("invalid return target") || reason.contains("invalid prepared branch target")
+    {
         Cause::Fetch
     } else if reason.contains("poison") {
         Cause::Poison

@@ -35,6 +35,7 @@ struct Transfer {
 }
 #[derive(Clone, Debug)]
 enum Change {
+    Preparation(u8, usize, u64, Vec<u32>),
     Branch(u8, u64),
     Register(u8, u64, bool),
     Predicates(u8, bool, bool),
@@ -63,6 +64,8 @@ pub struct Interpreter {
     pub memory_bytes: u64,
     pub fault: Option<crate::fault::Fault>,
     saved_program: Vec<u32>,
+    prepared: [Option<(usize, u64, Vec<u32>)>; 8],
+    pub fetch: crate::control::FetchCounters,
     ready_until: u64,
     pub issues: Vec<(u64, usize)>,
     options: Options,
@@ -161,6 +164,8 @@ impl Interpreter {
             memory_bytes: 0,
             fault: None,
             saved_program: vec![],
+            prepared: std::array::from_fn(|_| None),
+            fetch: Default::default(),
             ready_until: 0,
             issues: vec![],
             options,
@@ -200,6 +205,7 @@ impl Interpreter {
             return Err("saved fault requires service and resume".into());
         }
         verify::verify(words)?;
+        self.prepared = std::array::from_fn(|_| None);
         self.saved_program = words.to_vec();
         self.drive(words, 0)
     }
@@ -248,8 +254,30 @@ impl Interpreter {
         if register > 7 {
             return Err("invalid branch register".into());
         }
+        self.prepared[register as usize] = None;
         self.b[register as usize] = value;
         Ok(())
+    }
+    pub fn prepared_snapshot(&self) -> [crate::control::PreparedSnapshot; 8] {
+        std::array::from_fn(|k| {
+            let Some((target, ready, words)) = &self.prepared[k] else {
+                return Default::default();
+            };
+            let mut data = [0; 12];
+            if self.cycle >= *ready {
+                data[..words.len()].copy_from_slice(words);
+            }
+            crate::control::PreparedSnapshot {
+                target: Some(*target),
+                remaining: ready.saturating_sub(self.cycle).min(4) as u8,
+                length: if self.cycle >= *ready {
+                    words.len() as u8
+                } else {
+                    0
+                },
+                words: data,
+            }
+        })
     }
     pub fn resume(&mut self, words: &[u32]) -> Result<()> {
         if words != self.saved_program {
@@ -307,6 +335,8 @@ impl Interpreter {
             let mut accesses = Vec::new();
             let mut next = Some(block + 1);
             let mut duration = 1;
+            let mut fast_fetch = false;
+            let mut preparation = false;
             let mut memory_bytes = 0;
             let mut ready = self.cycle;
             for inst in &bundle.insts {
@@ -517,11 +547,37 @@ impl Interpreter {
                         changes.push(Change::Branch(inst.rd, a));
                         ready = ready.max(self.cycle + 1);
                     }
+                    "bprep" => {
+                        let pc = isa::target(bundle, inst)?;
+                        let dest = &program[indices[&pc]];
+                        changes.push(Change::Preparation(
+                            inst.rd,
+                            pc,
+                            self.cycle + 4,
+                            words[dest.pc..dest.end].to_vec(),
+                        ));
+                        ready = ready.max(self.cycle + 1);
+                        preparation = true;
+                    }
+                    "br.reg" => {
+                        let Some((pc, at, _)) = &self.prepared[inst.rd as usize] else {
+                            return Err("invalid prepared branch target".into());
+                        };
+                        if *pc as u64 != self.b[inst.rd as usize] {
+                            return Err("invalid prepared branch target".into());
+                        }
+                        next = Some(indices[pc]);
+                        fast_fetch = self.cycle >= *at;
+                        duration = if fast_fetch { 1 } else { 3 };
+                    }
                     "br.call" => {
                         changes.push(Change::Branch(0, bundle.end as u64));
                         ready = ready.max(self.cycle + 1);
                         next = Some(indices[&isa::target(bundle, inst)?]);
-                        duration = 3;
+                        fast_fetch = self.prepared.iter().flatten().any(|(pc, at, _)| {
+                            *pc == isa::target(bundle, inst).unwrap() && self.cycle >= *at
+                        });
+                        duration = if fast_fetch { 1 } else { 3 };
                     }
                     "br.ret" => {
                         if self.b[0] > usize::MAX as u64
@@ -530,7 +586,12 @@ impl Interpreter {
                             return Err("invalid return target".into());
                         }
                         next = Some(indices[&(self.b[0] as usize)]);
-                        duration = 3;
+                        fast_fetch = self
+                            .prepared
+                            .iter()
+                            .flatten()
+                            .any(|(pc, at, _)| *pc as u64 == self.b[0] && self.cycle >= *at);
+                        duration = if fast_fetch { 1 } else { 3 };
                     }
                     "br" | "chk.s" | "chk.a" => {
                         let taken = match inst.op.name {
@@ -567,7 +628,14 @@ impl Interpreter {
             self.ready_until = self.ready_until.max(ready);
             for change in changes {
                 match change {
-                    Change::Branch(register, value) => self.b[register as usize] = value,
+                    Change::Preparation(register, pc, at, data) => {
+                        self.b[register as usize] = pc as u64;
+                        self.prepared[register as usize] = Some((pc, at, data));
+                    }
+                    Change::Branch(register, value) => {
+                        self.prepared[register as usize] = None;
+                        self.b[register as usize] = value;
+                    }
                     Change::Register(register, value, poison) if register != 0 => {
                         self.r[register as usize] = value;
                         self.poison[register as usize] = poison;
@@ -607,6 +675,8 @@ impl Interpreter {
                     }
                 }
             }
+            self.fetch.preparation += u64::from(preparation);
+            self.fetch.primary += u64::from(next.is_some() && !fast_fetch);
             self.cycle = end;
             self.issued += 1;
             self.operations += bundle.insts.len() as u64;
