@@ -1,6 +1,6 @@
 # STRATA-64 experimental implementation
 
-Version 0.11 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.12 provides a working scalar software platform and a fetched scalar RTL core. **The complete ISA, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## What works
 
@@ -12,6 +12,18 @@ Version 0.11 provides a working scalar software platform and a fetched scalar RT
 - A fetched **2M/2I/1B scalar core** with synchronous banked instruction SRAM, local memory, 3-/4-cycle multiply pipelines, predicates, precise host-serviced faults, prepared target buffers and a tagged counted-loop buffer. The earlier host-fed integer issue engine remains a separate profile.
 - Target-bound executables and verified hexadecimal loader images with manifest files.
 - Architectural tests, independent integer oracles, RTL differential traces and reproducible synthesis scripts.
+
+## Loop exit lowering in v0.12
+
+Typed compilation now defaults to `--loop-exits split`, retaining `staged` for
+v0.11 comparisons. Eligible counted loops copy final exit-PHI values only on
+exit. All three allocators reduce cycles and local traffic on the designated
+fixtures, with unchanged frame sizes. Baseline/prepared-only code and loops
+without exit PHIs retain identical executable bytes. ABI, allocator and ISA/RTL
+contracts are unchanged; existing v0.11 binaries remain compatible.
+
+See [loop exit lowering](docs/loop-exits.md) and
+[measured staged/split comparisons](reports/loop-exits-summary.md).
 
 ## Control flow in v0.11
 

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.12.0 — 2026-11-02
+
+- Split final counted-loop exits from back-edges so exit-PHI copies occur only on exit and final header transfers are skipped.
+- Retain `--loop-exits staged|split` in typed commands and standalone emission; default to split after conformance/full-suite gates. No-exit-PHI loops retain staged lowering.
+- Compare all allocators, native/nested/recursive calls, PHI cycles, pressure, borrowed objects and division/remainder loops across independent models and fetched RTL.
+- Keep baseline/prepared-only executable bytes, ABI defaults, frame sizes, ISA/profile fingerprints and RTL unchanged. Publish measured improvements and residual regressions.
+
 ## 0.11.0 — 2026-11-02
 
 - Add prepared branch/call/return timing, eight actual target buffers, independent synchronous preparation read paths and precise preparation faults.

@@ -1,4 +1,4 @@
-# Implementation status — version 0.11
+# Implementation status — version 0.12
 
 **The complete platform remains unfinished.** The scalar foundation includes independent evaluators, fetched RTL, checked calls, canonical code objects and separate C/Rust/IR translation units. No full-ISA or FPGA-board completion gate is claimed.
 
@@ -13,6 +13,18 @@
 | RTL | Fetched 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels from C/Rust on software and fetched RTL; memory/speculation/async examples; independent integer oracles and mathematical §14 audit | Encoded vector dot product/matrix multiply, real parsing/crypto/DMA workloads, throughput/power measurements |
+
+## Loop exit lowering completed (0.12)
+
+The split final-exit path avoids repeated exit-PHI capture and final header
+updates. The final 31-stage suite passes, with 83 Rust tests, 1,968 staged/split
+oracle checks, 90 compiled RTL positives, 12 callee repairs and 15 option rejections. Both strategies remain selectable, with split the typed/backend default.
+Tests compare every allocator, zero/one/many trips, PHI cycles, pressure, nested
+and recursive calls, borrowed objects and division/remainder scratch use.
+Baseline/prepared-only and no-exit-PHI binaries remain unchanged; frames do not
+grow. The ISA, machine profiles and RTL remain unchanged. Measured results,
+including remaining regressions against the non-counted baseline, are in
+[loop-exits-summary.md](reports/loop-exits-summary.md).
 
 ## Control-flow gates completed (0.11)
 

@@ -1,4 +1,4 @@
-# Prepared control and counted-loop compilation (v0.11)
+# Prepared control and counted-loop compilation (v0.12)
 
 The typed LLVM backend supports four control-flow strategies. `all` is the
 default after the software/RTL and full regression gates. Call ABI and register
@@ -38,9 +38,12 @@ of remaining back-edges only on the entered path.
 Trip-count uses participate in allocation even when they exist only for emitted
 control operations. A value computed outside its setup block cannot receive an
 unpreserved block-local home. Source induction updates and observable effects
-remain in order. The latch captures exit-PHI inputs before header-PHI inputs,
-applies header transfers, executes `br.cloop`, then applies captured exit inputs
-on fallthrough. Each PHI has separate staging storage.
+remain in order. The v0.11 staged option captures exit inputs before header inputs and retains
+full staging. The v0.12 default separates final exits from back-edges, so exit
+values are copied once before any final header changes; nonfinal iterations
+apply parallel header transfers and execute `br.cloop`. Loops without exit PHIs
+retain staged lowering. Each selected edge retains capture-before-apply semantics.
+See loop-exits.md for `--loop-exits staged|split`.
 
 LC is caller-clobbered. A loop with a real call or an accelerated child receives
 a private eight-byte preservation slot in the checked frame. Parent LC is saved

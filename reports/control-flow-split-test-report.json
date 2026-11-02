@@ -1,0 +1,4863 @@
+{
+  "loop_exits": "split",
+  "result": "pass",
+  "oracle_comparisons": 984,
+  "rtl_cases": 45,
+  "compiler_fault_cases": 6,
+  "records": [
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1941,
+      "code_bytes": 1532,
+      "code_sha256": "dddcbcc1c174c6732e231950967e538d3e0a1607053eae0f18426cd1bf79ea4b",
+      "frame_bytes": 288,
+      "spills": 28,
+      "data_bytes": 3712,
+      "compile_seconds": 0.11037,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 466,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 351
+      },
+      "reference_slot_utilization": 0.10001287995878413,
+      "implemented_slot_utilization": 0.16002060793405462,
+      "fetch_counters": [
+        1554,
+        0,
+        0
+      ],
+      "rtl_cycles": 1942,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1861,
+      "code_bytes": 1604,
+      "code_sha256": "f8fabd3ad3d79b31580125b6b8cc4754324f8ae01d62112387e684f69d8b9ad2",
+      "frame_bytes": 288,
+      "spills": 28,
+      "data_bytes": 3712,
+      "compile_seconds": 0.10915,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 466,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 393
+      },
+      "reference_slot_utilization": 0.1071332616872649,
+      "implemented_slot_utilization": 0.17141321869962386,
+      "fetch_counters": [
+        1514,
+        42,
+        0
+      ],
+      "rtl_cycles": 1862,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1541,
+      "code_bytes": 1548,
+      "code_sha256": "d2d74887999970b8b96e7944914c3f20f5eff4e700c02f3de1d53421b27a551f",
+      "frame_bytes": 320,
+      "spills": 31,
+      "data_bytes": 3184,
+      "compile_seconds": 0.09743,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 400,
+        "I": 574,
+        "F": 0,
+        "X": 0,
+        "B": 295
+      },
+      "reference_slot_utilization": 0.10293640493186243,
+      "implemented_slot_utilization": 0.1646982478909799,
+      "fetch_counters": [
+        292,
+        0,
+        978
+      ],
+      "rtl_cycles": 1542,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1529,
+      "code_bytes": 1604,
+      "code_sha256": "09a7369a2ad628458351dddfe6151c54bc401b5b2f254182a5555345f2f54197",
+      "frame_bytes": 320,
+      "spills": 31,
+      "data_bytes": 3184,
+      "compile_seconds": 0.11514,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 400,
+        "I": 574,
+        "F": 0,
+        "X": 0,
+        "B": 310
+      },
+      "reference_slot_utilization": 0.10497056899934598,
+      "implemented_slot_utilization": 0.16795291039895358,
+      "fetch_counters": [
+        286,
+        15,
+        978
+      ],
+      "rtl_cycles": 1530,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1625,
+      "code_bytes": 1212,
+      "code_sha256": "3b38c99c233759e61563a5f5bac461a1d05db361f99c8983221cd5557447291a",
+      "frame_bytes": 160,
+      "spills": 12,
+      "data_bytes": 2448,
+      "compile_seconds": 0.10346,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 308,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 272
+      },
+      "reference_slot_utilization": 0.10123076923076924,
+      "implemented_slot_utilization": 0.16196923076923078,
+      "fetch_counters": [
+        1317,
+        0,
+        0
+      ],
+      "rtl_cycles": 1626,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1545,
+      "code_bytes": 1284,
+      "code_sha256": "7cb618b8fd59c4a907e54642b45c53be631a71e09cd4d30ff33dc38440f08f77",
+      "frame_bytes": 160,
+      "spills": 12,
+      "data_bytes": 2448,
+      "compile_seconds": 0.10169,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 308,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 314
+      },
+      "reference_slot_utilization": 0.1098705501618123,
+      "implemented_slot_utilization": 0.17579288025889966,
+      "fetch_counters": [
+        1277,
+        42,
+        0
+      ],
+      "rtl_cycles": 1546,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1297,
+      "code_bytes": 1228,
+      "code_sha256": "fe5561fd59653d5d4a6bb363d9448ec2b7e61f813c24094abdd76e98d55bd54a",
+      "frame_bytes": 160,
+      "spills": 13,
+      "data_bytes": 2208,
+      "compile_seconds": 0.09524,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 278,
+        "I": 574,
+        "F": 0,
+        "X": 0,
+        "B": 234
+      },
+      "reference_slot_utilization": 0.10466461063993832,
+      "implemented_slot_utilization": 0.16746337702390132,
+      "fetch_counters": [
+        244,
+        0,
+        843
+      ],
+      "rtl_cycles": 1298,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 1285,
+      "code_bytes": 1284,
+      "code_sha256": "71e355beb91cac3a999d84c84fbefb4d1694e9ee161e1e709a2c19f464be5235",
+      "frame_bytes": 160,
+      "spills": 13,
+      "data_bytes": 2208,
+      "compile_seconds": 0.11828,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 278,
+        "I": 574,
+        "F": 0,
+        "X": 0,
+        "B": 249
+      },
+      "reference_slot_utilization": 0.10710116731517509,
+      "implemented_slot_utilization": 0.17136186770428016,
+      "fetch_counters": [
+        238,
+        15,
+        843
+      ],
+      "rtl_cycles": 1286,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 1091,
+      "code_bytes": 780,
+      "code_sha256": "653363a442d4964a0081c8ff85e080f09141eea898f877504cbe3837adbc4f8b",
+      "frame_bytes": 64,
+      "spills": 0,
+      "data_bytes": 672,
+      "compile_seconds": 0.10673,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 86,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 116
+      },
+      "reference_slot_utilization": 0.10747021081576535,
+      "implemented_slot_utilization": 0.17195233730522458,
+      "fetch_counters": [
+        939,
+        0,
+        0
+      ],
+      "rtl_cycles": 1092,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 1011,
+      "code_bytes": 852,
+      "code_sha256": "76f313d11ee87cd6450a82d6d54f2bedbfe7f9e4cf53ceb66bdf89e29364b83d",
+      "frame_bytes": 64,
+      "spills": 0,
+      "data_bytes": 672,
+      "compile_seconds": 0.10144,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 86,
+        "I": 736,
+        "F": 0,
+        "X": 0,
+        "B": 158
+      },
+      "reference_slot_utilization": 0.1211671612265084,
+      "implemented_slot_utilization": 0.19386745796241345,
+      "fetch_counters": [
+        899,
+        42,
+        0
+      ],
+      "rtl_cycles": 1012,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 869,
+      "code_bytes": 808,
+      "code_sha256": "4435db6e1b74cdded8d95a54117ed71e5ed90a047d3233d8a481f60c2658e4c4",
+      "frame_bytes": 64,
+      "spills": 0,
+      "data_bytes": 704,
+      "compile_seconds": 0.12567,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 90,
+        "I": 574,
+        "F": 0,
+        "X": 0,
+        "B": 114
+      },
+      "reference_slot_utilization": 0.1119102416570771,
+      "implemented_slot_utilization": 0.17905638665132337,
+      "fetch_counters": [
+        182,
+        0,
+        597
+      ],
+      "rtl_cycles": 870,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "memory",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 857,
+      "code_bytes": 864,
+      "code_sha256": "750bad1ae39ff6d0d191e83e13b0ba8c19cf4df1b7fd5a0aec6b1bf6cbebf553",
+      "frame_bytes": 64,
+      "spills": 0,
+      "data_bytes": 704,
+      "compile_seconds": 0.12244,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 90,
+        "I": 574,
+        "F": 0,
+        "X": 0,
+        "B": 129
+      },
+      "reference_slot_utilization": 0.11566511085180864,
+      "implemented_slot_utilization": 0.18506417736289382,
+      "fetch_counters": [
+        176,
+        15,
+        597
+      ],
+      "rtl_cycles": 858,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 3400,
+      "code_bytes": 1884,
+      "code_sha256": "4a6205917d91c14a3a7ac23aa8debcb962e385b94071d1ff5ddfb68b2491a980",
+      "frame_bytes": 288,
+      "spills": 25,
+      "data_bytes": 6136,
+      "compile_seconds": 0.1378,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 767,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 598
+      },
+      "reference_slot_utilization": 0.10011029411764706,
+      "implemented_slot_utilization": 0.16017647058823528
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 3212,
+      "code_bytes": 2028,
+      "code_sha256": "223ffbc1477720a7260e28ce0c89037a474569958ab267f63a8137b8569103b4",
+      "frame_bytes": 288,
+      "spills": 25,
+      "data_bytes": 6136,
+      "compile_seconds": 0.14314,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 767,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 708
+      },
+      "reference_slot_utilization": 0.11025062266500622,
+      "implemented_slot_utilization": 0.17640099626400996
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 3193,
+      "code_bytes": 2016,
+      "code_sha256": "a52c9591ee5a358edb3c6815d29228536b322a1d1bfa41815eb6bc4f34b1240f",
+      "frame_bytes": 384,
+      "spills": 30,
+      "data_bytes": 6016,
+      "compile_seconds": 0.11732,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 752,
+        "I": 1212,
+        "F": 0,
+        "X": 0,
+        "B": 608
+      },
+      "reference_slot_utilization": 0.10068900720325713,
+      "implemented_slot_utilization": 0.1611024115252114
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 3069,
+      "code_bytes": 2144,
+      "code_sha256": "6d572c496a3c73089e0c7a0fa5fabbbd3417d82782e7b3853dc8dd6b105e56f0",
+      "frame_bytes": 384,
+      "spills": 30,
+      "data_bytes": 6016,
+      "compile_seconds": 0.14126,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 752,
+        "I": 1212,
+        "F": 0,
+        "X": 0,
+        "B": 684
+      },
+      "reference_slot_utilization": 0.10785272075594657,
+      "implemented_slot_utilization": 0.1725643532095145,
+      "fetch_counters": [
+        2061,
+        76,
+        450
+      ],
+      "rtl_cycles": 3070,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 2976,
+      "code_bytes": 1704,
+      "code_sha256": "77d7c8c58525e1caa7aed002c9fafb9dc7b6c93d19705e3d437b3e836ec76aea",
+      "frame_bytes": 224,
+      "spills": 16,
+      "data_bytes": 4440,
+      "compile_seconds": 0.11981,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 555,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 492
+      },
+      "reference_slot_utilization": 0.10101646505376344,
+      "implemented_slot_utilization": 0.1616263440860215
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 2788,
+      "code_bytes": 1848,
+      "code_sha256": "262485724cfedb7f84be8bb5365ea58803dc6772d0be3a499d5a1dc936232693",
+      "frame_bytes": 224,
+      "spills": 16,
+      "data_bytes": 4440,
+      "compile_seconds": 0.1375,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 555,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 602
+      },
+      "reference_slot_utilization": 0.11276004304160689,
+      "implemented_slot_utilization": 0.18041606886657102
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 2861,
+      "code_bytes": 1856,
+      "code_sha256": "4e9dbb6541a240643506cb313b11aac22ae14412a513aeb0727c2f0bce9a9edb",
+      "frame_bytes": 288,
+      "spills": 19,
+      "data_bytes": 4688,
+      "compile_seconds": 0.12962,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 586,
+        "I": 1212,
+        "F": 0,
+        "X": 0,
+        "B": 525
+      },
+      "reference_slot_utilization": 0.10149423278573926,
+      "implemented_slot_utilization": 0.1623907724571828
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 2737,
+      "code_bytes": 1984,
+      "code_sha256": "9c2daa50f0c13180e99760f3648f74afb4a525892900d5ede223c954b9c48eb3",
+      "frame_bytes": 288,
+      "spills": 19,
+      "data_bytes": 4688,
+      "compile_seconds": 0.13896,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 586,
+        "I": 1212,
+        "F": 0,
+        "X": 0,
+        "B": 601
+      },
+      "reference_slot_utilization": 0.10956339057362076,
+      "implemented_slot_utilization": 0.1753014249177932,
+      "fetch_counters": [
+        1847,
+        76,
+        415
+      ],
+      "rtl_cycles": 2738,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 2324,
+      "code_bytes": 1356,
+      "code_sha256": "e0366dcd0e9aae85e5db0fec59c382d655e2a3f7780726814ceb364dedaa7875",
+      "frame_bytes": 160,
+      "spills": 6,
+      "data_bytes": 2200,
+      "compile_seconds": 0.11806,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 275,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 306
+      },
+      "reference_slot_utilization": 0.1042921686746988,
+      "implemented_slot_utilization": 0.16686746987951806
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 2136,
+      "code_bytes": 1500,
+      "code_sha256": "9e9074c83207ee2e64c778c7821d2c844ff7b72aaad020a0c75801c773679590",
+      "frame_bytes": 160,
+      "spills": 6,
+      "data_bytes": 2200,
+      "compile_seconds": 0.12608,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 275,
+        "I": 1358,
+        "F": 0,
+        "X": 0,
+        "B": 416
+      },
+      "reference_slot_utilization": 0.11990870786516854,
+      "implemented_slot_utilization": 0.19185393258426967
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 2283,
+      "code_bytes": 1504,
+      "code_sha256": "88d2e5faf1b9ecaf87379f2d0927bc4b6b42d2df50cefc36445f25e7da60b84b",
+      "frame_bytes": 192,
+      "spills": 7,
+      "data_bytes": 2576,
+      "compile_seconds": 0.11503,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 322,
+        "I": 1212,
+        "F": 0,
+        "X": 0,
+        "B": 368
+      },
+      "reference_slot_utilization": 0.10413929040735874,
+      "implemented_slot_utilization": 0.16662286465177398
+    },
+    {
+      "case": "nested_calls",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        3,
+        4
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 2159,
+      "code_bytes": 1632,
+      "code_sha256": "513019ea3cd798361bdf18a7efe5fb6778e17e78df0939013eabbfdd3e818cf8",
+      "frame_bytes": 192,
+      "spills": 7,
+      "data_bytes": 2576,
+      "compile_seconds": 0.12393,
+      "counted_loops": 3,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 322,
+        "I": 1212,
+        "F": 0,
+        "X": 0,
+        "B": 444
+      },
+      "reference_slot_utilization": 0.11452061139416396,
+      "implemented_slot_utilization": 0.18323297823066234,
+      "fetch_counters": [
+        1431,
+        76,
+        410
+      ],
+      "rtl_cycles": 2160,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1278,
+      "code_bytes": 1232,
+      "code_sha256": "59272ef3505865e5f71553bbec0d9bdf8ef3babee7eb4f500d3fb778a8a0ab10",
+      "frame_bytes": 224,
+      "spills": 18,
+      "data_bytes": 2352,
+      "compile_seconds": 0.11384,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 294,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 218
+      },
+      "reference_slot_utilization": 0.10093896713615023,
+      "implemented_slot_utilization": 0.16150234741784036
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1206,
+      "code_bytes": 1344,
+      "code_sha256": "10afec734207b5bed0574241a4aee9263509385dfea2d5b86f6b88fc8e27502a",
+      "frame_bytes": 224,
+      "spills": 18,
+      "data_bytes": 2352,
+      "compile_seconds": 0.12366,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 294,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 263
+      },
+      "reference_slot_utilization": 0.11162935323383084,
+      "implemented_slot_utilization": 0.17860696517412936
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1296,
+      "code_bytes": 1308,
+      "code_sha256": "968741572d721520d759688a042f02016a93fa4fa8404dfb293a79fde3ed8bbc",
+      "frame_bytes": 256,
+      "spills": 20,
+      "data_bytes": 2424,
+      "compile_seconds": 0.11316,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 303,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 230
+      },
+      "reference_slot_utilization": 0.10127314814814815,
+      "implemented_slot_utilization": 0.16203703703703703
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1224,
+      "code_bytes": 1420,
+      "code_sha256": "881e206c6428e2c44c125bdac4352c7596b14b089da6dacd275cb3128c74b294",
+      "frame_bytes": 256,
+      "spills": 20,
+      "data_bytes": 2424,
+      "compile_seconds": 0.12161,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 303,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 275
+      },
+      "reference_slot_utilization": 0.11182598039215687,
+      "implemented_slot_utilization": 0.17892156862745098,
+      "fetch_counters": [
+        892,
+        45,
+        123
+      ],
+      "rtl_cycles": 1225,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1106,
+      "code_bytes": 1068,
+      "code_sha256": "730a87c8774171ae5a763f5abc4cff6fd78472c0d0edd6928708240b33664f5e",
+      "frame_bytes": 160,
+      "spills": 10,
+      "data_bytes": 1664,
+      "compile_seconds": 0.10687,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 175
+      },
+      "reference_slot_utilization": 0.10205696202531646,
+      "implemented_slot_utilization": 0.16329113924050634
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1034,
+      "code_bytes": 1180,
+      "code_sha256": "f1a1f29bf499faa90618f8e642f0928e4badf23681736425e733f2a8fcd50dd4",
+      "frame_bytes": 160,
+      "spills": 10,
+      "data_bytes": 1664,
+      "compile_seconds": 0.11397,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 220
+      },
+      "reference_slot_utilization": 0.11460348162475822,
+      "implemented_slot_utilization": 0.18336557059961314
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1136,
+      "code_bytes": 1144,
+      "code_sha256": "cc740cc07d890651231647b9eae65152cf315a60f05cd6a80d83ea92cf1edbed",
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1784,
+      "compile_seconds": 0.10329,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 223,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 190
+      },
+      "reference_slot_utilization": 0.10233274647887323,
+      "implemented_slot_utilization": 0.1637323943661972
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 1064,
+      "code_bytes": 1256,
+      "code_sha256": "0d71e59966d6f4998ea70edfb1b65b1222431b2c8efba8af468e438422050a6e",
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1784,
+      "compile_seconds": 0.12956,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 223,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 235
+      },
+      "reference_slot_utilization": 0.11454417293233082,
+      "implemented_slot_utilization": 0.18327067669172933,
+      "fetch_counters": [
+        813,
+        45,
+        82
+      ],
+      "rtl_cycles": 1065,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 976,
+      "code_bytes": 916,
+      "code_sha256": "e085081332c9f84834c38148e7e4063b3f3457416f0a078b196bb9566377a239",
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 1168,
+      "compile_seconds": 0.10267,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 146,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 141
+      },
+      "reference_slot_utilization": 0.10335553278688525,
+      "implemented_slot_utilization": 0.1653688524590164
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 906,
+      "code_bytes": 1012,
+      "code_sha256": "f0ae7de353d4012250b974329a4bf2884c556bb744863ca219a1491077764ff8",
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 1168,
+      "compile_seconds": 0.11486,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 146,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 184
+      },
+      "reference_slot_utilization": 0.11727373068432671,
+      "implemented_slot_utilization": 0.18763796909492272
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 1012,
+      "code_bytes": 984,
+      "code_sha256": "b12f2b5c1919c2ba0563a805b84aad9b684691bf6ea2fb44f2210fa353b7c3a9",
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 1288,
+      "compile_seconds": 0.10375,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 161,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10338438735177866,
+      "implemented_slot_utilization": 0.16541501976284584
+    },
+    {
+      "case": "recursive",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 942,
+      "code_bytes": 1080,
+      "code_sha256": "a7a33504886f220b0509b1918fe5c6abe3362e44925a58265ee26e6594828718",
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 1288,
+      "compile_seconds": 0.121,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 161,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 202
+      },
+      "reference_slot_utilization": 0.11677282377919321,
+      "implemented_slot_utilization": 0.18683651804670912,
+      "fetch_counters": [
+        725,
+        43,
+        78
+      ],
+      "rtl_cycles": 943,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1285,
+      "code_bytes": 1456,
+      "code_sha256": "3e2f261bcf780435f25cfd47484cd9c2b06daa350532ae3ac327d56d089eecc3",
+      "frame_bytes": 288,
+      "spills": 24,
+      "data_bytes": 2344,
+      "compile_seconds": 0.10151,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 293,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 234
+      },
+      "reference_slot_utilization": 0.0995136186770428,
+      "implemented_slot_utilization": 0.1592217898832685
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1221,
+      "code_bytes": 1536,
+      "code_sha256": "895b51fc5aa0aeb5f34b577c844d51b647056997b48aa53b5ee30fdfda837408",
+      "frame_bytes": 288,
+      "spills": 24,
+      "data_bytes": 2344,
+      "compile_seconds": 0.13055,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 293,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 271
+      },
+      "reference_slot_utilization": 0.10851760851760851,
+      "implemented_slot_utilization": 0.17362817362817362
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1197,
+      "code_bytes": 1444,
+      "code_sha256": "9142da89b913d2b3639cf1455f105e65c492121485645ac5cebf1bbd52d2b253",
+      "frame_bytes": 320,
+      "spills": 26,
+      "data_bytes": 2304,
+      "compile_seconds": 0.11094,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 288,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 234
+      },
+      "reference_slot_utilization": 0.09972848788638262,
+      "implemented_slot_utilization": 0.1595655806182122
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1161,
+      "code_bytes": 1492,
+      "code_sha256": "47d999cb70352f1b69ca40d33c7bfb14eeadb128abb9b1cfdc725bd649f03154",
+      "frame_bytes": 320,
+      "spills": 26,
+      "data_bytes": 2304,
+      "compile_seconds": 0.14958,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 288,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 252
+      },
+      "reference_slot_utilization": 0.1047588285960379,
+      "implemented_slot_utilization": 0.16761412575366064,
+      "fetch_counters": [
+        726,
+        18,
+        212
+      ],
+      "rtl_cycles": 1162,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1073,
+      "code_bytes": 1184,
+      "code_sha256": "5d5c6f7ffa8c5d31804b41740f6feda9cf34baa3b6360dc92a574f95f81eec49",
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1528,
+      "compile_seconds": 0.10657,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 191,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 179
+      },
+      "reference_slot_utilization": 0.10088536812674744,
+      "implemented_slot_utilization": 0.1614165890027959
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1009,
+      "code_bytes": 1264,
+      "code_sha256": "681dfa00d78deb8e53b39374eb042581bd490d5d531334838381f634c053595a",
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1528,
+      "compile_seconds": 0.11846,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 191,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 216
+      },
+      "reference_slot_utilization": 0.11186818632309217,
+      "implemented_slot_utilization": 0.17898909811694746
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1013,
+      "code_bytes": 1172,
+      "code_sha256": "ed03d3abbd71e74ad790b8f3be04165ad39d2450477632f924b99e167572848d",
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1600,
+      "compile_seconds": 0.11399,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 200,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 186
+      },
+      "reference_slot_utilization": 0.10106120434353406,
+      "implemented_slot_utilization": 0.16169792694965449
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 977,
+      "code_bytes": 1220,
+      "code_sha256": "f18ae5397c1cf48386350a54703c5c9cb9c92679f92afba5d6cb1c5747db1ac7",
+      "frame_bytes": 160,
+      "spills": 11,
+      "data_bytes": 1600,
+      "compile_seconds": 0.11998,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 200,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 204
+      },
+      "reference_slot_utilization": 0.10708802456499489,
+      "implemented_slot_utilization": 0.1713408393039918,
+      "fetch_counters": [
+        634,
+        18,
+        168
+      ],
+      "rtl_cycles": 978,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 854,
+      "code_bytes": 972,
+      "code_sha256": "f958554d8624a6d1368d32ad18d7f235885ed02ba126aabd0b9104d9a88ee8da",
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 768,
+      "compile_seconds": 0.10579,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 96,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 117
+      },
+      "reference_slot_utilization": 0.10377634660421546,
+      "implemented_slot_utilization": 0.16604215456674473
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 790,
+      "code_bytes": 1052,
+      "code_sha256": "ccbf8b7151b411277e51c7c990d58df9b0d17ac3e0e662edc31c5065978a8f9d",
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 768,
+      "compile_seconds": 0.11555,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 96,
+        "I": 496,
+        "F": 0,
+        "X": 0,
+        "B": 154
+      },
+      "reference_slot_utilization": 0.11803797468354431,
+      "implemented_slot_utilization": 0.1888607594936709
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 813,
+      "code_bytes": 972,
+      "code_sha256": "0abefb891618965b5fe353ed5e61f5f20711fe8a0efdbbb77df4fc953775f2b0",
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 864,
+      "compile_seconds": 0.10805,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 108,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 132
+      },
+      "reference_slot_utilization": 0.10347478474784748,
+      "implemented_slot_utilization": 0.16555965559655597
+    },
+    {
+      "case": "borrowed",
+      "abi": "native",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 777,
+      "code_bytes": 1020,
+      "code_sha256": "6d6f2a6042a4e2da26f190b99cdfe9d5f1a5589393ae930c2f3f84b2588eebb8",
+      "frame_bytes": 128,
+      "spills": 4,
+      "data_bytes": 864,
+      "compile_seconds": 0.11665,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 108,
+        "I": 433,
+        "F": 0,
+        "X": 0,
+        "B": 150
+      },
+      "reference_slot_utilization": 0.11116473616473617,
+      "implemented_slot_utilization": 0.17786357786357787,
+      "fetch_counters": [
+        536,
+        18,
+        120
+      ],
+      "rtl_cycles": 778,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1278,
+      "code_bytes": 2252,
+      "code_sha256": "626b7b76b65867b8f51eb3c75b5d8511991dbe56d8733996dd4078b559797cb9",
+      "frame_bytes": 384,
+      "spills": 33,
+      "data_bytes": 2352,
+      "compile_seconds": 0.13974,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 294,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 218
+      },
+      "reference_slot_utilization": 0.10093896713615023,
+      "implemented_slot_utilization": 0.16150234741784036
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1210,
+      "code_bytes": 2444,
+      "code_sha256": "363aa0a0f39e02da1fc48402e002d205a50934c6db159641ff6f78400caff07c",
+      "frame_bytes": 384,
+      "spills": 33,
+      "data_bytes": 2352,
+      "compile_seconds": 0.20209,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 294,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 263
+      },
+      "reference_slot_utilization": 0.1112603305785124,
+      "implemented_slot_utilization": 0.17801652892561984
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1296,
+      "code_bytes": 2404,
+      "code_sha256": "11b140d2a61d6d95b734a34b5c1b62e7732c432ab9173ad1cff354cb3fde3be7",
+      "frame_bytes": 448,
+      "spills": 37,
+      "data_bytes": 2424,
+      "compile_seconds": 0.13461,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 303,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 230
+      },
+      "reference_slot_utilization": 0.10127314814814815,
+      "implemented_slot_utilization": 0.16203703703703703
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1228,
+      "code_bytes": 2596,
+      "code_sha256": "fc3d06be9e7fb9e49baa6c2d726d51b926567d3a71dcf5b71e40e041a26d6400",
+      "frame_bytes": 448,
+      "spills": 37,
+      "data_bytes": 2424,
+      "compile_seconds": 0.18968,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 303,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 275
+      },
+      "reference_slot_utilization": 0.11146172638436481,
+      "implemented_slot_utilization": 0.1783387622149837,
+      "fetch_counters": [
+        939,
+        45,
+        78
+      ],
+      "rtl_cycles": 1229,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1106,
+      "code_bytes": 1948,
+      "code_sha256": "656277acf0d592a9451e79d4c746de077b0d219b4314c4d76a3a8b55311a879c",
+      "frame_bytes": 288,
+      "spills": 18,
+      "data_bytes": 1664,
+      "compile_seconds": 0.12817,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 175
+      },
+      "reference_slot_utilization": 0.10205696202531646,
+      "implemented_slot_utilization": 0.16329113924050634
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1038,
+      "code_bytes": 2140,
+      "code_sha256": "529f4e38408089d00769a91d3df65d518764c734e85f0040a102e2cb641e0894",
+      "frame_bytes": 288,
+      "spills": 18,
+      "data_bytes": 1664,
+      "compile_seconds": 0.17089,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 208,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 220
+      },
+      "reference_slot_utilization": 0.11416184971098266,
+      "implemented_slot_utilization": 0.18265895953757225
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1136,
+      "code_bytes": 2100,
+      "code_sha256": "ca5a0ac911ac98fd1a9746269ca4c681afcb64f6d0c0c09540df816091a77f7d",
+      "frame_bytes": 288,
+      "spills": 20,
+      "data_bytes": 1784,
+      "compile_seconds": 0.12979,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 223,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 190
+      },
+      "reference_slot_utilization": 0.10233274647887323,
+      "implemented_slot_utilization": 0.1637323943661972
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 1068,
+      "code_bytes": 2292,
+      "code_sha256": "6ecfa32128a3da5728566ba6d5fde04a476f8f1d7d5d2246e2a386a9e818a43e",
+      "frame_bytes": 288,
+      "spills": 20,
+      "data_bytes": 1784,
+      "compile_seconds": 0.16257,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 223,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 235
+      },
+      "reference_slot_utilization": 0.11411516853932584,
+      "implemented_slot_utilization": 0.18258426966292135,
+      "fetch_counters": [
+        897,
+        45,
+        0
+      ],
+      "rtl_cycles": 1069,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 976,
+      "code_bytes": 1668,
+      "code_sha256": "7daea0fe558090b4f505bcb7171edb1794d9809d17576fe130e39679dd17ca0b",
+      "frame_bytes": 224,
+      "spills": 8,
+      "data_bytes": 1168,
+      "compile_seconds": 0.12349,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 146,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 141
+      },
+      "reference_slot_utilization": 0.10335553278688525,
+      "implemented_slot_utilization": 0.1653688524590164
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 910,
+      "code_bytes": 1844,
+      "code_sha256": "62488d537f199459316020d759829ee68d17ae4d7a7dc732ad6acdff4f9f3b4c",
+      "frame_bytes": 224,
+      "spills": 8,
+      "data_bytes": 1168,
+      "compile_seconds": 0.14946,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 146,
+        "I": 520,
+        "F": 0,
+        "X": 0,
+        "B": 184
+      },
+      "reference_slot_utilization": 0.11675824175824176,
+      "implemented_slot_utilization": 0.18681318681318682
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 1012,
+      "code_bytes": 1804,
+      "code_sha256": "0262bb99e8f1ed8c8665ee09932102916df7968b9c5c88032f20a70238d44a9e",
+      "frame_bytes": 224,
+      "spills": 8,
+      "data_bytes": 1288,
+      "compile_seconds": 0.10739,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 161,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10338438735177866,
+      "implemented_slot_utilization": 0.16541501976284584
+    },
+    {
+      "case": "mutual",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        2,
+        2
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 946,
+      "code_bytes": 1980,
+      "code_sha256": "adb5ec9f5691db1935a88a2bdb99da5d6052a9353c30cbc51fb02308bd101b7e",
+      "frame_bytes": 224,
+      "spills": 8,
+      "data_bytes": 1288,
+      "compile_seconds": 0.1609,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 161,
+        "I": 517,
+        "F": 0,
+        "X": 0,
+        "B": 202
+      },
+      "reference_slot_utilization": 0.11627906976744186,
+      "implemented_slot_utilization": 0.18604651162790697,
+      "fetch_counters": [
+        757,
+        43,
+        48
+      ],
+      "rtl_cycles": 947,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 685,
+      "code_bytes": 676,
+      "code_sha256": "05dba22c274edee780abacc18dd41e35cfb7a3298deccf9b8c33c8fb7ad0fae8",
+      "frame_bytes": 128,
+      "spills": 12,
+      "data_bytes": 1392,
+      "compile_seconds": 0.04803,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 174,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 125
+      },
+      "reference_slot_utilization": 0.10054744525547445,
+      "implemented_slot_utilization": 0.16087591240875912,
+      "fetch_counters": [
+        552,
+        0,
+        0
+      ],
+      "rtl_cycles": 686,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 667,
+      "code_bytes": 700,
+      "code_sha256": "a7cc1084ee337d6836df8a1f2269a42451490de0ffe95c6f590e54573a813a47",
+      "frame_bytes": 128,
+      "spills": 12,
+      "data_bytes": 1392,
+      "compile_seconds": 0.05007,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 174,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 141
+      },
+      "reference_slot_utilization": 0.10625937031484257,
+      "implemented_slot_utilization": 0.17001499250374813,
+      "fetch_counters": [
+        543,
+        16,
+        0
+      ],
+      "rtl_cycles": 668,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 575,
+      "code_bytes": 1232,
+      "code_sha256": "fe42838169e233ced9b2f9415e1b9999599be36de176eff940ac2bc8da25b843",
+      "frame_bytes": 256,
+      "spills": 20,
+      "data_bytes": 1280,
+      "compile_seconds": 0.05019,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 160,
+        "I": 213,
+        "F": 0,
+        "X": 0,
+        "B": 106
+      },
+      "reference_slot_utilization": 0.1041304347826087,
+      "implemented_slot_utilization": 0.1666086956521739,
+      "fetch_counters": [
+        211,
+        0,
+        269
+      ],
+      "rtl_cycles": 576,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 567,
+      "code_bytes": 1280,
+      "code_sha256": "acecb557f1ef227efabb746477178004acdbbca24bde48bbb6769d033f254f6a",
+      "frame_bytes": 256,
+      "spills": 20,
+      "data_bytes": 1280,
+      "compile_seconds": 0.05965,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 160,
+        "I": 213,
+        "F": 0,
+        "X": 0,
+        "B": 117
+      },
+      "reference_slot_utilization": 0.10802469135802469,
+      "implemented_slot_utilization": 0.1728395061728395,
+      "fetch_counters": [
+        207,
+        11,
+        269
+      ],
+      "rtl_cycles": 568,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 637,
+      "code_bytes": 576,
+      "code_sha256": "a47a1781e0f99afad416da28653b7e60549a98035997242b31b9794c1c9dc121",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 1200,
+      "compile_seconds": 0.04049,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 150,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 113
+      },
+      "reference_slot_utilization": 0.1010596546310832,
+      "implemented_slot_utilization": 0.16169544740973313,
+      "fetch_counters": [
+        516,
+        0,
+        0
+      ],
+      "rtl_cycles": 638,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 619,
+      "code_bytes": 600,
+      "code_sha256": "32a95b9ede1b484eab650637d51e9d9d5fdb1c9f6aaf9c697be4572560c92962",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 1200,
+      "compile_seconds": 0.04365,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 150,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 129
+      },
+      "reference_slot_utilization": 0.10722940226171244,
+      "implemented_slot_utilization": 0.1715670436187399,
+      "fetch_counters": [
+        507,
+        16,
+        0
+      ],
+      "rtl_cycles": 620,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 551,
+      "code_bytes": 1092,
+      "code_sha256": "17487c15e0b791a61e2af08d801855d269a394458c10ae7e17f5061e76974370",
+      "frame_bytes": 192,
+      "spills": 13,
+      "data_bytes": 1184,
+      "compile_seconds": 0.04866,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 148,
+        "I": 213,
+        "F": 0,
+        "X": 0,
+        "B": 100
+      },
+      "reference_slot_utilization": 0.10458257713248639,
+      "implemented_slot_utilization": 0.16733212341197823,
+      "fetch_counters": [
+        193,
+        0,
+        269
+      ],
+      "rtl_cycles": 552,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 543,
+      "code_bytes": 1140,
+      "code_sha256": "451425388b4c6b828a041ce070ae2ab46d8ad9c25277c10308733b392716f55b",
+      "frame_bytes": 192,
+      "spills": 13,
+      "data_bytes": 1184,
+      "compile_seconds": 0.04802,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 148,
+        "I": 213,
+        "F": 0,
+        "X": 0,
+        "B": 111
+      },
+      "reference_slot_utilization": 0.10865561694290976,
+      "implemented_slot_utilization": 0.17384898710865562,
+      "fetch_counters": [
+        189,
+        11,
+        269
+      ],
+      "rtl_cycles": 544,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 411,
+      "code_bytes": 356,
+      "code_sha256": "f7a048b351faaec9fcb9e8c9c2e6bdb1a3a63b85f1b10d998b33528d95b4857a",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 384,
+      "compile_seconds": 0.03693,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 48,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 51
+      },
+      "reference_slot_utilization": 0.10675182481751824,
+      "implemented_slot_utilization": 0.1708029197080292,
+      "fetch_counters": [
+        352,
+        0,
+        0
+      ],
+      "rtl_cycles": 412,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 393,
+      "code_bytes": 380,
+      "code_sha256": "c035020471362ffaf068a63da367becb676b6aaec33b9d88b2c37786f568ee8b",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 384,
+      "compile_seconds": 0.04524,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 48,
+        "I": 252,
+        "F": 0,
+        "X": 0,
+        "B": 67
+      },
+      "reference_slot_utilization": 0.11673027989821882,
+      "implemented_slot_utilization": 0.18676844783715013,
+      "fetch_counters": [
+        343,
+        16,
+        0
+      ],
+      "rtl_cycles": 394,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 355,
+      "code_bytes": 716,
+      "code_sha256": "861a8ce2bc29f4a05276cafd0c2811a57d10ecd2525bf271bea4523b1145a2d1",
+      "frame_bytes": 96,
+      "spills": 0,
+      "data_bytes": 432,
+      "compile_seconds": 0.04383,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 54,
+        "I": 213,
+        "F": 0,
+        "X": 0,
+        "B": 49
+      },
+      "reference_slot_utilization": 0.11126760563380282,
+      "implemented_slot_utilization": 0.1780281690140845,
+      "fetch_counters": [
+        141,
+        0,
+        176
+      ],
+      "rtl_cycles": 356,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "phi_cycles",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        7,
+        3
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 347,
+      "code_bytes": 764,
+      "code_sha256": "54da3114dd0a17d92098bbdbd8cb3bc79cd2bd1cc6847839ddc2ee5350465f5a",
+      "frame_bytes": 96,
+      "spills": 0,
+      "data_bytes": 432,
+      "compile_seconds": 0.05228,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 54,
+        "I": 213,
+        "F": 0,
+        "X": 0,
+        "B": 60
+      },
+      "reference_slot_utilization": 0.11779538904899135,
+      "implemented_slot_utilization": 0.18847262247838617,
+      "fetch_counters": [
+        137,
+        11,
+        176
+      ],
+      "rtl_cycles": 348,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 1617,
+      "code_bytes": 5528,
+      "code_sha256": "9cd3f5ad713764d2d871904e6327c039b163fa26252bba98ebc868aec2aac757",
+      "frame_bytes": 864,
+      "spills": 92,
+      "data_bytes": 3080,
+      "compile_seconds": 0.21474,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 385,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 285
+      },
+      "reference_slot_utilization": 0.10142238713667286,
+      "implemented_slot_utilization": 0.16227581941867655
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 1581,
+      "code_bytes": 5720,
+      "code_sha256": "da781c5293d3c329120b82096d6e4a0f8594cf262d5988bb4f22c563c85c5cc1",
+      "frame_bytes": 864,
+      "spills": 92,
+      "data_bytes": 3080,
+      "compile_seconds": 0.23756,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 385,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 307
+      },
+      "reference_slot_utilization": 0.10547122074636306,
+      "implemented_slot_utilization": 0.1687539531941809
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 1638,
+      "code_bytes": 5708,
+      "code_sha256": "79701c9ce214702d3a070a4fd141e62089bd93c8ede2d12d5694f5e55757f7ac",
+      "frame_bytes": 960,
+      "spills": 98,
+      "data_bytes": 3192,
+      "compile_seconds": 0.22331,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 399,
+        "I": 640,
+        "F": 0,
+        "X": 0,
+        "B": 292
+      },
+      "reference_slot_utilization": 0.10157203907203907,
+      "implemented_slot_utilization": 0.16251526251526252
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 1602,
+      "code_bytes": 5900,
+      "code_sha256": "7c05600be1ac0e03f1b2eb20ab9c0a2a0481c79b345f5bee163f9dd713161ce4",
+      "frame_bytes": 960,
+      "spills": 98,
+      "data_bytes": 3192,
+      "compile_seconds": 0.24637,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 399,
+        "I": 640,
+        "F": 0,
+        "X": 0,
+        "B": 313
+      },
+      "reference_slot_utilization": 0.10549313358302122,
+      "implemented_slot_utilization": 0.16878901373283395,
+      "fetch_counters": [
+        1200,
+        21,
+        114
+      ],
+      "rtl_cycles": 1603,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 1269,
+      "code_bytes": 4296,
+      "code_sha256": "aa5723c1a8f207a792e267a4880f1da8a7082112d479bb766fe934172a46b0ac",
+      "frame_bytes": 384,
+      "spills": 31,
+      "data_bytes": 1704,
+      "compile_seconds": 0.19675,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 213,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 197
+      },
+      "reference_slot_utilization": 0.10362490149724192,
+      "implemented_slot_utilization": 0.16579984239558707
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 1233,
+      "code_bytes": 4488,
+      "code_sha256": "6be539663a1952b1675bc99c57c0d60ed99ad64ad80249625d468764cda1e9bb",
+      "frame_bytes": 384,
+      "spills": 31,
+      "data_bytes": 1704,
+      "compile_seconds": 0.21352,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 213,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 219
+      },
+      "reference_slot_utilization": 0.10888077858880779,
+      "implemented_slot_utilization": 0.17420924574209246
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 1298,
+      "code_bytes": 4476,
+      "code_sha256": "13a36662290d3f520d8485791166fbe581eebfbd9d5f2b79a1f9ff89c02c5285",
+      "frame_bytes": 448,
+      "spills": 35,
+      "data_bytes": 1848,
+      "compile_seconds": 0.19838,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 231,
+        "I": 640,
+        "F": 0,
+        "X": 0,
+        "B": 206
+      },
+      "reference_slot_utilization": 0.10371725731895223,
+      "implemented_slot_utilization": 0.16594761171032357
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 1262,
+      "code_bytes": 4668,
+      "code_sha256": "01044b4629a2328d33dd23592a638430356291f4153088e9db17685e67d59822",
+      "frame_bytes": 448,
+      "spills": 35,
+      "data_bytes": 1848,
+      "compile_seconds": 0.23439,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 231,
+        "I": 640,
+        "F": 0,
+        "X": 0,
+        "B": 227
+      },
+      "reference_slot_utilization": 0.10875594294770206,
+      "implemented_slot_utilization": 0.17400950871632329,
+      "fetch_counters": [
+        961,
+        21,
+        99
+      ],
+      "rtl_cycles": 1263,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 918,
+      "code_bytes": 2988,
+      "code_sha256": "a2368d114b5c93485714d7fc197097e573661777a44b60fa20c6f13afc3062aa",
+      "frame_bytes": 128,
+      "spills": 0,
+      "data_bytes": 528,
+      "compile_seconds": 0.1808,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 66,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 95
+      },
+      "reference_slot_utilization": 0.10934095860566449,
+      "implemented_slot_utilization": 0.1749455337690632
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 882,
+      "code_bytes": 3180,
+      "code_sha256": "76aef9f9a42f834f7ceab3489c70d03d1247304be2a71d987cb782265f9e808b",
+      "frame_bytes": 128,
+      "spills": 0,
+      "data_bytes": 528,
+      "compile_seconds": 0.20204,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 66,
+        "I": 642,
+        "F": 0,
+        "X": 0,
+        "B": 117
+      },
+      "reference_slot_utilization": 0.116921768707483,
+      "implemented_slot_utilization": 0.1870748299319728
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 941,
+      "code_bytes": 3112,
+      "code_sha256": "fce0f6b81c22c25234730d8d9855bc1f050954ee38ce8ccaae0217c8af2e951a",
+      "frame_bytes": 160,
+      "spills": 0,
+      "data_bytes": 624,
+      "compile_seconds": 0.19325,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 78,
+        "I": 640,
+        "F": 0,
+        "X": 0,
+        "B": 104
+      },
+      "reference_slot_utilization": 0.109192348565356,
+      "implemented_slot_utilization": 0.17470775770456962
+    },
+    {
+      "case": "rust_memory",
+      "abi": "native",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        128,
+        10
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 905,
+      "code_bytes": 3304,
+      "code_sha256": "2428b2f64bce82d6ef509458a4745648b900729ce1404cfb9657e99519f193b5",
+      "frame_bytes": 160,
+      "spills": 0,
+      "data_bytes": 624,
+      "compile_seconds": 0.20973,
+      "counted_loops": 2,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 78,
+        "I": 640,
+        "F": 0,
+        "X": 0,
+        "B": 125
+      },
+      "reference_slot_utilization": 0.11643646408839779,
+      "implemented_slot_utilization": 0.18629834254143646,
+      "fetch_counters": [
+        737,
+        21,
+        68
+      ],
+      "rtl_cycles": 906,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 9941,
+      "code_bytes": 1240,
+      "code_sha256": "6ca4889fccd80c9c053510f33bfbdae3ed9977d4fd3ffb0ff5b718dd729d80f0",
+      "frame_bytes": 192,
+      "spills": 18,
+      "data_bytes": 1312,
+      "compile_seconds": 0.10706,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 164,
+        "I": 7986,
+        "F": 0,
+        "X": 0,
+        "B": 644
+      },
+      "reference_slot_utilization": 0.11057740669952722,
+      "implemented_slot_utilization": 0.17692385071924355
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 8915,
+      "code_bytes": 1320,
+      "code_sha256": "5c3c4dec8059852bc71e386d7ce04abe442543e04e83001faf61b0e51ebe60c6",
+      "frame_bytes": 192,
+      "spills": 18,
+      "data_bytes": 1312,
+      "compile_seconds": 0.11303,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 164,
+        "I": 7986,
+        "F": 0,
+        "X": 0,
+        "B": 1174
+      },
+      "reference_slot_utilization": 0.1307347167694896,
+      "implemented_slot_utilization": 0.2091755468311834
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 9890,
+      "code_bytes": 1284,
+      "code_sha256": "9f77f0013a86f8c7cf8c23dba6c3e97faf251f081b8793efd9ddfa4a27b8297f",
+      "frame_bytes": 192,
+      "spills": 20,
+      "data_bytes": 1240,
+      "compile_seconds": 0.09831,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 155,
+        "I": 7963,
+        "F": 0,
+        "X": 0,
+        "B": 639
+      },
+      "reference_slot_utilization": 0.11067997977755309,
+      "implemented_slot_utilization": 0.17708796764408494
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 8872,
+      "code_bytes": 1364,
+      "code_sha256": "ca95a761128b85893655574c50ef99a806bc5cc6e2c3e30452dc3a3208aa78b4",
+      "frame_bytes": 192,
+      "spills": 20,
+      "data_bytes": 1240,
+      "compile_seconds": 0.10936,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 155,
+        "I": 7963,
+        "F": 0,
+        "X": 0,
+        "B": 1167
+      },
+      "reference_slot_utilization": 0.13081886834986475,
+      "implemented_slot_utilization": 0.2093101893597836,
+      "fetch_counters": [
+        2468,
+        528,
+        5781
+      ],
+      "rtl_cycles": 8873,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 9805,
+      "code_bytes": 1036,
+      "code_sha256": "a1a72a9255ed270d17c3202e12f61e2bf086ea335d07788ff1c7d1ad7a95f1c7",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 768,
+      "compile_seconds": 0.10452,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 96,
+        "I": 7986,
+        "F": 0,
+        "X": 0,
+        "B": 610
+      },
+      "reference_slot_utilization": 0.11081081081081082,
+      "implemented_slot_utilization": 0.1772972972972973
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 8779,
+      "code_bytes": 1116,
+      "code_sha256": "c6c59f8da974a65346ba92eaa011be2ccf07af026941d2b9c26bab3b3e2f9fb2",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 768,
+      "compile_seconds": 0.10786,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 96,
+        "I": 7986,
+        "F": 0,
+        "X": 0,
+        "B": 1140
+      },
+      "reference_slot_utilization": 0.13130766602118693,
+      "implemented_slot_utilization": 0.21009226563389907
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 9766,
+      "code_bytes": 1084,
+      "code_sha256": "eca3a7a7ddd9644839c019688b3f5fdab78abb9262faa30ed42f8f909fec850d",
+      "frame_bytes": 128,
+      "spills": 9,
+      "data_bytes": 744,
+      "compile_seconds": 0.09922,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 93,
+        "I": 7963,
+        "F": 0,
+        "X": 0,
+        "B": 608
+      },
+      "reference_slot_utilization": 0.11089494163424124,
+      "implemented_slot_utilization": 0.177431906614786
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 8748,
+      "code_bytes": 1164,
+      "code_sha256": "7a5a9dfab5eb686889e7a2f2eabd6c90ec1f2612a9066a019aa53a9861c15454",
+      "frame_bytes": 128,
+      "spills": 9,
+      "data_bytes": 744,
+      "compile_seconds": 0.11365,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 93,
+        "I": 7963,
+        "F": 0,
+        "X": 0,
+        "B": 1136
+      },
+      "reference_slot_utilization": 0.1313443072702332,
+      "implemented_slot_utilization": 0.2101508916323731,
+      "fetch_counters": [
+        2290,
+        528,
+        5866
+      ],
+      "rtl_cycles": 8749,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 9623,
+      "code_bytes": 744,
+      "code_sha256": "d451460cb7790dc3f9ff04c93cb910b848811b41a5c65a0cd29bc0a9d308d59d",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 176,
+      "compile_seconds": 0.09901,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 22,
+        "I": 7986,
+        "F": 0,
+        "X": 0,
+        "B": 556
+      },
+      "reference_slot_utilization": 0.11124389483529044,
+      "implemented_slot_utilization": 0.17799023173646472
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 8597,
+      "code_bytes": 824,
+      "code_sha256": "37979afc53881043302bd1199dbd5bf84f1c9954d16cc598a7f0032fd4c262b5",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 176,
+      "compile_seconds": 0.10096,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 22,
+        "I": 7986,
+        "F": 0,
+        "X": 0,
+        "B": 1086
+      },
+      "reference_slot_utilization": 0.13222635803187158,
+      "implemented_slot_utilization": 0.21156217285099455
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 9601,
+      "code_bytes": 772,
+      "code_sha256": "133cc1d3a16dc8d0cc58fd19d0b6e5f8fb7186ff747647eeed5200d04daf3fca",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 192,
+      "compile_seconds": 0.08774,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 24,
+        "I": 7963,
+        "F": 0,
+        "X": 0,
+        "B": 560
+      },
+      "reference_slot_utilization": 0.11127747109676075,
+      "implemented_slot_utilization": 0.1780439537548172
+    },
+    {
+      "case": "division_loop",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        4,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 8583,
+      "code_bytes": 852,
+      "code_sha256": "daa3dc43d0097b4f05837f5d7347f8104fb2a0a25ed6251f1c945d7f084728b3",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 192,
+      "compile_seconds": 0.10291,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 24,
+        "I": 7963,
+        "F": 0,
+        "X": 0,
+        "B": 1088
+      },
+      "reference_slot_utilization": 0.1321653268088081,
+      "implemented_slot_utilization": 0.21146452289409298,
+      "fetch_counters": [
+        2077,
+        528,
+        5962
+      ],
+      "rtl_cycles": 8584,
+      "local_bytes_compared": 1024
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 4118,
+      "code_bytes": 9648,
+      "code_sha256": "ab5fd5fcb39137d3c8a4bbcb32b2a37f139b4f3cfe3df9344b436b02873ac5d2",
+      "frame_bytes": 1632,
+      "spills": 163,
+      "data_bytes": 9560,
+      "compile_seconds": 0.21043,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1195,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 707
+      },
+      "reference_slot_utilization": 0.10338756677999028,
+      "implemented_slot_utilization": 0.16542010684798447
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 4108,
+      "code_bytes": 9672,
+      "code_sha256": "eb22e899ffcc442f46e747b3a901a6d44d1c608cee7795687c137148748943d4",
+      "frame_bytes": 1632,
+      "spills": 163,
+      "data_bytes": 9560,
+      "compile_seconds": 0.20006,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1195,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 715
+      },
+      "reference_slot_utilization": 0.10388266796494644,
+      "implemented_slot_utilization": 0.16621226874391432
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 4532,
+      "code_bytes": 16000,
+      "code_sha256": "65538d932a2e865a353bb264b2d97252be74212e1dd96e297c542640aac48146",
+      "frame_bytes": 2944,
+      "spills": 245,
+      "data_bytes": 10728,
+      "compile_seconds": 0.30385,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1341,
+        "I": 1641,
+        "F": 0,
+        "X": 0,
+        "B": 776
+      },
+      "reference_slot_utilization": 0.10365180935569285,
+      "implemented_slot_utilization": 0.16584289496910856
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 4524,
+      "code_bytes": 16048,
+      "code_sha256": "bccc9e2b8df717cb713268640b8135458eaeff1c6b960789786decaa65264378",
+      "frame_bytes": 2944,
+      "spills": 245,
+      "data_bytes": 10728,
+      "compile_seconds": 0.33374,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1341,
+        "I": 1641,
+        "F": 0,
+        "X": 0,
+        "B": 783
+      },
+      "reference_slot_utilization": 0.10402851458885942,
+      "implemented_slot_utilization": 0.16644562334217505,
+      "fetch_counters": [
+        3755,
+        7,
+        0
+      ],
+      "rtl_cycles": 4525,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 3834,
+      "code_bytes": 8288,
+      "code_sha256": "b98ca28312a89d49af4d63ee83051dd783e219aee232d7f07c2b8429809b2dce",
+      "frame_bytes": 1088,
+      "spills": 95,
+      "data_bytes": 8424,
+      "compile_seconds": 0.17813,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1053,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 636
+      },
+      "reference_slot_utilization": 0.10410146061554512,
+      "implemented_slot_utilization": 0.1665623369848722
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 3824,
+      "code_bytes": 8312,
+      "code_sha256": "65ff44e5f643a3a7ed059b69d730b248d9f4a4bc07637f90471a9d810f7ba74a",
+      "frame_bytes": 1088,
+      "spills": 95,
+      "data_bytes": 8424,
+      "compile_seconds": 0.17931,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1053,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 644
+      },
+      "reference_slot_utilization": 0.10463519874476987,
+      "implemented_slot_utilization": 0.16741631799163179
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 4256,
+      "code_bytes": 14604,
+      "code_sha256": "37e6d728980fbd194c2c98e25ccbaa37cc503429df6d3118195e18da511e52bc",
+      "frame_bytes": 2368,
+      "spills": 175,
+      "data_bytes": 9624,
+      "compile_seconds": 0.28579,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1203,
+        "I": 1641,
+        "F": 0,
+        "X": 0,
+        "B": 707
+      },
+      "reference_slot_utilization": 0.10429393796992481,
+      "implemented_slot_utilization": 0.1668703007518797
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 4248,
+      "code_bytes": 14652,
+      "code_sha256": "dab9adb15c2ff9a409649c2b8c3f911abdaf90f4ea3ab93a794f7c5b975279fd",
+      "frame_bytes": 2368,
+      "spills": 175,
+      "data_bytes": 9624,
+      "compile_seconds": 0.31726,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 1203,
+        "I": 1641,
+        "F": 0,
+        "X": 0,
+        "B": 714
+      },
+      "reference_slot_utilization": 0.10469632768361582,
+      "implemented_slot_utilization": 0.16751412429378532,
+      "fetch_counters": [
+        3548,
+        7,
+        0
+      ],
+      "rtl_cycles": 4249,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 2862,
+      "code_bytes": 6400,
+      "code_sha256": "2345ba4da8e2ceaa77b942d06ee576732bce06d15aba67726538122f42d09040",
+      "frame_bytes": 672,
+      "spills": 42,
+      "data_bytes": 4856,
+      "compile_seconds": 0.14965,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 607,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 373
+      },
+      "reference_slot_utilization": 0.10849056603773585,
+      "implemented_slot_utilization": 0.17358490566037735
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 2852,
+      "code_bytes": 6424,
+      "code_sha256": "29c7c8316ddc8fb58e4804ce433b976ba9740f7bf90d200417ea7c6aece616b6",
+      "frame_bytes": 672,
+      "spills": 42,
+      "data_bytes": 4856,
+      "compile_seconds": 0.18469,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 607,
+        "I": 1504,
+        "F": 0,
+        "X": 0,
+        "B": 381
+      },
+      "reference_slot_utilization": 0.10922159887798036,
+      "implemented_slot_utilization": 0.1747545582047686
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 3182,
+      "code_bytes": 11376,
+      "code_sha256": "322f83782aa8a41ffafd78cf5d45836a44fbcebb33003fb96ffaa9241d48e6e2",
+      "frame_bytes": 1504,
+      "spills": 66,
+      "data_bytes": 5624,
+      "compile_seconds": 0.24353,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 703,
+        "I": 1641,
+        "F": 0,
+        "X": 0,
+        "B": 420
+      },
+      "reference_slot_utilization": 0.10857950974230043,
+      "implemented_slot_utilization": 0.1737272155876807
+    },
+    {
+      "case": "pressure",
+      "abi": "inline",
+      "profile": "rtl-scalar-core",
+      "arguments": [
+        3,
+        0
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 3174,
+      "code_bytes": 11424,
+      "code_sha256": "6152383b1763bbbc7a32871d9ccc2c9f511f9a5938d22aa136de1f2ce0a83df2",
+      "frame_bytes": 1504,
+      "spills": 66,
+      "data_bytes": 5624,
+      "compile_seconds": 0.28564,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 703,
+        "I": 1641,
+        "F": 0,
+        "X": 0,
+        "B": 427
+      },
+      "reference_slot_utilization": 0.10912885948330182,
+      "implemented_slot_utilization": 0.17460617517328292,
+      "fetch_counters": [
+        2761,
+        7,
+        0
+      ],
+      "rtl_cycles": 3175,
+      "local_bytes_compared": 524288
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 870,
+      "code_bytes": 1008,
+      "code_sha256": "a3f81856b233142b7b6733b3eb424c9a8e7e65e8b8f73378b725b635e0295a1a",
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.09599,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10258620689655172,
+      "implemented_slot_utilization": 0.16413793103448276
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 848,
+      "code_bytes": 1056,
+      "code_sha256": "59755f1ba469d1f9da1425bc62e78622351a5be1b53909c9901f11539f38b505",
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.10619,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10701650943396226,
+      "implemented_slot_utilization": 0.1712264150943396
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 797,
+      "code_bytes": 1056,
+      "code_sha256": "ba4938208ee0148b7cb0652d315dd3552b98e33c31386c74ae3808b45516e62f",
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1568,
+      "compile_seconds": 0.1039,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 139
+      },
+      "reference_slot_utilization": 0.10382685069008783,
+      "implemented_slot_utilization": 0.16612296110414052
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 787,
+      "code_bytes": 1104,
+      "code_sha256": "39a54972f56e738d48e4fb2dc05c8576e547178f7b6321b6b7d419ee7a3f6af4",
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1568,
+      "compile_seconds": 0.11172,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 148
+      },
+      "reference_slot_utilization": 0.10657560355781448,
+      "implemented_slot_utilization": 0.1705209656925032
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 671,
+      "code_bytes": 788,
+      "code_sha256": "4daef8f39134196e53ab4bafd1edfd8da297a1358dfe0eb01bc6553e650dde01",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.09618,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10543964232488823,
+      "implemented_slot_utilization": 0.16870342771982116
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 649,
+      "code_bytes": 836,
+      "code_sha256": "abf8512200d2588a3b664a5bfbfeb919d1fd07d3778c568bbe47e3ad5bb8dae9",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.10743,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 108
+      },
+      "reference_slot_utilization": 0.1113251155624037,
+      "implemented_slot_utilization": 0.1781201848998459
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 614,
+      "code_bytes": 844,
+      "code_sha256": "26510d2531a69ed0caa8fc5ec561abadd92beb9d8036724cda7e9f84f2ebe641",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 856,
+      "compile_seconds": 0.09374,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 107,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 92
+      },
+      "reference_slot_utilization": 0.10708469055374593,
+      "implemented_slot_utilization": 0.17133550488599347
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 604,
+      "code_bytes": 892,
+      "code_sha256": "3b3d9040cfd084af6df2d0c96a7f11cfd8ad5758d403c1a85fd983690643c97f",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 856,
+      "compile_seconds": 0.0965,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 107,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 101
+      },
+      "reference_slot_utilization": 0.11072019867549669,
+      "implemented_slot_utilization": 0.1771523178807947
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 462,
+      "code_bytes": 516,
+      "code_sha256": "f9ba42ac2ce25a4b29179b14208b24fba58cb6dc04ffc7e57f57a52b5e34fd0c",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.09132,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 34
+      },
+      "reference_slot_utilization": 0.11336580086580086,
+      "implemented_slot_utilization": 0.18138528138528137
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 440,
+      "code_bytes": 564,
+      "code_sha256": "cb0b62431ae2bd740da56a8fed2c4164e68c63290aad5bbd01763a133ddcf850",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.09705,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.12244318181818181,
+      "implemented_slot_utilization": 0.19590909090909092
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 428,
+      "code_bytes": 544,
+      "code_sha256": "833c852a0b70aee8acef0422b371ecb4a0d495178cb898cd39dd72490cafa31f",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 232,
+      "compile_seconds": 0.09179,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 29,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 38
+      },
+      "reference_slot_utilization": 0.11507009345794393,
+      "implemented_slot_utilization": 0.18411214953271027
+    },
+    {
+      "case": "random_0",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 418,
+      "code_bytes": 592,
+      "code_sha256": "1ca5dfdeb8a31a339969afaf7c886d861bf795cd158ef3f81d60937f3696c18d",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 232,
+      "compile_seconds": 0.08886,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 29,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 47
+      },
+      "reference_slot_utilization": 0.12051435406698564,
+      "implemented_slot_utilization": 0.19282296650717703
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 870,
+      "code_bytes": 1008,
+      "code_sha256": "29b913b7cfb212dcb7398670afb66d9ff9f177f27ce4edc4bea32e69905f6fc0",
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.0962,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10258620689655172,
+      "implemented_slot_utilization": 0.16413793103448276
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 848,
+      "code_bytes": 1056,
+      "code_sha256": "c2d39dbd1f2bc0c7a32bfa8b85a71747f64cf9fe8bddf0b530bd6ae58e96261d",
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.10097,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10701650943396226,
+      "implemented_slot_utilization": 0.1712264150943396
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 797,
+      "code_bytes": 1056,
+      "code_sha256": "806c753993cc0ab99f1508a059b14f2dd465c451ee625ad4c40a40a470637242",
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1568,
+      "compile_seconds": 0.09566,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 139
+      },
+      "reference_slot_utilization": 0.10382685069008783,
+      "implemented_slot_utilization": 0.16612296110414052
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 787,
+      "code_bytes": 1104,
+      "code_sha256": "7e51cf38c5fd9efabdc757be404bba204319a8b2c89510e4682e638a5048c931",
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1568,
+      "compile_seconds": 0.09998,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 148
+      },
+      "reference_slot_utilization": 0.10657560355781448,
+      "implemented_slot_utilization": 0.1705209656925032
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 671,
+      "code_bytes": 788,
+      "code_sha256": "285de989f784a1b43d30a99d87d2bfddcd5260cf1f49fbbee39f6174907285c1",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.09318,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10543964232488823,
+      "implemented_slot_utilization": 0.16870342771982116
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 649,
+      "code_bytes": 836,
+      "code_sha256": "8b2e9f7721992640e8d0f30ddb069a87946f23287b30e65e34147b7444581131",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.09884,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 108
+      },
+      "reference_slot_utilization": 0.1113251155624037,
+      "implemented_slot_utilization": 0.1781201848998459
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 614,
+      "code_bytes": 844,
+      "code_sha256": "b70cadd181c360dea159035685b8d3ff5abe48ed6f7ba07d15a464954fb1b6f9",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 856,
+      "compile_seconds": 0.09956,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 107,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 92
+      },
+      "reference_slot_utilization": 0.10708469055374593,
+      "implemented_slot_utilization": 0.17133550488599347
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 604,
+      "code_bytes": 892,
+      "code_sha256": "8df20358a5f0be2eb4a57789da5f5d889e9ca1fa2070cf699e8acdf1d00a7920",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 856,
+      "compile_seconds": 0.10011,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 107,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 101
+      },
+      "reference_slot_utilization": 0.11072019867549669,
+      "implemented_slot_utilization": 0.1771523178807947
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 462,
+      "code_bytes": 516,
+      "code_sha256": "60ad3b4cb0338c1842f95ff42b544f7194a8a2f092e9f6517f8e0acbb82be389",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.09913,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 34
+      },
+      "reference_slot_utilization": 0.11336580086580086,
+      "implemented_slot_utilization": 0.18138528138528137
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 440,
+      "code_bytes": 564,
+      "code_sha256": "bcdfe6239fcce4a6c65e09f2c83145d987e69c87a7d395889206653acab929cd",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.09579,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.12244318181818181,
+      "implemented_slot_utilization": 0.19590909090909092
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 428,
+      "code_bytes": 544,
+      "code_sha256": "a00d5151021496407d64e90c3a1dc6a6316aecb3eb620ef7bed73ca5e67b0797",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 232,
+      "compile_seconds": 0.10096,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 29,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 38
+      },
+      "reference_slot_utilization": 0.11507009345794393,
+      "implemented_slot_utilization": 0.18411214953271027
+    },
+    {
+      "case": "random_1",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 418,
+      "code_bytes": 592,
+      "code_sha256": "b846fc99e7f43459ce40257e9a55037bc09db96ef7e7b0c88370cf423d69b011",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 232,
+      "compile_seconds": 0.09515,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 29,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 47
+      },
+      "reference_slot_utilization": 0.12051435406698564,
+      "implemented_slot_utilization": 0.19282296650717703
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 870,
+      "code_bytes": 1008,
+      "code_sha256": "590538bfb40f74013f99aaa246620b8cd441c9a2171b158447bc735f1f42bbf3",
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.1004,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10258620689655172,
+      "implemented_slot_utilization": 0.16413793103448276
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 848,
+      "code_bytes": 1056,
+      "code_sha256": "951d52a239e26980c0f0ad320b9b6d235dc53f81fb1b6dca761a0e02d2dd6ad7",
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.1061,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10701650943396226,
+      "implemented_slot_utilization": 0.1712264150943396
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 797,
+      "code_bytes": 1056,
+      "code_sha256": "161cb4ff2f6acc188c25520859f1077b7eecf751e7c6db2c5169bee3b29ffcbd",
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1568,
+      "compile_seconds": 0.1047,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 139
+      },
+      "reference_slot_utilization": 0.10382685069008783,
+      "implemented_slot_utilization": 0.16612296110414052
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 787,
+      "code_bytes": 1104,
+      "code_sha256": "d7fb0aac661b4218b80aafe8918a1d861885a45f31830e54a4e27fdf5333dc63",
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1568,
+      "compile_seconds": 0.11272,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 148
+      },
+      "reference_slot_utilization": 0.10657560355781448,
+      "implemented_slot_utilization": 0.1705209656925032
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 671,
+      "code_bytes": 788,
+      "code_sha256": "d9cdd609039160ff50b69702404072a2266d1faa0d7d53c2876e00607132d81d",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.10006,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10543964232488823,
+      "implemented_slot_utilization": 0.16870342771982116
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 649,
+      "code_bytes": 836,
+      "code_sha256": "ce63757fdee71f816f9e2b69ddcf67690d901fe8b528fd6848a4e4891328f293",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.09997,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 108
+      },
+      "reference_slot_utilization": 0.1113251155624037,
+      "implemented_slot_utilization": 0.1781201848998459
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 614,
+      "code_bytes": 844,
+      "code_sha256": "83f865f26e8051ee0e118b85ef0a6c6dbd72ba6c550e1d558ac5af59e52622c3",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 856,
+      "compile_seconds": 0.09325,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 107,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 92
+      },
+      "reference_slot_utilization": 0.10708469055374593,
+      "implemented_slot_utilization": 0.17133550488599347
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 604,
+      "code_bytes": 892,
+      "code_sha256": "c336750aecec443bbbc48bcacd086fbd607f47719fb85403b0941379d5c0685e",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 856,
+      "compile_seconds": 0.10127,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 107,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 101
+      },
+      "reference_slot_utilization": 0.11072019867549669,
+      "implemented_slot_utilization": 0.1771523178807947
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 462,
+      "code_bytes": 516,
+      "code_sha256": "515fbb2e9dc07e891d6f526adf81ec1bacd3b22fe7eb0af8c21915a9c6be12cb",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.08559,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 34
+      },
+      "reference_slot_utilization": 0.11336580086580086,
+      "implemented_slot_utilization": 0.18138528138528137
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 440,
+      "code_bytes": 564,
+      "code_sha256": "4841158dfaa29422efc07ccd716a3c6f33b4129559bf452045c2e0778d20c918",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.09137,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.12244318181818181,
+      "implemented_slot_utilization": 0.19590909090909092
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 428,
+      "code_bytes": 544,
+      "code_sha256": "0fc162e90aca18083a2d1dda05e2d099ffabc361ed856c9e34ea7879e636e12c",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 232,
+      "compile_seconds": 0.09074,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 29,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 38
+      },
+      "reference_slot_utilization": 0.11507009345794393,
+      "implemented_slot_utilization": 0.18411214953271027
+    },
+    {
+      "case": "random_2",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 418,
+      "code_bytes": 592,
+      "code_sha256": "44042daeb74a4773a517ea351de82080518344d4f89fad39fbff1979c5dfde16",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 232,
+      "compile_seconds": 0.09349,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 29,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 47
+      },
+      "reference_slot_utilization": 0.12051435406698564,
+      "implemented_slot_utilization": 0.19282296650717703
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "baseline",
+      "cycles": 870,
+      "code_bytes": 1008,
+      "code_sha256": "df39db5938be8a7dba5f6e639fe76eab0ba6de5405b7cfae8c04c06f8e7a6b50",
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.097,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 147
+      },
+      "reference_slot_utilization": 0.10258620689655172,
+      "implemented_slot_utilization": 0.16413793103448276
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "prepared",
+      "cycles": 848,
+      "code_bytes": 1056,
+      "code_sha256": "6a41a92194869d67a907c1b80ce3c1ae8cb086d39ee4da717e1d14e463f74f3d",
+      "frame_bytes": 160,
+      "spills": 17,
+      "data_bytes": 1672,
+      "compile_seconds": 0.09976,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 209,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 159
+      },
+      "reference_slot_utilization": 0.10701650943396226,
+      "implemented_slot_utilization": 0.1712264150943396
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "counted",
+      "cycles": 797,
+      "code_bytes": 1056,
+      "code_sha256": "6f03c18698831f32bede031c081d854dbdb44b017357526789dd835aa5c7e49c",
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1568,
+      "compile_seconds": 0.09813,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 139
+      },
+      "reference_slot_utilization": 0.10382685069008783,
+      "implemented_slot_utilization": 0.16612296110414052
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "spill-all",
+      "mode": "all",
+      "cycles": 787,
+      "code_bytes": 1104,
+      "code_sha256": "986e29d5651fb9a25c16d50145999d591dd6e23d18407d9860764ac58ffd87e0",
+      "frame_bytes": 192,
+      "spills": 19,
+      "data_bytes": 1568,
+      "compile_seconds": 0.10825,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 196,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 148
+      },
+      "reference_slot_utilization": 0.10657560355781448,
+      "implemented_slot_utilization": 0.1705209656925032
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "baseline",
+      "cycles": 671,
+      "code_bytes": 788,
+      "code_sha256": "31ddad30a3c2e9551894dc37d90ad760a15b5a4d44e8a2499d77a72284474493",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.10178,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 96
+      },
+      "reference_slot_utilization": 0.10543964232488823,
+      "implemented_slot_utilization": 0.16870342771982116
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "prepared",
+      "cycles": 649,
+      "code_bytes": 836,
+      "code_sha256": "86f360219332dd67d2fe7eb2aa58bebb494be53baa0554e952431de517722182",
+      "frame_bytes": 96,
+      "spills": 7,
+      "data_bytes": 896,
+      "compile_seconds": 0.09859,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 112,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 108
+      },
+      "reference_slot_utilization": 0.1113251155624037,
+      "implemented_slot_utilization": 0.1781201848998459
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "counted",
+      "cycles": 614,
+      "code_bytes": 844,
+      "code_sha256": "b1ae5069698f068584db5e7d05fb5b269c76cb93723f1bf057efb2aee3ff52b8",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 856,
+      "compile_seconds": 0.10758,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 107,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 92
+      },
+      "reference_slot_utilization": 0.10708469055374593,
+      "implemented_slot_utilization": 0.17133550488599347
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "block-local",
+      "mode": "all",
+      "cycles": 604,
+      "code_bytes": 892,
+      "code_sha256": "30fa1dafac4eeaa3ff8621f7aa6edf492db6e98f98940239ee3c4a40c5a0699b",
+      "frame_bytes": 96,
+      "spills": 8,
+      "data_bytes": 856,
+      "compile_seconds": 0.10076,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 107,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 101
+      },
+      "reference_slot_utilization": 0.11072019867549669,
+      "implemented_slot_utilization": 0.1771523178807947
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "baseline",
+      "cycles": 462,
+      "code_bytes": 516,
+      "code_sha256": "ef975e65b910a6a2c1aafc989f8e606d161cd683002499f5568e7005237cbedb",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.08839,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 34
+      },
+      "reference_slot_utilization": 0.11336580086580086,
+      "implemented_slot_utilization": 0.18138528138528137
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "prepared",
+      "cycles": 440,
+      "code_bytes": 564,
+      "code_sha256": "73883b5219c62e447d2ab9673b7b617c53a88d629236baa7343e018403d878f7",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 216,
+      "compile_seconds": 0.08444,
+      "counted_loops": 0,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 27,
+        "I": 358,
+        "F": 0,
+        "X": 0,
+        "B": 46
+      },
+      "reference_slot_utilization": 0.12244318181818181,
+      "implemented_slot_utilization": 0.19590909090909092
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "counted",
+      "cycles": 428,
+      "code_bytes": 544,
+      "code_sha256": "cb428af56093cc76463939973260d7ebc921524d3df7081c202b8576e790162a",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 232,
+      "compile_seconds": 0.09194,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 29,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 38
+      },
+      "reference_slot_utilization": 0.11507009345794393,
+      "implemented_slot_utilization": 0.18411214953271027
+    },
+    {
+      "case": "random_3",
+      "abi": "inline",
+      "profile": "rtl-scalar-core-test",
+      "arguments": [
+        5,
+        7
+      ],
+      "allocator": "global",
+      "mode": "all",
+      "cycles": 418,
+      "code_bytes": 592,
+      "code_sha256": "c1c26068556608c741537170a710e4a1ef6af1fba1640706c6145b48f075601f",
+      "frame_bytes": 32,
+      "spills": 0,
+      "data_bytes": 232,
+      "compile_seconds": 0.0992,
+      "counted_loops": 1,
+      "fallback": false,
+      "slot_reservations": {
+        "M": 29,
+        "I": 327,
+        "F": 0,
+        "X": 0,
+        "B": 47
+      },
+      "reference_slot_utilization": 0.12051435406698564,
+      "implemented_slot_utilization": 0.19282296650717703
+    }
+  ],
+  "metrics": "cycles are core cycles at the last listed input; frame bytes sum static function frames; data bytes count explicit local transfers; compile time includes frontend and independent verification; fetch counters include startup/retry",
+  "all_mode_tested": true,
+  "fetch_counter_order": [
+    "primary",
+    "preparation",
+    "loop_hits"
+  ],
+  "slot_utilization_definition": "issued operations including false guards and nops, excluding L syllables, divided by core cycles times 8 reference slots or 5 implemented scalar slots",
+  "fallback_cases": [
+    "malformed_schedule_driver",
+    "code_capacity_standalone",
+    "early_exit",
+    "unknown_trip_count",
+    "irreducible_CFG"
+  ]
+}

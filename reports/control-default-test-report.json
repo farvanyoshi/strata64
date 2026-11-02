@@ -2,6 +2,7 @@
   "result": "pass",
   "oracle_comparisons": 26,
   "typed_default": "all",
+  "loop_exits_default": "split",
   "native_calls_opt_in": true,
   "allocator_default": "block-local",
   "legacy_text_compiler_unchanged": true,
