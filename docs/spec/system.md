@@ -396,3 +396,8 @@ must revalidate the affected deployment before allowing user execution.
 Handler resume contracts are independently derived abstract entry states as
 defined in [errata E-003](errata.md). Persisted digests never grant new facts;
 repair and EPC changes must satisfy the derived contract before user execution.
+
+## E3. Canonical string bytes
+
+[Erratum E-004](errata.md) defines Unicode,escaping and integer canonicalization
+for all hashed JSON wire payloads. No duplicate object keys are accepted.

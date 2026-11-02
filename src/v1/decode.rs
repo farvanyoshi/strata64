@@ -515,7 +515,36 @@ impl Instruction {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DecodeLimits {
+    pub slots: [u8; 5],
+    pub operations: u8,
+    pub syllables: u8,
+    pub extensions: u8,
+}
+impl Default for DecodeLimits {
+    fn default() -> Self {
+        Self {
+            slots: [2, 2, 2, 1, 1],
+            operations: 8,
+            syllables: 12,
+            extensions: 4,
+        }
+    }
+}
 pub fn decode(words: &[u32]) -> Result<Vec<Bundle>> {
+    decode_with_limits(words, DecodeLimits::default())
+}
+pub fn decode_with_limits(words: &[u32], limits: DecodeLimits) -> Result<Vec<Bundle>> {
+    if limits.operations == 0
+        || limits.operations > 8
+        || limits.syllables == 0
+        || limits.syllables > 12
+        || limits.extensions > 4
+        || limits.slots.iter().any(|n| *n > 8)
+    {
+        return Err("invalid V1 decode limits".into());
+    }
     let mut result = Vec::new();
     let mut pc = 0;
     while pc < words.len() {
@@ -539,7 +568,7 @@ pub fn decode(words: &[u32]) -> Result<Vec<Bundle>> {
             }
             previous = class;
             slots[class as usize] += 1;
-            if slots[class as usize] > [2, 2, 2, 1, 1][class as usize] {
+            if slots[class as usize] > limits.slots[class as usize] {
                 return Err(format!("syllable {at}: slot capacity"));
             }
             let mut stop = w >> 31 != 0;
@@ -554,7 +583,10 @@ pub fn decode(words: &[u32]) -> Result<Vec<Bundle>> {
                     return Err(format!("syllable {at}: too many extensions"));
                 }
             }
-            if pc - start > 12 || extension_count > 4 {
+            if pc - start > limits.syllables as usize
+                || extension_count > limits.extensions as usize
+                || instructions.len() >= limits.operations as usize
+            {
                 return Err(format!("bundle {start}: syllable/extension capacity"));
             }
             let mut inst = Instruction::new(

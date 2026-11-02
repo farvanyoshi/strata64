@@ -25,3 +25,16 @@ rotation and20,000 arbitrary-word inputs. All83 legacy tests and the eight new
 tests pass; strict Clippy and generated-table checks pass. No V1 execution or
 full-verifier/loading gate is claimed. Engine execution logic is not generated
 or shared. Errata bytes are included in the normative catalog hash binding.
+
+## Metadata and structural control-flow increment
+
+Added bounded strict JSON with canonical UTF-8 encoding, duplicate-key/depth/node/
+size rejection, independently tested metadata SHA-256 and structured immutable
+profile parsing. Reference capacities and separate writeback/service paths are
+validated; decoding also honors explicit profile slot limits. Binary-derived
+control analysis covers discontiguous code regions, direct/prepared/native targets,
+all return continuations, incoming preparation joins and pre-issue token snapshots.
+It emits complete return bitmaps including zeros. Structural analysis deliberately
+does not confer timing/resource approval or expose an execution entry point.
+Six metadata/profile and six control-flow tests pass, together with the eight
+codec tests and83 legacy tests (103 total); strict Clippy passes.

@@ -21,6 +21,7 @@ for o in ops:
  fields=dict(opcode='Opcode::'+variant(o['name']),name=json.dumps(o['name']),class_=str(o['cls']),code=str(o['opcode']),format='Format::'+variant(o['format']),kind='Kind::'+variant(o.get('kind','plain')),feature='Feature::'+variant(o['feature']),latency=lat,width=str(width),extensions=str(sum(1<<n for n in f['extensions'])),reserved=hex(reserved),unguarded=str(o['guard']=='p0').lower(),types=hex(ty),modes=repr(masks))
  text+='OpSpec {'+','.join(('class' if k=='class_' else k)+':'+v for k,v in fields.items())+'},\n'
 text+='];\n'
+text+='pub const FEATURES: &[(Feature, &str)] = &[\n'+''.join('(Feature::'+variant(f)+','+json.dumps(f)+'),\n' for f in features)+'];\n'
 for name,path in [('CATALOG_SHA256',source),('PROFILE_SHA256',root/'isa/v1/reference-profile.json')]:text+='pub const '+name+': [u8;32] = '+repr(list(hashlib.sha256(path.read_bytes()).digest()))+';\n'
 text=subprocess.run(['rustfmt','--emit','stdout','--edition','2024'],input=text,text=True,capture_output=True,check=True).stdout
 out=root/'src/v1/catalog.rs'

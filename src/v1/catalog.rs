@@ -2867,9 +2867,27 @@ pub static OPS: &[OpSpec] = &[
         modes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     },
 ];
+pub const FEATURES: &[(Feature, &str)] = &[
+    (Feature::Async, "async"),
+    (Feature::Base, "base"),
+    (Feature::Cache, "cache"),
+    (Feature::Counted, "counted"),
+    (Feature::Crypto, "crypto"),
+    (Feature::Dma, "dma"),
+    (Feature::Float, "float"),
+    (Feature::Mailbox, "mailbox"),
+    (Feature::Native, "native"),
+    (Feature::Parsing, "parsing"),
+    (Feature::Prepared, "prepared"),
+    (Feature::Rotation, "rotation"),
+    (Feature::Speculation, "speculation"),
+    (Feature::Staging, "staging"),
+    (Feature::System, "system"),
+    (Feature::Vector, "vector"),
+];
 pub const CATALOG_SHA256: [u8; 32] = [
-    171, 78, 33, 14, 213, 57, 243, 15, 171, 31, 195, 11, 113, 181, 21, 210, 65, 114, 222, 213, 139,
-    214, 41, 157, 86, 206, 210, 3, 122, 112, 60, 96,
+    31, 6, 63, 58, 167, 72, 19, 12, 112, 200, 71, 69, 205, 145, 41, 47, 203, 253, 142, 0, 17, 137,
+    83, 16, 75, 44, 52, 147, 156, 239, 28, 137,
 ];
 pub const PROFILE_SHA256: [u8; 32] = [
     161, 123, 8, 129, 220, 101, 240, 96, 226, 50, 20, 203, 189, 167, 198, 74, 17, 37, 253, 84, 71,

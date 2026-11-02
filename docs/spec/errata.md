@@ -45,3 +45,15 @@ Handler entries use their own clean register bank; suspended user resources do
 not become handler resources. Retry and explicitly authorized quiet alternate
 EPCs are separate cases. These contracts do not establish source-language memory
 safety or exact call nesting.
+
+## E-004 — canonical JSON string encoding
+
+Canonical metadata uses literal UTF-8 for non-ASCII Unicode scalar values, keys
+in Unicode scalar lexicographic order, and no optional whitespace/BOM. Quote and
+backslash use backslash escapes; the five short control escapes b/f/n/r/t are
+used where applicable. Other U+0000..U+001F characters use lowercase four-digit
+Unicode escapes. Slash is not escaped. Surrogate escapes may be parsed as JSON
+input but cannot appear in canonical wire output. Integer values use unsigned
+base10 without leading zeros; negative, fractional and exponent forms are not
+part of V1 metadata schemas. Object keys are unique. Canonical metadata therefore
+has one exact byte representation, not multiple equivalent hash inputs.
