@@ -69,6 +69,24 @@ fn native_models_and_verified_program() {
     assert_eq!(m.b[0], 1);
     assert_eq!(m.cycle, 9);
     assert!(m.trace.iter().any(|t| t.writes.contains(&(64, 1, false))));
+    let snapshot =
+        words("{ movi r1 = 9 }\n{ bset b7 = r1 }\n{ bget r8 = b7 ; bset b7 = r0 }\n{ halt }");
+    let mut m = Machine::new(Config::default());
+    let mut i = Interpreter::new(Options::default());
+    m.run(&snapshot).unwrap();
+    i.run(&snapshot).unwrap();
+    assert_eq!(m.r[8], 9);
+    assert_eq!(m.b[7], 0);
+    assert_eq!(m.r, i.r);
+    assert_eq!(m.b, i.b);
+    let clear =
+        words("{ movi r1 = -8 }\n{ ld.s r8 = [r1] }\n{ nop.n 2 }\n{ bget r8 = b7 }\n{ halt }");
+    let mut m = Machine::new(Config::default());
+    let mut i = Interpreter::new(Options::default());
+    m.run(&clear).unwrap();
+    i.run(&clear).unwrap();
+    assert!(!m.poison[8]);
+    assert_eq!(m.poison, i.poison);
 }
 #[test]
 fn quiet_points_cover_writes_resources_and_ordinary_incoming_edges() {
@@ -93,6 +111,12 @@ fn quiet_points_cover_writes_resources_and_ordinary_incoming_edges() {
     );
     assert!(verify::verify(&words("{ br.ret b0 }")).is_err());
     assert!(verify::verify(&words("{ br.call b0 = 0 }")).is_err());
+    let prefix = "{ mulhu r1 = r0, r0 ; mulhs r2 = r0, r0 }\n{ ld.lsd r3 = [r0] ; ld.lsd r4 = [r0] ; mul r5 = r0, r0 ; mul r6 = r0, r0 }\n{ hmix r7 = r0, r0 }\n";
+    let allowed = words(&(prefix.to_owned() + "{ bset b1 = r0 }\n{ nop.n 4 }\n{ halt }"));
+    verify::verify(&allowed).unwrap();
+    let conflict =
+        words(&(prefix.to_owned() + "{ bset b1 = r0 ; bset b2 = r0 }\n{ nop.n 4 }\n{ halt }"));
+    assert!(verify::verify(&conflict).unwrap_err().contains("writeback"));
 }
 #[test]
 fn native_container_and_call_relocation_tampering() {
