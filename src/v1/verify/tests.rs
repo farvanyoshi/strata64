@@ -500,6 +500,9 @@ fn independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_ord
     eprintln!("V1_BOUNDARY_ORACLE scenarios=48 observations={challenged}");
 }
 fn two_thread_image(source: &str, mode: u64) -> InspectedImage {
+    two_thread_image_with_budget(source, mode, 5)
+}
+fn two_thread_image_with_budget(source: &str, mode: u64, budget: u64) -> InspectedImage {
     use fixture::{a, n, o, s};
     let first = source.split("second:\n").next().unwrap();
     let second = crate::v1::assembly::assemble(first, Default::default())
@@ -539,7 +542,7 @@ fn two_thread_image(source: &str, mode: u64) -> InspectedImage {
         ),
         ("mode", n(mode)),
         ("ranges", a(ranges)),
-        ("wait_budgets", a(vec![n(5); 4])),
+        ("wait_budgets", a(vec![n(budget); 4])),
     ])
     .canonical();
     let p = MachineProfile::reference();
@@ -1498,9 +1501,9 @@ fn joined_wait_readiness_covers_both_switch_owner_decisions() {
             kernel::successors(&state, &inputs, &mut Names::default(), 32 * 1024 * 1024).unwrap();
         let owners: std::collections::BTreeSet<_> =
             edges.iter().map(|e| e.state.cores[0].owner).collect();
-        // Concrete successful responses are ready at issue. Pending/error
-        // alternatives yield; a later completion never preempts the new owner.
-        assert_eq!(owners.contains(&Some(0)), mask & 2 != 0, "{mask}");
+        // Success already at issue or a pending response at the first boundary
+        // may give D=1. An eager yield remains a conservative alternative.
+        assert_eq!(owners.contains(&Some(0)), mask & 3 != 0, "{mask}");
         assert_eq!(owners.contains(&Some(1)), mask & 5 != 0, "{mask}");
         for e in edges.iter().filter(|e| e.state.cores[0].owner == Some(0)) {
             assert_eq!(
@@ -1508,7 +1511,10 @@ fn joined_wait_readiness_covers_both_switch_owner_decisions() {
                     .as_ref()
                     .unwrap()
                     .status,
-                RequestStatus::SUCCESS
+                state.contexts[&ID].bank.resources.tags[0]
+                    .as_ref()
+                    .unwrap()
+                    .status
             );
         }
     }
@@ -1548,6 +1554,82 @@ fn variable_zero_publication_preserves_the_nonblocking_wait_path() {
                 .as_ref()
                 .is_some_and(|w| w.kind == WaitKind::Dma && w.publication.hi > 0)
     }));
+}
+
+#[test]
+fn pending_response_at_the_first_wait_boundary_can_keep_the_issuing_owner() {
+    for mode in [0, 1] {
+        let image = two_thread_image_with_budget(
+            "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{movi 9,0,7}\n{halt 0,0,0}\nsecond:\n{nop.n 0,0,3}\n{halt 0,0,0}",
+            mode,
+            1,
+        );
+        let cert = image_graph(&image);
+        let profile = MachineProfile::reference();
+        let inputs = AnalysisInputs::new(&image, &profile).unwrap();
+        let mut start = cert
+            .facts
+            .values()
+            .find(|s| {
+                s.stage == Stage::Issue(0) && s.cores[0].owner == Some(0) && s.contexts[&ID].pc == 1
+            })
+            .unwrap()
+            .clone();
+        start.contexts.get_mut(&ID).unwrap().bank.resources.tags[0]
+            .as_mut()
+            .unwrap()
+            .status = RequestStatus::PENDING;
+        for arrives in [false, true] {
+            let mut states = vec![start.clone()];
+            let mut completed = vec![];
+            let mut names = Names::default();
+            for _ in 0..32 {
+                let mut next = vec![];
+                for state in states {
+                    for edge in
+                        kernel::successors(&state, &inputs, &mut names, 32 * 1024 * 1024).unwrap()
+                    {
+                        if edge.label.starts_with("external:")
+                            && (!arrives || !edge.label.ends_with(":true"))
+                        {
+                            continue;
+                        }
+                        if arrives
+                            && edge.label.starts_with("external-none:")
+                            && edge.state.contexts[&ID].bank.resources.tags[0]
+                                .as_ref()
+                                .is_some_and(|q| q.status.may_pending())
+                        {
+                            continue;
+                        }
+                        if edge.state.stage == Stage::Issue(0) {
+                            completed.push(edge.state);
+                        } else {
+                            next.push(edge.state);
+                        }
+                    }
+                }
+                states = next;
+                if states.is_empty() {
+                    break;
+                }
+            }
+            assert!(states.is_empty(), "one boundary did not terminate");
+            // Independent concrete rule: a first-boundary response gives D=1;
+            // otherwise the next ready context issues. Later wakeups cannot preempt.
+            let expected = if arrives { 0 } else { 1 };
+            assert!(
+                completed.iter().any(|s| kernel::issuing_context(s, &inputs)
+                    == Some(ContextId {
+                        core: 0,
+                        thread: expected
+                    })
+                    && (!arrives || s.contexts[&ID].pc == 2)),
+                "arrives={arrives}"
+            );
+        }
+    }
+    println!("V1_ONE_CYCLE_OWNER modes=2 schedules=4");
 }
 
 #[test]

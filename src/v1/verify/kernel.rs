@@ -646,6 +646,27 @@ fn wait_certainly_ready(s: &AnalysisState, id: ContextId, w: &WaitFacts) -> bool
             .is_some_and(|q| q.status == RequestStatus::SUCCESS),
     }
 }
+fn wait_may_finish_one(
+    s: &AnalysisState,
+    id: ContextId,
+    w: &WaitFacts,
+    inputs: &AnalysisInputs<'_>,
+) -> bool {
+    if w.original_budget.is_some_and(|budget| budget != 1)
+        || w.publication.lo > inputs.profile().local_ports().dma_bytes as u64
+    {
+        return false;
+    }
+    let possible = |request| {
+        s.request(id, request)
+            .is_some_and(|q| q.status.may_success() || q.status.may_pending())
+    };
+    match w.kind {
+        WaitKind::Mailbox => true,
+        WaitKind::Fence => w.fence.iter().all(|r| possible(*r)),
+        _ => w.request.is_some_and(possible),
+    }
+}
 fn select_wait_success(s: &mut AnalysisState, id: ContextId, w: &WaitFacts) {
     for request in w.request.iter().chain(&w.fence) {
         s.request_mut(id, *request).unwrap().status = RequestStatus::SUCCESS;
@@ -1081,13 +1102,13 @@ fn begin_wait(
             message: None,
             publication,
         };
-        let ready = wait_ready(s, id, &wait).0 && original_budget.is_none_or(|w| w == 1);
         let certain = wait_certainly_ready(s, id, &wait);
-        // A joined success/pending response represents both owner decisions.
-        // Future external completion cannot retroactively undo a yield at issue.
+        // A response/publication at the first boundary can still give D=1.
+        // Keep a deferred-owner alternative until that boundary as well as
+        // the conservative eager-yield alternative. Neither invents readiness.
         let decisions: &[bool] = if inputs.deployment().mode() & 2 != 0 || certain {
             &[false]
-        } else if ready {
+        } else if wait_may_finish_one(s, id, &wait, inputs) {
             &[false, true]
         } else {
             &[true]
@@ -1095,7 +1116,12 @@ fn begin_wait(
         for yield_owner in decisions {
             let mut next = s.clone();
             if !yield_owner && inputs.deployment().mode() & 2 == 0 {
-                select_wait_success(&mut next, id, &wait);
+                if certain {
+                    select_wait_success(&mut next, id, &wait);
+                }
+                // If it remains blocked at the first issue opportunity, pick
+                // from the issuing owner's successor rather than an old cursor.
+                next.cores[id.core as usize].cursor = (id.thread + 1) % inputs.profile().contexts();
             }
             let c = next.contexts.get_mut(&id).unwrap();
             c.execution = Execution::Waiting;

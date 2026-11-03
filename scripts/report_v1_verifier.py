@@ -45,6 +45,8 @@ status_oracle=re.search(r'V1_REQUEST_STATUS_ORACLE mask_pairs=(\d+)',model_log)
 assert status_oracle and int(status_oracle.group(1))==49
 owner_oracle=re.search(r'V1_WAIT_OWNER_ORACLE masks=(\d+)',model_log)
 assert owner_oracle and int(owner_oracle.group(1))==7
+one_cycle=re.search(r'V1_ONE_CYCLE_OWNER modes=(\d+) schedules=(\d+)',model_log)
+assert one_cycle and tuple(map(int,one_cycle.groups()))==(2,4)
 mask_oracle=re.search(r'V1_MASK_ORACLE ranges=(\d+) masks_per_range=(\d+) concrete_results=(\d+)',model_log)
 assert mask_oracle and tuple(map(int,mask_oracle.groups()))==(576,128,663552)
 history=re.search(r'V1_RECOVERY_HISTORY mutations=(\d+)',model_log)
@@ -80,6 +82,7 @@ report={
  'retained_external_failure_evidence':True,
  'retained_discard_history':{'bounded_records_per_suspension':24,'adversarial_certificate_mutations':8,'includes_unreported_terminal_errors':True,'grants_resume_authority':False},
  'uncertain_wait_owner_oracle':{'status_masks':7,'covers_keep_and_yield':True},
+ 'one_cycle_wait_owner':{'wait_modes':['F','T_W1'],'first_boundary_response_schedules':4,'invented_early_readiness':False},
  'congruence_mask_oracle':{'ranges':576,'masks_per_range':128,'concrete_results':663552},
  'execution_content_identity':{'format_version':1,'excludes_only_claimed_resume_digests_and_elf_layout':True,'exact_image_binding_remains_required':True,'is_resume_contract':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
