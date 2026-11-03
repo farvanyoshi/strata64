@@ -19,7 +19,7 @@ with tarfile.open(archive,'w:gz') as tar:
         tar.add(p,arcname=Path('strata64')/p.relative_to(root))
 with tarfile.open(archive) as tar:
     names=tar.getnames()
-    for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json','docs/spec/README.md','isa/v1/isa.json','reports/specification-report.json','docs/reference-v1-progress.md','src/v1/decode.rs','reports/v1-foundation-report.json','docs/external-proof-solver.md','docs/v1-verifier.md','src/v1/verify/analysis.rs','tests/v1_verifier_oracle.rs','reports/v1-verifier-progress.json']:
+    for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json','docs/spec/README.md','isa/v1/isa.json','reports/specification-report.json','docs/reference-v1-progress.md','src/v1/decode.rs','reports/v1-foundation-report.json','docs/external-proof-solver.md','docs/v1-verifier.md','src/v1/verify/analysis.rs','src/v1/verify/state.rs','src/v1/verify/kernel.rs','docs/v1-state-model.md','tests/v1_state_model.rs','tests/support/v1_boundary_oracle.rs','tests/v1_verifier_oracle.rs','reports/v1-verifier-progress.json','reports/v1-state-model-tests.log']:
         assert 'strata64/'+required in names
     for path in source:
         member=tar.extractfile(str(Path('strata64')/path.relative_to(root)))

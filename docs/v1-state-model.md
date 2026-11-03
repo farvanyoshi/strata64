@@ -103,3 +103,21 @@ runtime `validate_resume`, remote-local handoff proofs, executable installation,
 full combined deployment approval and the five Step 3 proof areas remain separate.
 The full verifier gate stays closed. Legacy scalar verification, binaries,
 compiler defaults, RTL and both scalar simulators retain their existing behavior.
+
+## Reproduce validation
+
+From the repository root:
+
+```sh
+cargo test --offline
+cargo clippy --offline --all-targets -- -D warnings
+cargo test --offline --lib v1::verify::tests -- --nocapture
+python3 scripts/check.py
+python3 scripts/report_v1_foundation.py
+python3 scripts/report_v1_verifier.py
+python3 scripts/package.py
+```
+
+The state-model log records supplemental mailbox/branch-delay cases as well as
+48 independent boundary scenarios (108 observations). Current reports retain
+`full_verifier_complete=false` and `execution_approval_available=false`.

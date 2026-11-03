@@ -1,0 +1,25 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/strata64-0ed002e33085a664)
+
+running 17 tests
+test v1::verify::tests::independent_checker_rejects_forged_bootstrap_and_missing_predecessor_coverage ... ok
+test v1::verify::tests::forged_suspensions_cannot_establish_handler_or_retry_assumptions ... ok
+test v1::verify::tests::driver_joins_do_not_erase_status_progress_or_suspend_and_ownership_shapes ... ok
+test v1::verify::tests::alternate_permission_bit_does_not_reclassify_an_unchanged_retry ... ok
+test v1::verify::tests::ready_before_wait_fences_and_timed_publication_have_distinct_lifecycles ... ok
+test v1::verify::tests::alpha_names_and_stale_completion_rejection_survive_tag_reuse_loops ... ok
+V1_BOUNDARY_ORACLE scenarios=48 observations=108
+test v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order ... ok
+test v1::verify::tests::ownership_transfer_is_explicit_retains_allocation_and_requires_consuming_success ... ok
+test v1::verify::tests::tag_discard_releases_only_a_completed_or_error_allocation ... ok
+test v1::verify::tests::saved_physical_repairs_are_modelled_but_never_authorized ... ok
+test v1::verify::tests::request_status_joins_preserve_errors_leases_and_irreversible_progress ... ok
+test v1::verify::tests::fault_cancellation_retains_user_bank_fixed_writes_commit_and_open_epoch ... ok
+test v1::verify::tests::mailbox_delivery_and_consumption_keep_identity_and_value_through_owner_switches ... ok
+test v1::verify::tests::completed_error_discard_is_reached_through_checked_handler_control_flow ... ok
+test v1::verify::tests::fixed_interleave_keeps_idle_opportunities_and_switch_wait_wakeup_does_not_preempt ... ok
+test v1::verify::tests::handler_cycles_age_preparations_requests_and_deadlines_but_freeze_saved_delay ... ok
+test v1::verify::tests::interrupted_branch_bubbles_resume_the_saved_target_delay ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 3.25s
+

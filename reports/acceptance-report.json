@@ -22,7 +22,7 @@
         "scripts/check_spec.py"
       ],
       "passed": true,
-      "seconds": 0.077
+      "seconds": 0.081
     },
     {
       "command": [
@@ -31,7 +31,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.114
+      "seconds": 0.138
     },
     {
       "command": [
@@ -39,7 +39,7 @@
         "scripts/build_llvm.py"
       ],
       "passed": true,
-      "seconds": 6.263
+      "seconds": 8.899
     },
     {
       "command": [
@@ -47,7 +47,7 @@
         "scripts/test_llvm.py"
       ],
       "passed": true,
-      "seconds": 2.247
+      "seconds": 2.692
     },
     {
       "command": [
@@ -55,7 +55,7 @@
         "scripts/test_regalloc.py"
       ],
       "passed": true,
-      "seconds": 3.736
+      "seconds": 3.715
     },
     {
       "command": [
@@ -63,7 +63,7 @@
         "scripts/test_llvm_rtl.py"
       ],
       "passed": true,
-      "seconds": 3.77
+      "seconds": 3.99
     },
     {
       "command": [
@@ -71,7 +71,7 @@
         "scripts/test_calls.py"
       ],
       "passed": true,
-      "seconds": 1.599
+      "seconds": 1.666
     },
     {
       "command": [
@@ -79,7 +79,7 @@
         "scripts/test_calls_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.162
+      "seconds": 2.386
     },
     {
       "command": [
@@ -87,7 +87,7 @@
         "scripts/test_linkage.py"
       ],
       "passed": true,
-      "seconds": 1.183
+      "seconds": 1.279
     },
     {
       "command": [
@@ -95,7 +95,7 @@
         "scripts/test_units.py"
       ],
       "passed": true,
-      "seconds": 2.937
+      "seconds": 3.408
     },
     {
       "command": [
@@ -103,7 +103,7 @@
         "scripts/test_linkage_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.854
+      "seconds": 3.106
     },
     {
       "command": [
@@ -111,7 +111,7 @@
         "scripts/test_division.py"
       ],
       "passed": true,
-      "seconds": 6.603
+      "seconds": 8.186
     },
     {
       "command": [
@@ -119,7 +119,7 @@
         "scripts/test_division_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.302
+      "seconds": 2.326
     },
     {
       "command": [
@@ -127,7 +127,7 @@
         "scripts/test_native.py"
       ],
       "passed": true,
-      "seconds": 6.692
+      "seconds": 7.88
     },
     {
       "command": [
@@ -135,7 +135,7 @@
         "scripts/test_prepared.py"
       ],
       "passed": true,
-      "seconds": 2.142
+      "seconds": 2.777
     },
     {
       "command": [
@@ -144,7 +144,7 @@
         "--counted"
       ],
       "passed": true,
-      "seconds": 3.065
+      "seconds": 3.309
     },
     {
       "command": [
@@ -154,7 +154,7 @@
         "--full"
       ],
       "passed": true,
-      "seconds": 5.488
+      "seconds": 6.056
     },
     {
       "command": [
@@ -162,7 +162,7 @@
         "scripts/test_control_flow.py"
       ],
       "passed": true,
-      "seconds": 69.994
+      "seconds": 79.037
     },
     {
       "command": [
@@ -172,7 +172,7 @@
         "split"
       ],
       "passed": true,
-      "seconds": 68.53
+      "seconds": 78.046
     },
     {
       "command": [
@@ -180,7 +180,7 @@
         "scripts/test_loop_exits.py"
       ],
       "passed": true,
-      "seconds": 0.313
+      "seconds": 0.36
     },
     {
       "command": [
@@ -188,7 +188,7 @@
         "scripts/test_control_defaults.py"
       ],
       "passed": true,
-      "seconds": 2.356
+      "seconds": 2.599
     },
     {
       "command": [
@@ -196,7 +196,7 @@
         "scripts/test_global.py"
       ],
       "passed": true,
-      "seconds": 13.771
+      "seconds": 19.468
     },
     {
       "command": [
@@ -204,7 +204,7 @@
         "scripts/test_global_rtl.py"
       ],
       "passed": true,
-      "seconds": 19.355
+      "seconds": 21.587
     },
     {
       "command": [
@@ -213,7 +213,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.018
+      "seconds": 0.041
     },
     {
       "command": [
@@ -222,7 +222,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.227
+      "seconds": 0.333
     },
     {
       "command": [
@@ -235,7 +235,7 @@
         "warnings"
       ],
       "passed": true,
-      "seconds": 0.105
+      "seconds": 1.332
     },
     {
       "command": [
@@ -244,7 +244,7 @@
         "--offline"
       ],
       "passed": true,
-      "seconds": 7.199
+      "seconds": 165.272
     },
     {
       "command": [
@@ -252,7 +252,7 @@
         "scripts/test_frontends.py"
       ],
       "passed": true,
-      "seconds": 0.995
+      "seconds": 1.007
     },
     {
       "command": [
@@ -260,7 +260,7 @@
         "scripts/test_rtl.py"
       ],
       "passed": true,
-      "seconds": 0.756
+      "seconds": 0.878
     },
     {
       "command": [
@@ -268,7 +268,7 @@
         "scripts/test_core.py"
       ],
       "passed": true,
-      "seconds": 3.735
+      "seconds": 4.101
     },
     {
       "command": [
@@ -276,7 +276,7 @@
         "scripts/audit_dot.py"
       ],
       "passed": true,
-      "seconds": 0.013
+      "seconds": 0.028
     },
     {
       "command": [
@@ -290,7 +290,7 @@
         "rtl/strata_i1.sv"
       ],
       "passed": true,
-      "seconds": 0.066
+      "seconds": 0.107
     },
     {
       "command": [
@@ -305,7 +305,23 @@
         "rtl/strata_scalar_issue.sv"
       ],
       "passed": true,
-      "seconds": 0.112
+      "seconds": 0.177
     }
-  ]
+  ],
+  "v1_partial_state_model_replaced": true,
+  "v1_state_model_revision": 2,
+  "supplemental_validation": {
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--lib",
+      "v1::verify::tests",
+      "--",
+      "--nocapture"
+    ],
+    "passed": true,
+    "log": "v1-state-model-tests.log",
+    "scope": "mailbox identity and saved branch-delay coverage added after the complete regression run"
+  }
 }

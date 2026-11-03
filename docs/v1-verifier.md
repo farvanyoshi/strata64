@@ -20,6 +20,11 @@ and anchored congruences, safely restricted signed interpretations, affine
 same-origin offsets, poison and speculative dependencies, actual predicate
 exclusion, finite preparation provenance/age, LC/EC/RRB, pending writebacks,
 requests and leases, cache summaries, ACT order and store/commit state.
+The production invariant map now holds one [revision 2 unified deployment
+state](v1-state-model.md), including separate handler/suspended banks, immutable
+original waits, explicit remaining delays, nominal allocation lifecycle/progress,
+scheduler state and ownership intentions. Every entry is derived through the same
+instruction/boundary driver. Read-only entry views cannot supply new assumptions.
 
 Inference proposes entry invariants with deterministic widening. A separate
 traversal checks reset inclusion, every instruction transfer, successor coverage
@@ -31,7 +36,7 @@ are rejected, including otherwise unnecessary claims.
 The default effort budget is 1,000,000 state/edge expansions, including invariant
 checking and annotation work. A separate 4,096-partition per-context bound, 256 guarded alternatives per
 bundle, 64 speculative origins per value/state and 4,096 total dependency atoms
-limit memory. Exhaustion and unsupported proofs reject. Small counted counters use
+limit growth. Retained-state accounting is capped at 512 MiB and transition scratch at 32 MiB by default; both limits are explicit in `VerificationOptions`. Exhaustion and unsupported proofs reject. Small counted counters use
 finite partitions; larger counters widen. This is not a termination prover.
 
 Ordinary dynamic address/alignment/poison/overlap faults remain legal. Analysis
@@ -46,8 +51,8 @@ Implemented checks cover local scalar/vector/gather footprint envelopes, same-
 bundle memory checks, local ownership, tag allocation/consumption, fixed-size DMA
 including signed 2D strides and list/payload leases, zero sizes, cache geometry,
 per-set reservations, pin/dirty restrictions, fills/flushes, ACT invalidation,
-16-entry store epochs and fixed 16-cycle commit publication. A fence marks prior
-requests complete but neither consumes tags nor releases leases/publishes data.
+16-entry store epochs and fixed 16-cycle commit publication. A fence observes completion of prior
+requests but neither consumes tags nor releases leases/publishes data.
 Two new requests in one bundle must also have compatible leases.
 
 Speculative provenance survives arithmetic, copies, predicates, predicated
@@ -58,15 +63,19 @@ alias facts. The current bounds recognizer is deliberately limited to supported
 unsigned address comparisons with enough room for the complete byte footprint.
 Recovery paths are analyzed. ACT eviction drops validation and never stalls.
 
-Whole-deployment checking combines universal per-context writeback envelopes,
-retaining each fixed-interleave context's core-cycle phase, and checks local
-lease/access envelopes between contexts and cores. Switch-on-wait currently uses
-a stronger universal overlap envelope rather than an exact owner automaton.
-Consequently some safe owner schedules are rejected. F waits include every delay
-inside the fixed pipeline horizon and one saturated case; large T waits age to
-saturation without enumerating every cycle. Dedicated wait-result paths remain
-separate from fixed writeback ports. DMA and per-context commit service capacities
-are separate, as required by the validated reference profile.
+The unified deployment relation carries actual fixed-interleave phase and
+switch-on-wait owner, idle opportunities, blocking and wakeups, outstanding
+writebacks and DMA/commit service calendars. It explores eligible response orders
+and models the dedicated wait-result path independently from normal writebacks.
+The existing universal writeback/lease envelopes remain an additional conservative
+policy check: they can still reject safe schedules or handoffs. Completing the
+whole-core/cross-core proof area is separate Step 3 work.
+
+F waits retain possible pending/completed/error outcomes. T waits preserve original
+budget identity, hide early responses and latch deadline success before interrupts.
+Large timing values widen without absolute-cycle enumeration. Suspended request,
+preparation and deadline facts advance during modeled handler cycles; saved nop/
+branch delay remains frozen. No host-servicing time transition exists.
 
 ## CLI and independent challenges
 
@@ -86,12 +95,13 @@ worklist inference. Payload/partition/guard bounds reject excessive growth.
 
 ## Still required for the full-verifier gate
 
-- Full handler/interrupt and repaired-state contracts, suspended waits and window
-  repairs, canonical resume digests, and runtime `validate_resume`.
+- Handler/interrupt authorization and repaired-state contracts, canonical resume
+  digests, and runtime `validate_resume`. Their state/lifecycle prerequisites are
+  represented and exercised through the unified driver.
 - Remote-local grants/mailbox ownership handoff proofs and instruction-staging
   ownership; unsupported cases currently reject explicitly.
-- Broader symbolic variable-size DMA/address/loop proofs and precise switch owner
-  analysis where universal envelopes cannot establish safety.
+- Broader symbolic variable-size DMA/address/loop proofs and whole-deployment proof
+  policies where the retained universal envelopes cannot establish safety.
 - Immutable `VerifiedImage` approval bound to the complete checked inputs, with
   no conversion from the partial evidence types; multi-image combined analysis.
 - Broader transition-oracle and all-family/system positive evidence,
@@ -100,7 +110,6 @@ worklist inference. Payload/partition/guard bounds reject excessive growth.
 These are implementation limits, not alterations to the architectural contract.
 A passing checked report is not a substitute for the unfinished approval gate.
 
-The subsequent [Step 2 entry/state increment](v1-step2-progress.md) adds common
-entry derivation, separated suspended/handler banks and original wait timing
-facts. Integration into every checked entry kind is still unfinished; Step 2
-and the full-verifier gate remain open.
+The [Step 2 state-model replacement](v1-step2-progress.md) is scoped separately
+from these completion gates. Neither a modeled retry nor an external ownership
+intention grants permission to resume or transfer ownership.
