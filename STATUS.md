@@ -34,14 +34,20 @@ physical-register timing analysis,deployment/proof input parsing and STRATA04
 integrity inspection. The unified checked analysis adds range/congruence,
 physical provenance,DMA/cache/store lifetimes and conservative deployment
 envelopes,with independent invariant checking and a reduced transition oracle.
-The partial-state-model replacement is complete at revision 2: production
-inference, joins, canonicalization, lifecycle transitions and independent
-checking share one deployment state. See [the state-model contract](docs/v1-state-model.md).
-This closes only that Step 2 subsection; these analyses do not grant execution approval.
+Step 2 is complete: one production state, independent invariant checking and
+architectural fault behavior, with [source-bound checkpoint evidence](reports/v1-step2-gate.json).
+Current Step 3 increments use state-model revision 3/checker revision 2, adding
+bounded variable DMA/captured parameters, actual joint-state writeback/lease
+checks, cross-bank ACT invalidation and stronger alias/assertion evidence.
+See [the state-model contract](docs/v1-state-model.md) and
+[the five-area progress record](docs/v1-verification-areas.md).
+These analyses do not grant execution approval.
 
-All 33 regression stages pass, with 181 Rust tests passing across the full run
-and supplemental lifecycle tests (98 V1,83 legacy), strict linting, compiler/runtime/RTL comparisons
-and both RTL lints. Full-verifier approval is still unavailable: handler/resume,
+The current increment passes all 33 regression stages and 217 Rust tests
+(134 V1, 83 legacy), strict linting, compiler/runtime/RTL comparisons and both
+RTL lints. The historical Step 2 checkpoint records 203 tests. Current
+source-bound evidence is recorded in the acceptance and verifier reports.
+Full-verifier approval is still unavailable: handler/resume,
 remote ownership,broader proofs and the immutable approval gate remain. V1
 `verify-v1` returns a closed-gate diagnostic even when partial analysis passes.
 Phase 1 also retains its separate linking/installation/replay interfaces gate.

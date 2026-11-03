@@ -20,6 +20,7 @@ report={
  'architecture':'strata64-v1','status':'shared foundation in progress; no V1 execution approval',
  'partial_state_model_replaced':acceptance['v1_partial_state_model_replaced'],'state_model_revision':acceptance['v1_state_model_revision'],
  'independent_inferred_facts_complete':acceptance['v1_independent_inferred_facts_complete'],'checker_revision':acceptance['v1_checker_revision'],
+ 'architectural_fault_behavior_complete':acceptance['v1_architectural_fault_behavior_complete'],'step_2_complete':acceptance['v1_step_2_complete'],'step_3_areas_complete':acceptance['v1_step_3_areas_complete'],
  'phase_1_complete':False,'full_verifier_complete':False,'verifier_approval_available':False,'phase_2_started':False,'phase_3_started':False,'phase_4_complete':False,
  'opcode_entries':len(catalog['instructions']),'operand_formats':len(catalog['formats']),
  'sampled_positive_codec_cases':535,'new_rust_tests':v1_tests,'legacy_rust_tests':all_tests-v1_tests,'total_rust_tests':all_tests,

@@ -20,7 +20,7 @@ and anchored congruences, safely restricted signed interpretations, affine
 same-origin offsets, poison and speculative dependencies, actual predicate
 exclusion, finite preparation provenance/age, LC/EC/RRB, pending writebacks,
 requests and leases, cache summaries, ACT order and store/commit state.
-The production invariant map now holds one [revision 2 unified deployment
+The production invariant map now holds one [revision 3 unified deployment
 state](v1-state-model.md), including separate handler/suspended banks, immutable
 original waits, explicit remaining delays, nominal allocation lifecycle/progress,
 scheduler state and ownership intentions. Every entry is derived through the same
@@ -32,6 +32,12 @@ and preservation on every edge/backedge. The subset checker is separate from
 inference's join/widening implementation. Supplied range/disjoint/loop/speculation
 claims do not initialize facts or skip checks. Claims with no checked location
 are rejected, including otherwise unnecessary claims.
+Only the private checker module can construct checked invariant evidence. It
+validates raw structure before interpretation, uses typed partition keys and
+checker-owned component comparisons with explicit identity maps, and rejects
+disconnected entry islands. Neither inference's normalization nor its predecessor
+map supplies proof. The decoded instruction/boundary relation remains shared
+trusted code, challenged by independent reduced oracles.
 
 The default effort budget is 1,000,000 state/edge expansions, including invariant
 checking and annotation work. A separate 4,096-partition per-context bound, 256 guarded alternatives per
@@ -48,12 +54,19 @@ retain the suppressed-poison/recovery paths instead of terminating analysis.
 ## Resource and speculation increment
 
 Implemented checks cover local scalar/vector/gather footprint envelopes, same-
-bundle memory checks, local ownership, tag allocation/consumption, fixed-size DMA
-including signed 2D strides and list/payload leases, zero sizes, cache geometry,
+bundle memory checks, local ownership, tag allocation/consumption, bounded interval DMA
+including constant signed 2D strides and list/payload leases, zero sizes, cache geometry,
 per-set reservations, pin/dirty restrictions, fills/flushes, ACT invalidation,
 16-entry store epochs and fixed 16-cycle commit publication. A fence observes completion of prior
 requests but neither consumes tags nor releases leases/publishes data.
 Two new requests in one bundle must also have compatible leases.
+Each request captures all decoded scalar parameters, including destinations,
+row/stride registers and CAS expected values. The maximum footprint envelope is
+separate from possible actual extent/progress and publication work. Variable
+endpoints currently require a proven maximum envelope; unsupported shorter
+boundary cases reject instead of disappearing as assumed dynamic faults.
+Zero factors avoid list/endpoint reads; resident fills and clean flushes retain
+leases/tags while completing without external work.
 
 Speculative provenance survives arithmetic, copies, predicates, predicated
 assignments and branch/counter aliases. Before observable/dependent effects,
@@ -62,14 +75,20 @@ bounds condition for the captured address. Checks do not fabricate bounds or
 alias facts. The current bounds recognizer is deliberately limited to supported
 unsigned address comparisons with enough room for the complete byte footprint.
 Recovery paths are analyzed. ACT eviction drops validation and never stalls.
+Annotated `ld.a`/`ld.sa` require alias checks, and `chk.s` cannot supply one.
+Memory writes invalidate ACT facts across banks, with commit invalidation at
+publication. Eager abstract store/cache invalidation may add recovery paths;
+bank-local affine names cannot justify cross-bank validation or disjointness.
 
 The unified deployment relation carries actual fixed-interleave phase and
 switch-on-wait owner, idle opportunities, blocking and wakeups, outstanding
 writebacks and DMA/commit service calendars. It explores eligible response orders
 and models the dedicated wait-result path independently from normal writebacks.
-The existing universal writeback/lease envelopes remain an additional conservative
-policy check: they can still reject safe schedules or handoffs. Completing the
-whole-core/cross-core proof area is separate Step 3 work.
+The checker sums actual simultaneous reservations in each reachable joint state,
+checks shared capacity/leases/accesses and derives report peaks from those same
+states. Unrelated per-thread maxima are no longer added. Ownership grants,
+complete cross-core/interrupt policies and multi-image deployments remain
+separate Step 3 work.
 
 F waits retain possible pending/completed/error outcomes. T waits preserve original
 budget identity, hide early responses and latch deadline success before interrupts.
@@ -92,6 +111,10 @@ and small reproducible early-read/lease counterexamples. This is a reduced test
 oracle, not another full V1 execution engine. Checker tests corrupt initialization,
 successor coverage, transfer facts and circular loop invariants independently of
 worklist inference. Payload/partition/guard bounds reject excessive growth.
+Additional independent oracles challenge 295,936 numeric inclusion pairs,
+745 exact DMA products across 144 geometry cases, and 48 reduced joint schedules
+(44 accepted, four actual port conflicts rejected). Variable-size wait tests
+reject early reads that would be hidden by assuming the maximum transfer delay.
 
 ## Still required for the full-verifier gate
 
@@ -100,8 +123,8 @@ worklist inference. Payload/partition/guard bounds reject excessive growth.
   represented and exercised through the unified driver.
 - Remote-local grants/mailbox ownership handoff proofs and instruction-staging
   ownership; unsupported cases currently reject explicitly.
-- Broader symbolic variable-size DMA/address/loop proofs and whole-deployment proof
-  policies where the retained universal envelopes cannot establish safety.
+- Broader relational DMA/address/loop proofs, complete cache outcomes/progress,
+  and whole-deployment interrupt/completion/ownership policies.
 - Immutable `VerifiedImage` approval bound to the complete checked inputs, with
   no conversion from the partial evidence types; multi-image combined analysis.
 - Broader transition-oracle and all-family/system positive evidence,
@@ -113,3 +136,5 @@ A passing checked report is not a substitute for the unfinished approval gate.
 The [Step 2 state-model replacement](v1-step2-progress.md) is scoped separately
 from these completion gates. Neither a modeled retry nor an external ownership
 intention grants permission to resume or transfer ownership.
+The [five-area record](v1-verification-areas.md) keeps these remaining obligations
+separate from the completed [Step 2 checkpoint](../reports/v1-step2-gate.json).

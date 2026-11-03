@@ -23,6 +23,14 @@ has checked range/resource/annotation analysis, a [separate invariant checker](d
 tests, but its full approval gate remains closed. `verify-v1` cannot yet produce
 an approved image.
 
+The [Step 2 common foundation](docs/v1-step2-progress.md) is complete, including
+independent certificate checking and architectural fault handling. Its historical
+[203-test/33-stage checkpoint](reports/v1-step2-gate.json) is source-bound.
+Current Step 3 work adds bounded variable DMA, captured parameters, joint-state
+deployment checks and stronger speculation/assertion evidence. The
+[five-area progress record](docs/v1-verification-areas.md) distinguishes these
+increments from unfinished remote ownership, handler/resume and approval work.
+
 ## What works
 
 - Dependency-free Rust assembler/disassembler, canonical ELF64 code objects, symbol/branch-relocation linking, executable containers and verified loading.

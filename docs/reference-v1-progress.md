@@ -39,9 +39,11 @@ sections does not complete the verifier,interfaces or either V1 execution engine
 
 ## Latest validation
 
-All 33 regression stages pass. Across the full run and supplemental lifecycle
-tests, 181 Rust tests pass (98 V1 and 83 legacy), strict Clippy, specification/generated checks,
-compiler/runtime/RTL comparisons and both RTL lints. The reduced independent
+The current increment passes all 33 regression stages and 217 Rust tests
+(134 V1, 83 legacy), strict Clippy, specification/generated checks,
+compiler/runtime/RTL comparisons and both RTL lints. The historical Step 2
+checkpoint records 203 tests. Source-bound current evidence is recorded in the
+acceptance and verifier reports. The reduced independent
 oracle checks 3,699 concrete schedules and 256 encoded-operand mutations.
 These results validate the implemented analysis increment, not the full verifier
 or either V1 engine. Full-verifier approval remains unavailable. See
@@ -121,14 +123,16 @@ Neither V1 execution engine has begun; this preserves the requested phase order.
 The optional external-solver roadmap is recorded first, and the builtin verifier
 now has a unified physical-register/range/provenance/resource model with separate
 inference and inductiveness checking. Checked range/disjoint/counted-loop/
-speculation annotations, DMA/cache/epoch lifetimes and deployment writeback/lease
-envelopes have positive and negative regression evidence. This is analysis
+speculation annotations, DMA/cache/epoch lifetimes and joint deployment resources
+have positive and negative regression evidence. This is analysis
 evidence only; no execution approval or full-verifier completion is claimed.
 Current capabilities and remaining gates are in [v1-verifier.md](v1-verifier.md).
 
-## Step 2 partial-state replacement
+## Step 2 common foundation completed
 
-The production state-model replacement is complete at revision 2. Inference,
+The source-bound Step 2 checkpoint uses state-model revision 2/checker revision 1.
+All three subsections are complete, including independent certificate checking
+and architectural fault behavior. Inference,
 all instruction/boundary successors, entry derivation, partitions, joins,
 widening, nominal canonicalization and the independent subset checker use one
 state. Positive and negative driver tests cover every entry kind, separate banks,
@@ -138,5 +142,11 @@ An independent reduced boundary oracle checks 48 scenarios/108 observations.
 
 See the [contract and limits](v1-state-model.md) and
 [section-level progress](v1-step2-progress.md). This closes the partial-state-model
-subsection, not the five Step 3 verification areas, repaired-state authorization,
+foundation, not the five Step 3 verification areas, repaired-state authorization,
 shared installation/replay interfaces or either V1 execution engine.
+
+Current Step 3 work uses revision 3/checker revision 2. It adds bounded interval
+DMA geometry, complete scalar command capture, variable-size publication facts,
+joint-state shared-resource checks, cross-bank ACT invalidation and additional
+annotation challenges. The [five-area record](v1-verification-areas.md) separates
+implemented increments from their still-open completion gates.

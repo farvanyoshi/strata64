@@ -11,6 +11,10 @@ for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.j
 shutil.copyfile(root/'build/check-v02.log',reports/'check.log')
 acceptance=json.loads((reports/'acceptance-report.json').read_text())
 assert all(item['passed'] for item in acceptance['checks'])
+for name,digest in acceptance['source_sha256'].items():
+    assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest, f'untested analysis bytes: {name}'
+verifier=json.loads((reports/'v1-verifier-progress.json').read_text())
+assert verifier['source_sha256']==acceptance['source_sha256'], 'stale verifier evidence'
 source=sorted(p for p in root.rglob('*') if p.is_file() and not any(part in ('.git','target','build','reports','__pycache__') for part in p.relative_to(root).parts))
 (reports/'source-sha256.txt').write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(root)}\n' for p in source))
 archive=root.parent/'strata64-source.tar.gz'
@@ -19,9 +23,9 @@ with tarfile.open(archive,'w:gz') as tar:
         tar.add(p,arcname=Path('strata64')/p.relative_to(root))
 with tarfile.open(archive) as tar:
     names=tar.getnames()
-    for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json','docs/spec/README.md','isa/v1/isa.json','reports/specification-report.json','docs/reference-v1-progress.md','src/v1/decode.rs','reports/v1-foundation-report.json','docs/external-proof-solver.md','docs/v1-verifier.md','src/v1/verify/analysis.rs','src/v1/verify/state.rs','src/v1/verify/kernel.rs','docs/v1-state-model.md','tests/v1_state_model.rs','tests/support/v1_boundary_oracle.rs','tests/v1_verifier_oracle.rs','reports/v1-verifier-progress.json','reports/v1-state-model-tests.log','docs/v1-invariant-checker.md','src/v1/verify/checker/mod.rs','reports/v1-invariant-checker-tests.log']:
+    for required in ['README.md','STATUS.md','src/interpreter.rs','rtl/strata_scalar_core.sv','reports/core-synthesis-report.json','docs/spec/README.md','isa/v1/isa.json','reports/specification-report.json','docs/reference-v1-progress.md','src/v1/decode.rs','reports/v1-foundation-report.json','docs/external-proof-solver.md','docs/v1-verifier.md','src/v1/verify/analysis.rs','src/v1/verify/state.rs','src/v1/verify/kernel.rs','docs/v1-state-model.md','tests/v1_state_model.rs','tests/support/v1_boundary_oracle.rs','tests/v1_verifier_oracle.rs','reports/v1-verifier-progress.json','reports/v1-state-model-tests.log','docs/v1-invariant-checker.md','src/v1/verify/checker/mod.rs','reports/v1-invariant-checker-tests.log','docs/v1-fault-analysis.md','docs/v1-verification-areas.md','src/v1/verify/checker/resources.rs','reports/v1-step2-gate.json','reports/v1-step2-check.log','reports/v1-step3-summary.md']:
         assert 'strata64/'+required in names
-    for path in source:
+    for path in source+sorted(p for p in reports.iterdir() if p.is_file()):
         member=tar.extractfile(str(Path('strata64')/path.relative_to(root)))
         assert member is not None and hashlib.sha256(member.read()).digest()==hashlib.sha256(path.read_bytes()).digest(),path
     assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)

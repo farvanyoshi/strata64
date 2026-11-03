@@ -72,6 +72,10 @@ possible errors, progress and resource obligations. Delays are exact within the
 core scheduling phase remains explicit. DMA service alternatives retain capacity
 and publication uncertainty. Unsupported timing precision rejects the obligation.
 This is conservative reachability, not an exact latency report for widened paths.
+Publication uses byte-work intervals and separate zero/positive partitions. It
+does not apply the core-cycle near/far split to individual byte counts. This
+retains earliest completions and bounds state growth without inventing a minimum
+wait from a maximum-size reservation.
 
 Inference proposes facts. The checker independently derives bootstrap, recomputes
 all successor kinds, checks coverage and subset preservation, and rejects entry
@@ -118,12 +122,15 @@ From the repository root:
 cargo test --offline
 cargo clippy --offline --all-targets -- -D warnings
 cargo test --offline --lib v1::verify::tests -- --nocapture
-python3 scripts/check.py
+python3 scripts/check.py > build/check-v02.log 2>&1
 python3 scripts/report_v1_foundation.py
-python3 scripts/report_v1_verifier.py
+python3 scripts/report_v1_verifier.py --from-acceptance-log
 python3 scripts/package.py
 ```
 
 The state-model log records supplemental mailbox/branch-delay cases as well as
 48 independent boundary scenarios (108 observations). Current reports retain
 `full_verifier_complete=false` and `execution_approval_available=false`.
+Acceptance binds the exact analysis/test/catalog/profile/Cargo source hashes and
+rejects source changes during the run. Report generation may reuse that bound
+run's oracle output; it does not repeat the long randomized tests unnecessarily.

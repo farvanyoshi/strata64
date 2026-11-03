@@ -1,8 +1,10 @@
 # Step 2 common foundation
 
-The production partial-state replacement is implemented as **state-model revision
-2**. Its acceptance status is recorded in the current acceptance and verifier
-reports; the full-verifier and execution-approval gates remain closed.
+**All three Step 2 subsections are complete.** The source-bound checkpoint uses
+state-model revision 2/checker revision 1, with 203 Rust tests and all 33
+regression stages passing. Subsequent Step 3 extensions use state-model revision
+3/checker revision 2. Current acceptance and verifier reports record that later
+evidence; the full-verifier and execution-approval gates remain closed.
 
 ## Replacement scope
 
@@ -28,7 +30,7 @@ results belong in [verifier evidence](../reports/v1-verifier-progress.json).
 
 - **Independent inference checking:** the state-level checker independently
   derives bootstrap and checks every reachable predecessor, successor and subset
-  obligation. Checker revision 1 adds structural validation, typed partition keys,
+  obligation. Checker revision 1 established structural validation, typed partition keys,
   checker-owned component inclusion and explicit identity correspondences. It
   never invokes inference's joins, widening or normalization. See the
   [checker contract](v1-invariant-checker.md) and current acceptance gate. This does not complete
@@ -53,3 +55,7 @@ whole-deployment handoff/interrupt policies, canonical resume contracts and runt
 `validate_resume`, independently validated broader proof facts and immutable
 execution approval. Shared installation/replay interfaces and both V1 engines
 remain subsequent work.
+
+Current work in the [five verification areas](v1-verification-areas.md) is
+reported separately. The external-solver roadmap is present and linked from
+the README; builtin remains the only available backend.
