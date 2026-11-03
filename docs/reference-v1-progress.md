@@ -39,8 +39,8 @@ sections does not complete the verifier,interfaces or either V1 execution engine
 
 ## Latest validation
 
-The current increment passes all 33 regression stages and 217 Rust tests
-(134 V1, 83 legacy), strict Clippy, specification/generated checks,
+The current increment passes all 33 regression stages and 232 Rust tests
+(149 V1, 83 legacy), strict Clippy, specification/generated checks,
 compiler/runtime/RTL comparisons and both RTL lints. The historical Step 2
 checkpoint records 203 tests. Source-bound current evidence is recorded in the
 acceptance and verifier reports. The reduced independent
@@ -145,8 +145,14 @@ See the [contract and limits](v1-state-model.md) and
 foundation, not the five Step 3 verification areas, repaired-state authorization,
 shared installation/replay interfaces or either V1 execution engine.
 
-Current Step 3 work uses revision 3/checker revision 2. It adds bounded interval
+Current Step 3 work uses revision 4/checker revision 3. It adds bounded interval
 DMA geometry, complete scalar command capture, variable-size publication facts,
 joint-state shared-resource checks, cross-bank ACT invalidation and additional
 annotation challenges. The [five-area record](v1-verification-areas.md) separates
 implemented increments from their still-open completion gates.
+Selected wait/fence errors now retain their identity and progress across
+interrupts and tag discard, with [read-only recovery evidence](v1-recovery-evidence.md).
+Bounded discard histories also retain other terminal requests' effects, including
+unreported errors. Uncertain readiness preserves both switch-owner alternatives.
+The [versioned content identity](v1-execution-binding.md) is implemented; complete
+canonical resume contracts and runtime authorization remain open.

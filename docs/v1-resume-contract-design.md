@@ -1,0 +1,104 @@
+# Remaining resume-contract design
+
+This records the remaining Step 3D implementation boundary. The versioned
+[execution-content identity](v1-execution-binding.md) is implemented. Canonical
+contracts and runtime authorization below remain a design. Current recovery
+views are read-only analysis evidence; they do not authorize execution.
+
+## Noncircular identity binding
+
+The complete ELF identity includes the claimed handler resume digests. A derived
+contract cannot hash that complete identity into its own payload: doing so would
+require a cryptographic fixed point.
+
+Use two distinct bindings:
+
+1. A deterministic execution-content binding covering final code/data/BSS region
+   addresses, flags and bytes, catalog/profile/ABI identities, deployment/proof
+   identities and independently derived control metadata. It excludes the
+   claimed resume digests themselves. Handler PCs and context association remain
+   covered; digest claims confer no authority.
+2. Full immutable image approval binds the exact ELF/manifest bytes, including
+   the now-validated contract claims. It remains unavailable until every required
+   verification area passes.
+
+The implemented projection is explicitly named/versioned and recomputed from
+inspected inputs. Future contract parsing must reject unknown or stale versions.
+This is a verifier-format decision, not an instruction-encoding change.
+
+## Derivation and canonicalization
+
+Only independently checked joint states may supply contracts. The existing
+public entry views omit register/resource constraints and cannot substitute for
+that derivation. Keep a checker-private projection of the relevant checked
+states, then deterministically serialize their complete obligations.
+
+Include physical register/mapping facts, poison/dependencies, visibility,
+preparation provenance, counters, tag allocations/captured operands, leases,
+cache/ACT/store epochs, original waits and explicit delays, privilege/entry kind,
+failure/discard evidence, shared calendars, scheduler and ownership constraints.
+Treat alternative joint states as a disjunction; independently joining unrelated
+contexts must not invent a valid deployment.
+
+Canonical nominal labels express alias relationships, not hardware generations.
+Assign them through a deterministic checker-owned traversal and preserve every
+reference, including latched failures and retired evidence. Do not reuse
+inference normalization as a proof of consistency. The existing canonical JSON
+rules still apply; any signed affine offsets need an explicitly specified string
+representation because metadata numbers are unsigned.
+
+A handler digest must cover its checked context/entry alternatives and every
+permitted retry or quiet alternate. Persisted annotations may not add entries or
+strengthen facts. Validate unnecessary supplied claims too.
+
+## Runtime matching and authorization
+
+Provide the planned read-only `ResumeStateView` over concrete engine/installer
+state and verification-layer `validate_resume`. It must check one complete
+derived alternative, including the current deployment phase and shared resources.
+An implementation cannot approve a context independently when another context's
+pending writes or leases can conflict.
+
+Match concrete request owner/tag/generation/captured-command identities through
+an explicit consistent correspondence. Never compare a hardware generation with
+a nominal analysis label. Account for events that occurred during modeled
+handler cycles, retained original deadlines, latched outcomes and saved delays.
+No repair grants fresh time or replays a command whose external effects may
+already have occurred.
+
+Handler code must first satisfy its privilege/subset/stack/repair authorization
+rules. Retrying the original wait and abandoning it for a quiet alternate remain
+different cases. Cancellation before an error is latched, deadline recovery,
+partial irreversible effects and terminal DoubleFault require complete policy.
+Retained discard history now records unreported terminal errors too; it does not
+authorize resuming after them or finish those policy obligations.
+
+Tests must cover matching conservative facts as well as tampered identities,
+wrong mappings, stale digests, lost deadlines/delays, unauthorized ownership,
+discard/reuse, pending preparations, partial effects and cross-context conflicts.
+Neither inspection, unchecked certificates nor public report/view objects may
+convert into resume or image approval.
+
+## Next implementation order and gates
+
+1. Retain checker-private complete joint facts and checked predecessor edges for
+   handler entry and every `eret` destination. Entry views remain projections;
+   no public caller can substitute a bank or supply its own invariant.
+2. Define a complete versioned canonical state encoding with explicit nominal
+   alias correspondence, byte/vector representation and signed affine offsets.
+   Challenge it with consistent renaming, reordered maps and one-field mutations.
+   Bind its header to the implemented execution-content format, checker/model
+   revisions and solver/tool identity. Validate every persisted handler claim,
+   including unused claims.
+3. Establish handler privilege/subset/trap-stack and repair permissions against
+   complete entry alternatives. Distinguish ordinary retry, saved-delay retry,
+   original wait retry and quiet alternate; retained discard/error evidence must
+   prohibit replay or invented rollback. A T deadline is never renewed.
+4. Add the read-only concrete runtime view and matcher against one entire checked
+   joint alternative. Test arbitrary repaired values, generations, leases,
+   counters, scheduler phase and cross-context calendars. Return diagnostics for
+   unsupported concrete mappings instead of defaulting to approval.
+
+Each increment needs positive acceptance and adversarial evidence. Keep Area D
+and full-verifier approval closed until all four parts and the full regression
+gate pass; completing identity derivation alone closes none of those gates.

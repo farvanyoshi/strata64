@@ -1,4 +1,4 @@
-# Unified verifier state model — revision 3
+# Unified verifier state model — revision 4
 
 This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
@@ -9,6 +9,16 @@ complete decoded scalar-parameter capture, and size-dependent publication coveri
 every permitted duration. The analysis environment identity changes, so earlier
 facts cannot be reused. The historical [Step 2 gate](../reports/v1-step2-gate.json)
 remains pinned to revision 2.
+
+Revision 4 retains a selected external-error identity in the original wait and
+snapshots its tag, issue/wait sites, operation, progress units/range and possible
+irreversible effects at trap entry. The snapshot survives tag discard; nominal
+renaming includes its references. ERROR_TAG generation bits stay unknown rather
+than using analysis labels as hardware generations. See
+[recovery evidence](v1-recovery-evidence.md).
+Revision 4 also retains bounded histories for every handler-discarded terminal
+request, including unreported errors. Their progress/status/effects remain
+checked facts after the tag/leases are released; they cannot replay a request.
 
 ## Exact inputs and state
 
@@ -23,6 +33,8 @@ contains physical register facts, pending destinations/writeback calendars,
 privilege, active bank, entry kind, PC, execution phase and wait. A single saved
 user bank carries the suspended PC, cause, retry restriction, explicit delay and
 wait. A second fault stops as DoubleFault without allocating a second bank.
+The saved bank carries at most 24 discarded-request records. No tag can be
+discarded twice within one suspension because handlers cannot allocate work.
 
 Resource facts include ordered request allocations, possible pending/success/error
 states, captured operands, progress units/ranges and possible irreversible effects,
@@ -76,6 +88,18 @@ Publication uses byte-work intervals and separate zero/positive partitions. It
 does not apply the core-cycle near/far split to individual byte counts. This
 retains earliest completions and bounds state growth without inventing a minimum
 wait from a maximum-size reservation.
+Merged pending/terminal request statuses explore both alternatives. A later
+request may complete only after all earlier requests are refined to terminal
+states. Fences explore each possible failing tag, and successful fences retain
+their tags until consuming waits.
+Wait-start transitions split zero/positive publication before choosing switch
+ownership. A joined ready/pending response explores both retaining and yielding
+the owner. A deferred-owner alternative also covers a response at the first
+boundary giving D=1; it retains the pending status until the actual boundary
+transition establishes success. Guaranteed already-ready paths remain distinct.
+Fixed-interleave phases are unchanged. A discarded suspended wait retains its
+original timing but cannot produce vacuous fence success; retry requires its
+original allocations to exist.
 
 Inference proposes facts. The checker independently derives bootstrap, recomputes
 all successor kinds, checks coverage and subset preservation, and rejects entry
@@ -91,6 +115,11 @@ storage estimates additionally cap retained state/index/projection storage at
 512 MiB and transition scratch at 32 MiB. `VerificationOptions` can lower or raise
 explicit budgets. These estimates are limits on accounted storage, not OS RSS
 measurements. Exhaustion produces an error and no approval.
+
+The [execution-content identity](v1-execution-binding.md) binds materialized
+inputs without hashing claimed resume digests into themselves. Full analysis
+facts still bind the exact image identity and cannot be reused merely because
+two files share execution content.
 
 ## APIs and policy boundary
 

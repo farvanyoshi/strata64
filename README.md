@@ -28,8 +28,11 @@ independent certificate checking and architectural fault handling. Its historica
 [203-test/33-stage checkpoint](reports/v1-step2-gate.json) is source-bound.
 Current Step 3 work adds bounded variable DMA, captured parameters, joint-state
 deployment checks and stronger speculation/assertion evidence. The
-[five-area progress record](docs/v1-verification-areas.md) distinguishes these
+[five-area progress record](docs/v1-verification-areas.md) and
+[retained recovery evidence](docs/v1-recovery-evidence.md) distinguish these
 increments from unfinished remote ownership, handler/resume and approval work.
+The versioned [execution-content identity](docs/v1-execution-binding.md) avoids
+circular resume-digest binding; canonical resume authorization remains open.
 
 ## What works
 

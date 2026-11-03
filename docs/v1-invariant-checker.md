@@ -1,4 +1,4 @@
-# Independent validation of inferred facts — checker revision 2
+# Independent validation of inferred facts — checker revision 3
 
 This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
@@ -6,7 +6,12 @@ state-model revision 2/checker revision 1. Revision 2 of the checker validates t
 revision 3 state's captured parameters and possible extents independently.
 It also checks shared writeback calendars and simultaneous leases/accesses in
 the complete reachable deployment state before publishing resource evidence.
-Neither revision confers execution approval or completes the five Step 3 areas.
+Revision 3 independently checks revision 4's latched error references and retained
+failure snapshots and bounded discard histories, including identity aliases,
+decoded allocation/discard sites, terminal status, progress and irreversible
+effects after tag discard. A policy string cannot justify a dangling wait:
+the retired allocation must have actual checked history.
+These revisions do not confer execution approval or complete the five Step 3 areas.
 
 ## Trust boundary
 
@@ -94,7 +99,7 @@ cargo test --offline --lib v1::verify::checker -- --nocapture
 cargo clippy --offline --all-targets -- -D warnings
 python3 scripts/check.py
 python3 scripts/report_v1_foundation.py
-python3 scripts/report_v1_verifier.py
+python3 scripts/report_v1_verifier.py --from-acceptance-log
 python3 scripts/package.py
 ```
 

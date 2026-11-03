@@ -5,10 +5,10 @@ tested commit, source hashes and full regression log: 203 Rust tests and 33
 stages, including strict Clippy, specification/generated checks and both RTL
 lints. Independent invariant checking is recorded in its own earlier checkpoint.
 
-Current code uses state-model revision 3/checker revision 2. The
+Current code uses state-model revision 4/checker revision 3. The
 [current verifier evidence](v1-verifier-progress.json) binds the later source
 bytes and acceptance output. It still records no execution approval.
-Final acceptance passes 217 Rust tests (134 V1, 83 legacy) and all 33 stages,
+Final acceptance passes 232 Rust tests (149 V1, 83 legacy) and all 33 stages,
 including strict linting, generated/specification checks and both RTL lints.
 
 The final checker audit removes key construction from raw memory accounting and
@@ -22,7 +22,7 @@ uses bounded per-component allowances and does not normalize untrusted names.
 | A: memory/DMA/cache | Bounded nonwrapping interval products, signed-stride/list envelopes, all decoded scalar parameters captured, separate actual extents and maximum leases, zero-factor/no-op handling, size-dependent publication | Remote grants, fuller cache-progress/outcome analysis, broader endpoint proofs and all-family evidence |
 | B: speculation/bounds | Annotated `ld.a` and `ld.sa` checked consistently; `chk.s` cannot validate aliasing; local/commit/DMA publication invalidates ACT across banks | Broader bounds/recovery/ACT/SSB proofs and comprehensive positive/system evidence |
 | C: deployment resources | Actual joint-state calendars, simultaneous leases and accesses replace sums of thread maxima; report peaks retain actual phase | Ownership protocols, complete interrupt/completion policies and combined multi-image deployment |
-| D: handler/resume | Existing checked cancellation, drain, separate banks and saved deadlines/delays remain intact | Handler authorization, canonical resume contracts/digests, failing-request/irreversibility descriptors and runtime `validate_resume` |
+| D: handler/resume | Checked cancellation/drain/banks/deadlines, selected error evidence and all terminal-discard histories, read-only fault views and versioned noncircular execution identity | Handler authorization, complete canonical resume contracts/digests, authorized recovery policy and runtime `validate_resume` |
 | E: proof assertions | Unnecessary variable-DMA disjointness claims are checked and cannot bypass the proof relation | Broader arithmetic/loop/bounds techniques and final all-kind adversarial gate |
 
 The new reduced oracles cover 144 geometry cases/745 concrete exact products,
@@ -42,3 +42,17 @@ Compiler defaults, legacy scalar engines and RTL remain unchanged. Full-verifier
 approval, shared installation/replay interfaces and both V1 engines remain
 separate open work. The solver roadmap is present; external selection still
 fails explicitly and no external adapter or placeholder feature is claimed.
+
+The recovery increment also fixes merged request-prefix completion coverage,
+checks 49 abstract status-mask pairs against concrete ordered states, and verifies
+that a successful fence cannot hide unconsumed tags. Hardware generation bits
+remain unknown; nominal proof labels are never exposed as wire generations.
+
+Additional reduced evidence covers seven owner-decision status masks, four
+first-boundary completion scenarios across F/T-W1, 663,552 concrete mask results
+and eight forged discard histories. Positive recovery
+includes unreported earlier errors as well as the selected failing request.
+Three execution-binding tests vary content, permissions, addresses, metadata and
+ELF zero-fill boundaries; changing a claimed resume digest changes exact-image
+binding while leaving execution-content identity stable. These are tested
+foundations for Area D, not implemented canonical contracts or authorization.

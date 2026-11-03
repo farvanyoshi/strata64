@@ -10,7 +10,7 @@ complete merely because its state is represented or its negative tests reject.
 | A: memory, DMA and cache | Local access envelopes, bounded interval DMA/list/2D geometry, complete captured scalar parameters, separate extent/publication facts, ownership exclusions, consuming waits versus fences, cache reservations/pinning/dirty summaries, fixed commit services | Remote-local grants, complete possible cache outcomes/progress and all-family positive evidence; broader relational endpoint proofs |
 | B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Broader bounds/dominance proofs, complete ACT/SSB challenges and all-family positive evidence |
 | C: deployment resources | Checked joint-state writeback/lease/access obligations, actual core-cycle phase and switch owner, separate service calendars, waits/wakeups and mailboxes | Validate ownership/handoff protocols and complete cross-core/completion/interrupt policies and evidence |
-| D: handlers and resume | Cancel/drain/separate banks, original waits/delays, retry/alternate transitions and repair invalidations | Handler authorization, canonical versioned resume contracts/digests, failing-request/irreversibility descriptors and runtime `validate_resume` |
+| D: handlers and resume | Cancel/drain/separate banks, original waits/delays, selected external-error evidence and bounded histories for all discarded terminal requests, read-only fault views, versioned noncircular execution identity, retry/alternate transitions and repair invalidations | Handler authorization, complete canonical resume contracts/digests, authorized discard/recovery policy and runtime `validate_resume` |
 | E: asserted proof facts | All four parsed kinds checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every supported form |
 
 ## Variable-size memory proof boundary
@@ -62,6 +62,32 @@ opportunities. It accepts 44 safe cases and rejects four actual shared-port
 collisions. It shares no verifier transitions, resource calendars or latency
 tables. Remote grants, authorization, broad interrupt/completion protocols and
 multi-image deployments remain required before Area C can close.
+
+Switch-on-wait treats a joined success/pending response as two possible owner
+decisions. A successful zero-publication path may retain the issuer; a blocking
+alternative yields and a later response cannot preempt the selected owner.
+The first boundary can itself finish a one-cycle wait, including T with W=1.
+A deferred-owner alternative preserves that path without inventing an early
+response; a still-blocked context selects its successor at the next opportunity.
+Publication's zero/positive split is made before this decision, including DMA
+commands whose maximum envelope is positive but whose actual size can be zero.
+Fixed-interleave opportunities remain fixed regardless of either alternative.
+
+## Recovery policy boundary
+
+[Recovery evidence](v1-recovery-evidence.md) now retains other discarded requests'
+terminal states and effects, including errors not selected by the failed fence.
+Eight certificate mutations challenge history, identities, progress and origins.
+A pending wait whose allocation was discarded cannot silently finish or obtain a
+new deadline. Discard history is evidence for future authorization, not permission
+to undo external effects or retry retired work.
+
+The implemented [execution-content identity](v1-execution-binding.md) resolves
+the circular binding between a claimed handler digest and its exact image hash.
+It binds materialized content/deployment/control without the digest claim. Exact
+image binding remains mandatory. The [remaining design](v1-resume-contract-design.md)
+still requires complete canonical checked-state alternatives, handler authorization
+and concrete runtime resume matching before Area D can close.
 
 ## Speculation and assertion refinements
 

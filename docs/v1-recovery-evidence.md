@@ -16,8 +16,8 @@ retains that choice with its original deadline and pending publication state.
 
 Trap entry snapshots the selected request's tag bank/index, allocation identity,
 decoded issue site/opcode, maximum extent, progress units/range and possible
-irreversible effects. This historical snapshot survives tag discard and an
-authorized alternate-path transition. It is separate from live requests: it
+irreversible effects. This historical snapshot survives tag discard and a
+modeled alternate-path transition. It is separate from live requests: it
 cannot complete, hold a lease or be resolved by a reused hardware tag number.
 
 The checker validates origins and identity relationships and independently checks

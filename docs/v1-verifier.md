@@ -20,7 +20,7 @@ and anchored congruences, safely restricted signed interpretations, affine
 same-origin offsets, poison and speculative dependencies, actual predicate
 exclusion, finite preparation provenance/age, LC/EC/RRB, pending writebacks,
 requests and leases, cache summaries, ACT order and store/commit state.
-The production invariant map now holds one [revision 3 unified deployment
+The production invariant map now holds one [revision 4 unified deployment
 state](v1-state-model.md), including separate handler/suspended banks, immutable
 original waits, explicit remaining delays, nominal allocation lifecycle/progress,
 scheduler state and ownership intentions. Every entry is derived through the same
@@ -95,6 +95,17 @@ budget identity, hide early responses and latch deadline success before interrup
 Large timing values widen without absolute-cycle enumeration. Suspended request,
 preparation and deadline facts advance during modeled handler cycles; saved nop/
 branch delay remains frozen. No host-servicing time transition exists.
+Latched external errors retain their exact nominal allocation across interruption.
+Trap entry snapshots tag/origin/progress/effect evidence, which survives tag
+discard and is exposed through read-only fault views and conservative ERROR_TAG/
+ERROR_PROGRESS values. Hardware generation bits are never inferred from nominal
+labels. Pending/terminal status unions explore both ordered completion cases;
+an independent 49-pair oracle guards against losing later-request completions.
+Discarding another completed/error request also retains a checked history record.
+Wait references cannot disappear behind a policy annotation. Owner decisions
+cover both ready and blocking alternatives, including zero-size publication.
+The [execution-content identity](v1-execution-binding.md) is available for future
+noncircular contract binding; it is not a resume contract or execution approval.
 
 ## CLI and independent challenges
 
