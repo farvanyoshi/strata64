@@ -1217,3 +1217,104 @@ fn commit_has_no_address_failure_after_its_epoch_is_checked() {
             .any(|s| matches!(s.contexts[&ID].execution, Execution::Halted))
     );
 }
+
+#[test]
+fn independent_status_oracle_covers_later_completions_after_merged_prefixes() {
+    let source = handler(
+        "{stg 0,0,0}\n{stg 1,0,0}\n{fence 0,0,0}\n{ldg.wait 8,0,0}\n{ldg.wait 9,1,0}",
+        "{halt 0,0,0}",
+    );
+    let (image, c) = graph(&source, 0, true, 5);
+    let before = c
+        .facts
+        .values()
+        .find(|s| {
+            s.contexts[&ID].suspended.is_none()
+                && (0..2).all(|tag| {
+                    s.contexts[&ID].bank.resources.tags[tag]
+                        .as_ref()
+                        .is_some_and(|q| q.eligible)
+                })
+        })
+        .unwrap();
+    let p = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &p).unwrap();
+    let status = |mask: u8| {
+        let mut parts = vec![];
+        if mask & 1 != 0 {
+            parts.push(RequestStatus::PENDING)
+        }
+        if mask & 2 != 0 {
+            parts.push(RequestStatus::SUCCESS)
+        }
+        if mask & 4 != 0 {
+            parts.push(RequestStatus::ERROR)
+        }
+        parts.into_iter().reduce(RequestStatus::join).unwrap()
+    };
+    for a in 1..8u8 {
+        for b in 1..8u8 {
+            let mut state = before.clone();
+            state.stage = Stage::External(0);
+            state.contexts.get_mut(&ID).unwrap().bank.resources.tags[0]
+                .as_mut()
+                .unwrap()
+                .status = status(a);
+            state.contexts.get_mut(&ID).unwrap().bank.resources.tags[1]
+                .as_mut()
+                .unwrap()
+                .status = status(b);
+            let mut expected = std::collections::BTreeSet::new();
+            // Enumerate concrete P/S/E combinations independently. A completed later
+            // request cannot precede a still-pending earlier operation.
+            for first in 0..3 {
+                for second in 0..3 {
+                    if a & (1 << first) == 0 || b & (1 << second) == 0 || first == 0 && second != 0
+                    {
+                        continue;
+                    }
+                    if first == 0 {
+                        expected.insert(0);
+                    } else if second == 0 {
+                        expected.insert(1);
+                    }
+                }
+            }
+            let edges =
+                kernel::successors(&state, &inputs, &mut Names::default(), 32 * 1024 * 1024)
+                    .unwrap();
+            let observed: std::collections::BTreeSet<_> = edges
+                .iter()
+                .filter(|e| e.label.starts_with("external:"))
+                .map(|e| e.label.rsplit(':').nth(1).unwrap().parse::<u8>().unwrap() - 1)
+                .collect();
+            assert!(
+                expected.is_subset(&observed),
+                "status masks {a}/{b}: missing {:?}",
+                expected.difference(&observed).collect::<Vec<_>>()
+            );
+            if a == 1 {
+                assert!(!observed.contains(&1));
+            }
+        }
+    }
+    println!("V1_REQUEST_STATUS_ORACLE mask_pairs=49");
+}
+
+#[test]
+fn all_successful_fence_paths_still_require_consuming_their_tags() {
+    let p = MachineProfile::reference();
+    let source = "{stg 0,0,0}\n{stg 1,0,0}\n{fence 0,0,0}\n{halt 0,0,0}";
+    let image = fixture::state_model_image(source, 0, false, 5);
+    assert!(
+        analyze_v1(&image, &p, &Default::default())
+            .unwrap_err()
+            .to_string()
+            .contains("quiet point")
+    );
+    let good = source.replace(
+        "{halt 0,0,0}",
+        "{ldg.wait 8,0,0}\n{ldg.wait 9,1,0}\n{halt 0,0,0}",
+    );
+    graph(&good, 0, false, 5);
+}

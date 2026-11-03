@@ -36,6 +36,10 @@ impl RequestStatus {
     pub fn may_error(self) -> bool {
         self.0 & 4 != 0
     }
+    pub fn terminal(self) -> Option<Self> {
+        let bits = self.0 & 6;
+        (bits != 0).then_some(Self(bits))
+    }
     pub fn join(self, b: Self) -> Self {
         Self(self.0 | b.0)
     }

@@ -503,66 +503,69 @@ fn external(
     // Re-enter this context stage after completion so any ordered prefix can
     // finish in one boundary. Completed entries cannot complete twice.
     let slots = request_slots(s, id);
-    let candidate = slots
-        .iter()
-        .find(|(_, _, request, _)| s.request(id, *request).unwrap().status.may_pending());
-    if let Some((_, _, request, _)) = candidate {
-        let r = s.request(id, *request).unwrap();
-        if !r.eligible {
-            return Ok(out);
-        }
-        for success in [true, false] {
-            if !success && r.bytes == 0 {
-                continue;
-            }
-            let mut next = s.clone();
-            let progress = if success {
-                r.successful_progress()
-                    .intersect(r.progress.confirmed.min(), r.progress_bound())
-                    .ok_or_else(|| {
-                        error(
-                            "request progress",
-                            "successful extent excludes retained progress",
-                            "preserve size/progress correlation or reject the abstraction",
-                        )
-                    })?
-            } else {
-                super::domain::WordRange::new(r.progress.confirmed.min(), r.progress_bound(), 1)
-                    .unwrap()
-            };
-            complete(&mut next, id, *request, success, progress)?;
-            if success && r.operation == Opcode::MboxSend {
-                let route = r.operands.first().and_then(|v| v.range.singleton());
-                if let Some(route) = route
-                    && route < ((inputs.profile().cores() as u64) << 2)
-                {
-                    let dst = ContextId {
-                        core: (route >> 2) as u8,
-                        thread: (route & 3) as u8,
-                    };
-                    let q = next.mailboxes.get_mut(&dst).unwrap();
-                    if q.len() >= inputs.profile().mailbox_depth as usize {
-                        continue;
-                    }
-                    let mut value = r.operands.get(1).cloned().unwrap_or_else(Value::unknown);
-                    value.poison = false;
-                    value.affine = None;
-                    value.dependencies.clear();
-                    q.push_back(Message {
-                        identity: names.fresh()?,
-                        sender: Some(id),
-                        value,
-                    });
-                } else {
-                    // Unknown routing is an unresolved ownership/routing proof,
-                    // never an implicit message delivery to an invented context.
-                    next.unsupported(
-                        "unknown mailbox routing requires an independent routing proof",
-                    );
+    let mut prefix = s.clone();
+    for (_, _, request, _) in &slots {
+        let r = prefix.request(id, *request).unwrap();
+        if r.eligible && r.status.may_pending() {
+            for success in [true, false] {
+                if !success && r.bytes == 0 {
+                    continue;
                 }
+                let mut next = prefix.clone();
+                let progress = if success {
+                    r.successful_progress()
+                        .intersect(r.progress.confirmed.min(), r.progress_bound())
+                        .ok_or_else(|| {
+                            error(
+                                "request progress",
+                                "successful extent excludes retained progress",
+                                "preserve size/progress correlation or reject the abstraction",
+                            )
+                        })?
+                } else {
+                    super::domain::WordRange::new(r.progress.confirmed.min(), r.progress_bound(), 1)
+                        .unwrap()
+                };
+                complete(&mut next, id, *request, success, progress)?;
+                if success && r.operation == Opcode::MboxSend {
+                    let route = r.operands.first().and_then(|v| v.range.singleton());
+                    if let Some(route) = route
+                        && route < ((inputs.profile().cores() as u64) << 2)
+                    {
+                        let dst = ContextId {
+                            core: (route >> 2) as u8,
+                            thread: (route & 3) as u8,
+                        };
+                        let q = next.mailboxes.get_mut(&dst).unwrap();
+                        if q.len() >= inputs.profile().mailbox_depth as usize {
+                            continue;
+                        }
+                        let mut value = r.operands.get(1).cloned().unwrap_or_else(Value::unknown);
+                        value.poison = false;
+                        value.affine = None;
+                        value.dependencies.clear();
+                        q.push_back(Message {
+                            identity: names.fresh()?,
+                            sender: Some(id),
+                            value,
+                        });
+                    } else {
+                        // Unknown routing is an unresolved ownership/routing proof,
+                        // never an implicit message delivery to an invented context.
+                        next.unsupported(
+                            "unknown mailbox routing requires an independent routing proof",
+                        );
+                    }
+                }
+                out.push(edge(format!("external:{id:?}:{}:{success}", r.order), next));
             }
-            out.push(edge(format!("external:{id:?}:{}:{success}", r.order), next));
         }
+        // A joined status can be pending OR terminal. Later requests must be
+        // explored under its terminal alternatives, preserving issue order.
+        let Some(terminal) = r.status.terminal() else {
+            break;
+        };
+        prefix.request_mut(id, *request).unwrap().status = terminal;
     }
     Ok(out)
 }
