@@ -192,6 +192,7 @@ pub(crate) struct Suspended {
     pub wait: Option<WaitFacts>,
     pub cause: Cause,
     pub retryable: bool,
+    pub resume_entry: EntryKind,
     pub drain: u8,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -291,6 +292,7 @@ impl ContextFacts {
                 s.pc,
                 s.cause as u8,
                 s.retryable,
+                s.resume_entry,
                 s.execution.shape(),
                 s.wait.as_ref().map(WaitFacts::shape),
                 bank_shape(&s.bank)

@@ -649,3 +649,81 @@ fn ownership_transfer_is_explicit_retains_allocation_and_requires_consuming_succ
             .contains("ownership publication")
     );
 }
+
+#[test]
+fn alternate_permission_bit_does_not_reclassify_an_unchanged_retry() {
+    let (_, cert) = graph(
+        &handler(
+            "{trap 0,0,0}",
+            "{movi 2,0,3}\n{mov.rs 22,2,0}\n{eret 0,0,0}",
+        ),
+        0,
+        true,
+        5,
+    );
+    assert!(
+        cert.facts
+            .values()
+            .any(|s| s.contexts[&ID].entry == EntryKind::Retry)
+    );
+    assert!(
+        cert.facts
+            .values()
+            .all(|s| s.contexts[&ID].entry != EntryKind::AlternateQuiet)
+    );
+}
+#[test]
+fn mailbox_delivery_and_consumption_keep_identity_and_value_through_owner_switches() {
+    let image = two_thread_image(
+        "{movi 1,0,1}\n{movi 2,0,7}\n{mbox.send 0,1,2}\n{ldg.wait 8,0,0}\n{halt 0,0,0}\nsecond:\n{mbox.recv 9,0,0}\n{halt 0,0,0}",
+        0,
+    );
+    let cert = image_graph(&image);
+    let receiver = ContextId { core: 0, thread: 1 };
+    assert!(cert.facts.values().any(|s| {
+        s.mailboxes[&receiver]
+            .front()
+            .is_some_and(|m| m.value.range.contains(7))
+    }));
+    assert!(cert.facts.values().any(|s| {
+        s.contexts[&receiver].bank.registers.scalar[9]
+            .range
+            .singleton()
+            == Some(7)
+            && s.mailboxes[&receiver].is_empty()
+    }));
+    for s in cert
+        .facts
+        .values()
+        .filter(|s| !s.mailboxes[&receiver].is_empty())
+    {
+        let mut copy = s.clone();
+        let mut names = Names::default();
+        for _ in 0..256 {
+            names.fresh().unwrap();
+        }
+        copy.rebase(&mut names).unwrap();
+        copy.canonicalize();
+        assert_eq!(&copy, s);
+    }
+}
+#[test]
+fn interrupted_branch_bubbles_resume_the_saved_target_delay() {
+    let source = handler(
+        "{movi 2,0,1}\n{mov.rs 28,2,0}\n{br @tail}\ntail:\n{nop.n 0,0,2}",
+        "{mov.rs 28,0,0}\n{movi 2,0,1}\n{mov.rs 29,2,0}\n{nop.n 0,0,4}\n{eret 0,0,0}",
+    );
+    let (_, cert) = graph(&source, 4, true, 5);
+    assert!(cert.facts.values().any(|s| {
+        s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .is_some_and(|u| matches!(u.execution,Execution::Delay(t) if t.lo==2))
+    }));
+    assert!(
+        cert.facts
+            .values()
+            .any(|s| s.contexts[&ID].entry == EntryKind::Retry
+                && matches!(s.contexts[&ID].execution,Execution::Delay(t) if t.lo==2))
+    );
+}

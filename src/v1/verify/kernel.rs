@@ -172,11 +172,7 @@ fn finish_resume(c: &mut ContextFacts) -> Result<()> {
         w.minimum = Countdown::exact(1);
         c.execution = Execution::Waiting;
     }
-    c.entry = if c.special.alternate {
-        EntryKind::AlternateQuiet
-    } else {
-        EntryKind::Retry
-    };
+    c.entry = saved.resume_entry;
     Ok(())
 }
 fn tick_context(c: &mut ContextFacts) -> Result<()> {
@@ -327,6 +323,7 @@ fn suspend(
         wait: c.wait.take(),
         cause,
         retryable,
+        resume_entry: EntryKind::Retry,
         drain,
     }));
     c.special.epc = c.pc;
@@ -1415,6 +1412,7 @@ fn issue(
             let target = c.special.epc;
             let saved = c.suspended.as_mut().unwrap();
             saved.pc = target;
+            saved.resume_entry = EntryKind::AlternateQuiet;
             saved.execution = Execution::Running;
             saved.wait = None;
             next.unsupported("quiet alternate requires an independently checked resume contract");
