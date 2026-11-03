@@ -26,7 +26,7 @@ fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1 <image.elf> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] | machine-v1".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -132,7 +132,7 @@ fn go() -> Result<()> {
             let p = strata64::v1::profile::MachineProfile::reference();
             println!("{}", std::str::from_utf8(p.bytes()).unwrap());
         }
-        "verify-v1" => {
+        "verify-v1" | "resume-contracts-v1" => {
             if a.len() < 2 {
                 return Err(usage());
             }
@@ -182,6 +182,52 @@ fn go() -> Result<()> {
                 &read_bounded(&a[1], 16 * 1024 * 1024)?,
                 &p,
             )?;
+            if a[0] == "resume-contracts-v1" {
+                use strata64::v1::{
+                    metadata::{Json, hex},
+                    verify::{
+                        analyze_state_model, contracts::FORMAT_VERSION, inputs::AnalysisInputs,
+                    },
+                };
+                let report = analyze_state_model(
+                    &AnalysisInputs::new(&image, &p).map_err(|e| e.to_string())?,
+                    &options,
+                )
+                .map_err(|e| e.to_string())?;
+                let contracts = &report.checked.resume_contracts;
+                let output = Json::Object(std::collections::BTreeMap::from([
+                    (
+                        "contract_format_version".into(),
+                        Json::Number(FORMAT_VERSION as u64),
+                    ),
+                    (
+                        "execution_content_digest".into(),
+                        Json::String(hex(&contracts.execution_identity().digest())),
+                    ),
+                    ("handlers".into(), contracts.metadata()),
+                    (
+                        "fact_count".into(),
+                        Json::Number(contracts.fact_count() as u64),
+                    ),
+                    (
+                        "metadata_validated".into(),
+                        Json::Bool(report.checked.resume_metadata_validated),
+                    ),
+                    ("execution_approval".into(), Json::Bool(false)),
+                    (
+                        "unresolved_obligations".into(),
+                        Json::Array(
+                            report
+                                .unresolved_obligations
+                                .into_iter()
+                                .map(Json::String)
+                                .collect(),
+                        ),
+                    ),
+                ]));
+                println!("{}", std::str::from_utf8(&output.canonical()).unwrap());
+                return Ok(());
+            }
             let report = strata64::v1::verify::analyze_v1(&image, &p, &options)
                 .map_err(|e| e.to_string())?;
             return Err(format!(
