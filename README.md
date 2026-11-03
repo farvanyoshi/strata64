@@ -322,3 +322,10 @@ traffic; the 80-load pressure fixture shows equal results/traffic for block-loca
 and global. Measurements include boot code, exact arguments and profile; they
 are not broad performance or physical FPGA claims. See
 [docs/allocation.md](docs/allocation.md) for the algorithm and measured examples.
+
+## Future improvements
+
+[Optional external proof assistance](docs/external-proof-solver.md) describes the
+planned `--proof-solver builtin|external` selection and reserved Cargo feature
+`external-proof-solver`. The current implementation supports builtin only;
+external requests must fail explicitly.
