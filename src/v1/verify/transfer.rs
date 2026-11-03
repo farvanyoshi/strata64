@@ -10,18 +10,19 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug)]
 pub(crate) struct Edge {
     pub pc: usize,
-    pub state: State,
+    pub state: BankFacts,
+    pub duration: super::time::Countdown,
 }
-pub(crate) fn step(
+pub(crate) fn issue(
     b: &Bundle,
-    input: &State,
+    input: &BankFacts,
     program: &ProgramStructure,
     env: &Environment<'_>,
 ) -> Result<(Vec<Edge>, Evidence)> {
     input.check_size()?;
     for i in &b.instructions {
         let guard = input.physical(Bank::Predicate, i.guard);
-        if input.ready.contains_key(&guard) {
+        if input.registers.ready.contains_key(&guard) {
             return Err(error(
                 "guard readiness",
                 "predicate guard is read before its pending write is visible",
@@ -42,7 +43,7 @@ pub(crate) fn step(
         ));
     }
     if (program.control().calls.contains(&b.pc) || program.control().returns.contains(&b.pc))
-        && input.rrb != 0
+        && input.registers.rrb != 0
     {
         return Err(error(
             "native ABI",
@@ -61,7 +62,7 @@ pub(crate) fn step(
         let mut next = vec![];
         for s in choices {
             for truth in [false, true] {
-                if s.predicates[p as usize].truth & (if truth { 2 } else { 1 }) != 0 {
+                if s.registers.predicates[p as usize].truth & (if truth { 2 } else { 1 }) != 0 {
                     let mut v = s.clone();
                     if refine_guard(&mut v, p, truth) {
                         next.push(v);
@@ -86,7 +87,7 @@ pub(crate) fn step(
         let active: Vec<bool> = b
             .instructions
             .iter()
-            .map(|i| before.predicates[before.p(i.guard) as usize].truth == 2)
+            .map(|i| before.registers.predicates[before.p(i.guard) as usize].truth == 2)
             .collect();
         if b.instructions
             .iter()
@@ -136,7 +137,7 @@ pub(crate) fn step(
         if b.instructions
             .iter()
             .any(|i| matches!(i.opcode, Opcode::BrCall | Opcode::BrRet))
-            && before.rrb != 0
+            && before.registers.rrb != 0
         {
             return Err(error(
                 "native ABI",
@@ -159,14 +160,17 @@ pub(crate) fn step(
                     "use ordinary local/arithmetic/direct control and explicit repair operations",
                 ));
             }
-            if before.commit_remaining > 0 && i.opcode.spec().class == 0 {
+            if before.resources.commit_remaining > 0 && i.opcode.spec().class == 0 {
                 return Err(error(
                     "commit publication",
                     "memory instruction before the fixed commit boundary",
                     "wait until 16 core cycles after scommit",
                 ));
             }
-            if !before.stores.is_empty() && i.opcode.spec().class == 0 && !epoch_instruction(i) {
+            if !before.resources.stores.is_empty()
+                && i.opcode.spec().class == 0
+                && !epoch_instruction(i)
+            {
                 return Err(error(
                     "store epoch",
                     "ordinary/cache/global/DMA command inside a speculative epoch",
@@ -180,8 +184,8 @@ pub(crate) fn step(
                         if !active[slot] && r.bank != Bank::Predicate {
                             continue;
                         }
-                        let r = r.physical(before.rrb);
-                        if !r.constant() && before.ready.contains_key(&r) {
+                        let r = r.physical(before.registers.rrb);
+                        if !r.constant() && before.registers.ready.contains_key(&r) {
                             return Err(error(
                                 "register readiness",
                                 &format!("{r:?} is read before its result is visible"),
@@ -193,12 +197,12 @@ pub(crate) fn step(
                         let r = if d.binding == Binding::Physical {
                             d.register
                         } else {
-                            d.register.physical(before.rrb)
+                            d.register.physical(before.registers.rrb)
                         };
                         if r.constant() {
                             continue;
                         }
-                        if before.ready.contains_key(&r) {
+                        if before.registers.ready.contains_key(&r) {
                             return Err(error(
                                 "write ordering",
                                 &format!("{r:?} still has a pending older write"),
@@ -240,10 +244,11 @@ pub(crate) fn step(
             }
         }
         let new_leases: Vec<_> = after
+            .resources
             .tags
             .iter()
-            .chain(&after.dma)
-            .zip(before.tags.iter().chain(&before.dma))
+            .chain(&after.resources.dma)
+            .zip(before.resources.tags.iter().chain(&before.resources.dma))
             .filter(|(_, old)| old.is_none())
             .filter_map(|(r, _)| r.as_ref())
             .flat_map(|r| r.leases.iter())
@@ -289,6 +294,7 @@ pub(crate) fn step(
                     ));
                 }
                 after
+                    .registers
                     .ready
                     .entry(*r)
                     .and_modify(|n| *n = (*n).max(latency))
@@ -299,7 +305,8 @@ pub(crate) fn step(
             }
             if let Some(bank) = port(r.bank) {
                 for l in latencies {
-                    after.ports[bank][l as usize] = after.ports[bank][l as usize]
+                    after.registers.ports[bank][l as usize] = after.registers.ports[bank]
+                        [l as usize]
                         .checked_add(1)
                         .ok_or_else(|| {
                             error(
@@ -312,10 +319,10 @@ pub(crate) fn step(
             }
             match r.bank {
                 Bank::Scalar => {
-                    let saved = after.act.clone();
+                    let saved = after.resources.act.clone();
                     after.forget_scalar(r.index);
                     if group.len() == 1 && group[0].0.opcode == Opcode::LdC {
-                        after.act = saved;
+                        after.resources.act = saved;
                     }
                 }
                 Bank::Vector => {}
@@ -333,7 +340,7 @@ pub(crate) fn step(
             p.ec,
             p.rrb,
         ];
-        for (bank, calendar) in after.ports.iter().enumerate() {
+        for (bank, calendar) in after.registers.ports.iter().enumerate() {
             if calendar.iter().any(|n| *n > budgets[bank]) {
                 return Err(error(
                     "writeback",
@@ -352,34 +359,42 @@ pub(crate) fn step(
             let deps: BTreeSet<_> = group
                 .iter()
                 .flat_map(|(i, _)| {
-                    before.predicates[before.p(i.guard) as usize]
+                    before.registers.predicates[before.p(i.guard) as usize]
                         .dependencies
                         .iter()
                         .copied()
                 })
                 .collect();
             match r.bank {
-                Bank::Scalar => after.scalar[r.index as usize].dependencies.extend(deps),
-                Bank::Vector => after.vector[r.index as usize].dependencies.extend(deps),
-                Bank::Predicate => after.predicates[r.index as usize].dependencies.extend(deps),
-                Bank::Branch => after.branch[r.index as usize].dependencies.extend(deps),
-                Bank::Lc => after.lc.dependencies.extend(deps),
-                Bank::Ec => after.ec.dependencies.extend(deps),
+                Bank::Scalar => after.registers.scalar[r.index as usize]
+                    .dependencies
+                    .extend(deps),
+                Bank::Vector => after.registers.vector[r.index as usize]
+                    .dependencies
+                    .extend(deps),
+                Bank::Predicate => after.registers.predicates[r.index as usize]
+                    .dependencies
+                    .extend(deps),
+                Bank::Branch => after.registers.branch[r.index as usize]
+                    .dependencies
+                    .extend(deps),
+                Bank::Lc => after.registers.lc.dependencies.extend(deps),
+                Bank::Ec => after.registers.ec.dependencies.extend(deps),
                 _ => {}
             }
         }
         for (r, group) in &writes {
             if r.bank == Bank::Predicate && group.len() > 1 {
                 after.forget_predicate(r.index);
-                after.predicates[r.index as usize].truth = 3;
+                after.registers.predicates[r.index as usize].truth = 3;
                 for (i, _) in group {
-                    after.predicates[r.index as usize]
+                    after.registers.predicates[r.index as usize]
                         .dependencies
                         .extend(source_summary(i, &before).dependencies);
                 }
             }
         }
-        for predicate in &mut after.predicates {
+        for predicate in &mut after.registers.predicates {
             if predicate.condition.is_some_and(|c| {
                 writes
                     .keys()
@@ -401,18 +416,19 @@ pub(crate) fn step(
                 };
                 if i.opcode != Opcode::LdC
                     || !before
+                        .resources
                         .act
                         .iter()
                         .any(|a| a.destination == dst && a.valid && a.footprint == f)
                 {
-                    after.act.retain(|a| a.destination != dst);
-                    after.act.push(Act {
+                    after.resources.act.retain(|a| a.destination != dst);
+                    after.resources.act.push(Act {
                         destination: dst,
                         footprint: f,
                         valid: true,
                     });
-                    while after.act.len() > env.profile.act_entries as usize {
-                        after.act.remove(0);
+                    while after.resources.act.len() > env.profile.act_entries as usize {
+                        after.resources.act.remove(0);
                     }
                 }
                 env.check(
@@ -425,34 +441,39 @@ pub(crate) fn step(
         for (slot, i) in b.instructions.iter().enumerate() {
             if active[slot] && i.rd!=0 && (matches!(i.opcode,Opcode::LdS|Opcode::LdSa) || i.opcode==Opcode::LdA && env.proofs.inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::Speculation{load_pc,..} if *load_pc==b.pc))) {
                 let dst=before.physical(Bank::Scalar,i.rd).index;
-                if before.speculation.contains_key(&b.pc) && (source_summary(i,&before).dependencies.contains(&b.pc) || after.scalar.iter().enumerate().any(|(n,v)|n!=dst as usize&&v.dependencies.contains(&b.pc)) || after.vector.iter().chain(&after.branch).chain([&after.lc,&after.ec]).any(|v|v.dependencies.contains(&b.pc)) || after.predicates.iter().any(|p|p.dependencies.contains(&b.pc))) {return Err(error("speculation identity","reissued static load identity still has live older dependencies","retire the old dependency chain before reusing this load site"));}
+                if before.resources.speculation.contains_key(&b.pc) && (source_summary(i,&before).dependencies.contains(&b.pc) || after.registers.scalar.iter().enumerate().any(|(n,v)|n!=dst as usize&&v.dependencies.contains(&b.pc)) || after.registers.vector.iter().chain(&after.registers.branch).chain([&after.registers.lc,&after.registers.ec]).any(|v|v.dependencies.contains(&b.pc)) || after.registers.predicates.iter().any(|p|p.dependencies.contains(&b.pc))) {return Err(error("speculation identity","reissued static load identity still has live older dependencies","retire the old dependency chain before reusing this load site"));}
                 let footprint=footprints(i,&before,env,&mut evidence,b.pc)?.unwrap().into_iter().next().unwrap_or(Footprint{space:Space::Local(env.context.core),starts:WordRange::constant(0),bytes:0,write:false,affine:None});
-                after.scalar[dst as usize].dependencies.insert(b.pc);
-                after.speculation.insert(b.pc,Speculation{load:b.pc,destination:dst,footprint,checked:false,bounded:false,recovered:false});
+                after.registers.scalar[dst as usize].dependencies.insert(b.pc);
+                after.resources.speculation.insert(b.pc,Speculation{load:b.pc,destination:dst,footprint,checked:false,bounded:false,recovered:false});
             }
         }
         let used: BTreeSet<_> = after
+            .registers
             .scalar
             .iter()
-            .chain(&after.vector)
-            .chain(&after.branch)
-            .chain([&after.lc, &after.ec])
+            .chain(&after.registers.vector)
+            .chain(&after.registers.branch)
+            .chain([&after.registers.lc, &after.registers.ec])
             .flat_map(|v| v.dependencies.iter().copied())
             .chain(
                 after
+                    .registers
                     .predicates
                     .iter()
                     .flat_map(|p| p.dependencies.iter().copied()),
             )
             .collect();
-        after.speculation.retain(|pc, _| used.contains(pc));
+        after
+            .resources
+            .speculation
+            .retain(|pc, _| used.contains(pc));
         // A buffered store invalidates at buffering even when an alias load shares its bundle.
         for (_, f) in &current {
             if f.write {
                 after.invalidate(f);
             }
         }
-        for (bank, calendar) in after.ports.iter().enumerate() {
+        for (bank, calendar) in after.registers.ports.iter().enumerate() {
             for (distance, count) in calendar.iter().enumerate() {
                 let phase = if env.deployment.mode() & 2 != 0 {
                     (env.context.thread as usize + distance) % 4
@@ -587,10 +608,14 @@ fn negate(op: Opcode) -> Opcode {
         _ => op,
     }
 }
-fn refine_guard(s: &mut State, p: u8, truth: bool) -> bool {
-    let mut condition = s.predicates[p as usize].condition;
+fn refine_guard(s: &mut BankFacts, p: u8, truth: bool) -> bool {
+    let mut condition = s.registers.predicates[p as usize].condition;
     if !truth {
-        let complement = s.exhaustive.iter().any(|(a, b)| *a == p || *b == p);
+        let complement = s
+            .registers
+            .exhaustive
+            .iter()
+            .any(|(a, b)| *a == p || *b == p);
         if !complement {
             condition = None;
         }
@@ -598,29 +623,29 @@ fn refine_guard(s: &mut State, p: u8, truth: bool) -> bool {
             c.positive = !c.positive;
         }
     }
-    s.predicates[p as usize].truth = if truth { 2 } else { 1 };
-    for (a, b) in s.exclusive.clone() {
+    s.registers.predicates[p as usize].truth = if truth { 2 } else { 1 };
+    for (a, b) in s.registers.exclusive.clone() {
         if truth && a == p {
-            s.predicates[b as usize].truth &= 1
+            s.registers.predicates[b as usize].truth &= 1
         }
         if truth && b == p {
-            s.predicates[a as usize].truth &= 1
+            s.registers.predicates[a as usize].truth &= 1
         }
     }
-    for (a, b) in s.exhaustive.clone() {
+    for (a, b) in s.registers.exhaustive.clone() {
         if !truth && a == p {
-            s.predicates[b as usize].truth &= 2
+            s.registers.predicates[b as usize].truth &= 2
         }
         if !truth && b == p {
-            s.predicates[a as usize].truth &= 2
+            s.registers.predicates[a as usize].truth &= 2
         }
     }
-    if s.predicates.iter().any(|p| p.truth == 0) {
+    if s.registers.predicates.iter().any(|p| p.truth == 0) {
         return false;
     }
     if let Some(c) = condition {
-        let a = s.scalar[c.left as usize].range;
-        let b = s.scalar[c.right as usize].range;
+        let a = s.registers.scalar[c.left as usize].range;
+        let b = s.registers.scalar[c.right as usize].range;
         let op = if c.positive {
             c.opcode
         } else {
@@ -657,25 +682,25 @@ fn refine_guard(s: &mut State, p: u8, truth: bool) -> bool {
         let (Some(a), Some(b)) = (left, right) else {
             return false;
         };
-        s.scalar[c.left as usize].range = a;
-        s.scalar[c.right as usize].range = b;
-        s.scalar[c.left as usize].poison = false;
-        s.scalar[c.right as usize].poison = false;
+        s.registers.scalar[c.left as usize].range = a;
+        s.registers.scalar[c.right as usize].range = b;
+        s.registers.scalar[c.left as usize].poison = false;
+        s.registers.scalar[c.right as usize].poison = false;
     }
     true
 }
-fn source_summary(i: &Instruction, before: &State) -> Value {
+fn source_summary(i: &Instruction, before: &BankFacts) -> Value {
     let mut result = Value::unknown();
     for a in i.accesses() {
         if let Access::Read(r) = a {
-            let r = r.physical(before.rrb);
+            let r = r.physical(before.registers.rrb);
             let source = match r.bank {
-                Bank::Scalar => Some(&before.scalar[r.index as usize]),
-                Bank::Vector => Some(&before.vector[r.index as usize]),
+                Bank::Scalar => Some(&before.registers.scalar[r.index as usize]),
+                Bank::Vector => Some(&before.registers.vector[r.index as usize]),
                 Bank::Predicate => {
                     result
                         .dependencies
-                        .extend(&before.predicates[r.index as usize].dependencies);
+                        .extend(&before.registers.predicates[r.index as usize].dependencies);
                     None
                 }
                 _ => None,
@@ -688,7 +713,7 @@ fn source_summary(i: &Instruction, before: &State) -> Value {
     }
     result
 }
-fn scalar_result(i: &Instruction, b: &State, _end: usize, env: &Environment<'_>) -> Value {
+fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<'_>) -> Value {
     use Opcode::*;
     let a = b.r(i.ra);
     let c = b.r(i.rb);
@@ -756,16 +781,16 @@ fn scalar_result(i: &Instruction, b: &State, _end: usize, env: &Environment<'_>)
             1,
         )
         .unwrap(),
-        Bget => b.branch[i.ra as usize].range,
-        LcGet => b.lc.range,
+        Bget => b.registers.branch[i.ra as usize].range,
+        LcGet => b.registers.lc.range,
         MovSr => match i.ra {
             1 => WordRange::constant(env.deployment.mode() as u64),
-            2 => b.lc.range,
-            3 => b.ec.range,
-            4 => WordRange::constant(b.rrb as u64),
+            2 => b.registers.lc.range,
+            3 => b.registers.ec.range,
+            4 => WordRange::constant(b.registers.rrb as u64),
             6 => WordRange::constant(env.context.core as u64),
             7 => WordRange::constant(env.context.thread as u64),
-            8..=15 => b.branch[(i.ra - 8) as usize].range,
+            8..=15 => b.registers.branch[(i.ra - 8) as usize].range,
             23 => WordRange::constant(b.supervisor as u64),
             24..=27 => WordRange::constant(env.deployment.waits()[(i.ra - 24) as usize]),
             30 => WordRange::constant(u64::from_le_bytes(
@@ -817,18 +842,18 @@ fn scalar_result(i: &Instruction, b: &State, _end: usize, env: &Environment<'_>)
         }
         Bget => {
             v.poison = false;
-            v.dependencies = b.branch[i.ra as usize].dependencies.clone();
+            v.dependencies = b.registers.branch[i.ra as usize].dependencies.clone();
         }
         LcGet => {
             v.poison = false;
-            v.dependencies = b.lc.dependencies.clone();
+            v.dependencies = b.registers.lc.dependencies.clone();
         }
         MovSr => {
             v.poison = false;
             v.dependencies = match i.ra {
-                2 => b.lc.dependencies.clone(),
-                3 => b.ec.dependencies.clone(),
-                8..=15 => b.branch[(i.ra - 8) as usize].dependencies.clone(),
+                2 => b.registers.lc.dependencies.clone(),
+                3 => b.registers.ec.dependencies.clone(),
+                8..=15 => b.registers.branch[(i.ra - 8) as usize].dependencies.clone(),
                 _ => BTreeSet::new(),
             };
         }
@@ -839,23 +864,23 @@ fn scalar_result(i: &Instruction, b: &State, _end: usize, env: &Environment<'_>)
             v.poison = false
         }
         ScLdw | ScLdd => {
-            let old = &b.scalar[b.physical(Bank::Scalar, i.rd).index as usize];
+            let old = &b.registers.scalar[b.physical(Bank::Scalar, i.rd).index as usize];
             v = v.join(old, false);
         }
         LdC => {
-            let old = &b.scalar[b.physical(Bank::Scalar, i.rd).index as usize];
+            let old = &b.registers.scalar[b.physical(Bank::Scalar, i.rd).index as usize];
             v = v.join(old, false);
         }
         Sel => {
             if let Descriptor::Predicate(p) = i.descriptor {
                 let p = b.p(p);
-                v = if b.predicates[p as usize].truth == 2 {
+                v = if b.registers.predicates[p as usize].truth == 2 {
                     a.clone()
                 } else {
                     c.clone()
                 };
                 v.dependencies
-                    .extend(&b.predicates[p as usize].dependencies);
+                    .extend(&b.registers.predicates[p as usize].dependencies);
             }
         }
         _ => {}
@@ -870,8 +895,8 @@ fn scalar_result(i: &Instruction, b: &State, _end: usize, env: &Environment<'_>)
 fn value_effects(
     i: &Instruction,
     b: &Bundle,
-    before: &State,
-    after: &mut State,
+    before: &BankFacts,
+    after: &mut BankFacts,
     active: bool,
     env: &Environment<'_>,
     e: &mut Evidence,
@@ -884,8 +909,8 @@ fn value_effects(
         return compare(i, b, before, after, active);
     }
     if matches!(i.opcode.spec().format, Format::Plogic) {
-        let a = &before.predicates[before.p(i.ra) as usize];
-        let b = &before.predicates[before.p(i.rb) as usize];
+        let a = &before.registers.predicates[before.p(i.ra) as usize];
+        let b = &before.registers.predicates[before.p(i.rb) as usize];
         let truth = match i.opcode {
             Pnot => ((a.truth & 1) << 1) | ((a.truth & 2) >> 1),
             Pand => {
@@ -916,8 +941,9 @@ fn value_effects(
             }
         };
         let p = before.p(i.rd) as usize;
-        after.predicates[p].truth = truth;
-        after.predicates[p].dependencies = a.dependencies.union(&b.dependencies).copied().collect();
+        after.registers.predicates[p].truth = truth;
+        after.registers.predicates[p].dependencies =
+            a.dependencies.union(&b.dependencies).copied().collect();
         return Ok(());
     }
     let mut scalar = scalar_result(i, before, b.end, env);
@@ -932,7 +958,7 @@ fn value_effects(
             let r = if d.binding == Binding::Physical {
                 d.register
             } else {
-                d.register.physical(before.rrb)
+                d.register.physical(before.registers.rrb)
             };
             if r.constant() {
                 continue;
@@ -953,11 +979,14 @@ fn value_effects(
                     } else {
                         scalar.clone()
                     };
-                    after.scalar[r.index as usize] = v;
-                    if after.scalar[r.index as usize].affine.is_none()
-                        && after.scalar[r.index as usize].range.singleton().is_none()
+                    after.registers.scalar[r.index as usize] = v;
+                    if after.registers.scalar[r.index as usize].affine.is_none()
+                        && after.registers.scalar[r.index as usize]
+                            .range
+                            .singleton()
+                            .is_none()
                     {
-                        after.scalar[r.index as usize].affine = after.fresh().affine;
+                        after.registers.scalar[r.index as usize].affine = after.fresh().affine;
                     }
                 }
                 Bank::Vector => {
@@ -970,7 +999,7 @@ fn value_effects(
                         v.affine = None;
                         v.range = WordRange::TOP;
                     }
-                    after.vector[r.index as usize] = v;
+                    after.registers.vector[r.index as usize] = v;
                 }
                 Bank::Branch => {
                     let value =
@@ -981,11 +1010,11 @@ fn value_effects(
                             BrCall => Value::constant(b.end as u64),
                             _ => before.r(i.ra).clone(),
                         };
-                    after.branch[r.index as usize] = Value {
+                    after.registers.branch[r.index as usize] = Value {
                         poison: false,
                         ..value
                     };
-                    after.preparations[r.index as usize] = if i.opcode == Bprep {
+                    after.registers.preparations[r.index as usize] = if i.opcode == Bprep {
                         Some(Preparation {
                             targets: BTreeSet::from([i.target(b.end).unwrap()]),
                             age: 0,
@@ -995,22 +1024,23 @@ fn value_effects(
                     };
                 }
                 Bank::Lc if matches!(i.opcode, LcSet | LoopSet) => {
-                    after.lc = Value {
+                    after.registers.lc = Value {
                         poison: false,
                         ..before.r(i.ra).clone()
                     }
                 }
                 Bank::Ec if i.opcode == LoopSet => {
                     if let Descriptor::Loop { epilogue } = i.descriptor {
-                        after.ec = Value::constant(epilogue as u64)
+                        after.registers.ec = Value::constant(epilogue as u64)
                     }
                 }
-                Bank::Rrb if i.opcode == LoopSet => after.rrb = 0,
+                Bank::Rrb if i.opcode == LoopSet => after.registers.rrb = 0,
                 Bank::Predicate if i.opcode == LoopSet => {
-                    after.predicates[r.index as usize].truth = if r.index == 8 { 2 } else { 1 }
+                    after.registers.predicates[r.index as usize].truth =
+                        if r.index == 8 { 2 } else { 1 }
                 }
                 Bank::Predicate if matches!(i.opcode, ScLdw | ScLdd | ScStw | ScStd) => {
-                    after.predicates[r.index as usize].truth = 3
+                    after.registers.predicates[r.index as usize].truth = 3
                 }
                 _ => {}
             }
@@ -1024,8 +1054,8 @@ fn value_effects(
 fn compare(
     i: &Instruction,
     b: &Bundle,
-    before: &State,
-    after: &mut State,
+    before: &BankFacts,
+    after: &mut BankFacts,
     active: bool,
 ) -> Result<()> {
     let mode = if let Descriptor::Compare(m) = i.descriptor {
@@ -1057,7 +1087,7 @@ fn compare(
         pair_truth[1] |= 1;
     }
     for (dst, t) in [p, q].into_iter().zip(pair_truth) {
-        let old = before.predicates[dst as usize].truth;
+        let old = before.registers.predicates[dst as usize].truth;
         let combined = if mode == 2 {
             let mut r = 0;
             for a in [false, true] {
@@ -1081,11 +1111,12 @@ fn compare(
         } else {
             t
         };
-        after.predicates[dst as usize].truth = if poisoned { combined | 1 } else { combined };
-        after.predicates[dst as usize].dependencies =
+        after.registers.predicates[dst as usize].truth =
+            if poisoned { combined | 1 } else { combined };
+        after.registers.predicates[dst as usize].dependencies =
             a.dependencies.union(&c.dependencies).copied().collect();
         if mode < 2 && active && i.opcode != Opcode::Tbit {
-            after.predicates[dst as usize].condition = Some(Condition {
+            after.registers.predicates[dst as usize].condition = Some(Condition {
                 opcode: i.opcode,
                 left: before.physical(Bank::Scalar, i.ra).index,
                 right: before.physical(Bank::Scalar, i.rb).index,
@@ -1094,18 +1125,18 @@ fn compare(
             });
         }
     }
-    if mode < 2 || mode == 2 && before.exclusive.contains(&pair(p, q)) {
-        after.exclusive.insert(pair(p, q));
+    if mode < 2 || mode == 2 && before.registers.exclusive.contains(&pair(p, q)) {
+        after.registers.exclusive.insert(pair(p, q));
     }
     if mode < 2 && active && !poisoned {
-        after.exhaustive.insert(pair(p, q));
+        after.registers.exhaustive.insert(pair(p, q));
     }
     Ok(())
 }
 fn special(
     i: &Instruction,
-    before: &State,
-    after: &mut State,
+    before: &BankFacts,
+    after: &mut BankFacts,
     env: &Environment<'_>,
 ) -> Result<()> {
     if i.opcode == Opcode::MovSr {
@@ -1128,13 +1159,13 @@ fn special(
     let value = before.r(i.ra).range.singleton();
     match i.rd {
         2 => {
-            after.lc = Value {
+            after.registers.lc = Value {
                 poison: false,
                 ..before.r(i.ra).clone()
             }
         }
         3 => {
-            after.ec = Value {
+            after.registers.ec = Value {
                 poison: false,
                 ..before.r(i.ra).clone()
             }
@@ -1147,7 +1178,7 @@ fn special(
                     "mask/prove the mapping before the quiet write",
                 )
             })?;
-            after.rrb = n as u8;
+            after.registers.rrb = n as u8;
         }
         8..=15 => {}
         23 => {
@@ -1174,8 +1205,8 @@ fn special(
 fn speculation_effects(
     i: &Instruction,
     b: &Bundle,
-    before: &State,
-    _after: &mut State,
+    before: &BankFacts,
+    _after: &mut BankFacts,
     env: &Environment<'_>,
     e: &mut Evidence,
 ) -> Result<()> {
@@ -1188,6 +1219,7 @@ fn speculation_effects(
     if dependent_memory
         && dependency.iter().any(|d| {
             before
+                .resources
                 .speculation
                 .get(d)
                 .is_none_or(|s| !s.checked || !s.bounded)
@@ -1200,18 +1232,20 @@ fn speculation_effects(
         ));
     }
     let control_deps = match i.opcode {
-        Opcode::BrRet => before.branch[0].dependencies.clone(),
-        Opcode::BrReg => before.branch[i.rd as usize].dependencies.clone(),
+        Opcode::BrRet => before.registers.branch[0].dependencies.clone(),
+        Opcode::BrReg => before.registers.branch[i.rd as usize].dependencies.clone(),
         Opcode::BrCloop | Opcode::BrCtop => before
+            .registers
             .lc
             .dependencies
-            .union(&before.ec.dependencies)
+            .union(&before.registers.ec.dependencies)
             .copied()
             .collect(),
         _ => BTreeSet::new(),
     };
     if control_deps.iter().any(|d| {
         before
+            .resources
             .speculation
             .get(d)
             .is_none_or(|s| !s.checked || !s.bounded)
@@ -1242,6 +1276,7 @@ fn speculation_effects(
         );
     if observable
         && before
+            .resources
             .speculation
             .values()
             .any(|s| !s.recovered && (!s.checked || !s.bounded))
@@ -1255,11 +1290,12 @@ fn speculation_effects(
     if matches!(
         i.opcode,
         Opcode::Br | Opcode::BrReg | Opcode::BrCall | Opcode::BrRet
-    ) && before.predicates[before.p(i.guard) as usize]
+    ) && before.registers.predicates[before.p(i.guard) as usize]
         .dependencies
         .iter()
         .any(|d| {
             before
+                .resources
                 .speculation
                 .get(d)
                 .is_none_or(|s| !s.checked || !s.bounded)
@@ -1277,15 +1313,15 @@ fn speculation_effects(
 fn successors(
     active: bool,
     b: &Bundle,
-    before: &State,
-    mut after: State,
+    before: &BankFacts,
+    mut after: BankFacts,
     program: &ProgramStructure,
     env: &Environment<'_>,
     e: &mut Evidence,
 ) -> Result<Vec<Edge>> {
     use Opcode::*;
     let last = b.instructions.last().unwrap();
-    let mut raw: Vec<(usize, State, Vec<u64>)> = vec![];
+    let mut raw: Vec<(usize, BankFacts, Vec<u64>)> = vec![];
     let direct = || {
         last.target(b.end)
             .map_err(|s| error("control target", &s, "fix the relocated target"))
@@ -1301,7 +1337,7 @@ fn successors(
         }
         Br if active => raw.push((direct()?, after, vec![3])),
         BrReg if active => {
-            let prep = before.preparations[last.rd as usize]
+            let prep = before.registers.preparations[last.rd as usize]
                 .as_ref()
                 .ok_or_else(|| {
                     error(
@@ -1330,48 +1366,53 @@ fn successors(
         }
         ChkS | ChkA if active => {
             let dst = before.physical(Bank::Scalar, last.rd).index;
-            let value = &before.scalar[dst as usize];
+            let value = &before.registers.scalar[dst as usize];
             let may_fail = value.poison
                 || last.opcode == ChkA
-                    && !before.act.iter().any(|a| a.destination == dst && a.valid);
+                    && !before
+                        .resources
+                        .act
+                        .iter()
+                        .any(|a| a.destination == dst && a.valid);
             if may_fail {
                 let mut failure = after.clone();
                 for d in &value.dependencies {
-                    if let Some(s) = failure.speculation.get_mut(d) {
+                    if let Some(s) = failure.resources.speculation.get_mut(d) {
                         s.recovered = true;
                     }
                 }
                 raw.push((direct()?, failure, vec![3]));
             }
-            after.scalar[dst as usize].poison = false;
+            after.registers.scalar[dst as usize].poison = false;
             for d in &value.dependencies {
-                if let Some(s)=after.speculation.get_mut(d) && env.proofs.inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::Speculation{load_pc,check_pc,..} if load_pc==d&&*check_pc==b.pc)) {s.checked=true;}
+                if let Some(s)=after.resources.speculation.get_mut(d) && env.proofs.inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::Speculation{load_pc,check_pc,..} if load_pc==d&&*check_pc==b.pc)) {s.checked=true;}
             }
             raw.push((b.end, after, vec![1]));
         }
         BrCloop | BrCtop => {
-            if let Some(nonzero) = before.lc.range.intersect(1, u64::MAX) {
+            if let Some(nonzero) = before.registers.lc.range.intersect(1, u64::MAX) {
                 let mut taken = after.clone();
-                taken.lc.range = nonzero.wrapping_sub(WordRange::constant(1));
+                taken.registers.lc.range = nonzero.wrapping_sub(WordRange::constant(1));
                 if last.opcode == BrCtop {
                     rotate(&mut taken, before, true)
                 }
                 raw.push((direct()?, taken, vec![1]));
             }
-            if before.lc.range.contains(0) {
+            if before.registers.lc.range.contains(0) {
                 if last.opcode == BrCtop
-                    && let Some(ep) = before.ec.range.intersect(2, u64::MAX)
+                    && let Some(ep) = before.registers.ec.range.intersect(2, u64::MAX)
                 {
                     let mut taken = after.clone();
-                    taken.lc = Value::constant(0);
-                    taken.ec.range = ep.wrapping_sub(WordRange::constant(1));
+                    taken.registers.lc = Value::constant(0);
+                    taken.registers.ec.range = ep.wrapping_sub(WordRange::constant(1));
                     rotate(&mut taken, before, false);
                     raw.push((direct()?, taken, vec![1]));
                 }
-                if last.opcode == BrCloop || before.ec.range.min() <= 1 {
-                    after.lc = Value::constant(0);
+                if last.opcode == BrCloop || before.registers.ec.range.min() <= 1 {
+                    after.registers.lc = Value::constant(0);
                     if last.opcode == BrCtop {
-                        after.ec.range = before.ec.range.intersect(0, 1).unwrap();
+                        after.registers.ec.range =
+                            before.registers.ec.range.intersect(0, 1).unwrap();
                     }
                     raw.push((b.end, after, vec![1]));
                 }
@@ -1396,28 +1437,27 @@ fn successors(
         }
         _ => raw.push((b.end, after, vec![1])),
     }
-    let period = if env.deployment.mode() & 2 != 0 { 4 } else { 1 };
     let mut out = vec![];
     for (pc, s, costs) in raw {
         for cost in costs {
-            let cost = ((cost as u128).div_ceil(period as u128) * period as u128)
-                .min(u64::MAX as u128) as u64;
-            let mut s = s.clone();
-            s.age(cost);
-            s.normalize();
-            out.push(Edge { pc, state: s });
+            out.push(Edge {
+                pc,
+                state: s.clone(),
+                duration: super::time::Countdown::exact(cost),
+            });
         }
     }
     Ok(out)
 }
-fn rotate(s: &mut State, before: &State, inject: bool) {
-    s.rrb = before.rrb.wrapping_sub(1) & 63;
+
+fn rotate(s: &mut BankFacts, before: &BankFacts, inject: bool) {
+    s.registers.rrb = before.registers.rrb.wrapping_sub(1) & 63;
     let p = before.p(15);
     s.forget_predicate(p);
-    s.predicates[p as usize].truth = if inject { 2 } else { 1 };
+    s.registers.predicates[p as usize].truth = if inject { 2 } else { 1 };
 }
 
-fn establish_bounds(s: &mut State, p: &ProgramStructure, env: &Environment<'_>) -> Result<()> {
+fn establish_bounds(s: &mut BankFacts, p: &ProgramStructure, env: &Environment<'_>) -> Result<()> {
     use crate::v1::deployment::ProofInput;
     for proof in env.proofs.inputs() {
         let ProofInput::Speculation {
@@ -1426,7 +1466,7 @@ fn establish_bounds(s: &mut State, p: &ProgramStructure, env: &Environment<'_>) 
         else {
             continue;
         };
-        let Some(spec) = s.speculation.get(&load_pc).cloned() else {
+        let Some(spec) = s.resources.speculation.get(&load_pc).cloned() else {
             continue;
         };
         let Some(load) = p.bundles()[&load_pc]
@@ -1437,7 +1477,7 @@ fn establish_bounds(s: &mut State, p: &ProgramStructure, env: &Environment<'_>) 
             continue;
         };
         let reg = s.physical(Bank::Scalar, load.ra).index;
-        let controlled = s.predicates.iter().any(|pred| {
+        let controlled = s.registers.predicates.iter().any(|pred| {
             pred.truth == 2
                 && pred.condition.is_some_and(|c| {
                     if c.pc != bounds_pc {
@@ -1454,9 +1494,9 @@ fn establish_bounds(s: &mut State, p: &ProgramStructure, env: &Environment<'_>) 
                         false
                     };
                     let limit = if c.left == reg {
-                        s.scalar[c.right as usize].range.min()
+                        s.registers.scalar[c.right as usize].range.min()
                     } else {
-                        s.scalar[c.left as usize].range.min()
+                        s.registers.scalar[c.left as usize].range.min()
                     };
                     upper
                         && if let Descriptor::Memory(m) = load.descriptor {
@@ -1486,7 +1526,7 @@ fn establish_bounds(s: &mut State, p: &ProgramStructure, env: &Environment<'_>) 
         if low >= 0 && end <= env.profile.local_bytes as i128 && same {
             let f = env.local(source, m.offset, 8, false).unwrap();
             env.owned(&f, s, true)?;
-            s.speculation.get_mut(&load_pc).unwrap().bounded = true;
+            s.resources.speculation.get_mut(&load_pc).unwrap().bounded = true;
         }
     }
     Ok(())

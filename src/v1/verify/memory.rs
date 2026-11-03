@@ -46,6 +46,7 @@ pub(crate) struct Environment<'a> {
     pub deployment: &'a Deployment,
     pub profile: &'a MachineProfile,
     pub proofs: &'a crate::v1::deployment::ProofInputs,
+    pub ownership: Option<&'a [super::state::OwnedObject]>,
 }
 impl Environment<'_> {
     pub fn check(&self, e: &mut Evidence, pc: usize, kind: DynamicCheckKind) {
@@ -130,8 +131,8 @@ impl Environment<'_> {
         }
         Ok(out)
     }
-    pub fn lease_safe(&self, f: &Footprint, s: &State) -> Result<()> {
-        for r in s.tags.iter().chain(&s.dma).flatten() {
+    pub fn lease_safe(&self, f: &Footprint, s: &BankFacts) -> Result<()> {
+        for r in s.resources.tags.iter().chain(&s.resources.dma).flatten() {
             for held in &r.leases {
                 if f.conflicts(held) {
                     return Err(error(
@@ -142,7 +143,7 @@ impl Environment<'_> {
                 }
             }
         }
-        for held in &s.commit {
+        for held in &s.resources.commit {
             if !f.disjoint(held) {
                 return Err(error(
                     "commit lease",
@@ -153,14 +154,53 @@ impl Environment<'_> {
         }
         Ok(())
     }
-    pub fn owned(&self, f: &Footprint, s: &State, raw: bool) -> Result<()> {
-        local_ownership(
-            f,
-            self.context,
-            s.handler,
-            self.deployment,
-            if raw { s.cache.as_ref() } else { None },
-        )
+    pub fn owned(&self, f: &Footprint, s: &BankFacts, raw: bool) -> Result<()> {
+        if let Some(objects) = self.ownership {
+            if let Space::Local(core) = f.space
+                && !f.empty()
+                && !objects.iter().any(|o| {
+                    o.core == core
+                        && o.state == super::state::Ownership::Owned(self.context)
+                        && (s.handler == (o.kind == crate::v1::deployment::RangeKind::Trap))
+                        && f.starts.min() >= o.base
+                        && f.starts.max() as u128 + f.bytes as u128
+                            <= o.base as u128 + o.bytes as u128
+                })
+            {
+                return Err(error(
+                    "deployment ownership",
+                    "possible successful access has unknown, transferring or another context's ownership",
+                    "establish a checked ownership transition before access",
+                ));
+            }
+            if raw
+                && !s.handler
+                && let Some(c) = &s.resources.cache
+                && f.space == Space::Local(self.context.core)
+                && !f.empty()
+                && f.starts.min() < c.end()
+                && (c.base as u128) < f.starts.max() as u128 + f.bytes as u128
+            {
+                return Err(error(
+                    "cache reservation",
+                    "raw access may alias configured cache data",
+                    "use cache operations or reconfigure at a clean quiet point",
+                ));
+            }
+            Ok(())
+        } else {
+            local_ownership(
+                f,
+                self.context,
+                s.handler,
+                self.deployment,
+                if raw {
+                    s.resources.cache.as_ref()
+                } else {
+                    None
+                },
+            )
+        }
     }
 }
 fn amount(v: &Value) -> Result<u64> {
@@ -173,24 +213,36 @@ fn amount(v: &Value) -> Result<u64> {
     })
 }
 fn put_request(
-    s: &mut State,
+    s: &mut BankFacts,
     dma: bool,
     tag: u8,
     mut r: Request,
     e: &mut Evidence,
     pc: usize,
 ) -> Result<()> {
-    let sequence = s
+    let order = s
+        .resources
         .tags
         .iter()
-        .chain(&s.dma)
+        .chain(&s.resources.dma)
         .flatten()
-        .map(|r| r.sequence)
+        .map(|r| r.order)
         .max()
         .unwrap_or(0)
-        .saturating_add(1);
-    r.sequence = sequence;
-    let table = if dma { &mut s.dma[..] } else { &mut s.tags[..] };
+        .checked_add(1)
+        .ok_or_else(|| {
+            error(
+                "request order",
+                "order capacity exhausted",
+                "canonicalize live requests",
+            )
+        })?;
+    r.order = order;
+    let table = if dma {
+        &mut s.resources.dma[..]
+    } else {
+        &mut s.resources.tags[..]
+    };
     if table[tag as usize].is_some() {
         return Err(error(
             "tag lifetime",
@@ -206,7 +258,7 @@ fn put_request(
 }
 pub(crate) fn footprints(
     i: &Instruction,
-    s: &State,
+    s: &BankFacts,
     env: &Environment<'_>,
     e: &mut Evidence,
     pc: usize,
@@ -230,7 +282,7 @@ pub(crate) fn footprints(
         env.check(e, pc, DynamicCheckKind::LocalBoundsAlignment);
         env.check(e, pc, DynamicCheckKind::OperandPoison);
         let mut addr = s.r(i.ra).clone();
-        let offsets = &s.vector[s.physical(Bank::Vector, i.rb).index as usize];
+        let offsets = &s.registers.vector[s.physical(Bank::Vector, i.rb).index as usize];
         // Per-lane offsets are unsigned32; TOP vector values cover all eight lanes.
         let offsets = offsets
             .range
@@ -250,8 +302,8 @@ pub(crate) fn footprints(
 pub(crate) fn memory_effects(
     i: &Instruction,
     b: &Bundle,
-    before: &State,
-    after: &mut State,
+    before: &BankFacts,
+    after: &mut BankFacts,
     env: &Environment<'_>,
     e: &mut Evidence,
 ) -> Result<bool> {
@@ -266,8 +318,8 @@ pub(crate) fn memory_effects(
         e.accesses.push((pc, i.syllable, f.clone()));
         if f.write {
             if i.opcode == StS {
-                after.stores.push(f.clone());
-                if after.stores.len() > env.profile.ssb_entries as usize {
+                after.resources.stores.push(f.clone());
+                if after.resources.stores.len() > env.profile.ssb_entries as usize {
                     return Err(error(
                         "SSB capacity",
                         "more than 16 buffered stores",
@@ -302,9 +354,18 @@ pub(crate) fn memory_effects(
                 Request {
                     leases,
                     bytes: 8,
-                    completed: false,
+                    status: super::request::RequestStatus::PENDING,
+                    eligible: false,
+                    operands: vec![before.r(i.ra).clone(), before.r(i.rb).clone()],
+                    identity: None,
+                    site: pc,
+                    operation: i.opcode,
+                    progress: super::request::Progress::initial(matches!(
+                        i.opcode,
+                        Opcode::DmaGather | Opcode::DmaScatter
+                    )),
                     action: TagAction::Ordinary,
-                    sequence: 0,
+                    order: 0,
                 },
                 e,
                 pc,
@@ -451,9 +512,18 @@ pub(crate) fn memory_effects(
                 Request {
                     leases,
                     bytes: total,
-                    completed: false,
+                    status: super::request::RequestStatus::PENDING,
+                    eligible: false,
+                    operands: vec![before.r(i.ra).clone(), before.r(i.rb).clone()],
+                    identity: None,
+                    site: pc,
+                    operation: i.opcode,
+                    progress: super::request::Progress::initial(matches!(
+                        i.opcode,
+                        Opcode::DmaGather | Opcode::DmaScatter
+                    )),
                     action: TagAction::Ordinary,
-                    sequence: 0,
+                    order: 0,
                 },
                 e,
                 pc,
@@ -465,66 +535,32 @@ pub(crate) fn memory_effects(
             } else {
                 (false, i.ra)
             };
-            let table = if dma {
-                &mut after.dma[..]
-            } else {
-                &mut after.tags[..]
-            };
-            let request = table[k as usize].take().ok_or_else(|| {
-                error(
-                    "wait lifetime",
-                    "wait names a free tag",
-                    "issue a request on every predecessor before consuming its tag",
-                )
-            })?;
             env.check(e, pc, DynamicCheckKind::WaitDeadlineAndExternalError);
             env.check(e, pc, DynamicCheckKind::TagGeneration);
-            for f in &request.leases {
-                if f.write {
-                    after.invalidate(f);
-                }
-            }
-            match request.action {
-                TagAction::Fill { line, sets } => {
-                    let c = after.cache.as_mut().unwrap();
-                    for set in &sets {
-                        c.busy.remove(set);
-                    }
-                    if let Some(line) = line {
-                        let set = c.set(line);
-                        let sets_count = c.sets as u64;
-                        let pinned = c.pinned.clone();
-                        c.resident.retain(|old| {
-                            (*old % sets_count) as u16 != set || pinned.contains(old)
-                        });
-                        c.resident.insert(line);
-                        // Dirty victim choice is not inferred: only confirmed flush can clear its summary.
-                    }
-                }
-                TagAction::Flush => {
-                    let c = after.cache.as_mut().unwrap();
-                    c.busy.clear();
-                    c.dirty.clear();
-                }
-                _ => {}
-            }
+            consume_request(after, dma, k)?;
         }
         Fence => {
             env.check(e, pc, DynamicCheckKind::WaitDeadlineAndExternalError);
             // Completion is deliberately NOT consumption/publication or lease release.
-            for r in after.tags.iter_mut().chain(&mut after.dma).flatten() {
-                r.completed = true;
+            for r in after
+                .resources
+                .tags
+                .iter_mut()
+                .chain(&mut after.resources.dma)
+                .flatten()
+            {
+                r.status = super::request::RequestStatus::SUCCESS;
             }
         }
         MboxRecv => env.check(e, pc, DynamicCheckKind::WaitDeadlineAndExternalError),
         Scommit => {
-            after.commit = std::mem::take(&mut after.stores);
-            after.commit_remaining = env.profile.commit_cycles;
-            for f in &after.commit {
+            after.resources.commit = std::mem::take(&mut after.resources.stores);
+            after.resources.commit_remaining = env.profile.commit_cycles;
+            for f in &after.resources.commit {
                 e.leases.push((pc, f.clone()));
             }
         }
-        Sabort => after.stores.clear(),
+        Sabort => after.resources.stores.clear(),
         ScCfg => configure(i, before, after, env)?,
         ScLdw | ScLdd | ScStw | ScStd | ScFill | ScFlush | ScPin | ScUnpin | ScInv => {
             cache_effects(i, b, before, after, env, e)?
@@ -542,8 +578,8 @@ pub(crate) fn memory_effects(
 }
 fn configure(
     i: &Instruction,
-    before: &State,
-    after: &mut State,
+    before: &BankFacts,
+    after: &mut BankFacts,
     env: &Environment<'_>,
 ) -> Result<()> {
     if !before.quiet() {
@@ -554,6 +590,7 @@ fn configure(
         ));
     }
     if before
+        .resources
         .cache
         .as_ref()
         .is_some_and(|c| !c.pinned.is_empty() || !c.dirty.is_empty() || !c.busy.is_empty())
@@ -581,7 +618,7 @@ fn configure(
                 "use base=0/configuration=0",
             ));
         }
-        after.cache = None;
+        after.resources.cache = None;
         return Ok(());
     }
     let logline = (cfg & 15) as u8;
@@ -622,7 +659,7 @@ fn configure(
             "declare a disjoint cache range in the deployment",
         ));
     }
-    after.cache = Some(Cache {
+    after.resources.cache = Some(Cache {
         base,
         line,
         sets,
@@ -645,13 +682,13 @@ fn sets_for(c: &Cache, address: WordRange) -> BTreeSet<u16> {
 fn cache_effects(
     i: &Instruction,
     b: &Bundle,
-    before: &State,
-    after: &mut State,
+    before: &BankFacts,
+    after: &mut BankFacts,
     env: &Environment<'_>,
     e: &mut Evidence,
 ) -> Result<()> {
     use Opcode::*;
-    let c = before.cache.as_ref().ok_or_else(|| {
+    let c = before.resources.cache.as_ref().ok_or_else(|| {
         error(
             "cache state",
             "cache operation while disabled",
@@ -666,7 +703,15 @@ fn cache_effects(
         sets_for(c, address.range)
     };
     for set in &sets {
-        if c.busy.contains_key(set) || after.cache.as_ref().unwrap().busy.contains_key(set) {
+        if c.busy.contains_key(set)
+            || after
+                .resources
+                .cache
+                .as_ref()
+                .unwrap()
+                .busy
+                .contains_key(set)
+        {
             return Err(error(
                 "cache set reservation",
                 "lookup/control overlaps a four-cycle or tag-held reservation",
@@ -695,7 +740,7 @@ fn cache_effects(
                 after.invalidate(&f);
             }
         }
-        let c = after.cache.as_mut().unwrap();
+        let c = after.resources.cache.as_mut().unwrap();
         for set in sets {
             c.busy.insert(set, 4);
             if write {
@@ -742,8 +787,17 @@ fn cache_effects(
                 Request {
                     leases,
                     bytes,
-                    completed: false,
-                    sequence: 0,
+                    status: super::request::RequestStatus::PENDING,
+                    eligible: false,
+                    operands: vec![before.r(i.ra).clone(), before.r(i.rb).clone()],
+                    identity: None,
+                    site: b.pc,
+                    operation: i.opcode,
+                    progress: super::request::Progress::initial(matches!(
+                        i.opcode,
+                        Opcode::DmaGather | Opcode::DmaScatter
+                    )),
+                    order: 0,
                     action: if all {
                         TagAction::Flush
                     } else {
@@ -756,7 +810,7 @@ fn cache_effects(
                 e,
                 b.pc,
             )?;
-            let c = after.cache.as_mut().unwrap();
+            let c = after.resources.cache.as_mut().unwrap();
             for set in &sets {
                 c.busy.insert(*set, 255);
             }
@@ -780,11 +834,11 @@ fn cache_effects(
                     "establish residency and unpin the old line",
                 ));
             }
-            after.cache.as_mut().unwrap().pinned.insert(line);
+            after.resources.cache.as_mut().unwrap().pinned.insert(line);
         }
         ScUnpin => {
             if let Some(line) = line {
-                after.cache.as_mut().unwrap().pinned.remove(&line);
+                after.resources.cache.as_mut().unwrap().pinned.remove(&line);
             } /* unknown unpin cannot establish that any pin was removed */
         }
         ScInv => {
@@ -798,7 +852,7 @@ fn cache_effects(
                     "flush/wait and unpin before invalidation",
                 ));
             }
-            let c = after.cache.as_mut().unwrap();
+            let c = after.resources.cache.as_mut().unwrap();
             if let Some(line) = line {
                 c.resident.remove(&line);
             } else {
@@ -810,9 +864,92 @@ fn cache_effects(
         _ => unreachable!(),
     }
     if !matches!(i.opcode, ScFill | ScFlush) {
-        let c = after.cache.as_mut().unwrap();
+        let c = after.resources.cache.as_mut().unwrap();
         for set in sets {
             c.busy.insert(set, 1);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn consume_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<Vec<Footprint>> {
+    let table = if dma {
+        &mut bank.resources.dma[..]
+    } else {
+        &mut bank.resources.tags[..]
+    };
+    let request = table[k as usize].take().ok_or_else(|| {
+        error(
+            "wait lifetime",
+            "wait names a free tag",
+            "reserve the matching request first",
+        )
+    })?;
+    let writes = request.leases.iter().filter(|f| f.write).cloned().collect();
+    for f in &request.leases {
+        if f.write {
+            bank.invalidate(f);
+        }
+    }
+    match request.action {
+        TagAction::Fill { line, sets } => {
+            let c = bank.resources.cache.as_mut().unwrap();
+            for set in &sets {
+                c.busy.remove(set);
+            }
+            if let Some(line) = line {
+                let set = c.set(line);
+                let sets_count = c.sets as u64;
+                let pinned = c.pinned.clone();
+                c.resident
+                    .retain(|old| (*old % sets_count) as u16 != set || pinned.contains(old));
+                c.resident.insert(line);
+                // Dirty victim choice is not inferred: only confirmed flush can clear its summary.
+            }
+        }
+        TagAction::Flush => {
+            let c = bank.resources.cache.as_mut().unwrap();
+            c.busy.clear();
+            c.dirty.clear();
+        }
+        _ => {}
+    }
+    Ok(writes)
+}
+
+pub(crate) fn discard_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<()> {
+    let table = if dma {
+        &mut bank.resources.dma[..]
+    } else {
+        &mut bank.resources.tags[..]
+    };
+    let r = table
+        .get(k as usize)
+        .and_then(Option::as_ref)
+        .ok_or_else(|| {
+            error(
+                "tag cancellation",
+                "tag is free",
+                "cancel a completed/error allocation",
+            )
+        })?;
+    if r.status.may_pending() {
+        return Err(error(
+            "tag cancellation",
+            "request may still be pending",
+            "establish external completion/error before discard",
+        ));
+    }
+    let r = table[k as usize].take().unwrap();
+    if let Some(cache) = &mut bank.resources.cache {
+        match r.action {
+            TagAction::Fill { sets, .. } => {
+                for set in sets {
+                    cache.busy.remove(&set);
+                }
+            }
+            TagAction::Flush => cache.busy.clear(),
+            _ => {}
         }
     }
     Ok(())

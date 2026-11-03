@@ -30,6 +30,17 @@ pub(crate) fn validate(
                 ..
             } => {
                 let claim = WordRange::new(min, max, stride).unwrap();
+                if entries.iter().any(|(_, s)| {
+                    s.registers
+                        .ready
+                        .contains_key(&s.physical(Bank::Scalar, register))
+                }) {
+                    return Err(error(
+                        "range annotation",
+                        "register has a pending result at entry",
+                        "assert the range after the result becomes readable",
+                    ));
+                }
                 if entries
                     .iter()
                     .all(|(_, s)| s.r(register).range.entails(claim))
@@ -60,9 +71,9 @@ pub(crate) fn validate(
                 for (_, s) in &entries {
                     let p = s.p(a.guard);
                     let q = s.p(b.guard);
-                    let excluded = s.predicates[p as usize].truth == 1
-                        || s.predicates[q as usize].truth == 1
-                        || p != q && s.exclusive.contains(&pair(p, q));
+                    let excluded = s.registers.predicates[p as usize].truth == 1
+                        || s.registers.predicates[q as usize].truth == 1
+                        || p != q && s.registers.exclusive.contains(&pair(p, q));
                     let mut ea = Evidence::default();
                     let mut eb = Evidence::default();
                     let mut sa = (*s).clone();
@@ -156,10 +167,12 @@ pub(crate) fn validate(
                         "check the actual dependency chain and its recovery path",
                     ));
                 }
-                if checks
-                    .iter()
-                    .any(|(_, s)| s.speculation.get(&load_pc).is_none_or(|s| !s.bounded))
-                {
+                if checks.iter().any(|(_, s)| {
+                    s.resources
+                        .speculation
+                        .get(&load_pc)
+                        .is_none_or(|s| !s.bounded)
+                }) {
                     return Err(error(
                         "bounds annotation",
                         "bounds condition does not dominate every validation path",
@@ -241,9 +254,9 @@ fn loop_bound(
     }
     for (key, s) in &c.facts {
         if key.pc == header {
-            let maximum = s.lc.range.max() as u128
+            let maximum = s.registers.lc.range.max() as u128
                 + if last.opcode == Opcode::BrCtop {
-                    s.ec.range.max().saturating_sub(1) as u128
+                    s.registers.ec.range.max().saturating_sub(1) as u128
                 } else {
                     0
                 };

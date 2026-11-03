@@ -1,0 +1,651 @@
+//! Adversarial certificates and lifecycle coverage all use the production driver.
+use super::{analysis::*, inputs::*, kernel, model::*, request::*, state::*, *};
+use crate::v1::{deployment::ContextId, image::InspectedImage, profile::MachineProfile};
+#[path = "../../../tests/support/v1_image.rs"]
+mod fixture;
+const ID: ContextId = ContextId { core: 0, thread: 0 };
+fn graph(source: &str, mode: u64, handler: bool, budget: u64) -> (InspectedImage, Certificate) {
+    let image = fixture::state_model_image(source, mode, handler, budget);
+    let profile = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &profile).unwrap();
+    let mut limits = Budget::new(&Default::default()).unwrap();
+    let mut names = Names::default();
+    let c = infer(&inputs, &mut limits, &mut names).unwrap();
+    check(&c, &inputs, &mut limits, &mut names).unwrap();
+    (image, c)
+}
+fn recheck(c: &Certificate, image: &InspectedImage) -> VerificationResult<()> {
+    let profile = MachineProfile::reference();
+    check(
+        c,
+        &AnalysisInputs::new(image, &profile)?,
+        &mut Budget::new(&Default::default())?,
+        &mut Names::default(),
+    )
+    .map(|_| ())
+}
+fn handler(body: &str, repair: &str) -> String {
+    format!("{{movi 1,0,0 [0,0]}}\n{{mov.rs 16,1,0}}\n{body}\n{{halt 0,0,0}}\nhandler:\n{repair}")
+}
+#[test]
+fn independent_checker_rejects_forged_bootstrap_and_missing_predecessor_coverage() {
+    let (image, cert) = graph("{movi 8,0,7}\n{halt 0,0,0}", 0, false, 5);
+    let mut forged = cert.clone();
+    let p = MachineProfile::reference();
+    let key = AnalysisState::bootstrap(&AnalysisInputs::new(&image, &p).unwrap())
+        .unwrap()
+        .key();
+    forged
+        .facts
+        .get_mut(&key)
+        .unwrap()
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .bank
+        .registers
+        .scalar[8] = Value::constant(9);
+    assert!(
+        recheck(&forged, &image)
+            .unwrap_err()
+            .obligation
+            .contains("initialization")
+    );
+    let mut forged = cert.clone();
+    let key = forged
+        .facts
+        .iter()
+        .find(|(_, s)| s.contexts[&ID].entry == EntryKind::ControlFlow)
+        .unwrap()
+        .0
+        .clone();
+    forged.facts.remove(&key);
+    assert!(recheck(&forged, &image).is_err());
+    let other = fixture::state_model_image("{movi 8,0,6}\n{halt 0,0,0}", 0, false, 5);
+    assert!(recheck(&cert, &other).is_err());
+}
+#[test]
+fn request_status_joins_preserve_errors_leases_and_irreversible_progress() {
+    let (image, cert) = graph(
+        "{movi 1,0,16}\n{movi 2,0,16}\n{dma.put 1,0,2 [0]}\n{nop.n 0,0,4}\n{dma.wait 0,0,0}\n{halt 0,0,0}",
+        0,
+        false,
+        5,
+    );
+    let requests: Vec<_> = cert
+        .facts
+        .values()
+        .filter_map(|s| s.contexts[&ID].user_bank().resources.dma[0].as_ref())
+        .collect();
+    assert!(requests.iter().any(|r| r.status.may_pending()));
+    assert!(requests.iter().any(|r| r.status.may_success()));
+    assert!(
+        requests
+            .iter()
+            .any(|r| r.status.may_error() && r.progress.irreversible)
+    );
+    assert!(requests.iter().all(|r| !r.leases.is_empty()));
+    assert!(requests.iter().any(|r| r.progress.confirmed.max() == 16));
+    let mut forged = cert.clone();
+    let key = forged
+        .facts
+        .iter()
+        .find(|(_, s)| {
+            s.contexts[&ID].user_bank().resources.dma[0]
+                .as_ref()
+                .is_some_and(|r| r.status.may_error())
+        })
+        .unwrap()
+        .0
+        .clone();
+    let state = forged.facts.get_mut(&key).unwrap();
+    state
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .user_bank_mut()
+        .resources
+        .dma[0]
+        .as_mut()
+        .unwrap()
+        .status = RequestStatus::SUCCESS;
+    assert!(recheck(&forged, &image).is_err());
+}
+#[test]
+fn fault_cancellation_retains_user_bank_fixed_writes_commit_and_open_epoch() {
+    let source = handler(
+        "{movi 8,0,7}\n{mul 9,8,8}\n{ld.lsd 11,0,0;movi 10,0,9;bprep 1,@tail}\ntail:\n{nop.n 0,0,4}",
+        "{halt 0,0,0}",
+    );
+    let (_, cert) = graph(&source, 0, true, 5);
+    assert!(
+        cert.facts
+            .values()
+            .any(|s| s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| u.bank.registers.scalar[10].range.singleton() == Some(0)
+                    && !u.bank.registers.ready.is_empty()
+                    && u.bank.registers.preparations[1].is_none()))
+    );
+    assert!(cert.facts.values().any(|s| {
+        s.contexts[&ID].entry == EntryKind::HandlerAfterDrain
+            && s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+                u.bank.registers.ready.is_empty()
+                    && u.bank.registers.scalar[9].range.singleton() == Some(49)
+            })
+    }));
+    let (_, cert) = graph(
+        &handler(
+            "{st.s 0,0,0}\n{scommit 0,0,0}\n{trap 0,0,0}",
+            "{halt 0,0,0}",
+        ),
+        0,
+        true,
+        5,
+    );
+    assert!(cert.facts.values().any(|s| {
+        s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .is_some_and(|u| u.bank.resources.commit_remaining > 0)
+    }));
+    assert!(cert.facts.values().any(|s| s.cores[0].commit_used[0]));
+    assert!(
+        cert.facts
+            .values()
+            .filter(|s| s.contexts[&ID].entry == EntryKind::HandlerAfterDrain
+                && s.contexts[&ID].suspended.as_ref().unwrap().cause
+                    == crate::v1::diagnostic::Cause::Trap)
+            .all(|s| s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .unwrap()
+                .bank
+                .resources
+                .commit_remaining
+                == 0)
+    );
+    let (_, cert) = graph(
+        &handler("{st.s 0,0,0}\n{trap 0,0,0}", "{halt 0,0,0}"),
+        0,
+        true,
+        5,
+    );
+    assert!(
+        cert.facts
+            .values()
+            .filter(|s| s.contexts[&ID].entry == EntryKind::HandlerAfterDrain
+                && s.contexts[&ID].suspended.as_ref().unwrap().cause
+                    == crate::v1::diagnostic::Cause::Trap)
+            .all(|s| s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .unwrap()
+                .bank
+                .resources
+                .stores
+                .len()
+                == 1)
+    );
+}
+#[test]
+fn handler_cycles_age_preparations_requests_and_deadlines_but_freeze_saved_delay() {
+    let source = handler(
+        "{movi 2,0,1}\n{mov.rs 28,2,0}\n{bprep 1,@tail}\n{nop.n 0,0,7}\ntail:\n{nop.n 0,0,2}",
+        "{movi 2,0,1}\n{mov.rs 29,2,0}\n{nop.n 0,0,4}\n{eret 0,0,0}",
+    );
+    let (_, cert) = graph(&source, 4, true, 5);
+    let saved: Vec<_> = cert
+        .facts
+        .values()
+        .filter_map(|s| s.contexts[&ID].suspended.as_ref())
+        .collect();
+    assert!(
+        saved
+            .iter()
+            .any(|u| matches!(u.execution,Execution::Delay(t) if t.hi>1))
+    );
+    assert!(saved.iter().any(|u| {
+        u.bank.registers.preparations[1]
+            .as_ref()
+            .is_some_and(|p| p.age == 4)
+    }));
+    // Any unchanged suspension-origin/delay partition must retain exactly the
+    // same delay while handler instructions execute, independently of prep age.
+    for u in &saved {
+        if let Execution::Delay(t) = u.execution {
+            assert!(t.lo == t.hi && t.lo <= 7);
+        }
+    }
+    assert!(
+        cert.facts
+            .values()
+            .any(|s| s.contexts[&ID].entry == EntryKind::Retry
+                && matches!(s.contexts[&ID].execution,Execution::Delay(t) if t.hi>1))
+    );
+}
+#[test]
+fn alpha_names_and_stale_completion_rejection_survive_tag_reuse_loops() {
+    let (_, cert) = graph(
+        "loop:\n{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{br @loop}",
+        0,
+        false,
+        5,
+    );
+    assert!(cert.facts.len() < 1000);
+    let state = cert
+        .facts
+        .values()
+        .find(|s| {
+            s.contexts[&ID].bank.resources.tags[0]
+                .as_ref()
+                .is_some_and(|r| r.eligible && r.status.may_pending())
+        })
+        .unwrap();
+    let mut rebased = state.clone();
+    let old = rebased.contexts[&ID].bank.resources.tags[0]
+        .as_ref()
+        .unwrap()
+        .identity
+        .unwrap();
+    let mut names = Names::default();
+    for _ in 0..1000 {
+        names.fresh().unwrap();
+    }
+    rebased.rebase(&mut names).unwrap();
+    assert!(
+        kernel::complete(&mut rebased, ID, old, true, domain::WordRange::constant(8))
+            .unwrap_err()
+            .obligation
+            .contains("stale")
+    );
+    rebased.canonicalize();
+    assert_eq!(rebased, *state);
+}
+#[test]
+fn forged_suspensions_cannot_establish_handler_or_retry_assumptions() {
+    let (image, cert) = graph(&handler("{trap 0,0,0}", "{eret 0,0,0}"), 0, true, 5);
+    let mut forged = cert.clone();
+    let key = forged
+        .facts
+        .iter()
+        .find(|(_, s)| s.contexts[&ID].entry == EntryKind::HandlerAfterDrain)
+        .unwrap()
+        .0
+        .clone();
+    forged
+        .facts
+        .get_mut(&key)
+        .unwrap()
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .bank
+        .registers
+        .scalar[9] = Value::constant(123);
+    assert!(recheck(&forged, &image).is_err());
+}
+#[test]
+fn saved_physical_repairs_are_modelled_but_never_authorized() {
+    // CTXSEL b1=bank3,index1 (193); 193 = 1 + 3*64.
+    let source = handler(
+        "{bprep 1,@tail}\n{trap 0,0,0}\ntail:\n{nop.n 0,0,4}",
+        "{movi 2,0,1 [3]}\n{mov.rs 32,2,0}\n{mov.rs 33,0,0}\n{halt 0,0,0}",
+    );
+    let (image, cert) = graph(&source, 0, true, 5);
+    assert!(cert.facts.values().any(|s| {
+        s.policies.iter().any(|p| p.contains("saved-state repairs"))
+            && s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| u.bank.registers.preparations[1].is_none())
+    }));
+    assert!(analyze_v1(&image, &MachineProfile::reference(), &Default::default()).is_err());
+}
+#[test]
+fn ready_before_wait_fences_and_timed_publication_have_distinct_lifecycles() {
+    let (_, cert) = graph(
+        "{ldg.async 0,0,0}\n{nop.n 0,0,5}\n{fence 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}",
+        1,
+        false,
+        3,
+    );
+    assert!(cert.facts.values().any(|s| {
+        s.contexts[&ID].bank.resources.tags[0]
+            .as_ref()
+            .is_some_and(|r| r.status.may_success())
+            && s.contexts[&ID].pc == 2
+    }));
+    assert!(cert.facts.values().any(|s| {
+        s.contexts[&ID]
+            .wait
+            .as_ref()
+            .is_some_and(|w| w.kind == WaitKind::Async)
+            && s.contexts[&ID].bank.resources.tags[0].is_some()
+    }));
+    for s in cert.facts.values() {
+        if let Some(w) = s.contexts[&ID].waiting() {
+            assert_eq!(w.original_budget, Some(3));
+            if w.outcome == Outcome::Success {
+                assert!(w.deadline.unwrap().zero());
+            }
+        }
+    }
+}
+#[test]
+fn driver_joins_do_not_erase_status_progress_or_suspend_and_ownership_shapes() {
+    let (_, cert) = graph(
+        &handler(
+            "{movi 2,0,16}\n{dma.put 0,0,2 [0]}\n{trap 0,0,0}",
+            "{halt 0,0,0}",
+        ),
+        0,
+        true,
+        5,
+    );
+    let state = cert
+        .facts
+        .values()
+        .find(|s| {
+            s.contexts[&ID].suspended.is_some()
+                && s.contexts[&ID].user_bank().resources.dma[0]
+                    .as_ref()
+                    .is_some_and(|r| r.eligible)
+        })
+        .unwrap();
+    let mut a = state.clone();
+    let mut b = state.clone();
+    a.contexts
+        .get_mut(&ID)
+        .unwrap()
+        .user_bank_mut()
+        .resources
+        .dma[0]
+        .as_mut()
+        .unwrap()
+        .status = RequestStatus::SUCCESS;
+    b.contexts
+        .get_mut(&ID)
+        .unwrap()
+        .user_bank_mut()
+        .resources
+        .dma[0]
+        .as_mut()
+        .unwrap()
+        .status = RequestStatus::ERROR;
+    b.contexts
+        .get_mut(&ID)
+        .unwrap()
+        .user_bank_mut()
+        .resources
+        .dma[0]
+        .as_mut()
+        .unwrap()
+        .progress
+        .irreversible = true;
+    let mut joined = a.clone();
+    joined.join(&b, true).unwrap();
+    assert!(a.entails(&joined) && b.entails(&joined));
+    let r = joined.contexts[&ID].user_bank().resources.dma[0]
+        .as_ref()
+        .unwrap();
+    assert!(r.status.may_success() && r.status.may_error() && r.progress.irreversible);
+    let mut incompatible = state.clone();
+    incompatible.ownership[0].state = Ownership::Unknown;
+    assert!(joined.join(&incompatible, false).is_err());
+    let mut incompatible = state.clone();
+    incompatible
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .pc += 1;
+    assert!(joined.join(&incompatible, false).is_err());
+}
+#[test]
+fn tag_discard_releases_only_a_completed_or_error_allocation() {
+    // The handler reads no user data; the graph explores pending/success/error
+    // requests. An unconditional cancel must reject its pending predecessor.
+    let source = handler(
+        "{ldg.async 0,0,0}\n{trap 0,0,0}",
+        "{tag.cancel 0,0,0}\n{halt 0,0,0}",
+    );
+    let image = fixture::state_model_image(&source, 0, true, 5);
+    assert!(
+        analyze_state_model(
+            &AnalysisInputs::new(&image, &MachineProfile::reference()).unwrap(),
+            &Default::default()
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("tag cancellation")
+    );
+}
+#[path = "../../../tests/support/v1_boundary_oracle.rs"]
+mod boundary_oracle;
+#[test]
+fn independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order() {
+    use boundary_oracle::{Latch, Response};
+    let source = handler(
+        "{movi 2,0,1}\n{mov.rs 28,2,0}\n{ldg.async 0,0,0}\n{ldg.wait 8,0,0}",
+        "{halt 0,0,0}",
+    );
+    let (_, cert) = graph(&source, 5, true, 3);
+    let wait_pc = crate::v1::assembly::assemble(
+        source.split("{ldg.wait").next().unwrap(),
+        Default::default(),
+    )
+    .unwrap()
+    .len();
+    let mut challenged = 0;
+    for at in 0..=5 {
+        for error in [false, true] {
+            for irq in [None, Some(1), Some(2), Some(3)] {
+                for o in boundary_oracle::wait(3, at, error, irq) {
+                    let covered = cert.facts.values().any(|s| {
+                        if s.stage != Stage::Issue(0) || s.phase as u64 != (6 + o.cycle) % 4 {
+                            return false;
+                        }
+                        let c = &s.contexts[&ID];
+                        if o.consumed {
+                            return c.waiting().is_none()
+                                && c.pc == wait_pc + 1
+                                && c.bank.resources.tags[0].is_none();
+                        }
+                        let Some(w) = c.waiting().filter(|w| w.pc == wait_pc) else {
+                            return false;
+                        };
+                        let actual = match o.latched {
+                            Latch::Pending => Outcome::Pending,
+                            Latch::Success => Outcome::Success,
+                            Latch::Error => Outcome::External,
+                            Latch::Deadline => Outcome::Deadline,
+                        };
+                        w.original_budget == Some(3)
+                            && w.deadline.is_some_and(|t| t.contains(o.remaining))
+                            && w.outcome == actual
+                            && c.suspended.is_some() == o.suspended
+                            && s.request(ID, w.request.unwrap())
+                                .is_some_and(|r| match o.response {
+                                    Response::Pending => r.status.may_pending(),
+                                    Response::Success => r.status.may_success(),
+                                    Response::Error => r.status.may_error(),
+                                })
+                    });
+                    assert!(
+                        covered,
+                        "missing concrete boundary {o:?}, response at {at}, error={error}, irq={irq:?}"
+                    );
+                    challenged += 1;
+                }
+            }
+        }
+    }
+    assert!(challenged >= 90);
+    eprintln!("V1_BOUNDARY_ORACLE scenarios=48 observations={challenged}");
+}
+fn two_thread_image(source: &str, mode: u64) -> InspectedImage {
+    use fixture::{a, n, o, s};
+    let first = source.split("second:\n").next().unwrap();
+    let second = crate::v1::assembly::assemble(first, Default::default())
+        .unwrap()
+        .len();
+    let ranges = (0..2)
+        .flat_map(|thread| {
+            [
+                o(vec![
+                    ("base", n(32768 + thread * 32768)),
+                    ("bytes", n(32768)),
+                    ("core", n(0)),
+                    ("kind", s("stack")),
+                    ("thread", n(thread)),
+                ]),
+                o(vec![
+                    ("base", n(524288 - (thread + 1) * 4096)),
+                    ("bytes", n(4096)),
+                    ("core", n(0)),
+                    ("kind", s("trap")),
+                    ("thread", n(thread)),
+                ]),
+            ]
+        })
+        .collect();
+    let deployment = o(vec![
+        (
+            "contexts",
+            a(vec![
+                o(vec![("core", n(0)), ("entry", n(0)), ("thread", n(0))]),
+                o(vec![
+                    ("core", n(0)),
+                    ("entry", n(second as u64)),
+                    ("thread", n(1)),
+                ]),
+            ]),
+        ),
+        ("mode", n(mode)),
+        ("ranges", a(ranges)),
+        ("wait_budgets", a(vec![n(5); 4])),
+    ])
+    .canonical();
+    let p = MachineProfile::reference();
+    let words = crate::v1::assembly::assemble(source, Default::default()).unwrap();
+    InspectedImage::parse(
+        &fixture::analysis_image(&words, b"[]", Some(&deployment), &p),
+        &p,
+    )
+    .unwrap()
+}
+fn image_graph(image: &InspectedImage) -> Certificate {
+    let p = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(image, &p).unwrap();
+    let mut budget = Budget::new(&Default::default()).unwrap();
+    let mut names = Names::default();
+    let c = infer(&inputs, &mut budget, &mut names).unwrap();
+    check(&c, &inputs, &mut budget, &mut names).unwrap();
+    c
+}
+#[test]
+fn fixed_interleave_keeps_idle_opportunities_and_switch_wait_wakeup_does_not_preempt() {
+    let image = two_thread_image(
+        "{movi 8,0,1}\n{halt 0,0,0}\nsecond:\n{movi 9,0,2}\n{halt 0,0,0}",
+        2,
+    );
+    let cert = image_graph(&image);
+    let p = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &p).unwrap();
+    assert!(cert.facts.values().any(|s| s.stage == Stage::Issue(0)
+        && s.phase == 2
+        && kernel::issuing_context(s, &inputs).is_none()));
+    assert!(
+        cert.facts
+            .values()
+            .all(|s| kernel::issuing_context(s, &inputs).is_none_or(|id| id.thread == s.phase))
+    );
+    let image = two_thread_image(
+        "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{movi 9,0,7}\n{halt 0,0,0}\nsecond:\n{nop.n 0,0,7}\n{halt 0,0,0}",
+        0,
+    );
+    let cert = image_graph(&image);
+    assert!(cert.facts.values().any(|s| s.cores[0].owner == Some(1)
+        && matches!(s.contexts[&ID].execution, Execution::Running)
+        && s.contexts[&ID].pc == 2));
+    assert!(cert.facts.values().any(|s| s.cores[0].owner==Some(1) && matches!(s.contexts[&ContextId{core:0,thread:1}].execution,Execution::Delay(t) if t.hi>1)));
+}
+#[test]
+fn completed_error_discard_is_reached_through_checked_handler_control_flow() {
+    let source = handler(
+        "{stg 0,0,0}\n{ldg.wait 8,0,0}",
+        "{mov.sr 8,18,0}\n{movi 9,0,9}\n{cmp.eq 2,8,9}\n{(p3) br @done}\n{tag.cancel 0,0,0}\ndone:\n{halt 0,0,0}",
+    );
+    let (_, cert) = graph(&source, 0, true, 5);
+    assert!(cert.facts.values().any(|s| {
+        s.policies.iter().any(|p| p.contains("tag discard"))
+            && s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| u.bank.resources.tags[0].is_none())
+    }));
+}
+#[test]
+fn ownership_transfer_is_explicit_retains_allocation_and_requires_consuming_success() {
+    let source = "{movi 1,0,0}\n{movi 2,0,16}\n{dma.get 1,0,2 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    let image = fixture::state_model_image_with_owned(source, 0, false, 5, true);
+    let p = MachineProfile::reference();
+    let proposals = [
+        ControlProposal {
+            context: ID,
+            at_pc: 4,
+            intent: ControlIntent::BeginOwnership {
+                base: 0,
+                target: ID,
+                dma: true,
+                tag: 0,
+            },
+        },
+        ControlProposal {
+            context: ID,
+            at_pc: 5,
+            intent: ControlIntent::PublishOwnership { base: 0 },
+        },
+    ];
+    let inputs = AnalysisInputs::new(&image, &p)
+        .unwrap()
+        .with_control_proposals(&proposals)
+        .unwrap();
+    let mut budget = Budget::new(&Default::default()).unwrap();
+    let mut names = Names::default();
+    let cert = infer(&inputs, &mut budget, &mut names).unwrap();
+    check(&cert, &inputs, &mut budget, &mut names).unwrap();
+    assert!(cert.facts.values().any(|s| s.ownership.iter().any(
+        |o| matches!(o.state,Ownership::Transferring{request,..} if s.request(ID,request).is_some())
+    )));
+    assert!(cert.facts.values().any(|s| {
+        s.control_applied.len() == 2
+            && s.ownership
+                .iter()
+                .any(|o| o.base == 0 && o.state == Ownership::Owned(ID))
+    }));
+    let bad = [
+        proposals[0],
+        ControlProposal {
+            at_pc: 4,
+            ..proposals[1]
+        },
+    ];
+    let inputs = AnalysisInputs::new(&image, &p)
+        .unwrap()
+        .with_control_proposals(&bad)
+        .unwrap();
+    assert!(
+        analyze_state_model(&inputs, &Default::default())
+            .unwrap_err()
+            .obligation
+            .contains("ownership publication")
+    );
+}

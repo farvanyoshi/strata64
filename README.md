@@ -18,7 +18,7 @@ The [four-phase reference-engine implementation](docs/reference-v1-progress.md)
 has started with shared decoding,metadata and static analysis. See the
 [foundation interfaces](docs/reference-v1-foundation.md) for opt-in field tools
 and their limits. V1 execution is not enabled; legacy compiler and scalar engines
-retain their existing behavior. The [unified verifier work](docs/v1-verifier.md)
+retain their existing behavior. The production verifier now uses [one unified state model](docs/v1-state-model.md) across inference, lifecycle transitions and independent checking. The [unified verifier work](docs/v1-verifier.md)
 has checked range/resource/annotation analysis and independent reduced-oracle
 tests, but its full approval gate remains closed. `verify-v1` cannot yet produce
 an approved image.

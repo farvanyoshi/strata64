@@ -1,42 +1,29 @@
+//! One fixed-point driver and one independent inductiveness pass over complete
+//! analysis states. Context projections below are derived evidence, never roots.
 use super::{
     VerificationOptions, VerificationResult as Result,
-    memory::{Environment, Evidence},
+    inputs::AnalysisInputs,
+    kernel::{self, Transition},
+    memory::Evidence,
     model::*,
-    transfer,
+    request::Names,
+    state::*,
 };
 use crate::v1::{
     deployment::{ContextId, Deployment},
     image::InspectedImage,
     profile::MachineProfile,
-    structure::ProgramStructure,
 };
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Key {
+pub(crate) struct ProjectionKey {
     pub pc: usize,
-    pub rrb: u8,
-    lc: Option<u64>,
-    ec: Option<u64>,
-    supervisor: bool,
-}
-impl Key {
-    fn new(pc: usize, s: &State) -> Self {
-        Self {
-            pc,
-            rrb: s.rrb,
-            lc: s.lc.range.singleton().filter(|n| *n <= 128),
-            ec: s.ec.range.singleton().filter(|n| *n <= 128),
-            supervisor: s.supervisor,
-        }
-    }
+    pub state: usize,
 }
 #[derive(Clone, Debug)]
 pub(crate) struct ContextCertificate {
     pub context: ContextId,
-    pub root: Key,
-    pub initial: State,
-    pub facts: BTreeMap<Key, State>,
-    pub predecessor: BTreeMap<Key, usize>,
+    pub facts: BTreeMap<ProjectionKey, BankFacts>,
     pub evidence: Evidence,
 }
 #[derive(Clone, Debug)]
@@ -45,10 +32,16 @@ pub(crate) struct CheckedAnalysis {
     pub expansions: usize,
     pub checked_edges: usize,
     pub core_peaks: Vec<[[u16; 4]; 7]>,
+    pub entries: Vec<super::entry::EntryFacts>,
+    pub policies: BTreeSet<String>,
+    pub states: usize,
 }
 pub(crate) struct Budget {
     remaining: usize,
     pub used: usize,
+    pub retained: usize,
+    pub memory_limit: usize,
+    pub working_limit: usize,
 }
 impl Budget {
     pub fn new(options: &VerificationOptions) -> Result<Self> {
@@ -56,6 +49,9 @@ impl Budget {
         Ok(Self {
             remaining: options.max_expansions,
             used: 0,
+            retained: 0,
+            memory_limit: options.max_retained_bytes,
+            working_limit: options.max_transition_bytes,
         })
     }
     pub fn charge(&mut self, n: usize) -> Result<()> {
@@ -70,187 +66,270 @@ impl Budget {
         self.used += n;
         Ok(())
     }
+    pub fn replace_memory(&mut self, old: usize, new: usize) -> Result<()> {
+        let bytes = self
+            .retained
+            .saturating_sub(old)
+            .checked_add(new)
+            .ok_or_else(|| {
+                error(
+                    "analysis memory",
+                    "memory estimate overflow",
+                    "reject this analysis",
+                )
+            })?;
+        if bytes > self.memory_limit {
+            return Err(error(
+                "analysis memory",
+                &format!(
+                    "retained-state estimate exceeds {} bytes",
+                    self.memory_limit
+                ),
+                "reduce state growth",
+            ));
+        }
+        self.retained = bytes;
+        Ok(())
+    }
+}
+#[derive(Clone, Debug)]
+pub(crate) struct Certificate {
+    pub facts: BTreeMap<String, AnalysisState>,
+    pub predecessor: BTreeMap<String, (String, String)>,
 }
 fn merge_evidence(a: &mut Evidence, b: Evidence) {
-    a.dynamic.extend(b.dynamic);
-    a.accesses.extend(b.accesses);
-    a.leases.extend(b.leases);
-    for (a, b) in a.peak.iter_mut().flatten().zip(b.peak.iter().flatten()) {
-        *a = (*a).max(*b);
+    a.merge(b)
+}
+fn locate(
+    e: super::VerificationError,
+    s: &AnalysisState,
+    pred: Option<&(String, String)>,
+) -> super::VerificationError {
+    let actor = match s.stage {
+        Stage::Issue(core) => s.contexts.keys().find(|id| id.core == core).copied(),
+        _ => s.contexts.keys().next().copied(),
+    };
+    if let Some(id) = actor {
+        let pc = s.contexts[&id].pc;
+        let mut e = e.at(id, pc, Some(pc));
+        if let Some((_, label)) = pred {
+            e.detail = format!("{}; predecessor transition {label}", e.detail);
+        }
+        e
+    } else {
+        e
     }
 }
-fn privilege(pc: usize, s: &State, image: &InspectedImage) -> Result<()> {
-    let r = image
-        .regions()
-        .iter()
-        .find(|r| {
-            r.executable && pc as u64 >= r.base && (pc as u64) < r.base + r.bytes.len() as u64 / 4
-        })
-        .ok_or_else(|| {
-            error(
-                "execution region",
-                "successor is not in an executable region",
-                "fix the control target",
-            )
-        })?;
-    if r.supervisor && !s.supervisor {
-        return Err(error(
-            "privilege edge",
-            "user control enters a supervisor code region",
-            "enter privileged service through a checked trap contract",
-        ));
-    }
-    Ok(())
-}
-fn infer(
-    context: ContextId,
-    entry: usize,
-    initial: State,
-    program: &ProgramStructure,
-    env: &Environment<'_>,
-    image: &InspectedImage,
+pub(super) fn infer(
+    inputs: &AnalysisInputs<'_>,
     budget: &mut Budget,
-) -> Result<ContextCertificate> {
-    let root = Key::new(entry, &initial);
-    let mut facts = BTreeMap::from([(root, initial.clone())]);
+    names: &mut Names,
+) -> Result<Certificate> {
+    let mut initial = AnalysisState::bootstrap(inputs)?;
+    initial.canonicalize();
+    let root = initial.key();
+    budget.replace_memory(0, initial.estimated_bytes())?;
+    let mut facts = BTreeMap::from([(root.clone(), initial)]);
     let mut predecessor = BTreeMap::new();
-    let mut updates: BTreeMap<Key, usize> = BTreeMap::new();
-    let mut queue = VecDeque::from([root]);
-    let mut queued = std::collections::BTreeSet::from([root]);
+    let mut updates: BTreeMap<String, usize> = BTreeMap::new();
+    let mut queue = VecDeque::from([root.clone()]);
+    let mut queued = BTreeSet::from([root]);
     while let Some(key) = queue.pop_front() {
         queued.remove(&key);
         budget.charge(1)?;
         let before = facts[&key].clone();
-        let pred = predecessor.get(&key).copied();
-        let locate = |e: super::VerificationError| e.at(context, key.pc, pred);
-        privilege(key.pc, &before, image).map_err(locate)?;
-        let (edges, _) =
-            transfer::step(&program.bundles()[&key.pc], &before, program, env).map_err(locate)?;
-        budget.charge(edges.len()).map_err(locate)?;
-        for edge in edges {
-            let next = Key::new(edge.pc, &edge.state);
-            let changed = if let Some(s) = facts.get_mut(&next) {
-                let n = updates.entry(next).or_default();
+        let edges = kernel::successors(&before, inputs, names, budget.working_limit)
+            .map_err(|e| locate(e, &before, predecessor.get(&key)))?;
+        budget.charge(edges.len())?;
+        for Transition { state, label, .. } in edges {
+            let next = state.key();
+            let changed = if let Some(previous) = facts.get_mut(&next) {
+                let old_bytes = previous.estimated_bytes();
+                let n = updates.entry(next.clone()).or_default();
                 *n += 1;
-                s.join(&edge.state, *n > 3).map_err(locate)?
+                let changed = previous
+                    .join(&state, *n > 3)
+                    .map_err(|e| locate(e, &before, predecessor.get(&key)))?;
+                budget.replace_memory(old_bytes, previous.estimated_bytes())?;
+                changed
             } else {
-                // An explicit second budget bounds memory independently of worklist effort.
-                if facts.len() >= 4096 {
-                    return Err(locate(error(
+                if facts.len() >= 4096 * inputs.deployment().entries().len() {
+                    return Err(error(
                         "analysis memory",
-                        "more than 4096 distinct entry/mapping partitions",
-                        "reduce state growth or split the verified image",
-                    )));
+                        "unified partition bound exceeded",
+                        "simplify independent execution shapes",
+                    ));
                 }
-                facts.insert(next, edge.state);
-                predecessor.insert(next, key.pc);
+                budget.replace_memory(0, state.estimated_bytes())?;
+                facts.insert(next.clone(), state);
+                predecessor.insert(next.clone(), (key.clone(), label));
                 true
             };
-            if changed && queued.insert(next) {
+            if changed && queued.insert(next.clone()) {
                 queue.push_back(next);
             }
         }
     }
-    Ok(ContextCertificate {
-        context,
-        root,
-        initial,
-        facts,
-        predecessor,
-        evidence: Evidence::default(),
-    })
-}
-/// Smaller, traversal-independent certificate check. It validates the reset root,
-/// every transfer and every predecessor/backedge against the proposed invariant.
-/// It never accepts an invariant because inference labelled it converged.
-fn check(
-    c: &mut ContextCertificate,
-    program: &ProgramStructure,
-    env: &Environment<'_>,
-    image: &InspectedImage,
-    budget: &mut Budget,
-) -> Result<usize> {
-    check_facts(c, program, env, budget, |pc, s| privilege(pc, s, image))
-}
-fn check_facts(
-    c: &mut ContextCertificate,
-    program: &ProgramStructure,
-    env: &Environment<'_>,
-    budget: &mut Budget,
-    region_check: impl Fn(usize, &State) -> Result<()>,
-) -> Result<usize> {
-    let entry = env
-        .deployment
-        .entries()
-        .iter()
-        .find(|e| e.context == c.context)
-        .ok_or_else(|| {
-            error(
-                "invariant initialization",
-                "certificate context is absent from deployment",
-                "use a declared bootstrap entry",
-            )
-        })?;
-    let expected = super::entry::EntryFacts::bootstrap(c.context, env.deployment, env.profile)?
-        .bank()
-        .clone();
-    if c.initial != expected || c.root != Key::new(entry.pc, &expected) {
-        return Err(error(
-            "invariant initialization",
-            "proposed bootstrap facts differ from independently derived reset state",
-            "do not let inference choose its own entry assumptions",
-        ));
+    // Widening can make an old partition unreachable. Remove those historical
+    // islands so no orphan handler/retry can appear as a proposed entry root.
+    let mut live = BTreeSet::new();
+    let mut todo = vec![AnalysisState::bootstrap(inputs)?.key()];
+    while let Some(key) = todo.pop() {
+        if live.insert(key.clone()) {
+            budget.charge(1)?;
+            let state = facts.get(&key).ok_or_else(|| {
+                error(
+                    "inference coverage",
+                    "missing fixed-point successor",
+                    "correct invariant inference",
+                )
+            })?;
+            let edges = kernel::successors(state, inputs, names, budget.working_limit)?;
+            budget.charge(edges.len())?;
+            todo.extend(edges.into_iter().map(|e| e.state.key()));
+        }
     }
-    let claimed = c.facts.get(&c.root).ok_or_else(|| {
+    facts.retain(|key, _| live.contains(key));
+    predecessor.retain(|key, _| live.contains(key));
+    Ok(Certificate { facts, predecessor })
+}
+pub(super) struct CheckedCertificate {
+    edges: usize,
+    contexts: Vec<ContextCertificate>,
+    entries: Vec<super::entry::EntryFacts>,
+    policies: BTreeSet<String>,
+}
+pub(super) fn check(
+    c: &Certificate,
+    inputs: &AnalysisInputs<'_>,
+    budget: &mut Budget,
+    names: &mut Names,
+) -> Result<CheckedCertificate> {
+    let mut initial = AnalysisState::bootstrap(inputs)?;
+    initial.canonicalize();
+    let claim = c.facts.get(&initial.key()).ok_or_else(|| {
         error(
             "invariant initialization",
-            "missing reset entry",
-            "regenerate the certificate",
+            "missing independently derived bootstrap root",
+            "do not let inference assert its own entry assumptions",
         )
     })?;
-    if !c.initial.entails(claimed) {
+    if !initial.entails(claim) {
         return Err(error(
             "invariant initialization",
-            "reset state is not included in the proposed entry facts",
-            "do not use an assertion to initialize its own proof",
+            "bootstrap is excluded by proposed facts",
+            "rederive reset/ownership inputs independently",
         ));
     }
-    let mut evidence = Evidence::default();
+    let mut contexts: BTreeMap<_, _> = inputs
+        .deployment()
+        .entries()
+        .iter()
+        .map(|e| {
+            (
+                e.context,
+                ContextCertificate {
+                    context: e.context,
+                    facts: BTreeMap::new(),
+                    evidence: Evidence::default(),
+                },
+            )
+        })
+        .collect();
     let mut count = 0;
-    for (key, fact) in &c.facts {
-        let locate =
-            |e: super::VerificationError| e.at(c.context, key.pc, c.predecessor.get(key).copied());
-        budget.charge(1).map_err(locate)?;
-        region_check(key.pc, fact).map_err(locate)?;
-        let (edges, proof) =
-            transfer::step(&program.bundles()[&key.pc], fact, program, env).map_err(locate)?;
-        budget.charge(edges.len()).map_err(locate)?;
+    let mut adjacency: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut entries = vec![];
+    let mut policies = BTreeSet::new();
+    for (index, (key, fact)) in c.facts.iter().enumerate() {
+        budget.charge(1)?;
+        if fact.identity != inputs.identity() || fact.key() != *key {
+            return Err(error(
+                "invariant identity",
+                "state input binding or partition is forged",
+                "check facts only against their exact inspected inputs",
+            ));
+        }
+        if let Some(id) = kernel::issuing_context(fact, inputs) {
+            let pc = fact.contexts[&id].pc;
+            contexts.get_mut(&id).unwrap().facts.insert(
+                ProjectionKey { pc, state: index },
+                fact.contexts[&id].bank.clone(),
+            );
+        }
+        let edges = kernel::successors(fact, inputs, names, budget.working_limit)
+            .map_err(|e| locate(e, fact, c.predecessor.get(key)))?;
+        budget.charge(edges.len())?;
+        policies.extend(fact.policies.iter().cloned());
+        for id in fact.contexts.keys() {
+            entries.push(super::entry::EntryFacts::view(fact, *id));
+        }
         for edge in edges {
-            let next = Key::new(edge.pc, &edge.state);
+            let next = edge.state.key();
+            adjacency.entry(key.clone()).or_default().push(next.clone());
             let target = c.facts.get(&next).ok_or_else(|| {
-                locate(error(
-                    "invariant coverage",
-                    "reachable successor has no checked entry facts",
-                    "regenerate all predecessor and loop facts",
-                ))
+                locate(
+                    error(
+                        "invariant coverage",
+                        "reachable boundary/issue successor is absent",
+                        "include every external,wait,drain and entry predecessor",
+                    ),
+                    fact,
+                    c.predecessor.get(key),
+                )
             })?;
             if !edge.state.entails(target) {
-                return Err(locate(error(
-                    "invariant preservation",
-                    "instruction transfer is not included in the target invariant",
-                    "repair the inferred range/resource invariant; annotations cannot override it",
-                )));
+                return Err(locate(
+                    error(
+                        "invariant preservation",
+                        "unified transfer is not included in its target facts",
+                        "repair the register/resource/execution invariant",
+                    ),
+                    fact,
+                    c.predecessor.get(key),
+                ));
+            }
+            if let (Some(id), Some(pc)) = (edge.actor, edge.issue_pc) {
+                let projection = contexts.get_mut(&id).unwrap();
+                projection.facts.insert(
+                    ProjectionKey { pc, state: index },
+                    fact.contexts[&id].bank.clone(),
+                );
+                merge_evidence(&mut projection.evidence, edge.evidence);
             }
             count += 1;
         }
-        merge_evidence(&mut evidence, proof);
     }
-    evidence.accesses.sort_by_key(|(pc, slot, _)| (*pc, *slot));
-    evidence.accesses.dedup();
-    evidence.leases.sort_by_key(|(pc, _)| *pc);
-    evidence.leases.dedup();
-    c.evidence = evidence;
-    Ok(count)
+    // No asserted handler/retry island may act as an independent entry root.
+    let mut reachable = BTreeSet::new();
+    let mut todo = vec![initial.key()];
+    while let Some(key) = todo.pop() {
+        if reachable.insert(key.clone()) {
+            todo.extend(adjacency.remove(&key).unwrap_or_default());
+        }
+    }
+    if reachable.len() != c.facts.len() {
+        return Err(error(
+            "invariant entry",
+            "certificate contains facts without a bootstrap predecessor path",
+            "derive every non-bootstrap entry through the common transition relation",
+        ));
+    }
+    for ctx in contexts.values_mut() {
+        ctx.evidence
+            .accesses
+            .sort_by_key(|(pc, slot, _)| (*pc, *slot));
+        ctx.evidence.accesses.dedup();
+        ctx.evidence.leases.sort_by_key(|(pc, _)| *pc);
+        ctx.evidence.leases.dedup();
+    }
+    entries.sort();
+    entries.dedup();
+    Ok(CheckedCertificate {
+        edges: count,
+        contexts: contexts.into_values().collect(),
+        entries,
+        policies,
+    })
 }
 fn combine(
     contexts: &[ContextCertificate],
@@ -335,242 +414,76 @@ fn combine(
     let _ = d;
     Ok(peaks)
 }
-pub(crate) fn analyze(
-    image: &InspectedImage,
-    p: &MachineProfile,
+pub(crate) fn analyze_model(
+    inputs: &AnalysisInputs<'_>,
     options: &VerificationOptions,
 ) -> Result<CheckedAnalysis> {
     let mut budget = Budget::new(options)?;
-    if image.profile_digest() != p.hash() {
-        return Err(error(
-            "profile identity",
-            "inspected image is bound to another profile",
-            "re-inspect and verify against the exact deployment profile",
-        ));
-    }
-    let d = image.deployment();
-    let program = image.structure();
-    if !d.entries().iter().any(|e| e.pc == image.entry()) {
+    let mut names = Names::default();
+    if !inputs
+        .deployment()
+        .entries()
+        .iter()
+        .any(|e| e.pc == inputs.image().entry())
+    {
         return Err(error(
             "entry coverage",
-            "ELF bootstrap entry is not an enabled deployment root",
-            "include the entry context in the checked deployment",
+            "ELF entry is not an enabled deployment root",
+            "declare its bootstrap context",
         ));
     }
-    if !image.overlays().is_empty() {
-        return Err(error(
-            "overlay permissions",
-            "staged executable ownership needs a checked installer contract",
-            "verify overlay installation separately; inspection does not authorize staged execution",
-        ));
-    }
-
-    if !image.handlers().is_empty() || d.mode() & 4 != 0 {
-        return Err(error(
-            "handler contracts",
-            "handler/interrupt entry contracts are not implemented by this verifier increment",
-            "analyze interrupt-free code only; V1 handler/resume approval is still unavailable",
-        ));
-    }
-    let mut contexts = vec![];
-    let mut checked_edges = 0;
-    for entry in d.entries() {
-        // Reset/bootstrap starts supervisor even when its first code region is
-        // user-executable. Region permission is not an implicit PRIV write.
-        let initial = super::entry::EntryFacts::bootstrap(entry.context, d, p)?
-            .bank()
-            .clone();
-        let env = Environment {
-            context: entry.context,
-            deployment: d,
-            profile: p,
-            proofs: image.proof_inputs(),
+    let certificate = infer(inputs, &mut budget, &mut names)?;
+    let CheckedCertificate {
+        edges: checked_edges,
+        contexts,
+        entries,
+        mut policies,
+    } = check(&certificate, inputs, &mut budget, &mut names)?;
+    for c in &contexts {
+        let env = super::memory::Environment {
+            context: c.context,
+            deployment: inputs.deployment(),
+            profile: inputs.profile(),
+            proofs: inputs.proofs(),
+            ownership: None,
         };
-        let mut certificate = infer(
-            entry.context,
-            entry.pc,
-            initial,
-            program,
-            &env,
-            image,
-            &mut budget,
-        )?;
-        checked_edges += check(&mut certificate, program, &env, image, &mut budget)?;
-        super::proofs::validate(&certificate, program, &env, &mut budget)?;
-        contexts.push(certificate);
+        super::proofs::validate(c, inputs.program(), &env, &mut budget)?;
     }
-    super::proofs::coverage(&contexts, image.proof_inputs())?;
-    let core_peaks = combine(&contexts, p, d)?;
+    super::proofs::coverage(&contexts, inputs.proofs())?;
+    let core_peaks = combine(&contexts, inputs.profile(), inputs.deployment())?;
+    if !inputs.image().handlers().is_empty() || inputs.deployment().mode() & 4 != 0 {
+        policies
+            .insert("handler authorization and canonical resume contracts require Step 3D".into());
+    }
+    if !inputs.image().overlays().is_empty() {
+        policies.insert(
+            "overlay installation ownership requires its checked installer contract".into(),
+        );
+    }
     Ok(CheckedAnalysis {
         contexts,
         expansions: budget.used,
         checked_edges,
         core_peaks,
+        entries,
+        policies,
+        states: certificate.facts.len(),
     })
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn facts_do_not_initialize_themselves() {
-        let initial = State::reset(false);
-        let mut forged = initial.clone();
-        forged.scalar[8] = Value::constant(123);
-        assert!(!initial.entails(&forged));
-        let mut poisoned = initial.clone();
-        poisoned.scalar[8].poison = true;
-        assert!(!poisoned.entails(&initial));
-        let mut pending = initial.clone();
-        pending
-            .ready
-            .insert(crate::v1::Register::new(crate::v1::Bank::Scalar, 8), 3);
-        assert!(!pending.entails(&initial));
+pub(crate) fn analyze(
+    image: &InspectedImage,
+    p: &MachineProfile,
+    options: &VerificationOptions,
+) -> Result<CheckedAnalysis> {
+    options.validate()?;
+    let inputs = AnalysisInputs::new(image, p)?;
+    let result = analyze_model(&inputs, options)?;
+    if let Some(policy) = result.policies.first() {
+        return Err(error(
+            "unsupported obligation",
+            policy,
+            "finish the applicable Step 3 policy; state modelling does not grant approval",
+        ));
     }
-}
-#[cfg(test)]
-mod certificate_challenges {
-    use super::*;
-    use crate::v1::{
-        assembly,
-        deployment::{ContextId, Deployment, ProofInputs},
-        profile::MachineProfile,
-    };
-    fn deployment(p: &MachineProfile) -> Deployment {
-        Deployment::parse(br#"{"contexts":[{"core":0,"entry":0,"thread":0}],"mode":0,"ranges":[{"base":32768,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}],"wait_budgets":[600,600,600,600]}"#,p).unwrap()
-    }
-    #[test]
-    fn independently_check_initialization_coverage_and_preservation() {
-        let p = MachineProfile::reference();
-        let d = deployment(&p);
-        let proofs = ProofInputs::parse(b"[]", &p).unwrap();
-        let context = ContextId { core: 0, thread: 0 };
-        let env = Environment {
-            context,
-            deployment: &d,
-            profile: &p,
-            proofs: &proofs,
-        };
-        let words = assembly::assemble("{movi 8,0,1}\n{halt 0,0,0}", Default::default()).unwrap();
-        let program = ProgramStructure::analyze(&[(0, words)], &[0], &p).unwrap();
-        let initial = State::reset(true);
-        let root = Key::new(0, &initial);
-        let mut second = initial.clone();
-        second.scalar[8] = Value::constant(1);
-        second.ports[0][0] = 1;
-        let target = Key::new(1, &second);
-        let good = ContextCertificate {
-            context,
-            root,
-            initial: initial.clone(),
-            facts: BTreeMap::from([(root, initial), (target, second)]),
-            predecessor: BTreeMap::from([(target, 0)]),
-            evidence: Evidence::default(),
-        };
-        let run = |c: &mut ContextCertificate| {
-            check_facts(
-                c,
-                &program,
-                &env,
-                &mut Budget::new(&Default::default()).unwrap(),
-                |_, _| Ok(()),
-            )
-        };
-        assert!(run(&mut good.clone()).is_ok());
-        let mut missing = good.clone();
-        missing.facts.remove(&target);
-        assert!(
-            run(&mut missing)
-                .unwrap_err()
-                .obligation
-                .contains("coverage")
-        );
-        let mut forged = good.clone();
-        forged.facts.get_mut(&target).unwrap().scalar[8] = Value::constant(2);
-        assert!(
-            run(&mut forged)
-                .unwrap_err()
-                .obligation
-                .contains("preservation")
-        );
-        let mut forged_initial = good.clone();
-        forged_initial.initial.scalar[8] = Value::constant(2);
-        forged_initial.facts.get_mut(&root).unwrap().scalar[8] = Value::constant(2);
-        assert!(
-            run(&mut forged_initial)
-                .unwrap_err()
-                .obligation
-                .contains("initialization")
-        );
-        let mut forged = good;
-        forged.facts.get_mut(&root).unwrap().scalar[8] = Value::constant(1);
-        assert!(
-            run(&mut forged)
-                .unwrap_err()
-                .obligation
-                .contains("initialization")
-        );
-    }
-    #[test]
-    fn circular_loop_assertion_cannot_establish_its_own_invariant() {
-        let p = MachineProfile::reference();
-        let d = deployment(&p);
-        let proofs = ProofInputs::parse(b"[]", &p).unwrap();
-        let context = ContextId { core: 0, thread: 0 };
-        let env = Environment {
-            context,
-            deployment: &d,
-            profile: &p,
-            proofs: &proofs,
-        };
-        let w = assembly::assemble("top:\n{addi 8,8,1;br @top}", Default::default()).unwrap();
-        let program = ProgramStructure::analyze(&[(0, w)], &[0], &p).unwrap();
-        let initial = State::reset(true);
-        let root = Key::new(0, &initial);
-        let mut c = ContextCertificate {
-            context,
-            root,
-            initial: initial.clone(),
-            facts: BTreeMap::from([(root, initial)]),
-            predecessor: BTreeMap::new(),
-            evidence: Evidence::default(),
-        };
-        assert!(
-            check_facts(
-                &mut c,
-                &program,
-                &env,
-                &mut Budget::new(&Default::default()).unwrap(),
-                |_, _| Ok(())
-            )
-            .unwrap_err()
-            .obligation
-            .contains("preservation")
-        );
-    }
-    #[test]
-    fn inactive_data_does_not_bypass_a_pending_guard_read() {
-        use crate::v1::{Bank, Register};
-        let p = MachineProfile::reference();
-        let d = deployment(&p);
-        let proofs = ProofInputs::parse(b"[]", &p).unwrap();
-        let context = ContextId { core: 0, thread: 0 };
-        let env = Environment {
-            context,
-            deployment: &d,
-            profile: &p,
-            proofs: &proofs,
-        };
-        let w = assembly::assemble("{(p2) mov 9,8,0}\n{halt 0,0,0}", Default::default()).unwrap();
-        let program = ProgramStructure::analyze(&[(0, w)], &[0], &p).unwrap();
-        let mut state = State::reset(true);
-        state.ready.insert(Register::new(Bank::Scalar, 8), 3);
-        assert!(transfer::step(&program.bundles()[&0], &state, &program, &env).is_ok());
-        state.ready.insert(Register::new(Bank::Predicate, 2), 3);
-        assert!(
-            transfer::step(&program.bundles()[&0], &state, &program, &env)
-                .unwrap_err()
-                .obligation
-                .contains("guard readiness")
-        );
-    }
+    Ok(result)
 }

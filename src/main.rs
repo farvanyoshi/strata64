@@ -185,8 +185,12 @@ fn go() -> Result<()> {
             let report = strata64::v1::verify::analyze_v1(&image, &p, &options)
                 .map_err(|e| e.to_string())?;
             return Err(format!(
-                "V1 full-verifier completion gate remains closed: checked {} entry facts / {} edges / {} expansions; no execution approval generated. Handler/resume, ownership-transfer and complete acceptance gates remain unfinished; see docs/v1-verifier.md",
-                report.entry_facts, report.checked_edges, report.expansions
+                "V1 full-verifier completion gate remains closed: state-model revision {}, {} unified states; checked {} entry facts / {} edges / {} expansions; no execution approval generated. Handler/resume, ownership-transfer and complete acceptance gates remain unfinished; see docs/v1-verifier.md",
+                report.state_model_revision,
+                report.unified_states,
+                report.entry_facts,
+                report.checked_edges,
+                report.expansions
             ));
         }
         "inspect-v1" => {

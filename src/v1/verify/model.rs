@@ -152,9 +152,24 @@ pub(crate) enum TagAction {
 pub(crate) struct Request {
     pub leases: Vec<Footprint>,
     pub bytes: u64,
-    pub completed: bool,
+    pub status: super::request::RequestStatus,
+    pub eligible: bool,
+    pub operands: Vec<Value>,
+    pub identity: Option<super::request::RequestId>,
+    pub site: usize,
+    pub operation: Opcode,
+    pub progress: super::request::Progress,
     pub action: TagAction,
-    pub sequence: u8,
+    pub order: u16,
+}
+impl Request {
+    pub fn progress_bound(&self) -> u64 {
+        if self.progress.blocks {
+            self.operands.get(1).map_or(0, |v| v.range.max())
+        } else {
+            self.bytes
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Preparation {
@@ -210,7 +225,7 @@ pub(crate) struct Speculation {
     pub recovered: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct State {
+pub(crate) struct RegisterFacts {
     pub scalar: [Value; 64],
     pub vector: [Value; 32],
     pub branch: [Value; 8],
@@ -223,6 +238,9 @@ pub(crate) struct State {
     pub ready: BTreeMap<Register, u8>,
     pub ports: [[u8; 17]; 7],
     pub preparations: [Option<Preparation>; 8],
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ResourceFacts {
     pub tags: [Option<Request>; 16],
     pub dma: [Option<Request>; 8],
     pub stores: Vec<Footprint>,
@@ -231,9 +249,15 @@ pub(crate) struct State {
     pub cache: Option<Cache>,
     pub act: Vec<Act>,
     pub speculation: BTreeMap<usize, Speculation>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BankFacts {
+    pub registers: RegisterFacts,
+    pub resources: ResourceFacts,
     pub supervisor: bool,
     pub handler: bool,
 }
+
 pub(crate) fn error(obligation: &str, detail: &str, remedy: &str) -> Error {
     Error::global(obligation, detail, remedy)
 }
@@ -252,14 +276,15 @@ pub(crate) fn port(bank: Bank) -> Option<usize> {
         Bank::Special => None,
     }
 }
-impl State {
+impl BankFacts {
     pub fn check_size(&self) -> Result<()> {
         let values = self
+            .registers
             .scalar
             .iter()
-            .chain(&self.vector)
-            .chain(&self.branch)
-            .chain([&self.lc, &self.ec]);
+            .chain(&self.registers.vector)
+            .chain(&self.registers.branch)
+            .chain([&self.registers.lc, &self.registers.ec]);
         let mut atoms = 0usize;
         for v in values {
             if v.dependencies.len() > 64 {
@@ -272,11 +297,12 @@ impl State {
             atoms += v.dependencies.len();
         }
         atoms += self
+            .registers
             .predicates
             .iter()
             .map(|p| p.dependencies.len())
             .sum::<usize>();
-        if atoms > 4096 || self.speculation.len() > 64 {
+        if atoms > 4096 || self.resources.speculation.len() > 64 {
             return Err(error(
                 "analysis growth",
                 "speculative fact payload exceeds the deterministic memory bound",
@@ -287,48 +313,57 @@ impl State {
     }
     pub fn reset(supervisor: bool) -> Self {
         Self {
-            scalar: std::array::from_fn(|_| Value::constant(0)),
-            vector: std::array::from_fn(|_| Value::constant(0)),
-            branch: std::array::from_fn(|_| Value::constant(0)),
-            predicates: std::array::from_fn(|p| Predicate {
-                truth: if p == 0 { 2 } else { 1 },
-                condition: None,
-                dependencies: BTreeSet::new(),
-            }),
-            exclusive: BTreeSet::new(),
-            exhaustive: BTreeSet::new(),
-            lc: Value::constant(0),
-            ec: Value::constant(0),
-            rrb: 0,
-            ready: BTreeMap::new(),
-            ports: [[0; 17]; 7],
-            preparations: std::array::from_fn(|_| None),
-            tags: std::array::from_fn(|_| None),
-            dma: std::array::from_fn(|_| None),
-            stores: vec![],
-            commit: vec![],
-            commit_remaining: 0,
-            cache: None,
-            act: vec![],
-            speculation: BTreeMap::new(),
+            registers: RegisterFacts {
+                scalar: std::array::from_fn(|_| Value::constant(0)),
+                vector: std::array::from_fn(|_| Value::constant(0)),
+                branch: std::array::from_fn(|_| Value::constant(0)),
+                predicates: std::array::from_fn(|p| Predicate {
+                    truth: if p == 0 { 2 } else { 1 },
+                    condition: None,
+                    dependencies: BTreeSet::new(),
+                }),
+                exclusive: BTreeSet::new(),
+                exhaustive: BTreeSet::new(),
+                lc: Value::constant(0),
+                ec: Value::constant(0),
+                rrb: 0,
+                ready: BTreeMap::new(),
+                ports: [[0; 17]; 7],
+                preparations: std::array::from_fn(|_| None),
+            },
+            resources: ResourceFacts {
+                tags: std::array::from_fn(|_| None),
+                dma: std::array::from_fn(|_| None),
+                stores: vec![],
+                commit: vec![],
+                commit_remaining: 0,
+                cache: None,
+                act: vec![],
+                speculation: BTreeMap::new(),
+            },
             supervisor,
             handler: false,
         }
     }
     pub fn physical(&self, bank: Bank, index: u8) -> Register {
-        Register::new(bank, index).physical(self.rrb)
+        Register::new(bank, index).physical(self.registers.rrb)
     }
     pub fn r(&self, index: u8) -> &Value {
-        &self.scalar[self.physical(Bank::Scalar, index).index as usize]
+        &self.registers.scalar[self.physical(Bank::Scalar, index).index as usize]
     }
     pub fn p(&self, index: u8) -> u8 {
         self.physical(Bank::Predicate, index).index
     }
     pub fn quiet(&self) -> bool {
-        self.ready.is_empty()
-            && self.stores.is_empty()
-            && self.commit_remaining == 0
-            && self.tags.iter().chain(&self.dma).all(Option::is_none)
+        self.registers.ready.is_empty()
+            && self.resources.stores.is_empty()
+            && self.resources.commit_remaining == 0
+            && self
+                .resources
+                .tags
+                .iter()
+                .chain(&self.resources.dma)
+                .all(Option::is_none)
     }
     pub fn fresh(&self) -> Value {
         let symbol = self.all_affines().map(|a| a.symbol).max().unwrap_or(0) + 1;
@@ -338,29 +373,65 @@ impl State {
         }
     }
     fn all_affines(&self) -> impl Iterator<Item = Affine> + '_ {
-        self.scalar
+        self.registers
+            .scalar
             .iter()
-            .chain(&self.vector)
-            .chain(&self.branch)
-            .chain([&self.lc, &self.ec])
+            .chain(&self.registers.vector)
+            .chain(&self.registers.branch)
+            .chain([&self.registers.lc, &self.registers.ec])
             .filter_map(|v| v.affine)
             .chain(
-                self.tags
+                self.resources
+                    .tags
                     .iter()
-                    .chain(&self.dma)
+                    .chain(&self.resources.dma)
                     .flatten()
                     .flat_map(|r| r.leases.iter().filter_map(|f| f.affine)),
             )
             .chain(
-                self.stores
+                self.resources
+                    .stores
                     .iter()
-                    .chain(&self.commit)
+                    .chain(&self.resources.commit)
                     .filter_map(|f| f.affine),
             )
-            .chain(self.act.iter().filter_map(|a| a.footprint.affine))
-            .chain(self.speculation.values().filter_map(|s| s.footprint.affine))
+            .chain(
+                self.resources
+                    .tags
+                    .iter()
+                    .chain(&self.resources.dma)
+                    .flatten()
+                    .flat_map(|r| r.operands.iter().filter_map(|v| v.affine)),
+            )
+            .chain(self.resources.act.iter().filter_map(|a| a.footprint.affine))
+            .chain(
+                self.resources
+                    .speculation
+                    .values()
+                    .filter_map(|s| s.footprint.affine),
+            )
     }
     pub fn normalize(&mut self) {
+        let mut order: Vec<_> = self
+            .resources
+            .tags
+            .iter()
+            .chain(&self.resources.dma)
+            .flatten()
+            .map(|r| r.order)
+            .collect();
+        order.sort();
+        order.dedup();
+        for r in self
+            .resources
+            .tags
+            .iter_mut()
+            .chain(&mut self.resources.dma)
+            .flatten()
+        {
+            r.order = (order.binary_search(&r.order).unwrap() + 1) as u16;
+        }
+
         let mut ids = BTreeMap::new();
         for a in self.all_affines() {
             let n = ids.len() as u32 + 1;
@@ -372,65 +443,92 @@ impl State {
             }
         };
         for v in self
+            .registers
             .scalar
             .iter_mut()
-            .chain(&mut self.vector)
-            .chain(&mut self.branch)
-            .chain([&mut self.lc, &mut self.ec])
+            .chain(&mut self.registers.vector)
+            .chain(&mut self.registers.branch)
+            .chain([&mut self.registers.lc, &mut self.registers.ec])
         {
             fix(&mut v.affine);
         }
         for f in self
+            .resources
             .tags
             .iter_mut()
-            .chain(&mut self.dma)
+            .chain(&mut self.resources.dma)
             .flatten()
             .flat_map(|r| r.leases.iter_mut())
-            .chain(self.stores.iter_mut())
-            .chain(self.commit.iter_mut())
+            .chain(self.resources.stores.iter_mut())
+            .chain(self.resources.commit.iter_mut())
         {
             fix(&mut f.affine);
         }
-        for a in &mut self.act {
+        for r in self
+            .resources
+            .tags
+            .iter_mut()
+            .chain(&mut self.resources.dma)
+            .flatten()
+        {
+            for v in &mut r.operands {
+                fix(&mut v.affine);
+            }
+        }
+        for a in &mut self.resources.act {
             fix(&mut a.footprint.affine);
         }
-        for a in self.speculation.values_mut() {
+        for a in self.resources.speculation.values_mut() {
             fix(&mut a.footprint.affine);
         }
     }
     pub fn forget_predicate(&mut self, p: u8) {
-        self.exclusive.retain(|(a, b)| *a != p && *b != p);
-        self.exhaustive.retain(|(a, b)| *a != p && *b != p);
-        self.predicates[p as usize] = Predicate {
+        self.registers.exclusive.retain(|(a, b)| *a != p && *b != p);
+        self.registers
+            .exhaustive
+            .retain(|(a, b)| *a != p && *b != p);
+        self.registers.predicates[p as usize] = Predicate {
             truth: 3,
             condition: None,
             dependencies: BTreeSet::new(),
         };
     }
     pub fn forget_scalar(&mut self, r: u8) {
-        for p in &mut self.predicates {
+        for p in &mut self.registers.predicates {
             if p.condition.is_some_and(|c| c.left == r || c.right == r) {
                 p.condition = None;
             }
         }
-        self.act.retain(|a| a.destination != r);
+        self.resources.act.retain(|a| a.destination != r);
     }
     pub fn age(&mut self, n: u64) {
         let small = n.min(17) as usize;
-        for x in self.ready.values_mut() {
+        if n > 0 {
+            for r in self
+                .resources
+                .tags
+                .iter_mut()
+                .chain(&mut self.resources.dma)
+                .flatten()
+            {
+                r.eligible = true;
+            }
+        }
+
+        for x in self.registers.ready.values_mut() {
             *x = x.saturating_sub(small as u8)
         }
-        self.ready.retain(|_, v| *v != 0);
-        for calendar in &mut self.ports {
+        self.registers.ready.retain(|_, v| *v != 0);
+        for calendar in &mut self.registers.ports {
             let old = *calendar;
             for (i, v) in calendar.iter_mut().enumerate() {
                 *v = old.get(i + small).copied().unwrap_or(0)
             }
         }
-        for prep in self.preparations.iter_mut().flatten() {
+        for prep in self.registers.preparations.iter_mut().flatten() {
             prep.age = prep.age.saturating_add(n.min(4) as u8).min(4)
         }
-        if let Some(c) = &mut self.cache {
+        if let Some(c) = &mut self.resources.cache {
             for n in c.busy.values_mut() {
                 if *n != 255 {
                     *n = n.saturating_sub(small as u8)
@@ -438,10 +536,11 @@ impl State {
             }
             c.busy.retain(|_, n| *n != 0);
         }
-        if self.commit_remaining != 0 {
-            self.commit_remaining = self.commit_remaining.saturating_sub(small as u8);
-            if self.commit_remaining == 0 {
-                let writes = std::mem::take(&mut self.commit);
+        if self.resources.commit_remaining != 0 {
+            self.resources.commit_remaining =
+                self.resources.commit_remaining.saturating_sub(small as u8);
+            if self.resources.commit_remaining == 0 {
+                let writes = std::mem::take(&mut self.resources.commit);
                 for w in writes {
                     self.invalidate(&w)
                 }
@@ -449,7 +548,7 @@ impl State {
         }
     }
     pub fn invalidate(&mut self, f: &Footprint) {
-        for a in &mut self.act {
+        for a in &mut self.resources.act {
             if !a.footprint.disjoint(f) {
                 a.valid = false
             }
@@ -457,7 +556,10 @@ impl State {
     }
     pub fn join(&mut self, b: &Self, widen: bool) -> Result<bool> {
         let old = self.clone();
-        if self.rrb != b.rrb || self.supervisor != b.supervisor || self.handler != b.handler {
+        if self.registers.rrb != b.registers.rrb
+            || self.supervisor != b.supervisor
+            || self.handler != b.handler
+        {
             return Err(error(
                 "entry join",
                 "incompatible mapping or privilege",
@@ -465,49 +567,69 @@ impl State {
             ));
         }
         for (a, b) in self
+            .registers
             .scalar
             .iter_mut()
-            .chain(&mut self.vector)
-            .chain(&mut self.branch)
-            .chain([&mut self.lc, &mut self.ec])
+            .chain(&mut self.registers.vector)
+            .chain(&mut self.registers.branch)
+            .chain([&mut self.registers.lc, &mut self.registers.ec])
             .zip(
-                b.scalar
+                b.registers
+                    .scalar
                     .iter()
-                    .chain(&b.vector)
-                    .chain(&b.branch)
-                    .chain([&b.lc, &b.ec]),
+                    .chain(&b.registers.vector)
+                    .chain(&b.registers.branch)
+                    .chain([&b.registers.lc, &b.registers.ec]),
             )
         {
             *a = a.join(b, widen);
         }
-        for (a, b) in self.predicates.iter_mut().zip(&b.predicates) {
+        for (a, b) in self
+            .registers
+            .predicates
+            .iter_mut()
+            .zip(&b.registers.predicates)
+        {
             a.truth |= b.truth;
             if a.condition != b.condition {
                 a.condition = None
             }
             a.dependencies.extend(&b.dependencies);
         }
-        self.exclusive = self.exclusive.intersection(&b.exclusive).copied().collect();
-        self.exhaustive = self
-            .exhaustive
-            .intersection(&b.exhaustive)
+        self.registers.exclusive = self
+            .registers
+            .exclusive
+            .intersection(&b.registers.exclusive)
             .copied()
             .collect();
-        for (r, n) in &b.ready {
-            self.ready
+        self.registers.exhaustive = self
+            .registers
+            .exhaustive
+            .intersection(&b.registers.exhaustive)
+            .copied()
+            .collect();
+        for (r, n) in &b.registers.ready {
+            self.registers
+                .ready
                 .entry(*r)
                 .and_modify(|a| *a = (*a).max(*n))
                 .or_insert(*n);
         }
         for (a, b) in self
+            .registers
             .ports
             .iter_mut()
             .flatten()
-            .zip(b.ports.iter().flatten())
+            .zip(b.registers.ports.iter().flatten())
         {
             *a = (*a).max(*b);
         }
-        for (a, b) in self.preparations.iter_mut().zip(&b.preparations) {
+        for (a, b) in self
+            .registers
+            .preparations
+            .iter_mut()
+            .zip(&b.registers.preparations)
+        {
             match (a.as_mut(), b) {
                 (Some(a), Some(b)) => {
                     a.targets.extend(&b.targets);
@@ -517,10 +639,11 @@ impl State {
             }
         }
         for (a, b) in self
+            .resources
             .tags
             .iter_mut()
-            .chain(&mut self.dma)
-            .zip(b.tags.iter().chain(&b.dma))
+            .chain(&mut self.resources.dma)
+            .zip(b.resources.tags.iter().chain(&b.resources.dma))
         {
             match (a.as_mut(), b) {
                 (None, None) => {}
@@ -536,8 +659,33 @@ impl State {
                         *a = a.join(b, widen)?;
                     }
                     a.bytes = a.bytes.max(b.bytes);
-                    a.completed &= b.completed;
-                    a.sequence = a.sequence.min(b.sequence);
+                    if (a.identity, a.site, a.operation, a.order)
+                        != (b.identity, b.site, b.operation, b.order)
+                    {
+                        return Err(error(
+                            "request identity join",
+                            "allocation identity/order differs",
+                            "partition incompatible lifetimes",
+                        ));
+                    }
+                    a.eligible &= b.eligible;
+                    if a.operands.len() != b.operands.len() {
+                        return Err(error(
+                            "request operands",
+                            "captured operand shapes differ",
+                            "partition requests",
+                        ));
+                    }
+                    for (a, b) in a.operands.iter_mut().zip(&b.operands) {
+                        *a = a.join(b, widen);
+                    }
+                    a.status = a.status.join(b.status);
+                    a.progress.join(&b.progress)?;
+                    if widen {
+                        a.progress.confirmed =
+                            WordRange::new(a.progress.confirmed.min(), a.progress_bound(), 1)
+                                .unwrap();
+                    }
                 }
                 _ => {
                     return Err(error(
@@ -548,7 +696,9 @@ impl State {
                 }
             }
         }
-        if self.stores.len() != b.stores.len() || self.commit.len() != b.commit.len() {
+        if self.resources.stores.len() != b.resources.stores.len()
+            || self.resources.commit.len() != b.resources.commit.len()
+        {
             return Err(error(
                 "store epoch join",
                 "epoch entries disagree",
@@ -556,15 +706,19 @@ impl State {
             ));
         }
         for (a, b) in self
+            .resources
             .stores
             .iter_mut()
-            .chain(&mut self.commit)
-            .zip(b.stores.iter().chain(&b.commit))
+            .chain(&mut self.resources.commit)
+            .zip(b.resources.stores.iter().chain(&b.resources.commit))
         {
             *a = a.join(b, widen)?;
         }
-        self.commit_remaining = self.commit_remaining.max(b.commit_remaining);
-        match (&mut self.cache, &b.cache) {
+        self.resources.commit_remaining = self
+            .resources
+            .commit_remaining
+            .max(b.resources.commit_remaining);
+        match (&mut self.resources.cache, &b.resources.cache) {
             (None, None) => {}
             (Some(a), Some(b)) => {
                 if (a.base, a.line, a.sets, a.ways) != (b.base, b.line, b.sets, b.ways) {
@@ -593,18 +747,23 @@ impl State {
             }
         }
         // Intersect validation identities. Eviction/overlap loses a validation; never invent it.
-        if self.act != b.act {
-            self.act.clear();
+        if self.resources.act != b.resources.act {
+            self.resources.act.clear();
         }
-        if self.speculation.keys().ne(b.speculation.keys()) {
+        if self
+            .resources
+            .speculation
+            .keys()
+            .ne(b.resources.speculation.keys())
+        {
             return Err(error(
                 "speculation join",
                 "outstanding dependency regions differ",
                 "check or recover the regions on all incoming paths",
             ));
         }
-        for (pc, a) in &mut self.speculation {
-            let b = &b.speculation[pc];
+        for (pc, a) in &mut self.resources.speculation {
+            let b = &b.resources.speculation[pc];
             a.checked &= b.checked;
             a.bounded &= b.bounded;
             a.recovered &= b.recovered;
@@ -615,34 +774,51 @@ impl State {
     }
     pub fn entails(&self, b: &Self) -> bool {
         let values = self
+            .registers
             .scalar
             .iter()
-            .chain(&self.vector)
-            .chain(&self.branch)
-            .chain([&self.lc, &self.ec])
+            .chain(&self.registers.vector)
+            .chain(&self.registers.branch)
+            .chain([&self.registers.lc, &self.registers.ec])
             .zip(
-                b.scalar
+                b.registers
+                    .scalar
                     .iter()
-                    .chain(&b.vector)
-                    .chain(&b.branch)
-                    .chain([&b.lc, &b.ec]),
+                    .chain(&b.registers.vector)
+                    .chain(&b.registers.branch)
+                    .chain([&b.registers.lc, &b.registers.ec]),
             )
             .all(|(a, b)| a.entails(b));
-        let predicates = self.predicates.iter().zip(&b.predicates).all(|(a, b)| {
-            a.truth & !b.truth == 0
-                && (b.condition.is_none() || a.condition == b.condition)
-                && a.dependencies.is_subset(&b.dependencies)
-        });
+        let predicates = self
+            .registers
+            .predicates
+            .iter()
+            .zip(&b.registers.predicates)
+            .all(|(a, b)| {
+                a.truth & !b.truth == 0
+                    && (b.condition.is_none() || a.condition == b.condition)
+                    && a.dependencies.is_subset(&b.dependencies)
+            });
         let requests = self
+            .resources
             .tags
             .iter()
-            .chain(&self.dma)
-            .zip(b.tags.iter().chain(&b.dma))
+            .chain(&self.resources.dma)
+            .zip(b.resources.tags.iter().chain(&b.resources.dma))
             .all(|(a, b)| match (a, b) {
                 (None, None) => true,
                 (Some(a), Some(b)) => {
                     a.action == b.action
-                        && (!b.completed || a.completed)
+                        && (a.identity, a.site, a.operation, a.order)
+                            == (b.identity, b.site, b.operation, b.order)
+                        && (!b.eligible || a.eligible)
+                        && a.operands.len() == b.operands.len()
+                        && a.operands
+                            .iter()
+                            .zip(&b.operands)
+                            .all(|(a, b)| a.entails(b))
+                        && a.status.entails(b.status)
+                        && a.progress.entails(&b.progress)
                         && a.bytes <= b.bytes
                         && a.leases.len() == b.leases.len()
                         && a.leases.iter().zip(&b.leases).all(|(a, b)| a.entails(b))
@@ -650,15 +826,16 @@ impl State {
                 _ => false,
             });
         let preps = self
+            .registers
             .preparations
             .iter()
-            .zip(&b.preparations)
+            .zip(&b.registers.preparations)
             .all(|(a, b)| match (a, b) {
                 (_, None) => true,
                 (Some(a), Some(b)) => a.targets.is_subset(&b.targets) && a.age >= b.age,
                 _ => false,
             });
-        let cache = match (&self.cache, &b.cache) {
+        let cache = match (&self.resources.cache, &b.resources.cache) {
             (None, None) => true,
             (Some(a), Some(b)) => {
                 (a.base, a.line, a.sets, a.ways) == (b.base, b.line, b.sets, b.ways)
@@ -671,9 +848,9 @@ impl State {
             }
             _ => false,
         };
-        let speculation = self.speculation.len() == b.speculation.len()
-            && self.speculation.iter().all(|(pc, a)| {
-                b.speculation.get(pc).is_some_and(|b| {
+        let speculation = self.resources.speculation.len() == b.resources.speculation.len()
+            && self.resources.speculation.iter().all(|(pc, a)| {
+                b.resources.speculation.get(pc).is_some_and(|b| {
                     a.destination == b.destination
                         && (!b.checked || a.checked)
                         && (!b.bounded || a.bounded)
@@ -687,31 +864,37 @@ impl State {
             && preps
             && cache
             && speculation
-            && self.rrb == b.rrb
+            && self.registers.rrb == b.registers.rrb
             && self.supervisor == b.supervisor
             && self.handler == b.handler
-            && b.exclusive.is_subset(&self.exclusive)
-            && b.exhaustive.is_subset(&self.exhaustive)
+            && b.registers.exclusive.is_subset(&self.registers.exclusive)
+            && b.registers.exhaustive.is_subset(&self.registers.exhaustive)
             && self
+                .registers
                 .ready
                 .iter()
-                .all(|(r, n)| b.ready.get(r).is_some_and(|m| n <= m))
+                .all(|(r, n)| b.registers.ready.get(r).is_some_and(|m| n <= m))
             && self
+                .registers
                 .ports
                 .iter()
                 .flatten()
-                .zip(b.ports.iter().flatten())
+                .zip(b.registers.ports.iter().flatten())
                 .all(|(a, b)| a <= b)
-            && self.stores.len() == b.stores.len()
-            && self.commit.len() == b.commit.len()
-            && self.commit_remaining <= b.commit_remaining
+            && self.resources.stores.len() == b.resources.stores.len()
+            && self.resources.commit.len() == b.resources.commit.len()
+            && self.resources.commit_remaining <= b.resources.commit_remaining
             && self
+                .resources
                 .stores
                 .iter()
-                .chain(&self.commit)
-                .zip(b.stores.iter().chain(&b.commit))
+                .chain(&self.resources.commit)
+                .zip(b.resources.stores.iter().chain(&b.resources.commit))
                 .all(|(a, b)| a.entails(b))
-            && b.act.iter().all(|a| self.act.contains(a))
+            && b.resources
+                .act
+                .iter()
+                .all(|a| self.resources.act.contains(a))
     }
 }
 pub(crate) fn local_ownership(

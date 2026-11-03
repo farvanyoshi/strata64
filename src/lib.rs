@@ -17,3 +17,6 @@ pub mod toolchain;
 pub mod fault;
 
 pub mod v1;
+
+#[cfg(test)]
+extern crate self as strata64;

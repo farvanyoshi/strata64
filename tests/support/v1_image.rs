@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 use std::collections::BTreeMap;
 use strata64::v1::{
+    image::InspectedImage,
     metadata::{Json, hex, parse_json, sha256},
     profile::MachineProfile,
 };
@@ -250,4 +251,94 @@ fn crate_deployment_roots(bytes: &[u8], p: &MachineProfile) -> Vec<usize> {
         .iter()
         .map(|e| e.pc)
         .collect()
+}
+
+pub fn state_model_image(source: &str, mode: u64, handler: bool, budget: u64) -> InspectedImage {
+    state_model_image_with_owned(source, mode, handler, budget, false)
+}
+pub fn state_model_image_with_owned(
+    source: &str,
+    mode: u64,
+    handler: bool,
+    budget: u64,
+    owned: bool,
+) -> InspectedImage {
+    let p = MachineProfile::reference();
+    let mut words = strata64::v1::assembly::assemble(source, Default::default()).unwrap();
+    let hp = if handler {
+        let marker = source.split("handler:\n").next().unwrap();
+        let offset = strata64::v1::assembly::assemble(marker, Default::default())
+            .unwrap()
+            .len();
+        let i = strata64::v1::Instruction::new(
+            strata64::v1::Opcode::Movi,
+            0,
+            1,
+            0,
+            (offset & 63) as u8,
+            vec![
+                ((offset >> 6) & 0xfffffff) as u32,
+                ((offset >> 34) & 0xfffffff) as u32,
+            ],
+        )
+        .unwrap();
+        words[..3].copy_from_slice(&i.encode(true).unwrap());
+        Some(offset)
+    } else {
+        None
+    };
+    let mut d=parse_json(br#"{"contexts":[{"core":0,"entry":0,"thread":0}],"mode":0,"ranges":[{"base":32768,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":0,"bytes":4096,"core":0,"kind":"arena","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}],"wait_budgets":[5,5,5,5]}"#).unwrap();
+    if let Json::Object(m) = &mut d {
+        m.insert("mode".into(), Json::Number(mode));
+        if owned && let Json::Array(ranges) = m.get_mut("ranges").unwrap() {
+            ranges.remove(1);
+            ranges.push(o(vec![
+                ("base", n(0)),
+                ("bytes", n(16)),
+                ("core", n(0)),
+                ("kind", s("owned")),
+                ("thread", n(0)),
+            ]));
+        }
+        m.insert(
+            "wait_budgets".into(),
+            Json::Array(vec![Json::Number(budget); 4]),
+        );
+    }
+    let structure =
+        strata64::v1::structure::ProgramStructure::analyze(&[(0, words.clone())], &[0], &p)
+            .unwrap();
+    let control = structure.control();
+    let file = build_profile(&words, None, b"[]", Some(&d.canonical()), &p, |m| {
+        for (name, set) in [
+            ("calls", &control.calls),
+            ("returns", &control.returns),
+            ("preparations", &control.preparations),
+            ("indirect_targets", &control.indirect),
+        ] {
+            m.insert(name.into(), a(set.iter().map(|pc| n(*pc as u64)).collect()));
+        }
+        let bitmap: Vec<_> = control
+            .return_bitmap(p.code_bytes() as usize / 4)
+            .unwrap()
+            .iter()
+            .flat_map(|w| w.to_le_bytes())
+            .collect();
+        m.insert("return_bitmap_digest".into(), s(&hex(&sha256(&bitmap))));
+        if let Some(hp) = hp {
+            m.insert(
+                "handlers".into(),
+                a(vec![o(vec![
+                    ("pc", n(hp as u64)),
+                    ("resume_contract_digest", s(&"00".repeat(32))),
+                ])]),
+            );
+            if let Json::Array(regions) = m.get_mut("regions").unwrap()
+                && let Json::Object(code) = &mut regions[0]
+            {
+                code.insert("privilege".into(), Json::Number(1));
+            }
+        }
+    });
+    InspectedImage::parse(&file, &p).unwrap()
 }

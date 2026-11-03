@@ -3,6 +3,11 @@
 //! its independently checked resource, proof and resume obligations.
 pub mod domain;
 pub mod entry;
+pub mod inputs;
+mod kernel;
+mod request;
+mod state;
+mod time;
 pub mod wait;
 use super::deployment::ContextId;
 use std::fmt;
@@ -40,12 +45,17 @@ impl ProofSolver {
 pub struct VerificationOptions {
     pub solver: ProofSolver,
     pub max_expansions: usize,
+    /// Conservative accounting limits, including certificate and transition storage.
+    pub max_retained_bytes: usize,
+    pub max_transition_bytes: usize,
 }
 impl Default for VerificationOptions {
     fn default() -> Self {
         Self {
             solver: ProofSolver::Builtin,
             max_expansions: 1_000_000,
+            max_retained_bytes: 512 * 1024 * 1024,
+            max_transition_bytes: 32 * 1024 * 1024,
         }
     }
 }
@@ -57,6 +67,13 @@ impl VerificationOptions {
                 "analysis budget",
                 "zero abstract-state expansion budget",
                 "increase --max-expansions (default 1000000)",
+            ));
+        }
+        if self.max_retained_bytes == 0 || self.max_transition_bytes == 0 {
+            return Err(VerificationError::global(
+                "analysis memory",
+                "zero retained-state or transition working-set limit",
+                "provide positive memory limits (defaults: 512 MiB retained, 32 MiB working)",
             ));
         }
         Ok(())
@@ -120,19 +137,20 @@ mod proofs;
 /// handler/resume and external ownership contracts still have completion gates.
 #[derive(Clone, Debug)]
 pub struct CheckedReport {
+    pub state_model_revision: u32,
+    pub unified_states: usize,
+    pub entries: Vec<entry::EntryFacts>,
     pub expansions: usize,
     pub checked_edges: usize,
     pub entry_facts: usize,
     pub core_writeback_envelopes: Vec<[[u16; 4]; 7]>,
     pub dynamic_checks: Vec<DynamicCheck>,
 }
-pub fn analyze_v1(
-    image: &super::image::InspectedImage,
-    profile: &super::profile::MachineProfile,
-    options: &VerificationOptions,
-) -> VerificationResult<CheckedReport> {
-    let checked = analysis::analyze(image, profile, options)?;
-    Ok(CheckedReport {
+fn report(checked: analysis::CheckedAnalysis) -> CheckedReport {
+    CheckedReport {
+        state_model_revision: state::MODEL_REVISION,
+        unified_states: checked.states,
+        entries: checked.entries,
         expansions: checked.expansions,
         checked_edges: checked.checked_edges,
         entry_facts: checked.contexts.iter().map(|c| c.facts.len()).sum(),
@@ -142,5 +160,32 @@ pub fn analyze_v1(
             .iter()
             .flat_map(|c| c.evidence.dynamic.iter().cloned())
             .collect(),
+    }
+}
+/// Model evidence includes unresolved proof policies; it never grants approval.
+#[derive(Clone, Debug)]
+pub struct StateModelReport {
+    pub checked: CheckedReport,
+    pub unresolved_obligations: Vec<String>,
+}
+pub fn analyze_state_model(
+    inputs: &inputs::AnalysisInputs<'_>,
+    options: &VerificationOptions,
+) -> VerificationResult<StateModelReport> {
+    let checked = analysis::analyze_model(inputs, options)?;
+    let unresolved_obligations = checked.policies.iter().cloned().collect();
+    Ok(StateModelReport {
+        checked: report(checked),
+        unresolved_obligations,
     })
 }
+pub fn analyze_v1(
+    image: &super::image::InspectedImage,
+    profile: &super::profile::MachineProfile,
+    options: &VerificationOptions,
+) -> VerificationResult<CheckedReport> {
+    Ok(report(analysis::analyze(image, profile, options)?))
+}
+
+#[cfg(test)]
+mod tests;
