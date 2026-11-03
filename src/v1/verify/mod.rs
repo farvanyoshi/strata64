@@ -3,6 +3,7 @@
 //! its independently checked resource, proof and resume obligations.
 pub mod binding;
 mod checker;
+pub mod contracts;
 pub mod domain;
 pub mod entry;
 mod faults;
@@ -151,6 +152,8 @@ pub struct CheckedReport {
     pub entry_facts: usize,
     pub core_writeback_envelopes: Vec<[[u16; 4]; 7]>,
     pub dynamic_checks: Vec<DynamicCheck>,
+    pub resume_contracts: contracts::DerivedResumeContracts,
+    pub resume_metadata_validated: bool,
 }
 fn report(checked: analysis::CheckedAnalysis) -> CheckedReport {
     CheckedReport {
@@ -160,6 +163,8 @@ fn report(checked: analysis::CheckedAnalysis) -> CheckedReport {
         entries: checked.entries,
         expansions: checked.expansions,
         checked_edges: checked.checked_edges,
+        resume_contracts: checked.resume_contracts,
+        resume_metadata_validated: checked.resume_metadata_validated,
         entry_facts: checked.contexts.iter().map(|c| c.facts.len()).sum(),
         core_writeback_envelopes: checked.core_peaks,
         dynamic_checks: checked

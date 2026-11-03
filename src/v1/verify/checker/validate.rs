@@ -558,6 +558,18 @@ pub(super) fn state(
                     && input.program().bundles().contains_key(&u.pc),
                 "suspended bank/origin/drain",
             )?;
+            need(
+                input.program().bundles().contains_key(&u.origin_pc)
+                    && (u.pc == u.origin_pc || u.resume_entry == EntryKind::AlternateQuiet),
+                "suspended original PC/restart relationship",
+            )?;
+            need(
+                u.handler_entry
+                    .is_none_or(|pc| input.image().handlers().iter().any(|h| h.pc == pc))
+                    && (u.handler_entry.is_some()
+                        || matches!(c.execution, Execution::Faulted | Execution::DoubleFault)),
+                "suspended handler origin",
+            )?;
             execution(&u.execution)?;
             need(
                 matches!(u.execution, Execution::Waiting) == u.wait.is_some(),

@@ -390,6 +390,8 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
                     _ => return Err(fail("retained external failure identity/progress")),
                 }
                 if a.pc != b.pc
+                    || a.origin_pc != b.origin_pc
+                    || a.handler_entry != b.handler_entry
                     || a.cause != b.cause
                     || a.retryable != b.retryable
                     || a.resume_entry != b.resume_entry

@@ -23,7 +23,7 @@ fn inferred(image: &InspectedImage) -> Certificate {
     )
     .unwrap()
 }
-fn run(c: &Certificate, image: &InspectedImage) -> Result<CheckedInvariants> {
+fn run<'a>(c: &'a Certificate, image: &InspectedImage) -> Result<CheckedInvariants<'a>> {
     check(
         c,
         &AnalysisInputs::new(image, &MachineProfile::reference()).unwrap(),
@@ -75,6 +75,57 @@ fn hand_constructed_certificate_checks_without_worklist_inference() {
         bank(s).registers.scalar[8].range = WordRange::TOP;
     }
     run(&weaker, &image).unwrap();
+}
+#[test]
+fn return_provenance_is_checked_against_decoded_predecessors_and_fetch_state() {
+    let source =
+        "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{trap 0,0,0}\n{halt 0,0,0}\nhandler:\n{eret 0,0,0}";
+    let image = fixture::state_model_image(source, 0, true, 5);
+    let profile = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &profile).unwrap();
+    let c = inferred(&image);
+    run(&c, &image).unwrap();
+    let fact = c
+        .facts
+        .values()
+        .find(|s| {
+            kernel::issuing_context(s, &inputs).is_some_and(|id| {
+                inputs.program().bundles()[&s.contexts[&id].pc].instructions[0].opcode
+                    == crate::v1::Opcode::Eret
+            })
+        })
+        .unwrap();
+    let edge = kernel::successors(fact, &inputs, &mut Names::default(), 32 * 1024 * 1024)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.resume.is_some())
+        .unwrap();
+    check_resume_edge(fact, &edge, &inputs).unwrap();
+    for mutation in 0..5 {
+        let mut forged = edge.clone();
+        match mutation {
+            0 => forged.resume = None,
+            1 => forged.resume.as_mut().unwrap().epc += 1,
+            2 => forged.resume.as_mut().unwrap().handler_entry += 1,
+            3 => forged.resume.as_mut().unwrap().alternate = true,
+            _ => {
+                forged
+                    .state
+                    .contexts
+                    .get_mut(&ID)
+                    .unwrap()
+                    .suspended
+                    .as_mut()
+                    .unwrap()
+                    .origin_pc = 0
+            }
+        }
+        assert!(
+            check_resume_edge(fact, &forged, &inputs).is_err(),
+            "return mutation {mutation}"
+        );
+    }
+    println!("V1_RESUME_EDGES mutations=5");
 }
 #[test]
 fn malformed_shapes_return_diagnostics_without_panics() {

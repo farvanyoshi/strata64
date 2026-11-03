@@ -12,7 +12,7 @@ use crate::v1::{
     effects::Register,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-pub const MODEL_REVISION: u32 = 4;
+pub const MODEL_REVISION: u32 = 5;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EntryKind {
     Bootstrap,
@@ -179,6 +179,8 @@ pub(crate) struct DiscardedRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Suspended {
     pub pc: usize,
+    pub origin_pc: usize,
+    pub handler_entry: Option<usize>,
     pub bank: BankFacts,
     pub execution: Execution,
     pub wait: Option<WaitFacts>,
@@ -518,6 +520,10 @@ impl AnalysisState {
                 *request = map[request]
             }
         }
+    }
+    #[cfg(test)]
+    pub(super) fn test_rename(&mut self, map: &BTreeMap<RequestId, RequestId>) {
+        self.rename(map);
     }
     pub fn bind_new_requests(&mut self, names: &mut Names) -> Result<()> {
         for c in self.contexts.values_mut() {

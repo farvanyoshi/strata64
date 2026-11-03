@@ -19,6 +19,15 @@ pub(crate) struct Transition {
     pub actor: Option<ContextId>,
     pub issue_pc: Option<usize>,
     pub evidence: Evidence,
+    pub resume: Option<ResumeTransition>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct ResumeTransition {
+    pub context: ContextId,
+    pub handler_entry: usize,
+    pub issue_pc: usize,
+    pub epc: usize,
+    pub alternate: bool,
 }
 fn ids(s: &AnalysisState) -> Vec<ContextId> {
     s.contexts.keys().copied().collect()
@@ -30,6 +39,7 @@ fn edge(label: impl Into<String>, state: AnalysisState) -> Transition {
         actor: None,
         issue_pc: None,
         evidence: Evidence::default(),
+        resume: None,
     }
 }
 fn next_stage(s: &mut AnalysisState, inputs: &AnalysisInputs<'_>) {
@@ -352,6 +362,8 @@ fn suspend(
     let c = s.contexts.get_mut(&id).unwrap();
     c.suspended = Some(Box::new(Suspended {
         pc: c.pc,
+        origin_pc: c.pc,
+        handler_entry: (c.special.tvec != 0).then_some(c.special.tvec),
         bank,
         execution: c.execution.clone(),
         wait: c.wait.take(),
@@ -387,7 +399,7 @@ fn suspend(
             ));
         }
         s.policies
-            .insert("handler authorization and canonical resume contracts require Step 3D".into());
+            .insert("handler authorization and runtime resume validation require Step 3D".into());
         let c = s.contexts.get_mut(&id).unwrap();
         c.execution = if drain == 0 {
             Execution::HandlerFetch(Countdown::exact(1))
@@ -1291,7 +1303,7 @@ fn repair_write(s: &mut AnalysisState, id: ContextId, i: &crate::v1::Instruction
             _ => {}
         }
     }
-    s.unsupported("saved-state repairs require independently validated Step 3D resume contracts");
+    s.unsupported("saved-state repairs require concrete Step 3D resume validation");
     Ok(())
 }
 fn read_special(c: &ContextFacts, register: u8) -> Result<Option<Value>> {
@@ -1681,6 +1693,19 @@ fn issue(
                 "resolve resources and validate the alternate contract",
             ));
         }
+        let resume = ResumeTransition {
+            context: id,
+            handler_entry: saved.handler_entry.ok_or_else(|| {
+                error(
+                    "resume origin",
+                    "instruction handler has no checked original entry",
+                    "derive dispatch through a declared handler root",
+                )
+            })?,
+            issue_pc: b.pc,
+            epc: c.special.epc,
+            alternate: c.special.epc != saved.pc,
+        };
         let mut next = base.clone();
         let c = next.contexts.get_mut(&id).unwrap();
         if c.special.epc != saved.pc {
@@ -1690,12 +1715,16 @@ fn issue(
             saved.resume_entry = EntryKind::AlternateQuiet;
             saved.execution = Execution::Running;
             saved.wait = None;
-            next.unsupported("quiet alternate requires an independently checked resume contract");
+            next.unsupported(
+                "quiet alternate requires concrete resume matching and recovery authorization",
+            );
         }
         next.contexts.get_mut(&id).unwrap().execution = Execution::ResumeFetch(Countdown::exact(1));
-        next.unsupported("handler authorization and canonical resume contracts require Step 3D");
+        next.unsupported("handler authorization and runtime resume validation require Step 3D");
         next_stage(&mut next, inputs);
-        return Ok(vec![edge(format!("eret:{id:?}"), next)]);
+        let mut transition = edge(format!("eret:{id:?}"), next);
+        transition.resume = Some(resume);
+        return Ok(vec![transition]);
     }
     if last.opcode == Opcode::TagCancel {
         if !c.bank.handler || c.suspended.is_none() {

@@ -66,6 +66,8 @@ impl FailedRequestView {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FaultView {
     cause: u8,
+    original_pc: usize,
+    handler_entry: Option<usize>,
     original_cause: u8,
     failure: Option<FailedRequestView>,
     discarded: Vec<DiscardedRequestView>,
@@ -143,6 +145,8 @@ impl FaultView {
     pub(crate) fn view(u: &Suspended, double_fault: bool) -> Self {
         Self {
             cause: if double_fault { 11 } else { u.cause as u8 },
+            original_pc: u.origin_pc,
+            handler_entry: u.handler_entry,
             original_cause: u.cause as u8,
             failure: u.failure.as_ref().map(FailedRequestView::view),
             discarded: u.discarded.iter().map(DiscardedRequestView::view).collect(),
@@ -150,6 +154,12 @@ impl FaultView {
     }
     pub fn cause_code(&self) -> u8 {
         self.cause
+    }
+    pub fn original_pc(&self) -> usize {
+        self.original_pc
+    }
+    pub fn handler_entry(&self) -> Option<usize> {
+        self.handler_entry
     }
     pub fn original_cause_code(&self) -> u8 {
         self.original_cause

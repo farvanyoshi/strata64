@@ -33,6 +33,8 @@ pub(crate) struct ContextShape {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct SuspensionShape {
     pc: usize,
+    origin_pc: usize,
+    handler_entry: Option<usize>,
     cause: u8,
     retry: bool,
     resume: EntryKind,
@@ -207,6 +209,8 @@ impl Labels {
             wait: c.wait.as_ref().map(|w| self.wait(w)),
             suspended: c.suspended.as_ref().map(|s| SuspensionShape {
                 pc: s.pc,
+                origin_pc: s.origin_pc,
+                handler_entry: s.handler_entry,
                 cause: s.cause as u8,
                 retry: s.retryable,
                 resume: s.resume_entry,

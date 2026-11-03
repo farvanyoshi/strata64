@@ -42,7 +42,7 @@ impl<'a> AnalysisInputs<'a> {
             abi: sha256(b"strata64-baremetal-v1"),
             deployment: image.deployment().hash(),
             proofs: image.proof_inputs().hash(),
-            environment: sha256(b"strata-state-environment-4"),
+            environment: sha256(b"strata-state-environment-5"),
         };
         Ok(Self {
             image,
@@ -101,7 +101,7 @@ pub struct ControlProposal {
 }
 impl<'a> AnalysisInputs<'a> {
     pub fn with_control_proposals(mut self, proposals: &'a [ControlProposal]) -> Result<Self> {
-        let mut bytes = b"strata-state-environment-4".to_vec();
+        let mut bytes = b"strata-state-environment-5".to_vec();
         for p in proposals {
             if !self
                 .deployment()

@@ -16,17 +16,34 @@ mod bootstrap;
 mod include;
 mod resources;
 mod validate;
-pub(crate) const REVISION: u32 = 3;
+pub(crate) const REVISION: u32 = 4;
 /// Only this module constructs this token, after checking the complete graph.
 /// It is checked analysis evidence, never executable approval.
-pub(super) struct CheckedInvariants {
+pub(super) struct CheckedInvariants<'a> {
+    identity: super::inputs::AnalysisIdentity,
     edges: usize,
     contexts: Vec<ContextCertificate>,
     entries: Vec<super::entry::EntryFacts>,
     policies: BTreeSet<String>,
     core_peaks: Vec<[[u16; 4]; 7]>,
+    joint: &'a Certificate,
+    resumes: Vec<CheckedResumeEdge<'a>>,
 }
-impl CheckedInvariants {
+pub(super) struct CheckedResumeEdge<'a> {
+    pub source: &'a AnalysisState,
+    pub target: &'a AnalysisState,
+    pub transition: kernel::ResumeTransition,
+}
+impl CheckedInvariants<'_> {
+    pub fn identity(&self) -> super::inputs::AnalysisIdentity {
+        self.identity
+    }
+    pub fn joint(&self) -> impl Iterator<Item = &AnalysisState> {
+        self.joint.facts.values()
+    }
+    pub fn resumes(&self) -> &[CheckedResumeEdge<'_>] {
+        &self.resumes
+    }
     pub fn contexts(&self) -> &[ContextCertificate] {
         &self.contexts
     }
@@ -78,12 +95,12 @@ fn storage(certificate_bytes: usize, scratch: usize, budget: &Budget) -> Result<
         Ok(())
     }
 }
-pub(super) fn check(
-    c: &Certificate,
+pub(super) fn check<'a>(
+    c: &'a Certificate,
     input: &AnalysisInputs<'_>,
     budget: &mut Budget,
     names: &mut Names,
-) -> Result<CheckedInvariants> {
+) -> Result<CheckedInvariants<'a>> {
     need_certificate_size(c, input, budget)?;
     // Validate the entire payload before interpreting any proposed index key.
     for fact in c.facts.values() {
@@ -95,6 +112,11 @@ pub(super) fn check(
         .map(AnalysisState::estimated_bytes)
         .sum::<usize>();
     storage(bytes, 0, budget)?;
+    // Hand-constructed certificates enter without inference's retained-state
+    // accounting. The checked token still keeps their complete graph alive.
+    if budget.retained < bytes {
+        budget.replace_memory(0, bytes - budget.retained)?;
+    }
     for (key, fact) in &c.facts {
         if fact.key() != *key {
             return Err(error(
@@ -134,6 +156,7 @@ pub(super) fn check(
     let mut evidence: BTreeMap<ContextId, Evidence> = BTreeMap::new();
     let mut projections: BTreeMap<ContextId, BTreeMap<ProjectionKey, BankFacts>> = BTreeMap::new();
     let mut core_peaks = vec![[[0; 4]; 7]; input.profile().cores() as usize];
+    let mut resumes = vec![];
     while let Some(key) = queue.pop_front() {
         budget.charge(1)?;
         visited.insert(key.clone());
@@ -163,7 +186,7 @@ pub(super) fn check(
                     .sum::<usize>(),
             )
             .saturating_add(discovered.len() * 1024 + predecessor.len() * 1024);
-        storage(bytes, scratch, budget)?;
+        storage(bytes, scratch.saturating_add(resumes.len() * 256), budget)?;
         if let Some(id) = kernel::issuing_context(fact, input) {
             projections.entry(id).or_default().insert(
                 ProjectionKey {
@@ -175,6 +198,7 @@ pub(super) fn check(
         }
         for edge in edges {
             validate::state(&edge.state, input, budget).map_err(|e| locate(e, fact, &path))?;
+            check_resume_edge(fact, &edge, input).map_err(|e| locate(e, fact, &path))?;
             let next = edge.state.key();
             let target = c.facts.get(&next).ok_or_else(|| {
                 locate(
@@ -188,6 +212,19 @@ pub(super) fn check(
                 )
             })?;
             include::included(&edge.state, target, budget).map_err(|e| locate(e, fact, &path))?;
+            if let Some(transition) = edge.resume {
+                storage(
+                    bytes,
+                    scratch.saturating_add((resumes.len() + 1) * 256),
+                    budget,
+                )?;
+                budget.replace_memory(0, 256)?;
+                resumes.push(CheckedResumeEdge {
+                    source: fact,
+                    target,
+                    transition,
+                });
+            }
             if discovered.insert(next.clone()) {
                 let (id, pc) = edge
                     .actor
@@ -250,12 +287,78 @@ pub(super) fn check(
     entries.sort();
     entries.dedup();
     Ok(CheckedInvariants {
+        identity: input.identity(),
         edges: count,
         contexts,
         entries,
         policies,
         core_peaks,
+        joint: c,
+        resumes,
     })
+}
+fn check_resume_edge(
+    source: &AnalysisState,
+    edge: &kernel::Transition,
+    input: &AnalysisInputs<'_>,
+) -> Result<()> {
+    let expected = kernel::issuing_context(source, input).and_then(|id| {
+        let c = &source.contexts[&id];
+        let b = &input.program().bundles()[&c.pc];
+        if b.instructions.last().unwrap().opcode != crate::v1::Opcode::Eret
+            || !matches!(
+                edge.state.contexts[&id].execution,
+                Execution::ResumeFetch(_)
+            )
+        {
+            return None;
+        }
+        let u = c.suspended.as_ref()?;
+        Some(kernel::ResumeTransition {
+            context: id,
+            handler_entry: u.handler_entry?,
+            issue_pc: c.pc,
+            epc: c.special.epc,
+            alternate: c.special.epc != u.pc,
+        })
+    });
+    if edge.resume != expected {
+        return Err(error(
+            "checked resume edge",
+            "typed return provenance differs from the decoded source and checked destination",
+            "derive handler, EPC and return kind independently from predecessor facts",
+        ));
+    }
+    if let Some(t) = expected {
+        let a = source.contexts[&t.context].suspended.as_ref().unwrap();
+        let b = edge.state.contexts[&t.context]
+            .suspended
+            .as_ref()
+            .ok_or_else(|| {
+                error(
+                    "checked resume edge",
+                    "fetch transition lost its suspended bank",
+                    "retain resources through the explicit resume fetch",
+                )
+            })?;
+        if a.handler_entry != b.handler_entry
+            || a.origin_pc != b.origin_pc
+            || b.pc != t.epc
+            || b.resume_entry
+                != if t.alternate {
+                    EntryKind::AlternateQuiet
+                } else {
+                    EntryKind::Retry
+                }
+        {
+            return Err(error(
+                "checked resume edge",
+                "return changes original dispatch/fault provenance or requested restart",
+                "retain original origins and the checked retry/alternate mapping",
+            ));
+        }
+    }
+    Ok(())
 }
 fn need_certificate_size(
     c: &Certificate,

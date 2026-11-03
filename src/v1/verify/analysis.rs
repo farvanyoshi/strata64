@@ -32,6 +32,8 @@ pub(crate) struct CheckedAnalysis {
     pub entries: Vec<super::entry::EntryFacts>,
     pub policies: BTreeSet<String>,
     pub states: usize,
+    pub resume_contracts: super::contracts::DerivedResumeContracts,
+    pub resume_metadata_validated: bool,
 }
 pub(crate) struct Budget {
     remaining: usize,
@@ -221,10 +223,18 @@ pub(crate) fn analyze_model(
         super::proofs::validate(&checked, c.context, inputs.program(), &env, &mut budget)?;
     }
     super::proofs::coverage(&checked, inputs.proofs())?;
+    let resume_contracts = super::contracts::derive(&checked, inputs, &mut budget)?;
+    let resume_metadata_validated = match resume_contracts.validate_persisted(inputs) {
+        Ok(()) => true,
+        Err(e) => {
+            policies.insert(format!("resume metadata requires regeneration: {e}"));
+            false
+        }
+    };
     let core_peaks = checked.core_peaks().to_vec();
     if !inputs.image().handlers().is_empty() || inputs.deployment().mode() & 4 != 0 {
         policies
-            .insert("handler authorization and canonical resume contracts require Step 3D".into());
+            .insert("handler authorization and runtime resume validation require Step 3D".into());
     }
     if !inputs.image().overlays().is_empty() {
         policies.insert(
@@ -239,6 +249,8 @@ pub(crate) fn analyze_model(
         entries,
         policies,
         states: certificate.facts.len(),
+        resume_contracts,
+        resume_metadata_validated,
     })
 }
 pub(crate) fn analyze(
@@ -249,6 +261,7 @@ pub(crate) fn analyze(
     options.validate()?;
     let inputs = AnalysisInputs::new(image, p)?;
     let result = analyze_model(&inputs, options)?;
+    result.resume_contracts.validate_persisted(&inputs)?;
     if let Some(policy) = result.policies.first() {
         return Err(error(
             "unsupported obligation",
