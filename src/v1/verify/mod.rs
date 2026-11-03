@@ -1,6 +1,7 @@
 //! Conservative final-byte deployment verification. Parsing and partial analyses
 //! cannot construct approval. The public approval path is introduced only with
 //! its independently checked resource, proof and resume obligations.
+pub mod binding;
 mod checker;
 pub mod domain;
 pub mod entry;

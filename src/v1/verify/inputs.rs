@@ -54,6 +54,11 @@ impl<'a> AnalysisInputs<'a> {
     pub fn identity(&self) -> AnalysisIdentity {
         self.identity
     }
+    /// Deterministic content identity excluding untrusted resume-digest claims.
+    /// This cannot be substituted for exact image binding or checked evidence.
+    pub fn execution_content_identity(&self) -> super::binding::ExecutionContentIdentity {
+        super::binding::derive(self, self.identity.environment)
+    }
     pub fn image(&self) -> &'a InspectedImage {
         self.image
     }
