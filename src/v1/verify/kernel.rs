@@ -1193,22 +1193,22 @@ fn repair_write(s: &mut AnalysisState, id: ContextId, i: &crate::v1::Instruction
 fn read_special(c: &ContextFacts, register: u8) -> Result<Option<Value>> {
     if matches!(register, 38 | 39) {
         let Some(saved) = &c.suspended else {
-            return Ok(Some(Value::constant(0)));
+            return Ok(Some(Value::unknown()));
         };
         let Some(f) = &saved.failure else {
-            return Ok(Some(Value::constant(0)));
+            return Ok(Some(Value::unknown()));
         };
-        let mut range = if register == 39 {
+        // A saved interrupt can contain a newly latched error without that
+        // error being the reported cause. Retained CSR contents are unproved.
+        if saved.cause != Cause::External {
+            return Ok(Some(Value::unknown()));
+        }
+        let range = if register == 39 {
             f.progress.confirmed
         } else {
             let low = 1 + 2 * u64::from(f.dma) + 4 * f.tag as u64;
             super::domain::WordRange::new(low, (u64::MAX - 63) + low, 64).unwrap()
         };
-        // A saved interrupt may contain an error latched before/during handler
-        // execution. Do not assert that it was already the reported trap cause.
-        if saved.cause != Cause::External {
-            range = range.join(super::domain::WordRange::constant(0));
-        }
         return Ok(Some(Value {
             range,
             ..Value::constant(0)

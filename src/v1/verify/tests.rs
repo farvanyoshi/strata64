@@ -1485,3 +1485,16 @@ fn recovery_views_distinguish_double_fault_from_the_preserved_original_cause() {
             .all(|v| v.cause_code() == 11 && v.original_cause_code() == 10)
     );
 }
+
+#[test]
+fn unproved_error_csr_contents_cannot_erase_a_scheduled_path() {
+    for register in [38, 39] {
+        let source = format!(
+            "{{mov.sr 8,{register},0}}\n{{cmp.ne 2,8,0}}\n{{mul 9,0,0}}\n{{(p2) mov 10,9,0}}\n{{nop.n 0,0,3}}\n{{halt 0,0,0}}"
+        );
+        let image = fixture::state_model_image(&source, 0, false, 5);
+        let error =
+            analyze_v1(&image, &MachineProfile::reference(), &Default::default()).unwrap_err();
+        assert!(error.to_string().contains("readiness"), "{error}");
+    }
+}
