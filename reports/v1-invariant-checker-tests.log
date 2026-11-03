@@ -1,0 +1,20 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/strata64-0ed002e33085a664)
+
+running 12 tests
+test v1::verify::checker::tests::checker_charges_its_own_validation_and_memory_work ... ok
+test v1::verify::checker::tests::hand_constructed_certificate_checks_without_worklist_inference ... ok
+test v1::verify::checker::tests::malformed_shapes_return_diagnostics_without_panics ... ok
+test v1::verify::checker::tests::nominal_and_affine_aliases_are_checked_without_normalization ... ok
+test v1::verify::checker::tests::disconnected_cycles_and_circular_invariants_cannot_initialize_themselves ... ok
+test v1::verify::checker::tests::commit_calendars_epoch_membership_and_ownership_are_inductive_obligations ... ok
+test v1::verify::checker::tests::poison_dependencies_preparations_and_pending_writes_cannot_be_erased ... ok
+test v1::verify::checker::tests::duplicate_generations_and_orders_are_not_repaired_by_normalization ... ok
+test v1::verify::checker::tests::original_waits_and_suspensions_are_checked_on_every_predecessor ... ok
+V1_CHECKER_ORACLE ranges=544 inclusion_pairs=295936
+test v1::verify::checker::tests::reduced_oracle_exhaustively_challenges_range_inclusion_and_wrapping ... ok
+test v1::verify::checker::tests::field_mutations_cannot_strengthen_reachable_invariants ... ok
+test v1::verify::checker::tests::cache_residency_pins_dirty_state_and_reservations_are_checked_independently ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 4.97s
+
