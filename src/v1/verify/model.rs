@@ -138,7 +138,9 @@ pub(crate) enum TagAction {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Request {
     pub leases: Vec<Footprint>,
+    /// Maximum reservation envelope; never used as an exact completion size.
     pub bytes: u64,
+    pub extent: WordRange,
     pub status: super::request::RequestStatus,
     pub eligible: bool,
     pub operands: Vec<Value>,
@@ -150,12 +152,15 @@ pub(crate) struct Request {
     pub order: u16,
 }
 impl Request {
-    pub fn progress_bound(&self) -> u64 {
+    pub fn successful_progress(&self) -> WordRange {
         if self.progress.blocks {
-            self.operands.get(1).map_or(0, |v| v.range.max())
+            self.operands[1].range
         } else {
-            self.bytes
+            self.extent
         }
+    }
+    pub fn progress_bound(&self) -> u64 {
+        self.successful_progress().max()
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -663,6 +668,9 @@ impl BankFacts {
                         *a = a.join(b, widen)?;
                     }
                     a.bytes = a.bytes.max(b.bytes);
+                    // The immutable allocation's finite reservation already bounds
+                    // the extent; widening it to TOP would invent oversized work.
+                    a.extent = a.extent.join(b.extent);
                     if (a.identity, a.site, a.operation, a.order)
                         != (b.identity, b.site, b.operation, b.order)
                     {

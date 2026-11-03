@@ -968,3 +968,162 @@ fn nontrapping_varint_helpers_retain_zero_result_recovery_paths() {
         );
     }
 }
+
+#[test]
+fn bounded_variable_dma_uses_actual_extent_and_captures_all_parameters() {
+    let source = "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{movi 9,0,8}\n{cmp.leu 2,8,9}\n{(p3) br @done}\n{movi 1,0,16}\n{dma.get 1,0,8 [0]}\n{movi 1,0,32;movi 8,0,0}\n{dma.wait 0,0,0}\ndone:\n{halt 0,0,0}";
+    let (_, c) = graph(source, 0, false, 5);
+    let mut found = false;
+    for q in c
+        .facts
+        .values()
+        .filter_map(|s| s.contexts[&ID].user_bank().resources.dma[0].as_ref())
+    {
+        assert_eq!(q.bytes, 8);
+        assert!(q.extent.contains(0) && q.extent.contains(8));
+        assert_eq!(q.operands.len(), 3);
+        assert_eq!(q.operands[2].range.singleton(), Some(16));
+        assert!(q.operands[1].range.contains(8));
+        assert!(q.progress.confirmed.max() <= 8);
+        found = true;
+    }
+    assert!(found);
+    let source = "{movi 1,0,16}\n{movi 2,0,16}\n{movi 3,0,2}\n{movi 4,0,8}\n{movi 5,0,56}\n{dma.get2d 1,2,3 [0xa20]}\n{movi 1,0,48;movi 4,0,0}\n{movi 3,0,0;movi 5,0,0}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    let (_, c) = graph(source, 0, false, 5);
+    for q in c
+        .facts
+        .values()
+        .filter_map(|s| s.contexts[&ID].user_bank().resources.dma[0].as_ref())
+    {
+        let values: Vec<_> = q
+            .operands
+            .iter()
+            .map(|v| v.range.singleton().unwrap())
+            .collect();
+        assert_eq!(values, vec![16, 2, 16, 8, (-8i64) as u64]);
+    }
+}
+
+#[test]
+fn zero_block_with_unknown_count_avoids_list_and_endpoint_obligations() {
+    for op in ["dma.get2d", "dma.gather", "dma.scatter"] {
+        let descriptor = if op == "dma.get2d" { "0xa20" } else { "0x20" };
+        let source = format!(
+            "{{ld.lsd 8,0,0}}\n{{nop.n 0,0,2}}\n{{movi 1,0,63 [0xfffffff,0xfffffff]}}\n{{{op} 1,1,8 [{descriptor}]}}\n{{dma.wait 0,0,0}}\n{{halt 0,0,0}}"
+        );
+        let (_, c) = graph(&source, 1, false, 1);
+        assert!(
+            c.facts
+                .values()
+                .any(|s| matches!(s.contexts[&ID].execution, Execution::Halted))
+        );
+        assert!(c.facts.values().all(|s| {
+            s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_none_or(|u| u.pc == 0 && u.cause == crate::v1::diagnostic::Cause::Data)
+        }));
+        for q in c
+            .facts
+            .values()
+            .filter_map(|s| s.contexts[&ID].user_bank().resources.dma[0].as_ref())
+        {
+            assert!(q.leases.is_empty());
+            assert_eq!(q.extent.singleton(), Some(0));
+            assert_eq!(q.bytes, 0);
+            assert!(!q.status.may_error());
+        }
+    }
+}
+
+#[test]
+fn variable_extent_and_implicit_capture_claims_are_independently_checked() {
+    let source = "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{movi 9,0,8}\n{cmp.leu 2,8,9}\n{(p3) br @done}\n{movi 1,0,16}\n{dma.get 1,0,8 [0]}\n{dma.wait 0,0,0}\ndone:\n{halt 0,0,0}";
+    let (image, c) = graph(source, 0, false, 5);
+    let key = c
+        .facts
+        .iter()
+        .find(|(_, s)| s.contexts[&ID].user_bank().resources.dma[0].is_some())
+        .unwrap()
+        .0
+        .clone();
+    for mutation in 0..3 {
+        let mut forged = c.clone();
+        let q = forged
+            .facts
+            .get_mut(&key)
+            .unwrap()
+            .contexts
+            .get_mut(&ID)
+            .unwrap()
+            .user_bank_mut()
+            .resources
+            .dma[0]
+            .as_mut()
+            .unwrap();
+        match mutation {
+            0 => q.extent = super::domain::WordRange::constant(8),
+            1 => q.extent = super::domain::WordRange::new(0, 9, 1).unwrap(),
+            _ => {
+                q.operands.pop();
+            }
+        }
+        assert!(
+            recheck(&forged, &image).is_err(),
+            "accepted forged variable request {mutation}"
+        );
+    }
+}
+
+#[test]
+fn cas_expected_operand_is_captured_before_its_source_is_rewritten() {
+    let (_, c) = graph(
+        "{movi 2,0,7}\n{movi 3,0,9}\n{amo.cas 0,0,2 [3]}\n{movi 3,0,11}\n{ldg.wait 8,0,0}\n{halt 0,0,0}",
+        0,
+        false,
+        5,
+    );
+    let requests: Vec<_> = c
+        .facts
+        .values()
+        .filter_map(|s| s.contexts[&ID].user_bank().resources.tags[0].as_ref())
+        .collect();
+    assert!(!requests.is_empty());
+    for q in requests {
+        assert_eq!(
+            q.operands
+                .iter()
+                .map(|v| v.range.singleton().unwrap())
+                .collect::<Vec<_>>(),
+            vec![0, 7, 9]
+        );
+    }
+}
+
+#[test]
+fn resident_fills_and_clean_flushes_keep_leases_without_external_work() {
+    let source = "{movi 1,0,0 [0x40]}\n{movi 2,0,6 [0x20]}\n{sc.cfg 0,1,2}\n{sc.flush 0,0,0 [0]}\n{dma.wait 0,0,0}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    let p = MachineProfile::reference();
+    let d=crate::v1::metadata::parse_json(br#"{"contexts":[{"core":0,"entry":0,"thread":0}],"mode":0,"ranges":[{"base":32768,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":0,"bytes":4096,"core":0,"kind":"arena","thread":0},{"base":4096,"bytes":64,"core":0,"kind":"cache","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}],"wait_budgets":[600,600,600,600]}"#).unwrap().canonical();
+    let words = crate::v1::assembly::assemble(source, Default::default()).unwrap();
+    let image =
+        InspectedImage::parse(&fixture::analysis_image(&words, b"[]", Some(&d), &p), &p).unwrap();
+    let c = image_graph(&image);
+    let mut operations = std::collections::BTreeSet::new();
+    for q in c
+        .facts
+        .values()
+        .filter_map(|s| s.contexts[&ID].user_bank().resources.dma[0].as_ref())
+        .filter(|q| q.bytes == 0)
+    {
+        operations.insert(q.operation);
+        assert!(!q.leases.is_empty());
+        assert_eq!(q.extent.singleton(), Some(0));
+        assert!(!q.status.may_error());
+        assert_eq!(q.progress.confirmed.max(), 0);
+    }
+    assert_eq!(
+        operations,
+        std::collections::BTreeSet::from([crate::v1::Opcode::ScFill, crate::v1::Opcode::ScFlush])
+    );
+}

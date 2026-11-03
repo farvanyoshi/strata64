@@ -12,7 +12,7 @@ use crate::v1::{
     effects::Register,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-pub const MODEL_REVISION: u32 = 2;
+pub const MODEL_REVISION: u32 = 3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EntryKind {
     Bootstrap,
@@ -142,7 +142,7 @@ impl WaitFacts {
             a.value = a.value.join(&b.value, widen);
         }
         self.minimum.join(b.minimum, widen)?;
-        self.publication.join(b.publication, widen)?;
+        self.publication.join_publication(b.publication, widen)?;
         Ok(())
     }
 }

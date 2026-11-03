@@ -385,6 +385,23 @@ fn dma_2d_negative_stride_list_leases_and_zero_rows_are_checked() {
     // Unknown rowbytes/stride do not matter when row count is zero.
     assert!(check("{ld.lsd 4,0,0}\n{nop.n 0,0,2}\n{dma.get2d 1,0,0 [0xa20]}\n{dma.wait 0,0,0}\n{halt 0,0,0}").is_ok());
 }
+
+#[test]
+fn bounded_dma_ranges_do_not_invent_minimum_wait_delay_or_drop_short_success() {
+    let prefix = "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{movi 9,0,33 [0]}\n{cmp.leu 2,8,9}\n{(p3) br @done}\n{movi 1,0,0 [2]}\n{dma.get 1,0,8 [0]}\n";
+    check(&(prefix.to_owned() + "{dma.wait 0,0,0}\ndone:\n{halt 0,0,0}")).unwrap();
+    let error = check(
+        &(prefix.to_owned()
+            + "{mul 10,0,0}\n{dma.wait 0,0,0}\n{mov 11,10,0}\n{nop.n 0,0,3}\ndone:\n{halt 0,0,0}"),
+    )
+    .unwrap_err();
+    assert!(error.contains("readiness"), "{error}");
+    let boundary = prefix.replace("movi 1,0,0 [2]", "movi 1,0,63 [0x1fff]");
+    let error = check(&(boundary + "{dma.wait 0,0,0}\ndone:\n{halt 0,0,0}")).unwrap_err();
+    assert!(error.contains("variable endpoint"), "{error}");
+    let unbounded = "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{movi 1,0,0 [2]}\n{dma.get 1,0,8 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    assert!(check(unbounded).unwrap_err().contains("DMA geometry"));
+}
 #[test]
 fn verification_cli_never_turns_partial_analysis_or_external_requests_into_approval() {
     use std::{fs, process::Command};

@@ -1,7 +1,9 @@
-# Independent validation of inferred facts — checker revision 1
+# Independent validation of inferred facts — checker revision 2
 
 This closes the independent-inference-checking subsection of Step 2 when the
-acceptance report records its gate as passed. State-model revision remains 2.
+acceptance report records its gate as passed. The historical Step 2 gate uses
+state-model revision 2/checker revision 1. Revision 2 of the checker validates the
+revision 3 state's captured parameters and possible extents independently.
 Neither revision confers execution approval or completes the five Step 3 areas.
 
 ## Trust boundary

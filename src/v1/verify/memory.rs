@@ -1,6 +1,6 @@
 use super::{VerificationResult as Result, domain::WordRange, model::*};
 use crate::v1::{
-    Bank, Bundle, Descriptor, Format, Instruction, Opcode,
+    Access, Bank, Bundle, Descriptor, Format, Instruction, Opcode,
     deployment::{ContextId, Deployment},
     profile::MachineProfile,
 };
@@ -216,6 +216,105 @@ fn amount(v: &Value) -> Result<u64> {
         )
     })
 }
+/// The first two slots preserve route/source and data/count conventions. Extras
+/// are the remaining decoded scalar reads in register order, including rd and
+/// extension-named operands. Reserved fields capture constant r0, not GP data.
+pub(crate) fn capture_registers(i: &Instruction) -> Vec<u8> {
+    let sources: BTreeSet<_> = i
+        .accesses()
+        .into_iter()
+        .filter_map(|a| match a {
+            Access::Read(r) if r.bank == Bank::Scalar => Some(r.index),
+            _ => None,
+        })
+        .collect();
+    let mut registers = vec![
+        if sources.contains(&i.ra) { i.ra } else { 0 },
+        if sources.contains(&i.rb) { i.rb } else { 0 },
+    ];
+    let extras: Vec<_> = sources
+        .into_iter()
+        .filter(|r| !registers.contains(r))
+        .collect();
+    registers.extend(extras);
+    registers
+}
+fn capture(i: &Instruction, s: &BankFacts) -> Vec<Value> {
+    capture_registers(i)
+        .into_iter()
+        .map(|r| s.r(r).clone())
+        .collect()
+}
+fn byte_product(count: WordRange, block: WordRange, maximum: u64) -> Result<WordRange> {
+    let max = count.max().checked_mul(block.max()).ok_or_else(|| {
+        error(
+            "DMA geometry",
+            "count times block bytes may overflow",
+            "bound both operands before issuing DMA",
+        )
+    })?;
+    if max > maximum {
+        return Err(error(
+            "DMA geometry",
+            "possible transfer exceeds profile byte limit",
+            "refine the count/block ranges or split into bounded transfers",
+        ));
+    }
+    Ok(WordRange::new(count.min() * block.min(), max, 1).unwrap())
+}
+fn variable_local(
+    env: &Environment<'_>,
+    value: &Value,
+    extent: WordRange,
+    write: bool,
+) -> Result<Option<Footprint>> {
+    // Clipping a variable transfer using only its maximum would erase successful
+    // shorter transfers near the boundary. Reject unsupported envelopes instead.
+    if extent.singleton().is_none()
+        && value
+            .range
+            .max()
+            .checked_add(extent.max())
+            .is_none_or(|end| end > env.profile.local_bytes)
+    {
+        return Err(error(
+            "DMA variable endpoint",
+            "maximum local envelope is not proven in bounds; shorter transfers may still succeed",
+            "refine the address/size ranges or split the boundary case",
+        ));
+    }
+    Ok(env.local(value, 0, extent.max(), write))
+}
+fn variable_global(
+    env: &Environment<'_>,
+    value: &Value,
+    extent: WordRange,
+    write: bool,
+) -> Result<Vec<Footprint>> {
+    if extent.singleton().is_none() {
+        let fits = [
+            (0, env.profile.dram_bytes),
+            (1u64 << 60, env.profile.shared_bytes),
+        ]
+        .into_iter()
+        .any(|(base, size)| {
+            value.range.min() >= base
+                && value
+                    .range
+                    .max()
+                    .checked_add(extent.max())
+                    .is_some_and(|end| end <= base + size)
+        });
+        if !fits {
+            return Err(error(
+                "DMA variable endpoint",
+                "maximum global envelope lacks a nonwrapping single-region proof",
+                "refine the address/size ranges; remote-local DMA also needs a checked ownership grant",
+            ));
+        }
+    }
+    env.global(value, extent.max(), write)
+}
 fn put_request(
     s: &mut BankFacts,
     dma: bool,
@@ -363,9 +462,10 @@ pub(crate) fn memory_effects(
                 Request {
                     leases,
                     bytes: 8,
+                    extent: WordRange::constant(8),
                     status: super::request::RequestStatus::PENDING,
                     eligible: false,
-                    operands: vec![before.r(i.ra).clone(), before.r(i.rb).clone()],
+                    operands: capture(i, before),
                     identity: None,
                     site: pc,
                     operation: i.opcode,
@@ -398,28 +498,18 @@ pub(crate) fn memory_effects(
             else {
                 unreachable!()
             };
-            let count = amount(before.r(i.rb))?;
-            let block = if count == 0 {
-                0
+            let count_range = before.r(i.rb).range;
+            let block_range = if count_range.max() == 0 {
+                WordRange::constant(0)
             } else if let Some(r) = row_bytes {
-                amount(before.r(r))?
+                before.r(r).range
             } else {
-                1
+                WordRange::constant(1)
             };
-            let total = count.checked_mul(block).ok_or_else(|| {
-                error(
-                    "DMA geometry",
-                    "count times block bytes overflows",
-                    "reduce or prove the transfer endpoints",
-                )
-            })?;
-            if total > env.profile.max_dma_bytes {
-                return Err(error(
-                    "DMA geometry",
-                    "transfer exceeds profile byte limit",
-                    "split into bounded transfers",
-                ));
-            }
+            let extent = byte_product(count_range, block_range, env.profile.max_dma_bytes)?;
+            let total = extent.max();
+            let count = count_range.max();
+            let block = block_range.max();
             let mut leases = vec![];
             if total != 0 {
                 env.check(e, pc, DynamicCheckKind::GlobalBoundsAlignment);
@@ -432,7 +522,7 @@ pub(crate) fn memory_effects(
                     _ => None,
                 };
                 if let Some((r, w)) = local {
-                    let Some(f) = env.local(before.r(r), 0, total, w) else {
+                    let Some(f) = variable_local(env, before.r(r), extent, w)? else {
                         return Ok(false);
                     };
                     env.owned(&f, before, true)?;
@@ -447,7 +537,8 @@ pub(crate) fn memory_effects(
                             "reduce the list count",
                         )
                     })?;
-                    let Some(f) = env.local(before.r(i.ra), 0, bytes, false) else {
+                    let list_extent = WordRange::new(count_range.min() * 8, bytes, 1).unwrap();
+                    let Some(f) = variable_local(env, before.r(i.ra), list_extent, false)? else {
                         return Ok(false);
                     };
                     env.owned(&f, before, true)?;
@@ -476,11 +567,27 @@ pub(crate) fn memory_effects(
                     let end = (high as u128 + block as u128)
                         .checked_sub(low as u128)
                         .unwrap();
-                    if end > u64::MAX as u128
-                        || env
-                            .global(&Value::constant(low), end as u64, false)?
-                            .is_empty()
+                    if end > u64::MAX as u128 {
+                        return Err(error(
+                            "DMA 2D endpoints",
+                            "row envelope overflows",
+                            "refine row count, bytes and stride",
+                        ));
+                    }
+                    if env
+                        .global(&Value::constant(low), end as u64, false)?
+                        .is_empty()
                     {
+                        if extent.singleton().is_none()
+                            || count_range.singleton().is_none()
+                            || block_range.singleton().is_none()
+                        {
+                            return Err(error(
+                                "DMA variable endpoint",
+                                "maximum strided source envelope is not proven; shorter transfers may succeed",
+                                "refine the source/count/block ranges",
+                            ));
+                        }
                         return Ok(false);
                     }
                     if low >> 60 != high >> 60 {
@@ -492,13 +599,12 @@ pub(crate) fn memory_effects(
                     }
                 } else {
                     let src = if i.opcode == DmaPut { i.rd } else { i.ra };
-                    if env
-                        .global(before.r(src), total, i.opcode == DmaPut)?
-                        .is_empty()
-                    {
+                    if variable_global(env, before.r(src), extent, i.opcode == DmaPut)?.is_empty() {
                         return Ok(false);
                     }
-                    if i.opcode == DmaCopy && env.global(before.r(i.rd), total, true)?.is_empty() {
+                    if i.opcode == DmaCopy
+                        && variable_global(env, before.r(i.rd), extent, true)?.is_empty()
+                    {
                         return Ok(false);
                     }
                 }
@@ -521,9 +627,10 @@ pub(crate) fn memory_effects(
                 Request {
                     leases,
                     bytes: total,
+                    extent,
                     status: super::request::RequestStatus::PENDING,
                     eligible: false,
-                    operands: vec![before.r(i.ra).clone(), before.r(i.rb).clone()],
+                    operands: capture(i, before),
                     identity: None,
                     site: pc,
                     operation: i.opcode,
@@ -788,7 +895,18 @@ fn cache_effects(
             let Descriptor::Dma { tag, .. } = i.descriptor else {
                 unreachable!()
             };
-            let bytes = if all { c.end() - c.base } else { c.line };
+            let no_op = if all {
+                c.dirty.is_empty()
+            } else {
+                line.is_some_and(|l| c.resident.contains(&l))
+            };
+            let bytes = if no_op {
+                0
+            } else if all {
+                c.end() - c.base
+            } else {
+                c.line
+            };
             put_request(
                 after,
                 true,
@@ -796,9 +914,10 @@ fn cache_effects(
                 Request {
                     leases,
                     bytes,
+                    extent: WordRange::constant(bytes),
                     status: super::request::RequestStatus::PENDING,
                     eligible: false,
-                    operands: vec![before.r(i.ra).clone(), before.r(i.rb).clone()],
+                    operands: capture(i, before),
                     identity: None,
                     site: b.pc,
                     operation: i.opcode,
@@ -962,4 +1081,53 @@ pub(crate) fn discard_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod geometry_oracle {
+    use super::*;
+    #[test]
+    fn exact_integer_products_challenge_nonwrapping_geometry() {
+        let ranges = [
+            WordRange::constant(0),
+            WordRange::constant(1),
+            WordRange::new(0, 8, 1).unwrap(),
+            WordRange::new(1, 16, 3).unwrap(),
+            WordRange::constant(u64::MAX),
+            WordRange::new(u64::MAX - 16, u64::MAX, 3).unwrap(),
+        ];
+        let mut cases = 0;
+        let mut products = 0;
+        for a in ranges {
+            for b in ranges {
+                for limit in [0, 16, 16 * 1024 * 1024, u64::MAX] {
+                    let result = byte_product(a, b, limit);
+                    let exact_max = a.max() as u128 * b.max() as u128;
+                    assert_eq!(result.is_ok(), exact_max <= limit as u128);
+                    if let Ok(envelope) = result {
+                        let mut x = a.min();
+                        loop {
+                            let mut y = b.min();
+                            loop {
+                                let exact = x as u128 * y as u128;
+                                assert!(envelope.contains(exact as u64));
+                                products += 1;
+                                if y == b.max() {
+                                    break;
+                                }
+                                y += b.stride();
+                            }
+                            if x == a.max() {
+                                break;
+                            }
+                            x += a.stride();
+                        }
+                    }
+                    cases += 1;
+                }
+            }
+        }
+        assert_eq!(cases, 144);
+        println!("V1_DMA_GEOMETRY_ORACLE cases={cases} products={products}");
+    }
 }

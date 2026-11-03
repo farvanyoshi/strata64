@@ -210,13 +210,19 @@ fn bank(
                 "request status bitset",
             )?;
             need(
-                q.operands.len() == 2 && q.bytes <= p.max_dma_bytes,
+                q.operands.len() >= 2 && q.operands.len() <= 8 && q.bytes <= p.max_dma_bytes,
                 "request capture shape/size",
+            )?;
+            range(q.extent)?;
+            need(
+                q.extent.max() <= q.bytes,
+                "request extent/reservation bound",
             )?;
             need(
                 input.program().bundles().get(&q.site).is_some_and(|b| {
                     b.instructions.iter().any(|i| {
                         i.opcode == q.operation
+                            && q.operands.len() == super::super::memory::capture_registers(i).len()
                             && i.resources().contains(
                                 &crate::v1::effects::ResourceEffect::Allocate(
                                     if n >= 16 {
@@ -347,7 +353,22 @@ fn wait(
 ) -> Result<()> {
     definition(w.identity, defs)?;
     timer(w.minimum)?;
-    timer(w.publication)?;
+    let t = w.publication;
+    need(
+        t.lo <= t.hi
+            && t.hi <= input.profile().max_dma_bytes
+            && t.residues != 0
+            && (0..64).any(|n| {
+                t.lo.checked_add(n)
+                    .is_some_and(|v| v <= t.hi && t.residues & (1 << (v % 64)) != 0)
+            })
+            && (t.lo > 0 || t.hi == 0 && t.contains(0)),
+        "publication byte interval/zero boundary",
+    )?;
+    if let Some(q) = w.request.and_then(|r| s.request(id, r)) {
+        need(t.hi <= q.extent.max(), "publication extent bound")?;
+    }
+    need(w.kind == WaitKind::Dma || t.zero(), "non-DMA publication")?;
     need(w.minimum.hi <= 1, "wait minimum delay")?;
     need(
         match (w.original_budget, w.deadline) {

@@ -136,6 +136,7 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
             (Some(a), Some(b)) => {
                 if (a.site, a.operation, a.bytes, a.action.clone())
                     != (b.site, b.operation, b.bytes, b.action.clone())
+                    || !range(a.extent, b.extent)
                     || (!a.eligible && b.eligible)
                     || a.status.bits() & !b.status.bits() != 0
                     || !progress(&a.progress, &b.progress)

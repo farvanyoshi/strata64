@@ -184,7 +184,7 @@ fn tick_context(c: &mut ContextFacts) -> Result<()> {
         for r in b.resources.dma.iter_mut().flatten() {
             if r.bytes == 0 && r.eligible {
                 r.status = RequestStatus::SUCCESS;
-                r.progress.confirmed = super::domain::WordRange::constant(r.progress_bound());
+                r.progress.confirmed = r.successful_progress();
             }
         }
     }
@@ -255,7 +255,11 @@ fn split_timers(
                     _ => None,
                 };
                 if let Some(timer) = timer {
-                    let parts = timer.split();
+                    let parts = if field == 4 {
+                        timer.split_publication()
+                    } else {
+                        timer.split()
+                    };
                     for part in parts {
                         if next
                             .len()
@@ -498,7 +502,15 @@ fn external(
             }
             let mut next = s.clone();
             let progress = if success {
-                super::domain::WordRange::constant(r.progress_bound())
+                r.successful_progress()
+                    .intersect(r.progress.confirmed.min(), r.progress_bound())
+                    .ok_or_else(|| {
+                        error(
+                            "request progress",
+                            "successful extent excludes retained progress",
+                            "preserve size/progress correlation or reject the abstraction",
+                        )
+                    })?
             } else {
                 super::domain::WordRange::new(r.progress.confirmed.min(), r.progress_bound(), 1)
                     .unwrap()
@@ -888,26 +900,26 @@ fn begin_wait(
     } else {
         BTreeSet::new()
     };
-    let bytes = if kind == WaitKind::Dma {
+    let extent = if kind == WaitKind::Dma {
         let r = s.request(id, request.unwrap()).unwrap();
         if r.leases.iter().any(|f| f.write) {
-            r.bytes
+            r.extent
         } else {
-            0
+            super::domain::WordRange::constant(0)
         }
     } else {
-        0
+        super::domain::WordRange::constant(0)
     };
     let no_op_possible = request
         .and_then(|r| s.request(id, r))
         .is_some_and(|r| matches!(r.action, TagAction::Fill { .. }));
-    let publications = if no_op_possible && bytes != 0 {
-        vec![0, bytes]
+    let publications = if no_op_possible && extent.max() != 0 {
+        vec![super::domain::WordRange::constant(0), extent]
     } else {
-        vec![bytes]
+        vec![extent]
     };
     let mut out = vec![];
-    for bytes in publications {
+    for extent in publications {
         let mut next = s.clone();
         let wait = WaitFacts {
             identity: names.fresh()?,
@@ -922,7 +934,7 @@ fn begin_wait(
             minimum: Countdown::exact(1),
             outcome: Outcome::Pending,
             message: None,
-            publication: Countdown::exact(bytes),
+            publication: Countdown::from_range(extent),
         };
         let ready_now = wait_ready(&next, id, &wait).0 && original_budget.is_none_or(|w| w == 1);
         let c = next.contexts.get_mut(&id).unwrap();
@@ -934,7 +946,10 @@ fn begin_wait(
             select(&mut next, id.core, inputs);
         }
         next_stage(&mut next, inputs);
-        let mut t = edge(format!("wait-start:{id:?}:{bytes}"), next);
+        let mut t = edge(
+            format!("wait-start:{id:?}:{}..{}", extent.min(), extent.max()),
+            next,
+        );
         t.actor = Some(id);
         t.issue_pc = Some(b.pc);
         t.evidence.dynamic.insert(DynamicCheck {

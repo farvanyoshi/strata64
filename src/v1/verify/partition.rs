@@ -105,7 +105,7 @@ impl Labels {
             outcome: w.outcome,
             deadline: w.deadline.map(|t| t.shape()),
             minimum: w.minimum.shape(),
-            publication: w.publication.shape(),
+            publication: u8::from(!w.publication.zero()),
             request: w.request.map(|r| self.id(r)),
             fence: w.fence.iter().map(|r| self.id(*r)).collect(),
             message: w.message.as_ref().map(|m| (self.id(m.identity), m.sender)),

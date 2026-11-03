@@ -15,6 +15,20 @@ impl Countdown {
             residues: 1 << (n % 64),
         }
     }
+    pub fn from_range(range: super::domain::WordRange) -> Self {
+        let mut residues = 0;
+        let count = (range.max() - range.min()) / range.stride();
+        // Modulo 64 the sequence repeats within 64 terms, including large strides.
+        for n in 0..=count.min(63) {
+            let value = range.min() as u128 + n as u128 * range.stride() as u128;
+            residues |= 1 << (value % 64);
+        }
+        Self {
+            lo: range.min(),
+            hi: range.max(),
+            residues,
+        }
+    }
     pub fn contains(self, n: u64) -> bool {
         n >= self.lo && n <= self.hi && self.residues & (1 << (n % 64)) != 0
     }
@@ -69,6 +83,44 @@ impl Countdown {
             18
         }
     }
+    /// Publication is measured in service bytes, not core cycles. Preserve its
+    /// zero boundary without splitting every small byte count into a time state.
+    pub fn split_publication(self) -> Vec<Self> {
+        let mut parts = vec![];
+        if self.contains(0) {
+            parts.push(Self::exact(0));
+        }
+        if self.hi > 0 {
+            let mut positive = Self {
+                lo: self.lo.max(1),
+                ..self
+            };
+            while positive.lo < positive.hi && !positive.contains(positive.lo) {
+                positive.lo += 1;
+            }
+            if positive.contains(positive.lo) {
+                parts.push(positive);
+            }
+        }
+        parts
+    }
+    pub fn join_publication(&mut self, b: Self, widen: bool) -> Result<()> {
+        if self.zero() != b.zero() {
+            return Err(error(
+                "publication join",
+                "zero and positive service work differ",
+                "partition the publication boundary",
+            ));
+        }
+        let lo = self.lo.min(b.lo);
+        self.lo = if widen && lo < self.lo { 1 } else { lo };
+        self.hi = self.hi.max(b.hi);
+        self.residues |= b.residues;
+        while !self.contains(self.lo) && self.lo < self.hi {
+            self.lo += 1;
+        }
+        Ok(())
+    }
     pub fn join(&mut self, b: Self, widen: bool) -> Result<()> {
         if self.shape() != b.shape() {
             return Err(error(
@@ -98,6 +150,37 @@ impl Countdown {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn variable_durations_cover_every_concrete_size_and_residue() {
+        use super::super::domain::WordRange;
+        let mut cases = 0;
+        for lo in [0, 1, 17, 63, 64, u64::MAX - 255] {
+            for width in [0, 1, 7, 63, 127, 255] {
+                for stride in [1, 2, 3, 8, 64, 65, 127] {
+                    let Some(hi) = lo.checked_add(width) else {
+                        continue;
+                    };
+                    let range = WordRange::new(lo, hi, stride).unwrap();
+                    let timer = Countdown::from_range(range);
+                    for offset in 0..=width {
+                        let n = lo + offset;
+                        if range.contains(n) {
+                            assert!(timer.contains(n));
+                            assert!(timer.split().iter().any(|part| part.contains(n)));
+                            assert!(
+                                timer
+                                    .split_publication()
+                                    .iter()
+                                    .any(|part| part.contains(n))
+                            );
+                        }
+                    }
+                    cases += 1;
+                }
+            }
+        }
+        assert_eq!(cases, 252);
+    }
     #[test]
     fn timing_widening_contains_every_concrete_delay() {
         for start in [1, 4, 17, 18, 19, 100, u64::MAX] {

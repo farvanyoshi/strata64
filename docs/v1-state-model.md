@@ -1,8 +1,14 @@
-# Unified verifier state model — revision 2
+# Unified verifier state model — revision 3
 
 This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
 per-context partial `State` and the separate mutable entry/wait proposals.
+
+Revision 3 adds separate possible DMA extents and maximum reservation envelopes,
+complete decoded scalar-parameter capture, and size-dependent publication covering
+every permitted duration. The analysis environment identity changes, so earlier
+facts cannot be reused. The historical [Step 2 gate](../reports/v1-step2-gate.json)
+remains pinned to revision 2.
 
 ## Exact inputs and state
 
