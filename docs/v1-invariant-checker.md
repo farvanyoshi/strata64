@@ -4,6 +4,8 @@ This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
 state-model revision 2/checker revision 1. Revision 2 of the checker validates the
 revision 3 state's captured parameters and possible extents independently.
+It also checks shared writeback calendars and simultaneous leases/accesses in
+the complete reachable deployment state before publishing resource evidence.
 Neither revision confers execution approval or completes the five Step 3 areas.
 
 ## Trust boundary

@@ -320,8 +320,9 @@ fn two_contexts(mode: u64, second_thread: u8, second_core: u8) -> Vec<u8> {
     .canonical()
 }
 #[test]
-fn whole_core_envelopes_preserve_interleave_phase_and_separate_cores() {
-    let source = "{mul 8,0,0}\n{nop.n 0,0,3}\n{halt 0,0,0}\n{movi 9,0,1}\n{halt 0,0,0}";
+fn checked_joint_states_preserve_interleave_phase_and_separate_cores() {
+    let source =
+        "{mul 8,0,0}\n{nop.n 0,0,3}\n{halt 0,0,0}\n{nop.n 0,0,1}\n{movi 9,0,1}\n{halt 0,0,0}";
     let words = assembly::assemble(source, Default::default()).unwrap();
     let mut j = parse_json(MachineProfile::reference().bytes()).unwrap();
     if let Json::Object(m) = &mut j
@@ -339,9 +340,119 @@ fn whole_core_envelopes_preserve_interleave_phase_and_separate_cores() {
     assert!(bad.contains("whole-core writeback"), "{bad}");
     assert!(run(&two_contexts(2, 1, 0)).is_ok());
     assert!(run(&two_contexts(2, 0, 1)).is_ok());
-    // Switch-on-wait currently uses a deliberately stronger universal envelope.
-    // It may reject a safe owner ordering, but cannot approve a conflicting one.
-    assert!(run(&two_contexts(0, 2, 0)).is_err());
+    // The first owner drains before halt releases the core. These writes cannot
+    // collide, even though both contexts individually use the only scalar port.
+    let report = run(&two_contexts(0, 2, 0)).unwrap();
+    assert!(
+        report.core_writeback_envelopes[0][0]
+            .iter()
+            .all(|n| *n <= 1)
+    );
+}
+
+#[test]
+fn independent_reduced_deployment_oracle_checks_actual_write_cycles() {
+    // Concrete two-program scheduler. It shares neither verifier transitions,
+    // resource calendars, effects tables nor instruction latency descriptors.
+    fn oracle(mode: u64, thread: u8, core: u8, nop: u64) -> bool {
+        let cores = [0, core];
+        let threads = [0, thread];
+        let mut pc = [0, 0];
+        let mut ready = [1, 1];
+        let mut stopped = [false; 2];
+        let mut owners = [Some(0), if core == 1 { Some(1) } else { None }];
+        let mut writes = std::collections::BTreeMap::new();
+        for cycle in 1..80u64 {
+            for (c, owner) in owners.iter_mut().enumerate() {
+                let actor = if mode == 2 {
+                    (0..2).find(|id| {
+                        cores[*id] as usize == c
+                            && threads[*id] as u64 == cycle % 4
+                            && !stopped[*id]
+                    })
+                } else {
+                    *owner
+                };
+                let Some(id) = actor else { continue };
+                if ready[id] > cycle {
+                    continue;
+                }
+                let (duration, latency) = match (id, pc[id]) {
+                    (0, 0) => (1, Some(3)),
+                    (0, 1) => (3, None),
+                    (1, 0) => (nop, None),
+                    (1, 1) => (1, Some(1)),
+                    (_, 2) => {
+                        stopped[id] = true;
+                        *owner =
+                            (0..2).find(|other| cores[*other] as usize == c && !stopped[*other]);
+                        continue;
+                    }
+                    _ => unreachable!(),
+                };
+                if let Some(latency) = latency {
+                    *writes.entry((c, cycle + latency)).or_insert(0) += 1;
+                }
+                ready[id] = cycle + duration;
+                pc[id] += 1;
+            }
+        }
+        assert!(stopped.iter().all(|v| *v));
+        writes.values().all(|count| *count <= 1)
+    }
+    let mut j = parse_json(MachineProfile::reference().bytes()).unwrap();
+    if let Json::Object(m) = &mut j
+        && let Json::Object(w) = m.get_mut("writeback_ports").unwrap()
+    {
+        w.insert("scalar".into(), Json::Number(1));
+    }
+    let profile = MachineProfile::parse(&j.canonical()).unwrap();
+    let mut accepted = 0;
+    let mut cases = 0;
+    for mode in [0, 2] {
+        for thread in 1..=3 {
+            for core in 0..=1 {
+                for nop in 1..=4 {
+                    let source = format!(
+                        "{{mul 8,0,0}}\n{{nop.n 0,0,3}}\n{{halt 0,0,0}}\n{{nop.n 0,0,{nop}}}\n{{movi 9,0,1}}\n{{halt 0,0,0}}"
+                    );
+                    let words = assembly::assemble(&source, Default::default()).unwrap();
+                    let deployment = two_contexts(mode, thread, core);
+                    let image = InspectedImage::parse(
+                        &fixture_support::analysis_image(
+                            &words,
+                            b"[]",
+                            Some(&deployment),
+                            &profile,
+                        ),
+                        &profile,
+                    )
+                    .unwrap();
+                    let result = analyze_v1(&image, &profile, &Default::default());
+                    let safe = oracle(mode, thread, core, nop);
+                    assert_eq!(
+                        result.is_ok(),
+                        safe,
+                        "mode={mode} thread={thread} core={core} nop={nop}: {:?}",
+                        result.as_ref().err()
+                    );
+                    if let Err(error) = result {
+                        assert!(
+                            error.to_string().contains("whole-core writeback"),
+                            "{error}"
+                        );
+                    }
+                    cases += 1;
+                    accepted += usize::from(safe);
+                }
+            }
+        }
+    }
+    assert_eq!((cases, accepted), (48, 44));
+    println!(
+        "V1_DEPLOYMENT_ORACLE cases={cases} accepted={accepted} rejected={}",
+        cases - accepted
+    );
 }
 #[test]
 fn native_and_prepared_control_targets_require_quiet_incoming_paths() {

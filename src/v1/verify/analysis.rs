@@ -10,11 +10,7 @@ use super::{
     request::Names,
     state::*,
 };
-use crate::v1::{
-    deployment::{ContextId, Deployment},
-    image::InspectedImage,
-    profile::MachineProfile,
-};
+use crate::v1::{deployment::ContextId, image::InspectedImage, profile::MachineProfile};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct ProjectionKey {
@@ -190,89 +186,6 @@ pub(super) fn infer(
     predecessor.retain(|key, _| live.contains(key));
     Ok(Certificate { facts })
 }
-fn combine(
-    contexts: &[ContextCertificate],
-    p: &MachineProfile,
-    d: &Deployment,
-) -> Result<Vec<[[u16; 4]; 7]>> {
-    let mut peaks = vec![[[0u16; 4]; 7]; p.cores as usize];
-    for c in contexts {
-        for (a, b) in peaks[c.context.core as usize]
-            .iter_mut()
-            .flatten()
-            .zip(c.evidence.peak.iter().flatten())
-        {
-            *a += *b as u16;
-        }
-    }
-    let w = &p.writeback;
-    let budgets = [
-        w.scalar,
-        w.vector,
-        w.predicate_bits,
-        w.branch,
-        w.lc,
-        w.ec,
-        w.rrb,
-    ];
-    for (core, peak) in peaks.iter().enumerate() {
-        for (bank, phases) in peak.iter().enumerate() {
-            if phases.iter().any(|n| *n > budgets[bank] as u16) {
-                return Err(error(
-                    "whole-core writeback",
-                    &format!(
-                        "core {core} bank {bank} possible per-phase occupancy {phases:?} exceeds {}",
-                        budgets[bank]
-                    ),
-                    "reschedule cross-context results or use a profile/deployment with sufficient ports",
-                ));
-            }
-        }
-    }
-    // Universal envelopes intentionally include more interleavings than the owner
-    // scheduler. Passing them is safe for every completion/wakeup/interrupt order.
-    // No result-value or race determinism is asserted.
-    for (n, a) in contexts.iter().enumerate() {
-        for b in &contexts[n + 1..] {
-            for (pc, lease) in &a.evidence.leases {
-                for (other, _, access) in &b.evidence.accesses {
-                    if lease.conflicts(access) {
-                        return Err(error(
-                            "cross-context lease",
-                            &format!(
-                                "{:?} PC {pc} lease can conflict with {:?} PC {other}",
-                                a.context, b.context
-                            ),
-                            "use disjoint ownership or a supported checked handoff",
-                        ));
-                    }
-                }
-                for (other, lease2) in &b.evidence.leases {
-                    if lease.conflicts(lease2) {
-                        return Err(error(
-                            "cross-context lease",
-                            &format!("requests at PC {pc} and {other} can hold conflicting leases"),
-                            "separate the local ownership ranges or prove an explicit transfer protocol",
-                        ));
-                    }
-                }
-            }
-            for (pc, lease) in &b.evidence.leases {
-                for (other, _, access) in &a.evidence.accesses {
-                    if lease.conflicts(access) {
-                        return Err(error(
-                            "cross-context lease",
-                            &format!("request PC {pc} overlaps other-context access PC {other}"),
-                            "separate ownership or add a checked handoff",
-                        ));
-                    }
-                }
-            }
-        }
-    }
-    let _ = d;
-    Ok(peaks)
-}
 pub(crate) fn analyze_model(
     inputs: &AnalysisInputs<'_>,
     options: &VerificationOptions,
@@ -308,7 +221,7 @@ pub(crate) fn analyze_model(
         super::proofs::validate(&checked, c.context, inputs.program(), &env, &mut budget)?;
     }
     super::proofs::coverage(&checked, inputs.proofs())?;
-    let core_peaks = combine(contexts, inputs.profile(), inputs.deployment())?;
+    let core_peaks = checked.core_peaks().to_vec();
     if !inputs.image().handlers().is_empty() || inputs.deployment().mode() & 4 != 0 {
         policies
             .insert("handler authorization and canonical resume contracts require Step 3D".into());

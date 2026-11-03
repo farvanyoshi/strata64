@@ -14,6 +14,7 @@ use crate::v1::deployment::ContextId;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod bootstrap;
 mod include;
+mod resources;
 mod validate;
 pub(crate) const REVISION: u32 = 2;
 /// Only this module constructs this token, after checking the complete graph.
@@ -23,6 +24,7 @@ pub(super) struct CheckedInvariants {
     contexts: Vec<ContextCertificate>,
     entries: Vec<super::entry::EntryFacts>,
     policies: BTreeSet<String>,
+    core_peaks: Vec<[[u16; 4]; 7]>,
 }
 impl CheckedInvariants {
     pub fn contexts(&self) -> &[ContextCertificate] {
@@ -36,6 +38,9 @@ impl CheckedInvariants {
     }
     pub fn policies(&self) -> &BTreeSet<String> {
         &self.policies
+    }
+    pub fn core_peaks(&self) -> &[[[u16; 4]; 7]] {
+        &self.core_peaks
     }
 }
 fn locate(
@@ -126,6 +131,7 @@ pub(super) fn check(
     let mut count = 0;
     let mut evidence: BTreeMap<ContextId, Evidence> = BTreeMap::new();
     let mut projections: BTreeMap<ContextId, BTreeMap<ProjectionKey, BankFacts>> = BTreeMap::new();
+    let mut core_peaks = vec![[[0; 4]; 7]; input.profile().cores() as usize];
     while let Some(key) = queue.pop_front() {
         budget.charge(1)?;
         visited.insert(key.clone());
@@ -140,6 +146,8 @@ pub(super) fn check(
             ancestor = previous;
         }
         path.reverse();
+        resources::state(fact, input, budget, &mut core_peaks)
+            .map_err(|e| locate(e, fact, &path))?;
         let edges = kernel::successors(fact, input, names, budget.working_limit)
             .map_err(|e| locate(e, fact, &path))?;
         budget.charge(edges.len())?;
@@ -190,6 +198,8 @@ pub(super) fn check(
                 queue.push_back(next);
             }
             if let (Some(id), Some(pc)) = (edge.actor, edge.issue_pc) {
+                resources::issue(fact, id, &edge.evidence, budget)
+                    .map_err(|e| locate(e, fact, &path))?;
                 projections.entry(id).or_default().insert(
                     ProjectionKey {
                         pc,
@@ -242,6 +252,7 @@ pub(super) fn check(
         contexts,
         entries,
         policies,
+        core_peaks,
     })
 }
 fn need_certificate_size(

@@ -9,7 +9,7 @@ complete merely because its state is represented or its negative tests reject.
 |---|---|---|
 | A: memory, DMA and cache | Local access envelopes, bounded interval DMA/list/2D geometry, complete captured scalar parameters, separate extent/publication facts, ownership exclusions, consuming waits versus fences, cache reservations/pinning/dirty summaries, fixed commit services | Remote-local grants, complete possible cache outcomes/progress and all-family positive evidence; broader relational endpoint proofs |
 | B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching checks, recovery paths, ACT invalidation and epochs | Broader bounds/dominance proofs, independent ACT/SSB challenges, all invalidation/publication paths and explicit proof limits |
-| C: deployment resources | Unified core-cycle phase, switch owner, shared writeback/service calendars, waits/wakeups and mailboxes | Remove unnecessary universal-envelope rejection using checked joint states; validate ownership/handoff protocols and all allowed cross-core/completion orders |
+| C: deployment resources | Checked joint-state writeback/lease/access obligations, actual core-cycle phase and switch owner, separate service calendars, waits/wakeups and mailboxes | Validate ownership/handoff protocols and complete cross-core/completion/interrupt policies and evidence |
 | D: handlers and resume | Cancel/drain/separate banks, original waits/delays, retry/alternate transitions and repair invalidations | Handler authorization, canonical versioned resume contracts/digests, failing-request/irreversibility descriptors and runtime `validate_resume` |
 | E: asserted proof facts | All four parsed kinds checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every supported form |
 
@@ -46,3 +46,19 @@ their tag/set leases while completing without external work.
 This proof strategy intentionally does not require an external solver. The
 [solver roadmap](external-proof-solver.md) remains future work and an explicit
 external selection still fails without fallback.
+
+## Joint-state resource boundary
+
+The independent checker sums the active and suspended banks' reservations in
+each reachable state, checks their real shared capacity and derives report peaks
+from those same states. It no longer adds unrelated per-thread maxima. Pending
+requests and commit leases must be mutually compatible; every issued access is
+checked against other banks' retained leases. Affine identities are scoped to a
+bank, so an equal numeric symbol in another bank cannot prove disjointness.
+
+A reduced concrete scheduler challenges 48 fixed-interleave/switch-owner cases
+over two cores and multiple explicit nop durations, including startup and idle
+opportunities. It accepts 44 safe cases and rejects four actual shared-port
+collisions. It shares no verifier transitions, resource calendars or latency
+tables. Remote grants, authorization, broad interrupt/completion protocols and
+multi-image deployments remain required before Area C can close.
