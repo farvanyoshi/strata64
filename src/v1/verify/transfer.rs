@@ -1,0 +1,1450 @@
+//! Abstract instruction semantics. Inference and the certificate checker both
+//! invoke this checked relation; the checker does not trust worklist convergence.
+use super::{VerificationResult as Result, domain::WordRange, memory::*, model::*};
+use crate::v1::{
+    Access, Bank, Bundle, Descriptor, Format, Instruction, Opcode,
+    effects::{Binding, Visibility},
+    structure::ProgramStructure,
+};
+use std::collections::{BTreeMap, BTreeSet};
+#[derive(Clone, Debug)]
+pub(crate) struct Edge {
+    pub pc: usize,
+    pub state: State,
+}
+pub(crate) fn step(
+    b: &Bundle,
+    input: &State,
+    program: &ProgramStructure,
+    env: &Environment<'_>,
+) -> Result<(Vec<Edge>, Evidence)> {
+    let mut accumulated = Evidence::default();
+    let quiet_entry = program.control().calls.contains(&b.pc)
+        || program.control().returns.contains(&b.pc)
+        || program.control().indirect.contains(&b.pc);
+    if quiet_entry && !input.quiet() {
+        return Err(error(
+            "quiet entry",
+            "incoming state retains writes, tags, leases or a store epoch",
+            "close resources on every predecessor, including ordinary branches",
+        ));
+    }
+    if (program.control().calls.contains(&b.pc) || program.control().returns.contains(&b.pc))
+        && input.rrb != 0
+    {
+        return Err(error(
+            "native ABI",
+            "native entry has nonzero RRB",
+            "save rotating state and reset RRB before the call/return",
+        ));
+    }
+    let mut guards: BTreeSet<u8> = b.instructions.iter().map(|i| input.p(i.guard)).collect();
+    for i in &b.instructions {
+        if let Descriptor::Predicate(p) = i.descriptor {
+            guards.insert(input.p(p));
+        }
+    }
+    let mut choices = vec![input.clone()];
+    for p in guards {
+        let mut next = vec![];
+        for s in choices {
+            for truth in [false, true] {
+                if s.predicates[p as usize].truth & (if truth { 2 } else { 1 }) != 0 {
+                    let mut v = s.clone();
+                    if refine_guard(&mut v, p, truth) {
+                        next.push(v);
+                    }
+                }
+            }
+        }
+        choices = next;
+    }
+    let mut result = vec![];
+    for mut before in choices {
+        let mut evidence = Evidence::default();
+        establish_bounds(&mut before, program, env)?;
+        let mut after = before.clone();
+        let active: Vec<bool> = b
+            .instructions
+            .iter()
+            .map(|i| before.predicates[before.p(i.guard) as usize].truth == 2)
+            .collect();
+        if b.instructions
+            .iter()
+            .zip(&active)
+            .filter(|(i, a)| **a && matches!(i.opcode, Opcode::Scommit | Opcode::Sabort))
+            .count()
+            > 1
+        {
+            return Err(error(
+                "epoch guards",
+                "commit and abort can both be active",
+                "prove their guards mutually exclusive",
+            ));
+        }
+        let boundary = b.instructions.iter().any(|i| {
+            matches!(
+                i.opcode,
+                Opcode::BrCall
+                    | Opcode::BrRet
+                    | Opcode::Halt
+                    | Opcode::LoopSet
+                    | Opcode::MovRs
+                    | Opcode::ScCfg
+                    | Opcode::Eret
+            )
+        });
+        if boundary && !before.quiet() {
+            return Err(error(
+                "quiet point",
+                "pending writes or open tags/epoch/commit",
+                "insert explicit delays and consuming waits before the boundary",
+            ));
+        }
+        if b.instructions
+            .iter()
+            .any(|i| matches!(i.opcode, Opcode::BrCall | Opcode::BrRet))
+            && before.rrb != 0
+        {
+            return Err(error(
+                "native ABI",
+                "call/return requires RRB=0",
+                "preserve and reset the rotating mapping",
+            ));
+        }
+        let mut writes: BTreeMap<crate::v1::Register, Vec<(&Instruction, Visibility)>> =
+            BTreeMap::new();
+        let mut successful = true;
+        for (slot, i) in b.instructions.iter().enumerate() {
+            let unc = matches!(i.descriptor, Descriptor::Compare(1));
+            if !active[slot] && !unc {
+                continue;
+            }
+            if before.handler && !handler_instruction(i) {
+                return Err(error(
+                    "handler subset",
+                    "instruction is forbidden in a drained handler bank",
+                    "use ordinary local/arithmetic/direct control and explicit repair operations",
+                ));
+            }
+            if before.commit_remaining > 0 && i.opcode.spec().class == 0 {
+                return Err(error(
+                    "commit publication",
+                    "memory instruction before the fixed commit boundary",
+                    "wait until 16 core cycles after scommit",
+                ));
+            }
+            if !before.stores.is_empty() && i.opcode.spec().class == 0 && !epoch_instruction(i) {
+                return Err(error(
+                    "store epoch",
+                    "ordinary/cache/global/DMA command inside a speculative epoch",
+                    "commit or abort the epoch before the command",
+                ));
+            }
+            for access in i.accesses() {
+                match access {
+                    Access::Read(r) => {
+                        // False .unc compares write zeros without consuming their data.
+                        if !active[slot] && r.bank != Bank::Predicate {
+                            continue;
+                        }
+                        let r = r.physical(before.rrb);
+                        if !r.constant() && before.ready.contains_key(&r) {
+                            return Err(error(
+                                "register readiness",
+                                &format!("{r:?} is read before its result is visible"),
+                                "increase the explicit schedule distance; hardware will not stall",
+                            ));
+                        }
+                    }
+                    Access::Write(d) => {
+                        let r = if d.binding == Binding::Physical {
+                            d.register
+                        } else {
+                            d.register.physical(before.rrb)
+                        };
+                        if r.constant() {
+                            continue;
+                        }
+                        if before.ready.contains_key(&r) {
+                            return Err(error(
+                                "write ordering",
+                                &format!("{r:?} still has a pending older write"),
+                                "wait for the prior destination before reusing it",
+                            ));
+                        }
+                        writes.entry(r).or_default().push((i, d.visibility));
+                    }
+                }
+            }
+            if active[slot] {
+                speculation_effects(i, b, &before, &mut after, env, &mut evidence)?;
+                if !memory_effects(i, b, &before, &mut after, env, &mut evidence)? {
+                    successful = false;
+                    break;
+                }
+            }
+        }
+        if !successful {
+            continue;
+        }
+        // A same-bundle cache lease must also exclude raw accesses/new DMA commands.
+        // Evidence includes earlier guard cases; only the current snapshot is used for overlap below.
+        let mut current = vec![];
+        for (slot, i) in b.instructions.iter().enumerate() {
+            if active[slot]
+                && let Some(fs) = footprints(i, &before, env, &mut evidence, b.pc)?
+            {
+                for f in fs {
+                    current.push((i.syllable, f));
+                }
+            }
+        }
+        for (n, (a, f)) in current.iter().enumerate() {
+            for (c, g) in &current[n + 1..] {
+                if a != c && f.conflicts(g) {
+                    env.check(&mut evidence, b.pc, DynamicCheckKind::BundleMemoryOverlap);
+                }
+            }
+        }
+        let new_leases: Vec<_> = after
+            .tags
+            .iter()
+            .chain(&after.dma)
+            .zip(before.tags.iter().chain(&before.dma))
+            .filter(|(_, old)| old.is_none())
+            .filter_map(|(r, _)| r.as_ref())
+            .flat_map(|r| r.leases.iter())
+            .collect();
+        for (n, f) in new_leases.iter().enumerate() {
+            if evidence.accesses.iter().any(|(_, _, g)| f.conflicts(g))
+                || new_leases[n + 1..].iter().any(|g| f.conflicts(g))
+            {
+                return Err(error(
+                    "bundle lease",
+                    "new DMA/cache lease conflicts with another active access or reservation",
+                    "separate the operations or prove disjoint byte footprints",
+                ));
+            }
+        }
+        for (r, group) in &writes {
+            let reduction = r.bank == Bank::Predicate
+                && group.len() > 1
+                && group
+                    .iter()
+                    .all(|(i, _)| matches!(i.descriptor, Descriptor::Compare(2 | 3)))
+                && group
+                    .iter()
+                    .all(|(i, _)| i.descriptor == group[0].0.descriptor && i.rd == group[0].0.rd);
+            if group.len() > 1 && !reduction {
+                return Err(error(
+                    "bundle destinations",
+                    &format!("simultaneously active writes overlap at {r:?}"),
+                    "use proven complementary guards or homogeneous predicate reductions",
+                ));
+            }
+            let mut latencies = BTreeSet::new();
+            for (_, v) in group {
+                let latency = match v {
+                    Visibility::Fixed(n) => *n,
+                    Visibility::WaitCompletion => 1,
+                };
+                if latency == 0 || latency > 16 {
+                    return Err(error(
+                        "latency",
+                        "unsupported result visibility",
+                        "use a profile with a defined bounded fixed pipeline",
+                    ));
+                }
+                after
+                    .ready
+                    .entry(*r)
+                    .and_modify(|n| *n = (*n).max(latency))
+                    .or_insert(latency);
+                if matches!(v, Visibility::Fixed(_)) {
+                    latencies.insert(latency);
+                }
+            }
+            if let Some(bank) = port(r.bank) {
+                for l in latencies {
+                    after.ports[bank][l as usize] = after.ports[bank][l as usize]
+                        .checked_add(1)
+                        .ok_or_else(|| {
+                            error(
+                                "writeback",
+                                "reservation overflow",
+                                "reduce concurrent completions",
+                            )
+                        })?;
+                }
+            }
+            match r.bank {
+                Bank::Scalar => {
+                    let saved = after.act.clone();
+                    after.forget_scalar(r.index);
+                    if group.len() == 1 && group[0].0.opcode == Opcode::LdC {
+                        after.act = saved;
+                    }
+                }
+                Bank::Vector => {}
+                Bank::Predicate => after.forget_predicate(r.index),
+                _ => {}
+            }
+        }
+        let p = &env.profile.writeback;
+        let budgets = [
+            p.scalar,
+            p.vector,
+            p.predicate_bits,
+            p.branch,
+            p.lc,
+            p.ec,
+            p.rrb,
+        ];
+        for (bank, calendar) in after.ports.iter().enumerate() {
+            if calendar.iter().any(|n| *n > budgets[bank]) {
+                return Err(error(
+                    "writeback",
+                    &format!("bank {bank} exceeds its per-cycle budget"),
+                    "reschedule results to different completion cycles",
+                ));
+            }
+        }
+        for (slot, i) in b.instructions.iter().enumerate() {
+            if !active[slot] && !matches!(i.descriptor, Descriptor::Compare(1)) {
+                continue;
+            }
+            value_effects(i, b, &before, &mut after, active[slot], env, &mut evidence)?;
+        }
+        for (r, group) in &writes {
+            let deps: BTreeSet<_> = group
+                .iter()
+                .flat_map(|(i, _)| {
+                    before.predicates[before.p(i.guard) as usize]
+                        .dependencies
+                        .iter()
+                        .copied()
+                })
+                .collect();
+            match r.bank {
+                Bank::Scalar => after.scalar[r.index as usize].dependencies.extend(deps),
+                Bank::Vector => after.vector[r.index as usize].dependencies.extend(deps),
+                Bank::Predicate => after.predicates[r.index as usize].dependencies.extend(deps),
+                Bank::Branch => after.branch[r.index as usize].dependencies.extend(deps),
+                Bank::Lc => after.lc.dependencies.extend(deps),
+                Bank::Ec => after.ec.dependencies.extend(deps),
+                _ => {}
+            }
+        }
+        for (r, group) in &writes {
+            if r.bank == Bank::Predicate && group.len() > 1 {
+                after.forget_predicate(r.index);
+                after.predicates[r.index as usize].truth = 3;
+                for (i, _) in group {
+                    after.predicates[r.index as usize]
+                        .dependencies
+                        .extend(source_summary(i, &before).dependencies);
+                }
+            }
+        }
+        for predicate in &mut after.predicates {
+            if predicate.condition.is_some_and(|c| {
+                writes
+                    .keys()
+                    .any(|r| r.bank == Bank::Scalar && (r.index == c.left || r.index == c.right))
+            }) {
+                predicate.condition = None;
+            }
+        }
+        // ACT insertion is after all destination invalidations and all reads, in slot order.
+        for (slot, i) in b.instructions.iter().enumerate() {
+            if !active[slot] {
+                continue;
+            }
+            if matches!(i.opcode, Opcode::LdA | Opcode::LdSa | Opcode::LdC) && i.rd != 0 {
+                let dst = before.physical(Bank::Scalar, i.rd).index;
+                let fs = footprints(i, &before, env, &mut evidence, b.pc)?.unwrap();
+                let Some(f) = fs.into_iter().next() else {
+                    continue;
+                };
+                if i.opcode != Opcode::LdC
+                    || !before
+                        .act
+                        .iter()
+                        .any(|a| a.destination == dst && a.valid && a.footprint == f)
+                {
+                    after.act.retain(|a| a.destination != dst);
+                    after.act.push(Act {
+                        destination: dst,
+                        footprint: f,
+                        valid: true,
+                    });
+                    while after.act.len() > env.profile.act_entries as usize {
+                        after.act.remove(0);
+                    }
+                }
+                env.check(
+                    &mut evidence,
+                    b.pc,
+                    DynamicCheckKind::ActIdentityAddressWidth,
+                );
+            }
+        }
+        for (slot, i) in b.instructions.iter().enumerate() {
+            if active[slot] && i.rd!=0 && (matches!(i.opcode,Opcode::LdS|Opcode::LdSa) || i.opcode==Opcode::LdA && env.proofs.inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::Speculation{load_pc,..} if *load_pc==b.pc))) {
+                let dst=before.physical(Bank::Scalar,i.rd).index;
+                let footprint=footprints(i,&before,env,&mut evidence,b.pc)?.unwrap().into_iter().next().unwrap_or(Footprint{space:Space::Local(env.context.core),starts:WordRange::constant(0),bytes:0,write:false,affine:None});
+                after.scalar[dst as usize].dependencies.insert(b.pc);
+                after.speculation.insert(b.pc,Speculation{load:b.pc,destination:dst,footprint,checked:false,bounded:false,recovered:false});
+            }
+        }
+        let used: BTreeSet<_> = after
+            .scalar
+            .iter()
+            .chain(&after.vector)
+            .flat_map(|v| v.dependencies.iter().copied())
+            .chain(
+                after
+                    .predicates
+                    .iter()
+                    .flat_map(|p| p.dependencies.iter().copied()),
+            )
+            .collect();
+        after.speculation.retain(|pc, _| used.contains(pc));
+        // A buffered store invalidates at buffering even when an alias load shares its bundle.
+        for (_, f) in &current {
+            if f.write {
+                after.invalidate(f);
+            }
+        }
+        for (bank, calendar) in after.ports.iter().enumerate() {
+            for (distance, count) in calendar.iter().enumerate() {
+                let phase = if env.deployment.mode() & 2 != 0 {
+                    (env.context.thread as usize + distance) % 4
+                } else {
+                    0
+                };
+                evidence.peak[bank][phase] = evidence.peak[bank][phase].max(*count);
+            }
+        }
+        let enabled = *active.last().unwrap();
+        result.extend(successors(
+            enabled,
+            b,
+            &before,
+            after,
+            program,
+            env,
+            &mut evidence,
+        )?);
+        accumulated.merge(evidence);
+    }
+    Ok((result, accumulated))
+}
+fn epoch_instruction(i: &Instruction) -> bool {
+    matches!(
+        i.opcode,
+        Opcode::LdLsd
+            | Opcode::LdLsw
+            | Opcode::LdLsbU
+            | Opcode::LdLsh
+            | Opcode::LdLshU
+            | Opcode::LdLswU
+            | Opcode::LdLsb
+            | Opcode::LdS
+            | Opcode::LdA
+            | Opcode::LdC
+            | Opcode::LdSa
+            | Opcode::StS
+            | Opcode::Scommit
+            | Opcode::Sabort
+            | Opcode::Vld
+            | Opcode::Vgather
+    )
+}
+pub(crate) fn handler_instruction(i: &Instruction) -> bool {
+    if matches!(
+        i.opcode,
+        Opcode::Bprep
+            | Opcode::BrReg
+            | Opcode::LcGet
+            | Opcode::LcSet
+            | Opcode::LoopSet
+            | Opcode::BrCloop
+            | Opcode::BrCtop
+            | Opcode::Trap
+    ) {
+        return false;
+    }
+    if i.opcode.spec().class != 0 {
+        return true;
+    }
+    matches!(
+        i.opcode,
+        Opcode::LdLsd
+            | Opcode::LdLsw
+            | Opcode::LdLsbU
+            | Opcode::LdLsh
+            | Opcode::LdLshU
+            | Opcode::LdLswU
+            | Opcode::LdLsb
+            | Opcode::StLsd
+            | Opcode::StLsw
+            | Opcode::StLsb
+            | Opcode::StLsh
+            | Opcode::Vld
+            | Opcode::Vst
+            | Opcode::Vgather
+            | Opcode::TagCancel
+    )
+}
+fn truth_compare(op: Opcode, a: WordRange, b: WordRange) -> u8 {
+    use Opcode::*;
+    let (yes, no) = match op {
+        CmpEq => (
+            a.singleton().is_some() && a == b,
+            a.max() < b.min() || b.max() < a.min(),
+        ),
+        CmpNe => (
+            a.max() < b.min() || b.max() < a.min(),
+            a.singleton().is_some() && a == b,
+        ),
+        CmpLtu => (a.max() < b.min(), a.min() >= b.max()),
+        CmpLeu => (a.max() <= b.min(), a.min() > b.max()),
+        CmpGtu => (a.min() > b.max(), a.max() <= b.min()),
+        CmpGeu => (a.min() >= b.max(), a.max() < b.min()),
+        CmpLt | CmpLe | CmpGt | CmpGe => {
+            if let (Some((a, z)), Some((b, y))) = (a.signed(), b.signed()) {
+                match op {
+                    CmpLt => (z < b, a >= y),
+                    CmpLe => (z <= b, a > y),
+                    CmpGt => (a > y, z <= b),
+                    _ => (a >= y, z < b),
+                }
+            } else {
+                (false, false)
+            }
+        }
+        _ => (false, false),
+    };
+    if yes {
+        2
+    } else if no {
+        1
+    } else {
+        3
+    }
+}
+fn negate(op: Opcode) -> Opcode {
+    use Opcode::*;
+    match op {
+        CmpEq => CmpNe,
+        CmpNe => CmpEq,
+        CmpLtu => CmpGeu,
+        CmpGeu => CmpLtu,
+        CmpLeu => CmpGtu,
+        CmpGtu => CmpLeu,
+        CmpLt => CmpGe,
+        CmpGe => CmpLt,
+        CmpLe => CmpGt,
+        CmpGt => CmpLe,
+        _ => op,
+    }
+}
+fn refine_guard(s: &mut State, p: u8, truth: bool) -> bool {
+    let mut condition = s.predicates[p as usize].condition;
+    if !truth {
+        let complement = s.exhaustive.iter().any(|(a, b)| *a == p || *b == p);
+        if !complement {
+            condition = None;
+        }
+        if let Some(c) = &mut condition {
+            c.positive = !c.positive;
+        }
+    }
+    s.predicates[p as usize].truth = if truth { 2 } else { 1 };
+    for (a, b) in s.exclusive.clone() {
+        if truth && a == p {
+            s.predicates[b as usize].truth &= 1
+        }
+        if truth && b == p {
+            s.predicates[a as usize].truth &= 1
+        }
+    }
+    for (a, b) in s.exhaustive.clone() {
+        if !truth && a == p {
+            s.predicates[b as usize].truth &= 2
+        }
+        if !truth && b == p {
+            s.predicates[a as usize].truth &= 2
+        }
+    }
+    if s.predicates.iter().any(|p| p.truth == 0) {
+        return false;
+    }
+    if let Some(c) = condition {
+        let a = s.scalar[c.left as usize].range;
+        let b = s.scalar[c.right as usize].range;
+        let op = if c.positive {
+            c.opcode
+        } else {
+            negate(c.opcode)
+        };
+        if truth_compare(op, a, b) == 1 {
+            return false;
+        }
+        use Opcode::*;
+        let (left, right) = match op {
+            CmpLtu => {
+                if b.max() == 0 || a.min() == u64::MAX {
+                    return false;
+                }
+                (
+                    a.intersect(0, b.max() - 1),
+                    b.intersect(a.min() + 1, u64::MAX),
+                )
+            }
+            CmpLeu => (a.intersect(0, b.max()), b.intersect(a.min(), u64::MAX)),
+            CmpGtu => {
+                if a.max() == 0 || b.min() == u64::MAX {
+                    return false;
+                }
+                (
+                    a.intersect(b.min() + 1, u64::MAX),
+                    b.intersect(0, a.max() - 1),
+                )
+            }
+            CmpGeu => (a.intersect(b.min(), u64::MAX), b.intersect(0, a.max())),
+            CmpEq => (a.intersect(b.min(), b.max()), b.intersect(a.min(), a.max())),
+            _ => (Some(a), Some(b)),
+        };
+        let (Some(a), Some(b)) = (left, right) else {
+            return false;
+        };
+        s.scalar[c.left as usize].range = a;
+        s.scalar[c.right as usize].range = b;
+        s.scalar[c.left as usize].poison = false;
+        s.scalar[c.right as usize].poison = false;
+    }
+    true
+}
+fn source_summary(i: &Instruction, before: &State) -> Value {
+    let mut result = Value::unknown();
+    for a in i.accesses() {
+        if let Access::Read(r) = a {
+            let r = r.physical(before.rrb);
+            let source = match r.bank {
+                Bank::Scalar => Some(&before.scalar[r.index as usize]),
+                Bank::Vector => Some(&before.vector[r.index as usize]),
+                Bank::Predicate => {
+                    result
+                        .dependencies
+                        .extend(&before.predicates[r.index as usize].dependencies);
+                    None
+                }
+                _ => None,
+            };
+            if let Some(v) = source {
+                result.poison |= v.poison;
+                result.dependencies.extend(&v.dependencies);
+            }
+        }
+    }
+    result
+}
+fn scalar_result(i: &Instruction, b: &State, _end: usize, env: &Environment<'_>) -> Value {
+    use Opcode::*;
+    let a = b.r(i.ra);
+    let c = b.r(i.rb);
+    let imm = WordRange::constant(i.immediate().unwrap_or(0) as u64);
+    let mut v = source_summary(i, b);
+    v.range = match i.opcode {
+        Movi => imm,
+        Mov => a.range,
+        Addi => {
+            if i.immediate().unwrap() < 0 {
+                a.range
+                    .wrapping_sub(WordRange::constant(i.immediate().unwrap().unsigned_abs()))
+            } else {
+                a.range.wrapping_add(imm)
+            }
+        }
+        Add => a.range.wrapping_add(c.range),
+        Sub => a.range.wrapping_sub(c.range),
+        Mul => a.range.wrapping_mul(c.range),
+        And => a.range.bit_and(c.range),
+        Or | Xor | Andn | Shl | Shr | Sra | Shli | Shri | Srai | Roti | Rot => {
+            if let Some(x) = a.range.singleton() {
+                let y = if matches!(i.opcode, Shli | Shri | Srai | Roti) {
+                    imm.singleton()
+                } else {
+                    c.range.singleton()
+                };
+                if let Some(y) = y {
+                    WordRange::constant(match i.opcode {
+                        Or => x | y,
+                        Xor => x ^ y,
+                        Andn => x & !y,
+                        Shl | Shli => x.wrapping_shl((y & 63) as u32),
+                        Shr | Shri => x >> (y & 63),
+                        Sra | Srai => ((x as i64) >> (y & 63)) as u64,
+                        _ => x.rotate_right((y & 63) as u32),
+                    })
+                } else {
+                    WordRange::TOP
+                }
+            } else if matches!(i.opcode, Shr | Shri) {
+                if let Some(y) = if i.opcode == Shri {
+                    imm.singleton()
+                } else {
+                    c.range.singleton()
+                } {
+                    WordRange::new(a.range.min() >> (y & 63), a.range.max() >> (y & 63), 1).unwrap()
+                } else {
+                    WordRange::TOP
+                }
+            } else {
+                WordRange::TOP
+            }
+        }
+        Popc | Clz | Ctz => WordRange::new(0, 64, 1).unwrap(),
+        Minu => WordRange::new(
+            a.range.min().min(c.range.min()),
+            a.range.max().min(c.range.max()),
+            1,
+        )
+        .unwrap(),
+        Maxu => WordRange::new(
+            a.range.min().max(c.range.min()),
+            a.range.max().max(c.range.max()),
+            1,
+        )
+        .unwrap(),
+        Bget => b.branch[i.ra as usize].range,
+        LcGet => b.lc.range,
+        MovSr => match i.ra {
+            1 => WordRange::constant(env.deployment.mode() as u64),
+            2 => b.lc.range,
+            3 => b.ec.range,
+            4 => WordRange::constant(b.rrb as u64),
+            6 => WordRange::constant(env.context.core as u64),
+            7 => WordRange::constant(env.context.thread as u64),
+            8..=15 => b.branch[(i.ra - 8) as usize].range,
+            23 => WordRange::constant(b.supervisor as u64),
+            24..=27 => WordRange::constant(env.deployment.waits()[(i.ra - 24) as usize]),
+            30 => WordRange::constant(u64::from_le_bytes(
+                env.profile.hash()[..8].try_into().unwrap(),
+            )),
+            _ => WordRange::TOP,
+        },
+        VarintLen | VarintElen => WordRange::new(1, 10, 1).unwrap(),
+        Vfindb | Vmatchlen => WordRange::new(0, 32, 1).unwrap(),
+        LdLsbU => WordRange::new(0, 255, 1).unwrap(),
+        LdLshU => WordRange::new(0, 65535, 1).unwrap(),
+        LdLswU => WordRange::new(0, u32::MAX as u64, 1).unwrap(),
+        _ => WordRange::TOP,
+    };
+    match i.opcode {
+        Movi => {
+            v.poison = false;
+            v.dependencies.clear();
+        }
+        Mov => return a.clone(),
+        Add | Sub | Addi => {
+            let k = if i.opcode == Addi {
+                imm.singleton()
+            } else {
+                c.range.singleton()
+            };
+            if let (Some(x), Some(k)) = (a.affine, k) {
+                let offset = if i.opcode == Sub {
+                    x.offset - k as i128
+                } else {
+                    x.offset
+                        + if i.opcode == Addi {
+                            i.immediate().unwrap() as i128
+                        } else {
+                            k as i128
+                        }
+                };
+                let nowrap = if i.opcode == Sub {
+                    a.range.min() >= k
+                } else if i.opcode == Addi && i.immediate().unwrap() < 0 {
+                    a.range.min() >= i.immediate().unwrap().unsigned_abs()
+                } else {
+                    a.range.max().checked_add(k).is_some()
+                };
+                if nowrap {
+                    v.affine = Some(Affine { offset, ..x });
+                }
+            }
+        }
+        Bget => {
+            v.poison = false;
+            v.dependencies = b.branch[i.ra as usize].dependencies.clone();
+        }
+        LcGet => {
+            v.poison = false;
+            v.dependencies = b.lc.dependencies.clone();
+        }
+        MovSr => {
+            v.poison = false;
+            v.dependencies = match i.ra {
+                2 => b.lc.dependencies.clone(),
+                3 => b.ec.dependencies.clone(),
+                8..=15 => b.branch[(i.ra - 8) as usize].dependencies.clone(),
+                _ => BTreeSet::new(),
+            };
+        }
+        LdS | LdSa => {
+            v.poison = true;
+        }
+        LdLsd | LdLsw | LdLsbU | LdLsh | LdLshU | LdLswU | LdLsb | LdA | LdgWait | MboxRecv => {
+            v.poison = false
+        }
+        ScLdw | ScLdd => {
+            let old = &b.scalar[b.physical(Bank::Scalar, i.rd).index as usize];
+            v = v.join(old, false);
+        }
+        LdC => {
+            let old = &b.scalar[b.physical(Bank::Scalar, i.rd).index as usize];
+            v = v.join(old, false);
+        }
+        Sel => {
+            if let Descriptor::Predicate(p) = i.descriptor {
+                let p = b.p(p);
+                v = if b.predicates[p as usize].truth == 2 {
+                    a.clone()
+                } else {
+                    c.clone()
+                };
+                v.dependencies
+                    .extend(&b.predicates[p as usize].dependencies);
+            }
+        }
+        _ => {}
+    }
+
+    if v.poison && !matches!(i.opcode, Mov | Sel) {
+        v.range = v.range.join(WordRange::constant(0));
+    }
+    v
+}
+fn value_effects(
+    i: &Instruction,
+    b: &Bundle,
+    before: &State,
+    after: &mut State,
+    active: bool,
+    env: &Environment<'_>,
+    e: &mut Evidence,
+) -> Result<()> {
+    use Opcode::*;
+    if matches!(i.opcode, MovSr | MovRs) {
+        special(i, before, after, env)?;
+    }
+    if matches!(i.opcode.spec().format, Format::Cmp | Format::Tbit) {
+        return compare(i, b, before, after, active);
+    }
+    if matches!(i.opcode.spec().format, Format::Plogic) {
+        let a = &before.predicates[before.p(i.ra) as usize];
+        let b = &before.predicates[before.p(i.rb) as usize];
+        let truth = match i.opcode {
+            Pnot => ((a.truth & 1) << 1) | ((a.truth & 2) >> 1),
+            Pand => {
+                let mut t = 0;
+                for x in [false, true] {
+                    for y in [false, true] {
+                        if a.truth & (if x { 2 } else { 1 }) != 0
+                            && b.truth & (if y { 2 } else { 1 }) != 0
+                        {
+                            t |= if x && y { 2 } else { 1 }
+                        }
+                    }
+                }
+                t
+            }
+            _ => {
+                let mut t = 0;
+                for x in [false, true] {
+                    for y in [false, true] {
+                        if a.truth & (if x { 2 } else { 1 }) != 0
+                            && b.truth & (if y { 2 } else { 1 }) != 0
+                        {
+                            t |= if x || y { 2 } else { 1 }
+                        }
+                    }
+                }
+                t
+            }
+        };
+        let p = before.p(i.rd) as usize;
+        after.predicates[p].truth = truth;
+        after.predicates[p].dependencies = a.dependencies.union(&b.dependencies).copied().collect();
+        return Ok(());
+    }
+    let mut scalar = scalar_result(i, before, b.end, env);
+    if matches!(i.opcode, LdS | LdSa) {
+        scalar.dependencies.insert(b.pc);
+    }
+    if i.opcode == ChkS || i.opcode == ChkA {
+        return Ok(());
+    }
+    for a in i.accesses() {
+        if let Access::Write(d) = a {
+            let r = if d.binding == Binding::Physical {
+                d.register
+            } else {
+                d.register.physical(before.rrb)
+            };
+            if r.constant() {
+                continue;
+            }
+            match r.bank {
+                Bank::Scalar => {
+                    let v = if let Descriptor::Memory(m) = i.descriptor
+                        && m.post.is_some()
+                        && r == before.physical(Bank::Scalar, i.ra)
+                    {
+                        let mut v = before.r(i.ra).clone();
+                        v.range = v
+                            .range
+                            .wrapping_add(WordRange::constant(m.post.unwrap() as u64));
+                        v.affine = None;
+                        v.poison = false;
+                        v
+                    } else {
+                        scalar.clone()
+                    };
+                    after.scalar[r.index as usize] = v;
+                    if after.scalar[r.index as usize].affine.is_none()
+                        && after.scalar[r.index as usize].range.singleton().is_none()
+                    {
+                        after.scalar[r.index as usize].affine = after.fresh().affine;
+                    }
+                }
+                Bank::Vector => {
+                    let mut v = source_summary(i, before);
+                    if matches!(i.opcode, Vld | Vgather) {
+                        v.poison = false;
+                    }
+                    if i.opcode == Vbcast {
+                        v = before.r(i.ra).clone();
+                        v.affine = None;
+                        v.range = WordRange::TOP;
+                    }
+                    after.vector[r.index as usize] = v;
+                }
+                Bank::Branch => {
+                    let value =
+                        match i.opcode {
+                            Bprep => Value::constant(i.target(b.end).map_err(|x| {
+                                error("target", &x, "fix the preparation relocation")
+                            })? as u64),
+                            BrCall => Value::constant(b.end as u64),
+                            _ => before.r(i.ra).clone(),
+                        };
+                    after.branch[r.index as usize] = Value {
+                        poison: false,
+                        ..value
+                    };
+                    after.preparations[r.index as usize] = if i.opcode == Bprep {
+                        Some(Preparation {
+                            targets: BTreeSet::from([i.target(b.end).unwrap()]),
+                            age: 0,
+                        })
+                    } else {
+                        None
+                    };
+                }
+                Bank::Lc if matches!(i.opcode, LcSet | LoopSet) => {
+                    after.lc = Value {
+                        poison: false,
+                        ..before.r(i.ra).clone()
+                    }
+                }
+                Bank::Ec if i.opcode == LoopSet => {
+                    if let Descriptor::Loop { epilogue } = i.descriptor {
+                        after.ec = Value::constant(epilogue as u64)
+                    }
+                }
+                Bank::Rrb if i.opcode == LoopSet => after.rrb = 0,
+                Bank::Predicate if i.opcode == LoopSet => {
+                    after.predicates[r.index as usize].truth = if r.index == 8 { 2 } else { 1 }
+                }
+                Bank::Predicate if matches!(i.opcode, ScLdw | ScLdd | ScStw | ScStd) => {
+                    after.predicates[r.index as usize].truth = 3
+                }
+                _ => {}
+            }
+        }
+    }
+    if matches!(i.opcode, Bset | LcSet | MovRs) || i.opcode.spec().class == 0 {
+        env.check(e, b.pc, DynamicCheckKind::OperandPoison);
+    }
+    Ok(())
+}
+fn compare(
+    i: &Instruction,
+    b: &Bundle,
+    before: &State,
+    after: &mut State,
+    active: bool,
+) -> Result<()> {
+    let mode = if let Descriptor::Compare(m) = i.descriptor {
+        m
+    } else {
+        0
+    };
+    let a = before.r(i.ra);
+    let c = before.r(i.rb);
+    let p = before.p(i.rd);
+    let q = before.p(i.rd + 1);
+    let t = if !active {
+        1
+    } else if i.opcode == Opcode::Tbit {
+        a.range
+            .singleton()
+            .map(|n| if n & (1 << i.rb) != 0 { 2 } else { 1 })
+            .unwrap_or(3)
+    } else {
+        truth_compare(i.opcode, a.range, c.range)
+    };
+    let poisoned = active && (a.poison || i.opcode != Opcode::Tbit && c.poison);
+    let mut pair_truth = [t, ((t & 1) << 1) | ((t & 2) >> 1)];
+    if !active {
+        pair_truth = [1, 1]
+    }
+    if poisoned {
+        pair_truth[0] |= 1;
+        pair_truth[1] |= 1;
+    }
+    for (dst, t) in [p, q].into_iter().zip(pair_truth) {
+        let old = before.predicates[dst as usize].truth;
+        let combined = if mode == 2 {
+            let mut r = 0;
+            for a in [false, true] {
+                for b in [false, true] {
+                    if old & (if a { 2 } else { 1 }) != 0 && t & (if b { 2 } else { 1 }) != 0 {
+                        r |= if a && b { 2 } else { 1 }
+                    }
+                }
+            }
+            r
+        } else if mode == 3 {
+            let mut r = 0;
+            for a in [false, true] {
+                for b in [false, true] {
+                    if old & (if a { 2 } else { 1 }) != 0 && t & (if b { 2 } else { 1 }) != 0 {
+                        r |= if a || b { 2 } else { 1 }
+                    }
+                }
+            }
+            r
+        } else {
+            t
+        };
+        after.predicates[dst as usize].truth = if poisoned { combined | 1 } else { combined };
+        after.predicates[dst as usize].dependencies =
+            a.dependencies.union(&c.dependencies).copied().collect();
+        if mode < 2 && active && i.opcode != Opcode::Tbit {
+            after.predicates[dst as usize].condition = Some(Condition {
+                opcode: i.opcode,
+                left: before.physical(Bank::Scalar, i.ra).index,
+                right: before.physical(Bank::Scalar, i.rb).index,
+                positive: dst == p,
+                pc: b.pc,
+            });
+        }
+    }
+    if mode < 2 || mode == 2 && before.exclusive.contains(&pair(p, q)) {
+        after.exclusive.insert(pair(p, q));
+    }
+    if mode < 2 && active && !poisoned {
+        after.exhaustive.insert(pair(p, q));
+    }
+    Ok(())
+}
+fn special(
+    i: &Instruction,
+    before: &State,
+    after: &mut State,
+    env: &Environment<'_>,
+) -> Result<()> {
+    if i.opcode == Opcode::MovSr {
+        if i.ra >= 16 && !matches!(i.ra, 23 | 30 | 31) && !before.supervisor {
+            return Err(error(
+                "privilege",
+                "user reads a supervisor special register",
+                "move the operation to a verified supervisor region",
+            ));
+        }
+        return Ok(());
+    }
+    if !before.supervisor && !matches!(i.rd,2..=4|8..=15) {
+        return Err(error(
+            "privilege",
+            "user writes a privileged special register",
+            "use a verified supervisor service",
+        ));
+    }
+    let value = before.r(i.ra).range.singleton();
+    match i.rd {
+        2 => {
+            after.lc = Value {
+                poison: false,
+                ..before.r(i.ra).clone()
+            }
+        }
+        3 => {
+            after.ec = Value {
+                poison: false,
+                ..before.r(i.ra).clone()
+            }
+        }
+        4 => {
+            let n = value.filter(|n| *n < 64).ok_or_else(|| {
+                error(
+                    "rotation mapping",
+                    "RRB write is not proven in 0..63",
+                    "mask/prove the mapping before the quiet write",
+                )
+            })?;
+            after.rrb = n as u8;
+        }
+        8..=15 => {}
+        23 => {
+            let n = value.filter(|n| *n <= 1).ok_or_else(|| {
+                error(
+                    "privilege transition",
+                    "PRIV value is not 0 or 1",
+                    "establish the target privilege and verified next region",
+                )
+            })?;
+            after.supervisor = n == 1;
+        }
+        _ => {
+            return Err(error(
+                "supervisor state",
+                "special-register update requires a checked deployment/repair transition",
+                "use the host contract; MODE, trap windows and wait configuration are not ordinary scalar writes",
+            ));
+        }
+    }
+    let _ = env;
+    Ok(())
+}
+fn speculation_effects(
+    i: &Instruction,
+    b: &Bundle,
+    before: &State,
+    _after: &mut State,
+    env: &Environment<'_>,
+    e: &mut Evidence,
+) -> Result<()> {
+    let dependency = source_summary(i, before).dependencies;
+    let dependent_memory = i.opcode.spec().class == 0
+        && !matches!(
+            i.opcode,
+            Opcode::Scommit | Opcode::Sabort | Opcode::LdgWait | Opcode::DmaWait | Opcode::Fence
+        );
+    if dependent_memory
+        && dependency.iter().any(|d| {
+            before
+                .speculation
+                .get(d)
+                .is_none_or(|s| !s.checked || !s.bounded)
+        })
+    {
+        return Err(error(
+            "speculative dependency",
+            "dependent memory operation precedes its checked bounds/recovery condition",
+            "check poison/alias and prove the controlling bounds before dependent access",
+        ));
+    }
+    let control_deps = match i.opcode {
+        Opcode::BrRet => before.branch[0].dependencies.clone(),
+        Opcode::BrReg => before.branch[i.rd as usize].dependencies.clone(),
+        Opcode::BrCloop | Opcode::BrCtop => before
+            .lc
+            .dependencies
+            .union(&before.ec.dependencies)
+            .copied()
+            .collect(),
+        _ => BTreeSet::new(),
+    };
+    if control_deps.iter().any(|d| {
+        before
+            .speculation
+            .get(d)
+            .is_none_or(|s| !s.checked || !s.bounded)
+    }) {
+        return Err(error(
+            "speculative control",
+            "counter/branch alias retains an unvalidated dependency",
+            "validate bounds and the matching check before the transfer",
+        ));
+    }
+    let observable = i.opcode.spec().name.starts_with("st.")
+        || matches!(
+            i.opcode,
+            Opcode::Vst
+                | Opcode::Scommit
+                | Opcode::Stg
+                | Opcode::AmoAdd
+                | Opcode::AmoCas
+                | Opcode::AmoSwap
+                | Opcode::MboxSend
+                | Opcode::DmaPut
+                | Opcode::DmaCopy
+                | Opcode::DmaScatter
+                | Opcode::ScFill
+                | Opcode::ScFlush
+                | Opcode::ScStw
+                | Opcode::ScStd
+        );
+    if observable
+        && before
+            .speculation
+            .values()
+            .any(|s| !s.recovered && (!s.checked || !s.bounded))
+    {
+        return Err(error(
+            "speculation publication",
+            "observable effect precedes a controlling check",
+            "move the effect after the checked bounds path or use the recovery path",
+        ));
+    }
+    if matches!(
+        i.opcode,
+        Opcode::Br | Opcode::BrReg | Opcode::BrCall | Opcode::BrRet
+    ) && before.predicates[before.p(i.guard) as usize]
+        .dependencies
+        .iter()
+        .any(|d| {
+            before
+                .speculation
+                .get(d)
+                .is_none_or(|s| !s.checked || !s.bounded)
+        })
+    {
+        return Err(error(
+            "speculative control",
+            "poison/dependency-derived control precedes validation",
+            "validate the region before using a dependent predicate",
+        ));
+    }
+    let _ = (b, env, e);
+    Ok(())
+}
+fn successors(
+    active: bool,
+    b: &Bundle,
+    before: &State,
+    mut after: State,
+    program: &ProgramStructure,
+    env: &Environment<'_>,
+    e: &mut Evidence,
+) -> Result<Vec<Edge>> {
+    use Opcode::*;
+    let last = b.instructions.last().unwrap();
+    let mut raw: Vec<(usize, State, Vec<u64>)> = vec![];
+    let direct = || {
+        last.target(b.end)
+            .map_err(|s| error("control target", &s, "fix the relocated target"))
+    };
+    match last.opcode {
+        Halt | Trap => {}
+        Eret => {
+            return Err(error(
+                "resume contract",
+                "eret needs a checked suspended-state contract",
+                "verify handler entry and every retry/alternate target first",
+            ));
+        }
+        Br if active => raw.push((direct()?, after, vec![3])),
+        BrReg if active => {
+            let prep = before.preparations[last.rd as usize]
+                .as_ref()
+                .ok_or_else(|| {
+                    error(
+                        "preparation provenance",
+                        "register branch has no current preparation token",
+                        "dominate it with bprep and do not overwrite that branch register",
+                    )
+                })?;
+            for target in &prep.targets {
+                if !program.control().indirect.contains(target) {
+                    return Err(error(
+                        "indirect target",
+                        "preparation target is absent from derived metadata",
+                        "rebuild final-byte control metadata",
+                    ));
+                }
+                raw.push((*target, after.clone(), vec![1, 3]));
+            }
+        }
+        BrCall => raw.push((direct()?, after, vec![1, 3])),
+        BrRet => {
+            env.check(e, b.pc, DynamicCheckKind::ReturnMembership);
+            for target in &program.control().returns {
+                raw.push((*target, after.clone(), vec![1, 3]));
+            }
+        }
+        ChkS | ChkA if active => {
+            let dst = before.physical(Bank::Scalar, last.rd).index;
+            let value = &before.scalar[dst as usize];
+            let may_fail = value.poison
+                || last.opcode == ChkA
+                    && !before.act.iter().any(|a| a.destination == dst && a.valid);
+            if may_fail {
+                let mut failure = after.clone();
+                for d in &value.dependencies {
+                    if let Some(s) = failure.speculation.get_mut(d) {
+                        s.recovered = true;
+                    }
+                }
+                raw.push((direct()?, failure, vec![3]));
+            }
+            after.scalar[dst as usize].poison = false;
+            for d in &value.dependencies {
+                if let Some(s)=after.speculation.get_mut(d) && env.proofs.inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::Speculation{load_pc,check_pc,..} if load_pc==d&&*check_pc==b.pc)) {s.checked=true;}
+            }
+            raw.push((b.end, after, vec![1]));
+        }
+        BrCloop | BrCtop => {
+            if let Some(nonzero) = before.lc.range.intersect(1, u64::MAX) {
+                let mut taken = after.clone();
+                taken.lc.range = nonzero.wrapping_sub(WordRange::constant(1));
+                if last.opcode == BrCtop {
+                    rotate(&mut taken, before, true)
+                }
+                raw.push((direct()?, taken, vec![1]));
+            }
+            if before.lc.range.contains(0) {
+                if last.opcode == BrCtop
+                    && let Some(ep) = before.ec.range.intersect(2, u64::MAX)
+                {
+                    let mut taken = after.clone();
+                    taken.lc = Value::constant(0);
+                    taken.ec.range = ep.wrapping_sub(WordRange::constant(1));
+                    rotate(&mut taken, before, false);
+                    raw.push((direct()?, taken, vec![1]));
+                }
+                if last.opcode == BrCloop || before.ec.range.min() <= 1 {
+                    after.lc = Value::constant(0);
+                    if last.opcode == BrCtop {
+                        after.ec.range = before.ec.range.intersect(0, 1).unwrap();
+                    }
+                    raw.push((b.end, after, vec![1]));
+                }
+            }
+        }
+        NopN if active => raw.push((b.end, after, vec![last.immediate().unwrap().max(1) as u64])),
+        LdgWait | DmaWait | MboxRecv | Fence => {
+            let class = match last.opcode {
+                LdgWait => 0,
+                DmaWait => 1,
+                MboxRecv => 2,
+                _ => 3,
+            };
+            // F completion may occur at every offset. After the fixed horizon all calendars
+            // are saturated; enumerating further delays cannot create another conflict.
+            let costs = if env.deployment.mode() & 1 != 0 {
+                vec![env.deployment.waits()[class]]
+            } else {
+                (1..=17).collect()
+            };
+            raw.push((b.end, after, costs));
+        }
+        _ => raw.push((b.end, after, vec![1])),
+    }
+    let period = if env.deployment.mode() & 2 != 0 { 4 } else { 1 };
+    let mut out = vec![];
+    for (pc, s, costs) in raw {
+        for cost in costs {
+            let cost = ((cost as u128).div_ceil(period as u128) * period as u128)
+                .min(u64::MAX as u128) as u64;
+            let mut s = s.clone();
+            s.age(cost);
+            s.normalize();
+            out.push(Edge { pc, state: s });
+        }
+    }
+    Ok(out)
+}
+fn rotate(s: &mut State, before: &State, inject: bool) {
+    s.rrb = before.rrb.wrapping_sub(1) & 63;
+    let p = before.p(15);
+    s.forget_predicate(p);
+    s.predicates[p as usize].truth = if inject { 2 } else { 1 };
+}
+
+fn establish_bounds(s: &mut State, p: &ProgramStructure, env: &Environment<'_>) -> Result<()> {
+    use crate::v1::deployment::ProofInput;
+    for proof in env.proofs.inputs() {
+        let ProofInput::Speculation {
+            load_pc, bounds_pc, ..
+        } = *proof
+        else {
+            continue;
+        };
+        let Some(spec) = s.speculation.get(&load_pc).cloned() else {
+            continue;
+        };
+        let Some(load) = p.bundles()[&load_pc]
+            .instructions
+            .iter()
+            .find(|i| matches!(i.opcode, Opcode::LdS | Opcode::LdSa | Opcode::LdA))
+        else {
+            continue;
+        };
+        let reg = s.physical(Bank::Scalar, load.ra).index;
+        let controlled = s.predicates.iter().any(|pred| {
+            pred.truth == 2
+                && pred.condition.is_some_and(|c| {
+                    if c.pc != bounds_pc {
+                        return false;
+                    }
+                    use Opcode::*;
+                    let upper = if c.left == reg {
+                        (c.positive && matches!(c.opcode, CmpLtu | CmpLeu))
+                            || (!c.positive && matches!(c.opcode, CmpGtu | CmpGeu))
+                    } else if c.right == reg {
+                        (c.positive && matches!(c.opcode, CmpGtu | CmpGeu))
+                            || (!c.positive && matches!(c.opcode, CmpLtu | CmpLeu))
+                    } else {
+                        false
+                    };
+                    let limit = if c.left == reg {
+                        s.scalar[c.right as usize].range.min()
+                    } else {
+                        s.scalar[c.left as usize].range.min()
+                    };
+                    upper && s.r(load.ra).range.max() as u128 + 8 <= limit as u128
+                })
+        });
+        if !controlled {
+            continue;
+        }
+        let Descriptor::Memory(m) = load.descriptor else {
+            continue;
+        };
+        let source = s.r(load.ra);
+        let low = source.range.min() as i128 + m.offset as i128;
+        let end = source.range.max() as i128 + m.offset as i128 + 8;
+        let same = match (source.affine, spec.footprint.affine) {
+            (Some(a), Some(b)) => a.symbol == b.symbol && a.offset + m.offset as i128 == b.offset,
+            _ => source.range.singleton().is_some_and(|a| {
+                a as i128 + m.offset as i128 == spec.footprint.starts.min() as i128
+                    && spec.footprint.starts.singleton().is_some()
+            }),
+        };
+        if low >= 0 && end <= env.profile.local_bytes as i128 && same {
+            let f = env.local(source, m.offset, 8, false).unwrap();
+            env.owned(&f, s, true)?;
+            s.speculation.get_mut(&load_pc).unwrap().bounded = true;
+        }
+    }
+    Ok(())
+}

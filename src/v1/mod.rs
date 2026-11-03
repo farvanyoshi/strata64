@@ -50,3 +50,4 @@ pub mod metadata;
 pub mod profile;
 pub mod structure;
 pub mod timing;
+pub mod verify;

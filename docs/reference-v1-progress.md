@@ -111,3 +111,13 @@ Phase1 is still open. The remaining work is full memory/lease/speculation proof
 validation,whole-deployment resource analysis,handler/resume contracts,verified
 image emission/linking/installation and complete scenario/snapshot interfaces.
 Neither V1 execution engine has begun; this preserves the requested phase order.
+
+## Unified verifier implementation
+
+The optional external-solver roadmap is recorded first, and the builtin verifier
+now has a unified physical-register/range/provenance/resource model with separate
+inference and inductiveness checking. Checked range/disjoint/counted-loop/
+speculation annotations, DMA/cache/epoch lifetimes and deployment writeback/lease
+envelopes have positive and negative regression evidence. This is analysis
+evidence only; no execution approval or full-verifier completion is claimed.
+Current capabilities and remaining gates are in [v1-verifier.md](v1-verifier.md).
