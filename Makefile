@@ -42,7 +42,8 @@ check-spec:
 	python3 scripts/check_spec.py
 	python3 scripts/generate_v1.py --check
 check-v1-foundation: check-spec
-	cargo test --offline --test v1_codec --test v1_metadata --test v1_structure --test v1_timing --test v1_deployment --test v1_image --test v1_diagnostic --test v1_assembly
+	cargo test --offline --test v1_codec --test v1_metadata --test v1_structure --test v1_timing --test v1_deployment --test v1_image --test v1_diagnostic --test v1_assembly --test v1_verifier --test v1_verifier_oracle
+	cargo test --offline --lib v1::verify
 check:
 	python3 scripts/check.py
 synth:

@@ -385,3 +385,68 @@ fn dma_2d_negative_stride_list_leases_and_zero_rows_are_checked() {
     // Unknown rowbytes/stride do not matter when row count is zero.
     assert!(check("{ld.lsd 4,0,0}\n{nop.n 0,0,2}\n{dma.get2d 1,0,0 [0xa20]}\n{dma.wait 0,0,0}\n{halt 0,0,0}").is_ok());
 }
+#[test]
+fn verification_cli_never_turns_partial_analysis_or_external_requests_into_approval() {
+    use std::{fs, process::Command};
+    let dir = std::env::temp_dir().join(format!("strata-v1-verifier-cli-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let p = MachineProfile::reference();
+    let code = assembly::assemble("{halt 0,0,0}", Default::default()).unwrap();
+    let path = dir.join("image.elf");
+    fs::write(
+        &path,
+        fixture_support::analysis_image(&code, b"[]", None, &p),
+    )
+    .unwrap();
+    let exe = env!("CARGO_BIN_EXE_strata");
+    let out = Command::new(exe)
+        .arg("verify-v1")
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let diagnostic = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        diagnostic.contains("completion gate") && diagnostic.contains("no execution approval"),
+        "{diagnostic}"
+    );
+    let out = Command::new(exe)
+        .args([
+            "verify-v1",
+            "does-not-exist.elf",
+            "--proof-solver",
+            "external",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("external proof backend unavailable"));
+    let out = Command::new(exe)
+        .arg("verify-v1")
+        .arg(&path)
+        .args(["--max-expansions", "1"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("budget"));
+    let out = Command::new(exe)
+        .arg("inspect-v1")
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("approval pending"));
+    let out = Command::new(exe).arg("verify").arg(&path).output().unwrap();
+    assert!(!out.status.success());
+    fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn user_code_region_does_not_silently_change_reset_privilege() {
+    // On supervisor reset, r8=PRIV is one, so the early-load path is reachable.
+    // Assuming a user region implicitly wrote PRIV=0 would wrongly erase it.
+    let source = "{mov.sr 8,23,0}\n{cmp.eq 2,8,0}\n{(p2) br @done}\n{ld.lsd 9,0,0}\n{mov 10,9,0}\n{nop.n 0,0,3}\ndone:\n{halt 0,0,0}";
+    assert!(check(source).unwrap_err().contains("readiness"));
+    // The explicit quiet privilege drop is the architectural transition.
+    let source = "{mov.rs 23,0,0}\n{mov.sr 8,23,0}\n{cmp.eq 2,8,0}\n{(p2) br @done}\n{ld.lsd 9,0,0}\n{mov 10,9,0}\n{nop.n 0,0,3}\ndone:\n{halt 0,0,0}";
+    assert!(check(source).is_ok());
+}

@@ -18,6 +18,7 @@ pub(crate) fn step(
     program: &ProgramStructure,
     env: &Environment<'_>,
 ) -> Result<(Vec<Edge>, Evidence)> {
+    input.check_size()?;
     let mut accumulated = Evidence::default();
     let quiet_entry = program.control().calls.contains(&b.pc)
         || program.control().returns.contains(&b.pc)
@@ -57,6 +58,13 @@ pub(crate) fn step(
                 }
             }
         }
+        if next.len() > 256 {
+            return Err(error(
+                "analysis growth",
+                "more than 256 guarded issue alternatives",
+                "simplify predicate conditions or split the bundle",
+            ));
+        }
         choices = next;
     }
     let mut result = vec![];
@@ -80,6 +88,19 @@ pub(crate) fn step(
                 "epoch guards",
                 "commit and abort can both be active",
                 "prove their guards mutually exclusive",
+            ));
+        }
+        if b.instructions
+            .iter()
+            .zip(&active)
+            .filter(|(i, a)| **a && i.rd != 0 && matches!(i.opcode, Opcode::LdS | Opcode::LdSa))
+            .count()
+            > 1
+        {
+            return Err(error(
+                "speculation identity",
+                "two hoisted loads share one bundle-PC proof identity",
+                "split the hoisted loads into distinct bundles",
             ));
         }
         let boundary = b.instructions.iter().any(|i| {
@@ -393,6 +414,7 @@ pub(crate) fn step(
         for (slot, i) in b.instructions.iter().enumerate() {
             if active[slot] && i.rd!=0 && (matches!(i.opcode,Opcode::LdS|Opcode::LdSa) || i.opcode==Opcode::LdA && env.proofs.inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::Speculation{load_pc,..} if *load_pc==b.pc))) {
                 let dst=before.physical(Bank::Scalar,i.rd).index;
+                if before.speculation.contains_key(&b.pc) && (source_summary(i,&before).dependencies.contains(&b.pc) || after.scalar.iter().enumerate().any(|(n,v)|n!=dst as usize&&v.dependencies.contains(&b.pc)) || after.vector.iter().chain(&after.branch).chain([&after.lc,&after.ec]).any(|v|v.dependencies.contains(&b.pc)) || after.predicates.iter().any(|p|p.dependencies.contains(&b.pc))) {return Err(error("speculation identity","reissued static load identity still has live older dependencies","retire the old dependency chain before reusing this load site"));}
                 let footprint=footprints(i,&before,env,&mut evidence,b.pc)?.unwrap().into_iter().next().unwrap_or(Footprint{space:Space::Local(env.context.core),starts:WordRange::constant(0),bytes:0,write:false,affine:None});
                 after.scalar[dst as usize].dependencies.insert(b.pc);
                 after.speculation.insert(b.pc,Speculation{load:b.pc,destination:dst,footprint,checked:false,bounded:false,recovered:false});
@@ -402,6 +424,8 @@ pub(crate) fn step(
             .scalar
             .iter()
             .chain(&after.vector)
+            .chain(&after.branch)
+            .chain([&after.lc, &after.ec])
             .flat_map(|v| v.dependencies.iter().copied())
             .chain(
                 after
@@ -427,6 +451,7 @@ pub(crate) fn step(
                 evidence.peak[bank][phase] = evidence.peak[bank][phase].max(*count);
             }
         }
+        after.check_size()?;
         let enabled = *active.last().unwrap();
         result.extend(successors(
             enabled,
@@ -827,6 +852,7 @@ fn scalar_result(i: &Instruction, b: &State, _end: usize, env: &Environment<'_>)
 
     if v.poison && !matches!(i.opcode, Mov | Sel) {
         v.range = v.range.join(WordRange::constant(0));
+        v.affine = None;
     }
     v
 }
@@ -1072,7 +1098,7 @@ fn special(
     env: &Environment<'_>,
 ) -> Result<()> {
     if i.opcode == Opcode::MovSr {
-        if i.ra >= 16 && !matches!(i.ra, 23 | 30 | 31) && !before.supervisor {
+        if i.ra >= 16 && !matches!(i.ra, 23 | 30) && !before.supervisor {
             return Err(error(
                 "privilege",
                 "user reads a supervisor special register",
@@ -1421,7 +1447,13 @@ fn establish_bounds(s: &mut State, p: &ProgramStructure, env: &Environment<'_>) 
                     } else {
                         s.scalar[c.left as usize].range.min()
                     };
-                    upper && s.r(load.ra).range.max() as u128 + 8 <= limit as u128
+                    upper
+                        && if let Descriptor::Memory(m) = load.descriptor {
+                            (s.r(load.ra).range.max() as i128 + m.offset as i128 + 8)
+                                <= limit as i128
+                        } else {
+                            false
+                        }
                 })
         });
         if !controlled {

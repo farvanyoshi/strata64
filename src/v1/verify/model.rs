@@ -253,6 +253,38 @@ pub(crate) fn port(bank: Bank) -> Option<usize> {
     }
 }
 impl State {
+    pub fn check_size(&self) -> Result<()> {
+        let values = self
+            .scalar
+            .iter()
+            .chain(&self.vector)
+            .chain(&self.branch)
+            .chain([&self.lc, &self.ec]);
+        let mut atoms = 0usize;
+        for v in values {
+            if v.dependencies.len() > 64 {
+                return Err(error(
+                    "analysis growth",
+                    "a value has more than 64 speculative origins",
+                    "retire dependency chains before merging more speculative regions",
+                ));
+            }
+            atoms += v.dependencies.len();
+        }
+        atoms += self
+            .predicates
+            .iter()
+            .map(|p| p.dependencies.len())
+            .sum::<usize>();
+        if atoms > 4096 || self.speculation.len() > 64 {
+            return Err(error(
+                "analysis growth",
+                "speculative fact payload exceeds the deterministic memory bound",
+                "close/recover and retire speculative regions",
+            ));
+        }
+        Ok(())
+    }
     pub fn reset(supervisor: bool) -> Self {
         Self {
             scalar: std::array::from_fn(|_| Value::constant(0)),

@@ -26,7 +26,7 @@ fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | machine-v1".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1 <image.elf> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -131,6 +131,63 @@ fn go() -> Result<()> {
             }
             let p = strata64::v1::profile::MachineProfile::reference();
             println!("{}", std::str::from_utf8(p.bytes()).unwrap());
+        }
+        "verify-v1" => {
+            if a.len() < 2 {
+                return Err(usage());
+            }
+            let mut options = strata64::v1::verify::VerificationOptions::default();
+            let mut solver = None;
+            let mut expansions = None;
+            let mut profile = None;
+            let mut n = 2;
+            while n < a.len() {
+                let value = a.get(n + 1).ok_or_else(usage)?;
+                match a[n].as_str() {
+                    "--proof-solver" if solver.is_none() => {
+                        solver = Some(
+                            strata64::v1::verify::ProofSolver::parse(value)
+                                .map_err(|e| e.to_string())?,
+                        )
+                    }
+                    "--max-expansions" if expansions.is_none() => {
+                        expansions = Some(
+                            value
+                                .parse::<usize>()
+                                .map_err(|_| "invalid analysis expansion budget")?,
+                        )
+                    }
+                    "--profile" if profile.is_none() => profile = Some(value.clone()),
+                    flag => {
+                        return Err(format!(
+                            "unknown or duplicate V1 verification option {flag}"
+                        ));
+                    }
+                }
+                n += 2;
+            }
+            if let Some(s) = solver {
+                options.solver = s;
+            }
+            if let Some(n) = expansions {
+                options.max_expansions = n;
+            }
+            options.validate().map_err(|e| e.to_string())?;
+            let p = if let Some(path) = profile {
+                strata64::v1::profile::MachineProfile::parse(&read_bounded(&path, 1048576)?)?
+            } else {
+                strata64::v1::profile::MachineProfile::reference()
+            };
+            let image = strata64::v1::image::InspectedImage::parse(
+                &read_bounded(&a[1], 16 * 1024 * 1024)?,
+                &p,
+            )?;
+            let report = strata64::v1::verify::analyze_v1(&image, &p, &options)
+                .map_err(|e| e.to_string())?;
+            return Err(format!(
+                "V1 full-verifier completion gate remains closed: checked {} entry facts / {} edges / {} expansions; no execution approval generated. Handler/resume, ownership-transfer and complete acceptance gates remain unfinished; see docs/v1-verifier.md",
+                report.entry_facts, report.checked_edges, report.expansions
+            ));
         }
         "inspect-v1" => {
             if a.len() != 2 && !(a.len() == 4 && a[2] == "--profile") {

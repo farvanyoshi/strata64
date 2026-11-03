@@ -47,6 +47,19 @@ impl Default for VerificationOptions {
         }
     }
 }
+impl VerificationOptions {
+    pub fn validate(&self) -> VerificationResult<()> {
+        self.solver.require_available()?;
+        if self.max_expansions == 0 {
+            return Err(VerificationError::global(
+                "analysis budget",
+                "zero abstract-state expansion budget",
+                "increase --max-expansions (default 1000000)",
+            ));
+        }
+        Ok(())
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerificationError {
     pub context: Option<ContextId>,

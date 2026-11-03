@@ -13,7 +13,8 @@ There is no placeholder Cargo feature.
 
 ## Common analysis
 
-Analysis starts from declared context entries, decodes final relocated regions,
+Analysis starts from declared reset/bootstrap context entries (supervisor, with
+zeroed data/control registers and the configured deployment MODE), decodes final relocated regions,
 and uses physical destinations bound at issue. Facts include unsigned intervals
 and anchored congruences, safely restricted signed interpretations, affine
 same-origin offsets, poison and speculative dependencies, actual predicate
@@ -66,6 +67,22 @@ saturation without enumerating every cycle. Dedicated wait-result paths remain
 separate from fixed writeback ports. DMA and per-context commit service capacities
 are separate, as required by the validated reference profile.
 
+## CLI and independent challenges
+
+`verify-v1 image.elf --proof-solver builtin --max-expansions 1000000` runs the
+implemented checked analysis, but returns a nonzero closed-gate diagnostic even
+when that partial analysis passes. It cannot produce approval yet. External
+selection fails before image access with an unavailable-backend diagnostic.
+`inspect-v1` remains structural and legacy `verify` retains its old behavior.
+
+The test-only concrete oracle shares the closed decoder, but not effects tables,
+latencies, transfer functions, facts or joins. Seeded reduced integer/DMA programs
+are challenged at nine external delays, with separate encoded-operand mutations
+and small reproducible early-read/lease counterexamples. This is a reduced test
+oracle, not another full V1 execution engine. Checker tests corrupt initialization,
+successor coverage, transfer facts and circular loop invariants independently of
+worklist inference. Payload/partition/guard bounds reject excessive growth.
+
 ## Still required for the full-verifier gate
 
 - Full handler/interrupt and repaired-state contracts, suspended waits and window
@@ -76,7 +93,7 @@ are separate, as required by the validated reference profile.
   analysis where universal envelopes cannot establish safety.
 - Immutable `VerifiedImage` approval bound to the complete checked inputs, with
   no conversion from the partial evidence types; multi-image combined analysis.
-- Independent reduced transition-oracle, mutation and all-family positive evidence,
+- Broader transition-oracle and all-family/system positive evidence,
   followed by the complete acceptance suite and refreshed reports/archive.
 
 These are implementation limits, not alterations to the architectural contract.
