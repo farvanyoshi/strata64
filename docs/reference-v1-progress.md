@@ -39,8 +39,8 @@ sections does not complete the verifier,interfaces or either V1 execution engine
 
 ## Latest validation
 
-All 33 regression stages pass, including 158 Rust tests
-(75 V1 and 83 legacy), strict Clippy, specification/generated checks,
+All 33 regression stages pass, including 164 Rust tests
+(81 V1 and 83 legacy), strict Clippy, specification/generated checks,
 compiler/runtime/RTL comparisons and both RTL lints. The reduced independent
 oracle checks 3,699 concrete schedules and 256 encoded-operand mutations.
 These results validate the implemented analysis increment, not the full verifier
@@ -125,3 +125,11 @@ speculation annotations, DMA/cache/epoch lifetimes and deployment writeback/leas
 envelopes have positive and negative regression evidence. This is analysis
 evidence only; no execution approval or full-verifier completion is claimed.
 Current capabilities and remaining gates are in [v1-verifier.md](v1-verifier.md).
+
+## Step 2 entry/state follow-up
+
+Common explicit entry derivation and suspended wait timing facts are implemented
+and tested; bootstrap derivation is wired into inference and independent entry
+checking. Full Step 2 closure is still pending richer state/join/checker
+integration. See [the scoped progress record](v1-step2-progress.md). Neither Step 3
+handler approval nor either V1 execution engine is enabled by this increment.

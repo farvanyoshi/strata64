@@ -99,3 +99,8 @@ worklist inference. Payload/partition/guard bounds reject excessive growth.
 
 These are implementation limits, not alterations to the architectural contract.
 A passing checked report is not a substitute for the unfinished approval gate.
+
+The subsequent [Step 2 entry/state increment](v1-step2-progress.md) adds common
+entry derivation, separated suspended/handler banks and original wait timing
+facts. Integration into every checked entry kind is still unfinished; Step 2
+and the full-verifier gate remain open.

@@ -36,8 +36,8 @@ physical provenance,DMA/cache/store lifetimes and conservative deployment
 envelopes,with independent invariant checking and a reduced transition oracle.
 These partial passes do not grant execution approval.
 
-All 33 regression stages pass with 158 Rust tests
-(75 V1,83 legacy), strict linting, compiler/runtime/RTL comparisons
+All 33 regression stages pass with 164 Rust tests
+(81 V1,83 legacy), strict linting, compiler/runtime/RTL comparisons
 and both RTL lints. Full-verifier approval is still unavailable: handler/resume,
 remote ownership,broader proofs and the immutable approval gate remain. V1
 `verify-v1` returns a closed-gate diagnostic even when partial analysis passes.

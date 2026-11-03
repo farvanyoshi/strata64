@@ -1,4 +1,4 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
      Running tests/v1_verifier_oracle.rs (target/debug/deps/v1_verifier_oracle-382c55ce157ab0ed)
 
 running 3 tests
@@ -8,5 +8,5 @@ test seeded_encoded_operand_mutations_cannot_hide_unsafe_reduced_transitions ...
 V1_ORACLE cases=512 accepted=411 rejected=101 schedules=3699
 test seeded_reduced_integer_schedules_are_challenged_by_independent_transitions ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.58s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.51s
 

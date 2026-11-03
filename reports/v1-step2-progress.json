@@ -1,0 +1,29 @@
+{
+  "scope": "Step 2 common entry/state machinery increment",
+  "step_2_complete": false,
+  "full_verifier_complete": false,
+  "execution_approval_available": false,
+  "implemented": [
+    "opaque explicit entry kinds",
+    "common bootstrap derivation used by inference and independent checker",
+    "fault drain and separate supervisor handler bank",
+    "retained suspended resources",
+    "unchanged retry and quiet-alternate proposals",
+    "original F/T wait deadlines and completion/error latches",
+    "wait preservation across handler/retry"
+  ],
+  "remaining": [
+    "all-entry fixed-point and independent checker integration",
+    "interrupted explicit delays and external-event advancement",
+    "full request generation/status/progress and cancellation state",
+    "scheduler/deployment ownership state and joins"
+  ],
+  "new_focused_tests": 6,
+  "validation": {
+    "rust_tests_passed": 164,
+    "regression_stages_passed": 33,
+    "strict_clippy": true,
+    "spec_and_generated_checks": true,
+    "full_approval_gate_open": false
+  }
+}
