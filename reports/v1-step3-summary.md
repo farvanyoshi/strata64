@@ -1,0 +1,44 @@
+# Verifier foundation and Step 3 increment
+
+Step 2 is complete. Its [historical checkpoint](v1-step2-gate.json) binds the
+tested commit, source hashes and full regression log: 203 Rust tests and 33
+stages, including strict Clippy, specification/generated checks and both RTL
+lints. Independent invariant checking is recorded in its own earlier checkpoint.
+
+Current code uses state-model revision 3/checker revision 2. The
+[current verifier evidence](v1-verifier-progress.json) binds the later source
+bytes and acceptance output. It still records no execution approval.
+Final acceptance passes 217 Rust tests (134 V1, 83 legacy) and all 33 stages,
+including strict linting, generated/specification checks and both RTL lints.
+
+The final checker audit removes key construction from raw memory accounting and
+validates the entire certificate payload before inspecting proposed keys. An
+adversarial certificate containing both an early mismatching key and a later
+malformed state must diagnose the malformed payload first. Storage accounting
+uses bounded per-component allowances and does not normalize untrusted names.
+
+| Step 3 area | Delivered increment | Remaining gate |
+|---|---|---|
+| A: memory/DMA/cache | Bounded nonwrapping interval products, signed-stride/list envelopes, all decoded scalar parameters captured, separate actual extents and maximum leases, zero-factor/no-op handling, size-dependent publication | Remote grants, fuller cache-progress/outcome analysis, broader endpoint proofs and all-family evidence |
+| B: speculation/bounds | Annotated `ld.a` and `ld.sa` checked consistently; `chk.s` cannot validate aliasing; local/commit/DMA publication invalidates ACT across banks | Broader bounds/recovery/ACT/SSB proofs and comprehensive positive/system evidence |
+| C: deployment resources | Actual joint-state calendars, simultaneous leases and accesses replace sums of thread maxima; report peaks retain actual phase | Ownership protocols, complete interrupt/completion policies and combined multi-image deployment |
+| D: handler/resume | Existing checked cancellation, drain, separate banks and saved deadlines/delays remain intact | Handler authorization, canonical resume contracts/digests, failing-request/irreversibility descriptors and runtime `validate_resume` |
+| E: proof assertions | Unnecessary variable-DMA disjointness claims are checked and cannot bypass the proof relation | Broader arithmetic/loop/bounds techniques and final all-kind adversarial gate |
+
+The new reduced oracles cover 144 geometry cases/745 concrete exact products,
+252 variable-duration cases, and 48 joint schedules (44 accepted, four actual
+collisions rejected). They complement the existing 295,936 inclusion comparisons,
+48 boundary scenarios/108 observations, seeded integer/DMA schedules and encoded
+mutations. None is a complete V1 execution engine.
+
+A variable transfer cannot borrow the maximum-size transfer's longer latency to
+hide an early read. The regression puts a multiply before a variable-size wait
+and requires rejection of the shorter path. A boundary case that may succeed
+with fewer bytes rejects as an unsupported proof, rather than disappearing as
+an assumed dynamic fault. Overlapping read leases can be safe while an asserted
+byte-disjointness claim about them remains false and must reject.
+
+Compiler defaults, legacy scalar engines and RTL remain unchanged. Full-verifier
+approval, shared installation/replay interfaces and both V1 engines remain
+separate open work. The solver roadmap is present; external selection still
+fails explicitly and no external adapter or placeholder feature is claimed.
