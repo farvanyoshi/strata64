@@ -1,0 +1,69 @@
+# Canonical resume-contract implementation
+
+This Step 3D increment derives immutable, versioned contract evidence only from
+the independently checked joint-state graph. Metadata validation does not grant
+image approval or permission to resume; handler authorization and the concrete
+runtime state matcher remain required before Area D closes.
+
+## Binding and origins
+
+The suspension retains its original handler PC separately from writable TVEC.
+Host-stopped suspensions have no handler PC. This changes the internal state
+environment to revision 5 and checker revision 4; historical Step 2 evidence
+remains bound to its original source and versions.
+
+Contract format 1 binds execution-content format 1, its digest, model/checker
+revisions and builtin solver/tool identity. It excludes the exact ELF identity
+from its canonical payload to avoid a digest fixed point. The owning evidence
+object separately retains the exact analysis identity. A changed persisted claim
+therefore requires re-inspection and rechecking before metadata validation.
+
+## Complete facts and checked transitions
+
+The checker retains an immutable borrow of all checked joint facts and records
+checked `eret` edges with typed transition information. Inference's worklist,
+predecessor annotations and public entry summaries cannot construct contracts.
+Each handler contract lists checked first-issue handler entries and every checked
+resume edge, with its context, issue site, requested EPC and retry/alternate kind.
+An unused handler has an empty contract, which grants no entries or resume paths.
+Every persisted handler digest must match, including unused declarations.
+
+Each referenced state is a complete canonical JSON fact record. The contract
+contains sorted content hashes referring to a private immutable fact catalog.
+Those hashes bind the entire joint deployment: physical banks, ranges, congruences,
+affine relationships, poison, dependencies, predicates, pending destinations and
+ports, preparations, counters, requests and their captured operands/progress,
+leases, cache/ACT/epochs, waits and original budgets, suspensions and discard
+history, privilege, phase/owner, shared calendars, messages and ownership.
+Alternative states remain a disjunction; contexts are never independently joined
+to invent a new permitted deployment.
+
+Nominal request labels are assigned through a checker-owned deterministic
+definition traversal. References use that one correspondence, including retired
+records, waits, messages and ownership receipts. Affine names are bank-scoped;
+their canonical offsets are relative to their first occurrence, written as
+canonical signed decimal strings. No inference normalization is called.
+Numeric intervals are `[minimum,maximum,stride]`; countdowns retain both endpoints
+and the complete residue mask. Enum variants have explicit format tags. Record
+encoders destructure all fields so a future field cannot be silently omitted.
+
+Derivation, canonicalization, hashing and retained fact bytes consume the common
+expansion and memory budgets. Exhaustion returns no contract evidence. There is
+no public constructor, certificate parser or API that accepts supplied facts as
+authority. Read-only contract/fact bytes support review and metadata authoring.
+
+The production analysis derives these contracts after invariant and annotation
+checking. Strict analysis validates persisted claims before returning evidence;
+the non-authoritative state-model API exposes mismatches as unresolved obligations
+while making derived digests available for authoring. Neither API opens the
+full-verifier gate.
+
+## Acceptance boundary
+
+Require positive metadata regeneration across re-inspected images, arbitrary
+consistent nominal/affine renaming, unused-handler claims, multiple contexts and
+TVEC changes. Challenge complete-state encoding with mutations of every component,
+and reject stale/tampered digests, changed input bindings, budget/memory exhaustion
+and unchecked or malformed graph facts. Concrete repaired-state matching remains
+a subsequent part of Step 3D; these contracts do not promise rollback, fresh wait
+budgets, exact native-call nesting or authorization to replay discarded work.
