@@ -156,6 +156,21 @@ fn check_ports(s: &mut AnalysisState, inputs: &AnalysisInputs<'_>) -> Result<()>
     }
     Ok(())
 }
+pub(crate) fn invalidate_memory(s: &mut AnalysisState, source: (ContextId, bool), f: &Footprint) {
+    for (id, c) in &mut s.contexts {
+        for (saved, bank) in std::iter::once((false, &mut c.bank))
+            .chain(c.suspended.iter_mut().map(|u| (true, &mut u.bank)))
+        {
+            let mut write = f.clone();
+            if (*id, saved) != source {
+                write.affine = None;
+            }
+            // The receiving record's affine name is also bank-local. Removing
+            // the writer's name prevents an accidental cross-bank equality.
+            bank.invalidate(&write);
+        }
+    }
+}
 fn finish_resume(c: &mut ContextFacts) -> Result<()> {
     let saved = c.suspended.take().ok_or_else(|| {
         error(
@@ -789,14 +804,7 @@ fn publish(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<V
             c.execution = Execution::Running;
             c.entry = EntryKind::ControlFlow;
             for f in writes {
-                for (other, ctx) in &mut next.contexts {
-                    if other.core == id.core {
-                        ctx.bank.invalidate(&f);
-                        if let Some(saved) = &mut ctx.suspended {
-                            saved.bank.invalidate(&f)
-                        }
-                    }
-                }
+                invalidate_memory(&mut next, (id, false), &f);
             }
         }
     }
@@ -1591,6 +1599,13 @@ fn issue(
                 release(&mut next, id);
             }
             next.bind_new_requests(names)?;
+            // Eager invalidation is conservative for delayed stores and cache
+            // hits/misses; it never invents validation before visibility.
+            for (_, _, f) in &evidence.accesses {
+                if f.write {
+                    invalidate_memory(&mut next, (id, false), f);
+                }
+            }
             check_ports(&mut next, inputs)?;
             next_stage(&mut next, inputs);
             let mut t = edge(format!("issue:{id:?}:{}", b.pc), next);
@@ -1646,8 +1661,26 @@ fn fixed(
                     .as_ref()
                     .is_some_and(|s| s.bank.resources.commit_remaining != 0);
     }
+    let publications: Vec<_> = state
+        .contexts
+        .iter()
+        .flat_map(|(id, c)| {
+            std::iter::once((false, &c.bank))
+                .chain(c.suspended.iter().map(|u| (true, &u.bank)))
+                .filter(|(_, bank)| bank.resources.commit_remaining == 1)
+                .flat_map(move |(saved, bank)| {
+                    bank.resources
+                        .commit
+                        .iter()
+                        .map(move |f| ((*id, saved), f.clone()))
+                })
+        })
+        .collect();
     for c in state.contexts.values_mut() {
         tick_context(c)?;
+    }
+    for (source, f) in publications {
+        invalidate_memory(&mut state, source, &f);
     }
     for c in &mut state.cores {
         c.dma_available = inputs.profile().local_ports().dma_bytes;

@@ -8,7 +8,7 @@ complete merely because its state is represented or its negative tests reject.
 | Area | Existing checked foundation | Remaining completion obligations |
 |---|---|---|
 | A: memory, DMA and cache | Local access envelopes, bounded interval DMA/list/2D geometry, complete captured scalar parameters, separate extent/publication facts, ownership exclusions, consuming waits versus fences, cache reservations/pinning/dirty summaries, fixed commit services | Remote-local grants, complete possible cache outcomes/progress and all-family positive evidence; broader relational endpoint proofs |
-| B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching checks, recovery paths, ACT invalidation and epochs | Broader bounds/dominance proofs, independent ACT/SSB challenges, all invalidation/publication paths and explicit proof limits |
+| B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Broader bounds/dominance proofs, complete ACT/SSB challenges and all-family positive evidence |
 | C: deployment resources | Checked joint-state writeback/lease/access obligations, actual core-cycle phase and switch owner, separate service calendars, waits/wakeups and mailboxes | Validate ownership/handoff protocols and complete cross-core/completion/interrupt policies and evidence |
 | D: handlers and resume | Cancel/drain/separate banks, original waits/delays, retry/alternate transitions and repair invalidations | Handler authorization, canonical versioned resume contracts/digests, failing-request/irreversibility descriptors and runtime `validate_resume` |
 | E: asserted proof facts | All four parsed kinds checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every supported form |
@@ -62,3 +62,21 @@ opportunities. It accepts 44 safe cases and rejects four actual shared-port
 collisions. It shares no verifier transitions, resource calendars or latency
 tables. Remote grants, authorization, broad interrupt/completion protocols and
 multi-image deployments remain required before Area C can close.
+
+## Speculation and assertion refinements
+
+Annotated `ld.a` origins are accepted by certificate structure validation under
+the same checked bounds/check rules as inference. They require `chk.a`; `chk.s`
+does not establish alias validation. Both `ld.a` and `ld.sa` have positive and
+forged-check tests. A local memory write invalidates overlapping ACT facts in
+all banks; commit does this again at publication, and DMA does it on consuming
+publication. Store/cache-hit invalidation may occur eagerly in the abstract
+relation, adding possible recovery paths without inventing validation. Affine
+names never establish an address relationship across banks.
+
+Assertions remain checked even when ordinary resource analysis already accepts
+the program. Two variable-sized outbound DMA requests may safely share a read
+lease; an asserted byte-disjointness claim about those overlapping reads must
+still reject. Moving the second source to an independently disjoint envelope
+accepts that claim. This is additional Area E evidence, not completion of its
+broader loop/arithmetic proof work.

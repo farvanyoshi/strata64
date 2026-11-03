@@ -216,6 +216,13 @@ fn speculative_annotations_validate_bounds_and_matching_checks() {
     assert!(annotated(&source.replace("chk.s 8,", "chk.s 9,"), proof).is_err());
     assert!(annotated(&source.replace("ld.s 8,", "ld.sa 8,"), proof).is_err());
     assert!(annotated(&source.replace("cmp.ltu", "cmp.gtu"), proof).is_err());
+    for op in ["ld.a", "ld.sa"] {
+        let alias = source
+            .replace("ld.s 8,", &format!("{op} 8,"))
+            .replace("chk.s 8,", "chk.a 8,");
+        annotated(&alias, proof).unwrap();
+        assert!(annotated(&alias.replace("chk.a 8,", "chk.s 8,"), proof).is_err());
+    }
 }
 #[test]
 fn suppressed_speculative_faults_keep_the_recovery_path_reachable() {
@@ -512,6 +519,35 @@ fn bounded_dma_ranges_do_not_invent_minimum_wait_delay_or_drop_short_success() {
     assert!(error.contains("variable endpoint"), "{error}");
     let unbounded = "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{movi 1,0,0 [2]}\n{dma.get 1,0,8 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
     assert!(check(unbounded).unwrap_err().contains("DMA geometry"));
+}
+
+#[test]
+fn unnecessary_variable_dma_disjoint_claims_are_still_semantically_validated() {
+    let source = "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{movi 9,0,8}\n{cmp.leu 2,8,9}\n{(p3) br @done}\n{movi 1,0,16;movi 2,0,16 [0]}\n{dma.put 0,1,8 [0];dma.put 0,2,8 [1]}\n{dma.wait 0,0,0}\n{dma.wait 1,0,0}\ndone:\n{halt 0,0,0}";
+    // Overlapping read leases are safe, so ordinary analysis needs no claim.
+    check(source).unwrap();
+    let image = inspect(source, b"[]", None);
+    let pc = *image
+        .structure()
+        .bundles()
+        .iter()
+        .find(|(_, b)| {
+            b.instructions
+                .iter()
+                .filter(|i| i.opcode == strata64::v1::Opcode::DmaPut)
+                .count()
+                == 2
+        })
+        .unwrap()
+        .0;
+    let proof = format!("[{{\"kind\":\"disjoint\",\"pc\":{pc},\"left_slot\":0,\"right_slot\":1}}]");
+    assert!(
+        annotated(source, proof.as_bytes())
+            .unwrap_err()
+            .contains("disjoint annotation")
+    );
+    let disjoint = source.replace("movi 2,0,16 [0]", "movi 2,0,32 [0]");
+    annotated(&disjoint, proof.as_bytes()).unwrap();
 }
 #[test]
 fn verification_cli_never_turns_partial_analysis_or_external_requests_into_approval() {

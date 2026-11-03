@@ -1109,6 +1109,23 @@ fn resident_fills_and_clean_flushes_keep_leases_without_external_work() {
     let image =
         InspectedImage::parse(&fixture::analysis_image(&words, b"[]", Some(&d), &p), &p).unwrap();
     let c = image_graph(&image);
+    let flush_pc = *image
+        .structure()
+        .bundles()
+        .iter()
+        .find(|(_, b)| {
+            b.instructions
+                .iter()
+                .any(|i| i.opcode == crate::v1::Opcode::ScFlush)
+        })
+        .unwrap()
+        .0;
+    assert!(c.facts.values().all(|s| {
+        s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .is_none_or(|u| u.pc != flush_pc)
+    }));
     let mut operations = std::collections::BTreeSet::new();
     for q in c
         .facts
@@ -1125,5 +1142,78 @@ fn resident_fills_and_clean_flushes_keep_leases_without_external_work() {
     assert_eq!(
         operations,
         std::collections::BTreeSet::from([crate::v1::Opcode::ScFill, crate::v1::Opcode::ScFlush])
+    );
+}
+
+#[test]
+fn shared_act_invalidation_scopes_affine_names_to_their_register_bank() {
+    let image = two_thread_image("{halt 0,0,0}\nsecond:\n{halt 0,0,0}", 0);
+    let p = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &p).unwrap();
+    let mut state = AnalysisState::bootstrap(&inputs).unwrap();
+    let other = ContextId { core: 0, thread: 1 };
+    let write = Footprint {
+        space: Space::Local(0),
+        starts: super::domain::WordRange::new(0, 32, 1).unwrap(),
+        bytes: 8,
+        write: true,
+        affine: Some(Affine {
+            symbol: 7,
+            offset: 0,
+        }),
+    };
+    let mut record = write.clone();
+    record.write = false;
+    record.affine = Some(Affine {
+        symbol: 7,
+        offset: 16,
+    });
+    for id in [ID, other] {
+        state
+            .contexts
+            .get_mut(&id)
+            .unwrap()
+            .bank
+            .resources
+            .act
+            .push(Act {
+                destination: 8,
+                footprint: record.clone(),
+                valid: true,
+            });
+    }
+    kernel::invalidate_memory(&mut state, (ID, false), &write);
+    assert!(state.contexts[&ID].bank.resources.act[0].valid);
+    assert!(!state.contexts[&other].bank.resources.act[0].valid);
+    // Two independently chosen concrete origins can alias despite the equal
+    // symbolic number. In one bank their common-origin offset proves separation.
+    for first in 0..=16u64 {
+        for second in 0..=16u64 {
+            let a = first..first + 8;
+            let b = second..second + 8;
+            if a.start < b.end && b.start < a.end {
+                assert!(!state.contexts[&other].bank.resources.act[0].valid);
+            }
+        }
+    }
+}
+
+#[test]
+fn commit_has_no_address_failure_after_its_epoch_is_checked() {
+    let (_, c) = graph(
+        "{st.s 0,0,0}\n{scommit 0,0,0}\n{nop.n 0,0,15}\n{halt 0,0,0}",
+        0,
+        false,
+        5,
+    );
+    assert!(
+        c.facts
+            .values()
+            .all(|s| s.contexts[&ID].suspended.as_ref().is_none_or(|u| u.pc != 1))
+    );
+    assert!(
+        c.facts
+            .values()
+            .any(|s| matches!(s.contexts[&ID].execution, Execution::Halted))
     );
 }

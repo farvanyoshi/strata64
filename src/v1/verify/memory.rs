@@ -1013,9 +1013,14 @@ pub(crate) fn consume_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<
             "reserve the matching request first",
         )
     })?;
-    let writes = request.leases.iter().filter(|f| f.write).cloned().collect();
+    let writes = request
+        .leases
+        .iter()
+        .filter(|f| f.write && request.bytes != 0)
+        .cloned()
+        .collect();
     for f in &request.leases {
-        if f.write {
+        if f.write && request.bytes != 0 {
             bank.invalidate(f);
         }
     }

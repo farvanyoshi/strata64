@@ -48,18 +48,20 @@ fn affine(a: Option<Affine>) -> Result<()> {
     }
     Ok(())
 }
+fn dependency_origin(pc: usize, input: &AnalysisInputs<'_>) -> bool {
+    input.program().bundles().get(&pc).is_some_and(|b|b.instructions.iter().any(|i|
+        matches!(i.opcode,Opcode::LdS|Opcode::LdSa)
+        || i.opcode==Opcode::LdA && input.proofs().inputs().iter().any(|proof|matches!(proof,crate::v1::deployment::ProofInput::Speculation{load_pc,..} if *load_pc==pc))
+    ))
+}
 fn value(v: &Value, input: &AnalysisInputs<'_>, atoms: &mut usize) -> Result<()> {
     range(v.range)?;
     affine(v.affine)?;
     need(
         v.dependencies.len() <= 64
-            && v.dependencies.iter().all(|pc| {
-                input.program().bundles().get(pc).is_some_and(|b| {
-                    b.instructions
-                        .iter()
-                        .any(|i| matches!(i.opcode, Opcode::LdS | Opcode::LdSa))
-                })
-            }),
+            && v.dependencies
+                .iter()
+                .all(|pc| dependency_origin(*pc, input)),
         "speculative dependency reference",
     )?;
     *atoms += v.dependencies.len();
@@ -123,14 +125,7 @@ fn bank(
             "predicate truth/dependency capacity",
         )?;
         for pc in &v.dependencies {
-            need(
-                input.program().bundles().get(pc).is_some_and(|b| {
-                    b.instructions
-                        .iter()
-                        .any(|i| matches!(i.opcode, Opcode::LdS | Opcode::LdSa))
-                }),
-                "predicate dependency origin",
-            )?;
+            need(dependency_origin(*pc, input), "predicate dependency origin")?;
         }
         atoms += v.dependencies.len();
         if let Some(c) = v.condition {
@@ -328,7 +323,10 @@ fn bank(
     }
     for (pc, s) in &x.speculation {
         need(
-            *pc == s.load && s.destination < 64 && input.program().bundles().contains_key(pc),
+            *pc == s.load
+                && s.destination > 0
+                && s.destination < 64
+                && dependency_origin(*pc, input),
             "speculation identity",
         )?;
         footprint(&s.footprint, input)?;

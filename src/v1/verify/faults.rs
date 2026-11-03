@@ -27,24 +27,23 @@ pub(crate) enum Policy {
 pub(crate) fn policy(op: Opcode) -> Policy {
     use Opcode::*;
     match op {
-        Sabort | TagCancel | Add | Sub | And | Or | Xor | Shl | Shr | Sra | Mul | Mulhu | Mulhs
-        | Addi | Mov | Movi | CmpEq | CmpLt | CmpLtu | Popc | Clz | Ctz | Bswap | Bget | LcGet
-        | CmpNe | CmpLe | CmpGt | CmpGe | CmpLeu | CmpGtu | CmpGeu | Shli | Shri | Srai | Roti
-        | Rot | Andn | Min | Max | Minu | Maxu | Extr | Dep | Sel | Tbit | Pand | Por | Pnot
-        | VarintLen | VarintElen | Fadd | Fsub | Fmul | Fma | Vadd | Vsub | Vmul | Vmin | Vmax
-        | Vabs | Vcmp | Vsel | Vbcast | Vext | VredAdd | VredMax | Vfma | Vcvt | VdotbF32
-        | Vdot8I32 | Vrcp | Vrsq | Vexp2 | Vand | Vor | Vxor | Vshl | Vshr | Vsra | Vperm
-        | Vfindb | Vcmpeqb | Crc32c | Hmix | Clmul | Clmulh | Pext | Pdep | Aesenc | Aesenclast
-        | Aesdec | Aesdeclast | Sha256r | Sha256msg | Vmatchlen | Br | NopN | Halt | ChkS
-        | ChkA | BrCall | Bprep | BrCloop | BrCtop | Eret => Policy::None,
+        Sabort | Scommit | ScFlush | TagCancel | Add | Sub | And | Or | Xor | Shl | Shr | Sra
+        | Mul | Mulhu | Mulhs | Addi | Mov | Movi | CmpEq | CmpLt | CmpLtu | Popc | Clz | Ctz
+        | Bswap | Bget | LcGet | CmpNe | CmpLe | CmpGt | CmpGe | CmpLeu | CmpGtu | CmpGeu
+        | Shli | Shri | Srai | Roti | Rot | Andn | Min | Max | Minu | Maxu | Extr | Dep | Sel
+        | Tbit | Pand | Por | Pnot | VarintLen | VarintElen | Fadd | Fsub | Fmul | Fma | Vadd
+        | Vsub | Vmul | Vmin | Vmax | Vabs | Vcmp | Vsel | Vbcast | Vext | VredAdd | VredMax
+        | Vfma | Vcvt | VdotbF32 | Vdot8I32 | Vrcp | Vrsq | Vexp2 | Vand | Vor | Vxor | Vshl
+        | Vshr | Vsra | Vperm | Vfindb | Vcmpeqb | Crc32c | Hmix | Clmul | Clmulh | Pext | Pdep
+        | Aesenc | Aesenclast | Aesdec | Aesdeclast | Sha256r | Sha256msg | Vmatchlen | Br
+        | NopN | Halt | ChkS | ChkA | BrCall | Bprep | BrCloop | BrCtop | Eret => Policy::None,
         LdLsd | StLsd | LdLsw | StLsw | LdLsbU | StLsb | LdA | LdC | StS | LdLsh | LdLshU
         | LdLswU | LdLsb | Vld | Vst | Vgather | StLsh => Policy::Local,
         LdS | LdSa => Policy::Suppressed,
         LdgAsync | Stg | AmoAdd | AmoCas | AmoSwap => Policy::Global,
         MboxSend => Policy::Mail,
         DmaGet | DmaGet2d | DmaPut | DmaCopy | DmaGather | DmaScatter | Ifetch => Policy::Dma,
-        Scommit | ScCfg | ScLdw | ScLdd | ScStw | ScStd | ScFill | ScPin | ScUnpin | ScFlush
-        | ScInv => Policy::Cache,
+        ScCfg | ScLdw | ScLdd | ScStw | ScStd | ScFill | ScPin | ScUnpin | ScInv => Policy::Cache,
         Bset | LcSet | LoopSet => Policy::PoisonWrite,
         MovSr => Policy::ControlRead,
         MovRs => Policy::ControlWrite,
