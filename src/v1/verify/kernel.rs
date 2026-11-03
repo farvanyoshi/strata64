@@ -1,7 +1,7 @@
 //! Boundary/issue relation for the unified abstract state, shared by inference
 //! and certificate checking. This is not concrete ISA execution.
 use super::{
-    VerificationResult as Result,
+    VerificationResult as Result, faults,
     inputs::AnalysisInputs,
     memory::{self, DynamicCheck, DynamicCheckKind, Environment, Evidence},
     model::*,
@@ -179,6 +179,14 @@ fn tick_context(c: &mut ContextFacts) -> Result<()> {
     c.bank.age(1);
     if let Some(saved) = &mut c.suspended {
         saved.bank.age(1);
+    }
+    for b in std::iter::once(&mut c.bank).chain(c.suspended.iter_mut().map(|u| &mut u.bank)) {
+        for r in b.resources.dma.iter_mut().flatten() {
+            if r.bytes == 0 && r.eligible {
+                r.status = RequestStatus::SUCCESS;
+                r.progress.confirmed = super::domain::WordRange::constant(r.progress_bound());
+            }
+        }
     }
     if let Some(w) = c.waiting_mut() {
         w.minimum = w.minimum.tick();
@@ -485,6 +493,9 @@ fn external(
             return Ok(out);
         }
         for success in [true, false] {
+            if !success && r.bytes == 0 {
+                continue;
+            }
             let mut next = s.clone();
             let progress = if success {
                 super::domain::WordRange::constant(r.progress_bound())
@@ -1375,6 +1386,32 @@ fn issue(
     ) {
         return begin_wait(&base, id, b, inputs, names);
     }
+    let issue_faults = faults::issue(b, c, inputs, &env);
+    if issue_faults.definite && last.opcode != Opcode::Trap {
+        let evidence = transfer::audit(b, &c.bank, inputs.program(), &env)?;
+        return issue_faults
+            .candidates
+            .iter()
+            .map(|(syllable, cause)| {
+                let mut t = fault_edge(&base, id, *cause, inputs)?;
+                t.label = format!("{}:syllable{}", t.label, syllable);
+                t.evidence = evidence.clone();
+                t.evidence.dynamic.insert(DynamicCheck {
+                    context: id,
+                    pc: b.pc,
+                    kind: faults::check_kind(
+                        *cause,
+                        b.instructions
+                            .iter()
+                            .find(|i| i.syllable == *syllable)
+                            .unwrap()
+                            .opcode,
+                    ),
+                });
+                Ok(t)
+            })
+            .collect();
+    }
     let mut out = vec![];
     if last.opcode == Opcode::Eret {
         if !c.bank.handler || !c.bank.quiet() {
@@ -1392,6 +1429,16 @@ fn issue(
             )
         })?;
         if c.special.epc == saved.pc {
+            if saved.wait.as_ref().is_some_and(|w| {
+                w.request.is_some_and(|r| base.request(id, r).is_none())
+                    || w.fence.iter().any(|r| base.request(id, *r).is_none())
+            }) {
+                return Err(error(
+                    "retry contract",
+                    "original suspended wait references a discarded allocation",
+                    "use an independently authorized quiet alternate; never reissue or consume the retired request",
+                ));
+            }
             if !saved.retryable || !c.special.retry {
                 return Err(error(
                     "retry contract",
@@ -1538,31 +1585,23 @@ fn issue(
             out.push(t);
         }
     }
-    // Dynamic issue faults cancel all effects of this bundle. Resource/timing
-    // obligations above remain static requirements, never "proved" by faulting.
-    if b.instructions.iter().any(|i| {
-        i.opcode.spec().class == 0
-            || matches!(
-                i.opcode,
-                Opcode::Bset
-                    | Opcode::LcSet
-                    | Opcode::MovRs
-                    | Opcode::BrRet
-                    | Opcode::VarintD
-                    | Opcode::VarintE
-            )
-    }) {
-        for cause in [
-            Cause::Data,
-            Cause::Poison,
-            Cause::Fetch,
-            Cause::Varint,
-            Cause::Illegal,
-            Cause::Privilege,
-            Cause::Resource,
-        ] {
-            out.push(fault_edge(&base, id, cause, inputs)?);
-        }
+    // Static obligations above are independent of dynamic issue cancellation.
+    for (syllable, cause) in issue_faults.candidates {
+        let mut t = fault_edge(&base, id, cause, inputs)?;
+        t.label = format!("{}:syllable{}", t.label, syllable);
+        t.evidence.dynamic.insert(DynamicCheck {
+            context: id,
+            pc: b.pc,
+            kind: faults::check_kind(
+                cause,
+                b.instructions
+                    .iter()
+                    .find(|i| i.syllable == syllable)
+                    .unwrap()
+                    .opcode,
+            ),
+        });
+        out.push(t);
     }
     Ok(out)
 }

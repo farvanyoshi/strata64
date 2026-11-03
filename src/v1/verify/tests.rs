@@ -736,3 +736,235 @@ fn interrupted_branch_bubbles_resume_the_saved_target_delay() {
                 && matches!(s.contexts[&ID].execution,Execution::Delay(t) if t.lo==2))
     );
 }
+#[test]
+fn a_guaranteed_dynamic_fault_cannot_hide_later_static_obligations() {
+    let p = MachineProfile::reference();
+    let sources = [
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{mul 8,0,0}\n{ld.lsd 9,1,0;mov 10,8,0}\n{nop.n 0,0,4}\n{halt 0,0,0}",
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{ldg.async 0,0,0}\n{ld.lsd 9,1,0;ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}",
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{ld.lsd 9,1,0;movi 8,0,1;movi 8,0,2}\n{nop.n 0,0,4}\n{halt 0,0,0}",
+    ];
+    for source in sources {
+        let image = fixture::state_model_image(source, 0, false, 5);
+        assert!(
+            analyze_v1(&image, &p, &Default::default()).is_err(),
+            "accepted hidden static hazard: {source}"
+        );
+    }
+    let (_, c) = graph(
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{ld.lsd 9,1,0;movi 8,0,1}\n{halt 0,0,0}",
+        0,
+        false,
+        5,
+    );
+    assert!(c.facts.values().any(|s| {
+        s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+            u.cause == crate::v1::diagnostic::Cause::Data
+                && u.bank.registers.scalar[8].range.singleton() == Some(0)
+        })
+    }));
+}
+#[test]
+fn inactive_memory_and_nontrapping_arithmetic_do_not_invent_issue_faults() {
+    for source in [
+        "{(p1) ld.lsd 8,0,0}\n{nop.n 0,0,3}\n{halt 0,0,0}",
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{add 8,1,1}\n{cmp.eq 2,8,0}\n{halt 0,0,0}",
+    ] {
+        let (_, c) = graph(source, 0, false, 5);
+        assert!(
+            c.facts
+                .values()
+                .all(|s| s.contexts[&ID].suspended.is_none())
+        );
+    }
+    let (_, c) = graph(
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{ld.s 8,1,0}\n{nop.n 0,0,3}\n{movi 8,0,0}\n{halt 0,0,0}",
+        0,
+        false,
+        5,
+    );
+    assert!(
+        c.facts
+            .values()
+            .all(|s| s.contexts[&ID].suspended.is_none()),
+        "speculated access failure must be poison, not a Data trap"
+    );
+}
+#[test]
+fn suppressed_access_still_faults_on_a_poisoned_base() {
+    let source = handler(
+        "{trap 0,0,0}\n{ld.s 9,8,0}\n{nop.n 0,0,3}\n{movi 8,0,0}\n{movi 9,0,0}",
+        "{mov.sr 8,18,0}\n{movi 9,0,10}\n{cmp.eq 2,8,9}\n{(p3) br @done}\n{movi 2,0,8}\n{mov.rs 32,2,0}\n{movi 2,0,1}\n{mov.rs 34,2,0}\n{movi 2,0,5}\n{mov.rs 17,2,0}\n{movi 2,0,2}\n{mov.rs 22,2,0}\n{eret 0,0,0}\ndone:\n{halt 0,0,0}",
+    );
+    let (_, c) = graph(&source, 0, true, 5);
+    assert!(c.facts.values().any(|s| {
+        s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .is_some_and(|u| u.cause == crate::v1::diagnostic::Cause::Poison)
+    }));
+    assert!(c.facts.values().all(|s| {
+        s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .is_none_or(|u| u.cause != crate::v1::diagnostic::Cause::Data)
+    }));
+}
+#[test]
+fn privilege_and_known_invalid_control_values_cancel_before_effects() {
+    for (source, cause) in [
+        (
+            "{mov.rs 23,0,0}\n{mov.sr 8,18,0}\n{halt 0,0,0}",
+            crate::v1::diagnostic::Cause::Privilege,
+        ),
+        (
+            "{mov.rs 0,0,0}\n{halt 0,0,0}",
+            crate::v1::diagnostic::Cause::Privilege,
+        ),
+        (
+            "{movi 8,0,63 [0xfffffff,0xfffffff]}\n{mov.rs 4,8,0}\n{halt 0,0,0}",
+            crate::v1::diagnostic::Cause::Illegal,
+        ),
+    ] {
+        let (image, c) = graph(source, 0, false, 5);
+        assert!(c.facts.values().any(|s| {
+            s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| u.cause == cause)
+        }));
+        let report = analyze_v1(&image, &MachineProfile::reference(), &Default::default()).unwrap();
+        assert!(!report.dynamic_checks.is_empty());
+    }
+}
+#[test]
+fn parsing_faults_are_architectural_and_do_not_become_numeric_overflow_faults() {
+    let (_, c) = graph(
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{varint.d 8,1,1}\n{nop.n 0,0,2}\n{halt 0,0,0}",
+        0,
+        false,
+        5,
+    );
+    assert!(c.facts.values().any(|s| {
+        s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .is_some_and(|u| u.cause == crate::v1::diagnostic::Cause::Varint)
+    }));
+    assert!(c.facts.values().all(|s| {
+        s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .is_none_or(|u| u.cause == crate::v1::diagnostic::Cause::Varint)
+    }));
+    let (_, c) = graph("{varint.d 8,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}", 0, false, 5);
+    assert!(
+        c.facts
+            .values()
+            .all(|s| s.contexts[&ID].suspended.is_none())
+    );
+}
+#[test]
+fn zero_byte_dma_finishes_without_external_error_or_deadline() {
+    let (_, c) = graph(
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{dma.get 1,1,0 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}",
+        1,
+        false,
+        1,
+    );
+    assert!(
+        c.facts
+            .values()
+            .any(|s| matches!(s.contexts[&ID].execution, Execution::Halted))
+    );
+    assert!(
+        c.facts
+            .values()
+            .all(|s| s.contexts[&ID].suspended.is_none())
+    );
+}
+#[test]
+fn discarded_suspended_waits_cannot_be_retried_or_reissued() {
+    let source = handler(
+        "{stg 0,0,0}\n{ldg.wait 8,0,0}",
+        "{mov.sr 8,18,0}\n{movi 9,0,9}\n{cmp.eq 2,8,9}\n{(p3) br @done}\n{tag.cancel 0,0,0}\n{movi 2,0,1}\n{mov.rs 22,2,0}\n{eret 0,0,0}\ndone:\n{halt 0,0,0}",
+    );
+    let image = fixture::state_model_image(&source, 0, true, 5);
+    let p = MachineProfile::reference();
+    let result = std::panic::catch_unwind(|| {
+        analyze_state_model(
+            &AnalysisInputs::new(&image, &p).unwrap(),
+            &Default::default(),
+        )
+    });
+    assert!(result.is_ok());
+    assert!(
+        result
+            .unwrap()
+            .unwrap_err()
+            .to_string()
+            .contains("discarded allocation")
+    );
+}
+#[test]
+fn fault_policy_covers_the_closed_catalog_and_nontrapping_families() {
+    use super::faults::{Policy, policy};
+    assert_eq!(crate::v1::catalog::OPS.len(), 163);
+    for op in crate::v1::catalog::OPS {
+        if op.class == 2 {
+            assert_eq!(policy(op.opcode), Policy::None, "{}", op.name);
+        }
+    }
+    for source in [
+        "{fadd 8,0,0 [0]}",
+        "{vadd 8,0,0 [3]}",
+        "{aesenc 8,0,0}",
+        "{varint.len 8,0,0}",
+    ] {
+        let text = format!("{source}\n{{nop.n 0,0,8}}\n{{halt 0,0,0}}");
+        let (_, c) = graph(&text, 0, false, 5);
+        assert!(
+            c.facts
+                .values()
+                .all(|s| s.contexts[&ID].suspended.is_none()),
+            "invented numeric fault for {source}"
+        );
+    }
+}
+#[test]
+fn known_first_fault_has_bundle_priority_and_cancels_later_parsing() {
+    let (_, c) = graph(
+        "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{ld.lsd 9,1,0;varint.d 8,1,1}\n{nop.n 0,0,4}\n{halt 0,0,0}",
+        0,
+        false,
+        5,
+    );
+    assert!(
+        c.facts
+            .values()
+            .any(|s| s.contexts[&ID].suspended.is_some())
+    );
+    assert!(
+        c.facts
+            .values()
+            .filter_map(|s| s.contexts[&ID].suspended.as_ref())
+            .all(|u| u.cause == crate::v1::diagnostic::Cause::Data)
+    );
+}
+
+#[test]
+fn nontrapping_varint_helpers_retain_zero_result_recovery_paths() {
+    for op in ["varint.len", "varint.elen"] {
+        let rb = if op == "varint.len" { 1 } else { 0 };
+        let source = format!(
+            "{{movi 1,0,63 [0xfffffff,0xfffffff]}}\n{{{op} 8,1,{rb}}}\n{{nop.n 0,0,3}}\n{{cmp.eq 2,8,0}}\n{{mul 9,0,0}}\n{{(p2) mov 10,9,0}}\n{{nop.n 0,0,4}}\n{{halt 0,0,0}}"
+        );
+        let image = fixture::state_model_image(&source, 0, false, 5);
+        let error =
+            analyze_v1(&image, &MachineProfile::reference(), &Default::default()).unwrap_err();
+        assert!(
+            error.to_string().contains("readiness"),
+            "lost zero-result recovery path for {op}: {error}"
+        );
+    }
+}

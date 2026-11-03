@@ -19,6 +19,25 @@ pub(crate) fn issue(
     program: &ProgramStructure,
     env: &Environment<'_>,
 ) -> Result<(Vec<Edge>, Evidence)> {
+    checked_issue(b, input, program, env, false)
+}
+/// Check mandatory scheduling/resource obligations even when this issue is known
+/// to cancel. No architectural values or control effects are published.
+pub(crate) fn audit(
+    b: &Bundle,
+    input: &BankFacts,
+    program: &ProgramStructure,
+    env: &Environment<'_>,
+) -> Result<Evidence> {
+    Ok(checked_issue(b, input, program, env, true)?.1)
+}
+fn checked_issue(
+    b: &Bundle,
+    input: &BankFacts,
+    program: &ProgramStructure,
+    env: &Environment<'_>,
+    audit_only: bool,
+) -> Result<(Vec<Edge>, Evidence)> {
     input.check_size()?;
     for i in &b.instructions {
         let guard = input.physical(Bank::Predicate, i.guard);
@@ -148,6 +167,7 @@ pub(crate) fn issue(
         let mut writes: BTreeMap<crate::v1::Register, Vec<(&Instruction, Visibility)>> =
             BTreeMap::new();
         let mut successful = true;
+        let mut allocations = BTreeSet::new();
         for (slot, i) in b.instructions.iter().enumerate() {
             let unc = matches!(i.descriptor, Descriptor::Compare(1));
             if !active[slot] && !unc {
@@ -176,6 +196,25 @@ pub(crate) fn issue(
                     "ordinary/cache/global/DMA command inside a speculative epoch",
                     "commit or abort the epoch before the command",
                 ));
+            }
+            if active[slot] {
+                for effect in i.resources() {
+                    if let crate::v1::effects::ResourceEffect::Allocate(kind, tag) = effect {
+                        let dma = kind == crate::v1::effects::TagBank::Dma;
+                        let used = if dma {
+                            before.resources.dma[tag as usize].is_some()
+                        } else {
+                            before.resources.tags[tag as usize].is_some()
+                        };
+                        if used || !allocations.insert((dma, tag)) {
+                            return Err(error(
+                                "tag lifetime",
+                                "tag capacity/lifetime is unsafe even on a faulting bundle",
+                                "consume the previous allocation and use distinct simultaneous tags",
+                            ));
+                        }
+                    }
+                }
             }
             for access in i.accesses() {
                 match access {
@@ -217,12 +256,8 @@ pub(crate) fn issue(
                 speculation_effects(i, b, &before, &mut after, env, &mut evidence)?;
                 if !memory_effects(i, b, &before, &mut after, env, &mut evidence)? {
                     successful = false;
-                    break;
                 }
             }
-        }
-        if !successful {
-            continue;
         }
         // A same-bundle cache lease must also exclude raw accesses/new DMA commands.
         // Evidence includes earlier guard cases; only the current snapshot is used for overlap below.
@@ -348,6 +383,10 @@ pub(crate) fn issue(
                     "reschedule results to different completion cycles",
                 ));
             }
+        }
+        if !successful || audit_only {
+            accumulated.merge(evidence);
+            continue;
         }
         for (slot, i) in b.instructions.iter().enumerate() {
             if !active[slot] && !matches!(i.descriptor, Descriptor::Compare(1)) {
@@ -798,7 +837,10 @@ fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<
             )),
             _ => WordRange::TOP,
         },
-        VarintLen | VarintElen => WordRange::new(1, 10, 1).unwrap(),
+        // Malformed/unsupported inputs return zero instead of trapping.  Losing
+        // that value would incorrectly erase predicate-controlled recovery paths.
+        VarintLen => WordRange::new(0, 10, 1).unwrap(),
+        VarintElen => WordRange::new(0, 8, 1).unwrap(),
         Vfindb | Vmatchlen => WordRange::new(0, 32, 1).unwrap(),
         LdLsbU => WordRange::new(0, 255, 1).unwrap(),
         LdLshU => WordRange::new(0, 65535, 1).unwrap(),

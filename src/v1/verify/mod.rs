@@ -4,6 +4,7 @@
 mod checker;
 pub mod domain;
 pub mod entry;
+mod faults;
 pub mod inputs;
 mod kernel;
 mod partition;

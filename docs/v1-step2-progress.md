@@ -24,7 +24,7 @@ cycle boundary order, lifecycle, limits and APIs. Production-driver tests and th
 independent reduced boundary oracle cover the replacement; final regression
 results belong in [verifier evidence](../reports/v1-verifier-progress.json).
 
-## Other Step 2 sections
+## Independent checking and fault behavior
 
 - **Independent inference checking:** the state-level checker independently
   derives bootstrap and checks every reachable predecessor, successor and subset
@@ -33,10 +33,19 @@ results belong in [verifier evidence](../reports/v1-verifier-progress.json).
   never invokes inference's joins, widening or normalization. See the
   [checker contract](v1-invariant-checker.md) and current acceptance gate. This does not complete
   the five Step 3 proof areas or all possible annotation proof techniques.
-- **Architectural fault behavior:** common transitions separate required static
-  obligations from permitted dynamic faults; faults cancel the current bundle and
-  preserve earlier effects/resources. Required dynamic checks remain reported.
+- **Architectural fault behavior:** the exhaustive opcode policy and static audit
+  separate mandatory proofs from permitted dynamic faults, including known-fault
+  bundles, inactive guards, parsing/privilege failures and cancelled waits. See
+  [the fault-analysis contract](v1-fault-analysis.md) and its acceptance gate.
+  Faults cancel the current bundle while preserving earlier effects/resources.
+  Required dynamic checks remain reported.
   Handler authorization and repaired-state execution are still Step 3D work.
+
+The completed Step 2 checkpoint is pinned to its tested source commit in
+[v1-step2-gate.json](../reports/v1-step2-gate.json). Its independent-checker
+predecessor is recorded separately in
+[v1-invariant-checker-gate.json](../reports/v1-invariant-checker-gate.json).
+Subsequent Step 3 extensions do not rewrite those historical source identities.
 
 Step 2 is not being used as a synonym for the full verifier. Remaining Step 3 work
 includes complete memory/cache/DMA proofs, speculation and bounds policies,

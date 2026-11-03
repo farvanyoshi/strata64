@@ -14,9 +14,13 @@ pub enum DynamicCheckKind {
     TagGeneration,
     WaitDeadlineAndExternalError,
     ReturnMembership,
+    PreparedTargetMembership,
     ActIdentityAddressWidth,
     CacheHitMiss,
     DoubleFaultStop,
+    ParsingValidity,
+    SupervisorAccess,
+    IssueValueConstraints,
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DynamicCheck {
@@ -336,6 +340,11 @@ pub(crate) fn memory_effects(
             env.check(e, pc, DynamicCheckKind::OperandPoison);
             env.check(e, pc, DynamicCheckKind::TagGeneration);
             let mut leases = vec![];
+            if i.opcode == MboxSend
+                && before.r(i.ra).range.min() >= (env.profile.cores() as u64) * 4
+            {
+                return Ok(false);
+            }
             if i.opcode != MboxSend {
                 env.check(e, pc, DynamicCheckKind::GlobalBoundsAlignment);
                 let fs = env.global(before.r(i.ra), 8, i.opcode != LdgAsync)?;
@@ -381,8 +390,6 @@ pub(crate) fn memory_effects(
             }
             env.check(e, pc, DynamicCheckKind::OperandPoison);
             env.check(e, pc, DynamicCheckKind::TagGeneration);
-            env.check(e, pc, DynamicCheckKind::GlobalBoundsAlignment);
-            env.check(e, pc, DynamicCheckKind::LocalBoundsAlignment);
             let Descriptor::Dma {
                 tag,
                 row_bytes,
@@ -415,6 +422,8 @@ pub(crate) fn memory_effects(
             }
             let mut leases = vec![];
             if total != 0 {
+                env.check(e, pc, DynamicCheckKind::GlobalBoundsAlignment);
+                env.check(e, pc, DynamicCheckKind::LocalBoundsAlignment);
                 let local = match i.opcode {
                     DmaGet | DmaGet2d | DmaGather | DmaScatter => {
                         Some((i.rd, i.opcode != DmaScatter))
