@@ -143,6 +143,16 @@ impl WordRange {
         if let (Some(a), Some(b)) = (self.singleton(), b.singleton()) {
             return Self::constant(a & b);
         }
+        // A congruence fixes its low trailing-zero(stride) bits even when the
+        // upper bits (for example an external generation) are unknown.
+        for (range, mask) in [(self, b), (b, self)] {
+            if let Some(mask) = mask.singleton() {
+                let fixed = (1u64 << range.stride.trailing_zeros()) - 1;
+                if mask & !fixed == 0 {
+                    return Self::constant(range.min & mask);
+                }
+            }
+        }
         Self::new(0, self.max.min(b.max), 1).unwrap()
     }
     /// Exact signed interpretation only when the unsigned interval stays on one side of 2^63.
@@ -153,6 +163,32 @@ impl WordRange {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn congruence_masks_preserve_known_low_bits_without_guessing_upper_bits() {
+        for power in 0..=8 {
+            let stride = 1 << power;
+            for anchor in 0..64 {
+                let range = WordRange::new(anchor, anchor + 8 * stride, stride).unwrap();
+                for mask in 0..128 {
+                    let result = range.bit_and(WordRange::constant(mask));
+                    assert_eq!(result, WordRange::constant(mask).bit_and(range));
+                    for n in 0..=8 {
+                        assert!(result.contains((anchor + n * stride) & mask));
+                    }
+                    if mask < stride {
+                        assert_eq!(result.singleton(), Some(anchor & mask));
+                    }
+                }
+            }
+        }
+        let generations = WordRange::new(5, u64::MAX - 58, 64).unwrap();
+        assert_eq!(
+            generations.bit_and(WordRange::constant(63)),
+            WordRange::constant(5)
+        );
+        assert!(generations.bit_and(WordRange::constant(64)).contains(0));
+        assert!(generations.bit_and(WordRange::constant(64)).contains(64));
+    }
     #[test]
     fn exhaustive_small_domain_and_wrapping_boundaries() {
         let values = [

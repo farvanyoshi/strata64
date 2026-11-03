@@ -347,7 +347,7 @@ fn wait(
     id: ContextId,
     input: &AnalysisInputs<'_>,
     defs: &mut BTreeSet<RequestId>,
-    discard: bool,
+    discarded: &[DiscardedRequest],
 ) -> Result<()> {
     definition(w.identity, defs)?;
     timer(w.minimum)?;
@@ -400,8 +400,20 @@ fn wait(
         .filter_map(|r| r.identity)
         .collect();
     need(
-        w.request.is_none_or(|r| refs.contains(&r) || discard)
-            && w.fence.iter().all(|r| refs.contains(r) || discard),
+        w.request.is_none_or(|r| {
+            refs.contains(&r)
+                || discarded.iter().any(|d| {
+                    d.identity == r
+                        && match w.kind {
+                            WaitKind::Async => !d.dma && d.tag == i.ra,
+                            WaitKind::Dma => d.dma && d.tag == i.rd,
+                            _ => false,
+                        }
+                })
+        }) && w
+            .fence
+            .iter()
+            .all(|r| refs.contains(r) || discarded.iter().any(|d| d.identity == *r)),
         "dangling wait allocation",
     )?;
     need(
@@ -417,6 +429,12 @@ fn wait(
             q.status.bits() == 4,
             "latched failure has nonterminal request status",
         )?;
+    }
+    if let Some(q) = w
+        .failure
+        .and_then(|r| discarded.iter().find(|d| d.identity == r))
+    {
+        need(q.status.bits() == 4, "discarded latched error status")?;
     }
     need(
         match w.kind {
@@ -578,17 +596,87 @@ pub(super) fn state(
             );
         }
     }
+    let mut discarded = BTreeMap::new();
     for (id, c) in &s.contexts {
-        let discard = c.suspended.is_some()
-            && s.policies
-                .contains("tag discard and recovery authorization require Step 3D contracts");
+        if let Some(u) = &c.suspended {
+            need(
+                u.discarded.len() <= 24,
+                "discarded request history capacity",
+            )?;
+            let mut tags = BTreeSet::new();
+            for d in &u.discarded {
+                budget.charge(1)?;
+                definition(d.identity, &mut defs)?;
+                need(
+                    d.tag < if d.dma { 8 } else { 16 }
+                        && tags.insert((d.dma, d.tag))
+                        && discarded.insert(d.identity, (*id, d)).is_none(),
+                    "discarded request identity/tag",
+                )?;
+                let table = if d.dma {
+                    &u.bank.resources.dma[..]
+                } else {
+                    &u.bank.resources.tags[..]
+                };
+                need(
+                    table[d.tag as usize].is_none(),
+                    "discarded tag still allocated",
+                )?;
+                need(
+                    matches!(d.status.bits(), 2 | 4 | 6),
+                    "discarded request must be terminal",
+                )?;
+                range(d.progress.confirmed)?;
+                need(
+                    d.bytes <= p.max_dma_bytes
+                        && d.progress.confirmed.max() <= d.max_progress
+                        && (d.progress.blocks || d.max_progress <= d.bytes)
+                        && d.progress.blocks
+                            == matches!(d.operation, Opcode::DmaGather | Opcode::DmaScatter),
+                    "discarded request progress units/bounds",
+                )?;
+                need(
+                    input.program().bundles().get(&d.site).is_some_and(|b| {
+                        b.instructions.iter().any(|i| {
+                            i.opcode == d.operation
+                                && i.resources().contains(
+                                    &crate::v1::effects::ResourceEffect::Allocate(
+                                        if d.dma {
+                                            crate::v1::effects::TagBank::Dma
+                                        } else {
+                                            crate::v1::effects::TagBank::Async
+                                        },
+                                        d.tag,
+                                    ),
+                                )
+                        })
+                    }),
+                    "discarded request allocation origin",
+                )?;
+                need(
+                    input
+                        .program()
+                        .bundles()
+                        .get(&d.discard_pc)
+                        .is_some_and(|b| {
+                            b.instructions.len() == 1
+                                && b.instructions[0].opcode == Opcode::TagCancel
+                                && b.instructions[0].rd == d.tag
+                                && (b.instructions[0].ra != 0) == d.dma
+                        }),
+                    "discarded request cancellation origin",
+                )?;
+            }
+        }
+    }
+    for (id, c) in &s.contexts {
         if let Some(w) = &c.wait {
-            wait(w, &c.bank, s, *id, input, &mut defs, false)?;
+            wait(w, &c.bank, s, *id, input, &mut defs, &[])?;
         }
         if let Some(u) = &c.suspended
             && let Some(w) = &u.wait
         {
-            wait(w, &u.bank, s, *id, input, &mut defs, discard)?;
+            wait(w, &u.bank, s, *id, input, &mut defs, &u.discarded)?;
         }
     }
     let mut archived = BTreeSet::new();
@@ -670,6 +758,18 @@ pub(super) fn state(
                             .as_ref()
                             .is_some_and(|q| q.identity == Some(f.identity)),
                         "failure tag aliases a different live allocation",
+                    )?;
+                } else if let Some((owner, d)) = discarded.get(&f.identity) {
+                    need(
+                        *owner == *id
+                            && d.tag == f.tag
+                            && d.dma == f.dma
+                            && d.site == f.site
+                            && d.operation == f.operation
+                            && d.bytes == f.bytes
+                            && d.max_progress == f.max_progress
+                            && d.status.bits() == 4,
+                        "retained failure/discard relationship",
                     )?;
                 } else {
                     definition(f.identity, &mut defs)?;

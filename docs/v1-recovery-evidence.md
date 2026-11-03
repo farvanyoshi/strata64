@@ -39,6 +39,29 @@ skipping an earlier request known to be pending. An all-success fence regression
 also rejects halting before consuming its retained tags.
 
 Fault views distinguish a terminal DoubleFault from the original suspended
-cause. Error evidence does not promise rollback, authorize repairs or replace
-complete history for requests discarded before their error is latched. The
-latter policy, canonical contracts and runtime resumption remain separate work.
+cause. Each successful handler discard also appends a bounded history record:
+tag bank/index, allocation and discard sites, opcode, maximum bytes/progress,
+possible terminal success/error states and possible irreversible effects. The
+record remains after releasing the tag/leases. At most 24 records can exist in
+one suspension because handlers cannot allocate replacement work.
+
+History records cover completed requests other than the selected reported
+failure, including an earlier unreported error of a fenced sequence. Completion
+of a later ordered request refines its earlier prefix to terminal alternatives.
+Masking a congruence's known low bits can select ERROR_TAG's index without
+assuming its unknown generation. Independent concrete mask tests challenge that
+arithmetic refinement.
+
+The checker validates every history record's decoded allocation/cancellation
+sites, terminal status, progress and identity relationships. A saved wait may
+reference a freed tag only through its actual retained history, never merely
+because a policy string claims discard occurred. A pending suspended wait whose
+allocation was discarded cannot gain vacuous fence success or a new error/deadline
+outcome; its original timing remains retained and retry at that wait rejects.
+Only separately authorized alternate recovery can abandon it.
+
+Error evidence and discard history do not promise rollback or authorize repairs.
+Complete recovery policy, canonical contracts and runtime resumption remain open.
+The [remaining contract design](v1-resume-contract-design.md) records noncircular
+content/image bindings, complete checked-state serialization and concrete runtime
+matching. Those interfaces are not claimed to exist yet.

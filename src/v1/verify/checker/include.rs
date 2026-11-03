@@ -339,6 +339,33 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
         match (&ac.suspended, &bc.suspended) {
             (None, None) => {}
             (Some(a), Some(b)) => {
+                if a.discarded.len() != b.discarded.len() {
+                    return Err(fail("discarded request history"));
+                }
+                for (a, b) in a.discarded.iter().zip(&b.discarded) {
+                    if (
+                        a.dma,
+                        a.tag,
+                        a.site,
+                        a.discard_pc,
+                        a.operation,
+                        a.bytes,
+                        a.max_progress,
+                    ) != (
+                        b.dma,
+                        b.tag,
+                        b.site,
+                        b.discard_pc,
+                        b.operation,
+                        b.bytes,
+                        b.max_progress,
+                    ) || !ids.pair(a.identity, b.identity)
+                        || a.status.bits() & !b.status.bits() != 0
+                        || !progress(&a.progress, &b.progress)
+                    {
+                        return Err(fail("discarded request status, identity or effects"));
+                    }
+                }
                 match (&a.failure, &b.failure) {
                     (None, None) => {}
                     (Some(a), Some(b))

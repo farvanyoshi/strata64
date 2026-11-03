@@ -1589,3 +1589,109 @@ fn unproved_error_csr_contents_cannot_erase_a_scheduled_path() {
         assert!(error.to_string().contains("readiness"), "{error}");
     }
 }
+
+#[test]
+fn discard_history_retains_unreported_errors_and_rejects_forged_effects() {
+    let source = handler(
+        "{stg 0,0,0}\n{stg 1,0,0}\n{fence 0,0,0}\n{ldg.wait 8,0,0}\n{ldg.wait 9,1,0}",
+        "{mov.sr 8,18,0}\n{movi 9,0,9}\n{cmp.eq 2,8,9}\n{(p3) br @done}\n{mov.sr 8,17,0}\n{movi 9,0,6}\n{cmp.eq 2,8,9}\n{(p3) br @done}\n{mov.sr 10,38,0}\n{movi 11,0,63 [0]}\n{and 10,10,11}\n{movi 11,0,5}\n{cmp.eq 2,10,11}\n{(p3) br @done}\n{tag.cancel 0,0,0}\n{tag.cancel 1,0,0}\ndone:\n{halt 0,0,0}",
+    );
+    let (image, cert) = graph(&source, 0, true, 5);
+    let state = cert
+        .facts
+        .values()
+        .find(|s| {
+            s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+                u.discarded.len() == 2
+                    && u.discarded[0].status.may_error()
+                    && u.discarded[0].progress.irreversible
+                    && u.discarded[0].progress.confirmed.max() > 0
+            })
+        })
+        .unwrap();
+    let saved = state.contexts[&ID].suspended.as_ref().unwrap();
+    assert_eq!(saved.failure.as_ref().unwrap().tag, 1);
+    assert_eq!(saved.discarded[0].tag, 0);
+    assert_eq!(saved.discarded[1].tag, 1);
+    assert!(saved.bank.resources.tags.iter().all(Option::is_none));
+    let mut renamed = state.clone();
+    let mut names = Names::default();
+    for _ in 0..256 {
+        names.fresh().unwrap();
+    }
+    renamed.rebase(&mut names).unwrap();
+    renamed.canonicalize();
+    assert_eq!(&renamed, state);
+    let view = entry::EntryFacts::view(state, ID);
+    let discarded = view.fault().unwrap().discarded_requests();
+    assert_eq!(discarded.len(), 2);
+    assert!(discarded[0].may_have_failed() && discarded[0].may_have_irreversible_effects());
+    for mutation in 0..8 {
+        let mut forged = cert.clone();
+        let s = forged.facts.get_mut(&state.key()).unwrap();
+        let u = s.contexts.get_mut(&ID).unwrap().suspended.as_mut().unwrap();
+        match mutation {
+            0 => u.discarded.clear(),
+            1 => u.discarded[0].progress.irreversible = false,
+            2 => u.discarded[0].progress.confirmed = domain::WordRange::constant(0),
+            3 => u.discarded[0].status = RequestStatus::SUCCESS,
+            4 => u.discarded[0].identity = u.discarded[1].identity,
+            5 => u.discarded[0].discard_pc = u.discarded[0].site,
+            6 => u.discarded[0].tag = 7,
+            _ => u.discarded.push(u.discarded[0].clone()),
+        }
+        assert!(
+            recheck(&forged, &image).is_err(),
+            "discard mutation {mutation}"
+        );
+    }
+}
+
+#[test]
+fn discarded_suspended_fences_never_gain_vacuous_success_or_a_new_deadline() {
+    let source = handler(
+        "{stg 0,0,0}\n{fence 0,0,0}\n{ldg.wait 8,0,0}",
+        "{mov.sr 8,18,0}\n{movi 9,0,9}\n{cmp.eq 2,8,9}\n{(p3) br @done}\n{tag.cancel 0,0,0}\ndone:\n{halt 0,0,0}",
+    );
+    let (image, cert) = graph(&source, 0, true, 5);
+    let mut state = cert
+        .facts
+        .values()
+        .find(|s| {
+            s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| !u.discarded.is_empty())
+        })
+        .unwrap()
+        .clone();
+    state.stage = Stage::Latch(0);
+    let w = state
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .wait
+        .as_mut()
+        .unwrap();
+    // A discarded wait may also have been interrupted before it latched. This
+    // local relation test exercises that abstract shape without authorizing an
+    // arbitrary handler or giving it a new request identity/deadline.
+    w.outcome = Outcome::Pending;
+    w.failure = None;
+    w.original_budget = Some(1);
+    w.deadline = Some(time::Countdown::exact(0));
+    w.minimum = time::Countdown::exact(0);
+    let inputs_profile = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &inputs_profile).unwrap();
+    let edges =
+        kernel::successors(&state, &inputs, &mut Names::default(), 32 * 1024 * 1024).unwrap();
+    assert!(!edges.is_empty());
+    assert!(edges.iter().all(
+        |e| e.state.contexts[&ID].waiting().is_some_and(
+            |w| w.outcome == Outcome::Pending && w.deadline == Some(time::Countdown::exact(0))
+        )
+    ));
+}

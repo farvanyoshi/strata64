@@ -357,6 +357,7 @@ fn suspend(
         wait: c.wait.take(),
         cause,
         failure,
+        discarded: vec![],
         retryable,
         resume_entry: EntryKind::Retry,
         drain,
@@ -609,13 +610,14 @@ fn external(
 fn wait_ready(s: &AnalysisState, id: ContextId, w: &WaitFacts) -> (bool, bool) {
     match w.kind {
         WaitKind::Mailbox => (!s.mailboxes[&id].is_empty(), false),
-        WaitKind::Fence => {
-            let rs: Vec<_> = w.fence.iter().filter_map(|r| s.request(id, *r)).collect();
-            (
-                rs.iter().all(|r| r.status.may_success()),
-                rs.iter().any(|r| r.status.may_error()),
-            )
-        }
+        WaitKind::Fence => (
+            w.fence
+                .iter()
+                .all(|r| s.request(id, *r).is_some_and(|q| q.status.may_success())),
+            w.fence
+                .iter()
+                .any(|r| s.request(id, *r).is_some_and(|q| q.status.may_error())),
+        ),
         _ => w
             .request
             .and_then(|r| s.request(id, r))
@@ -660,6 +662,19 @@ fn latch(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<Vec
         let mut next = s.clone();
         next_stage(&mut next, inputs);
         return Ok(vec![edge("latch-retained", next)]);
+    }
+    if w.request
+        .iter()
+        .chain(&w.fence)
+        .any(|r| s.request(id, *r).is_none())
+    {
+        // Discard invalidates the suspended wait. Its original time keeps
+        // advancing, but missing allocations cannot become vacuous fence
+        // success or a new error report. Only an authorized alternate may leave
+        // this state; eret to the original wait is rejected below.
+        let mut next = s.clone();
+        next_stage(&mut next, inputs);
+        return Ok(vec![edge("latch-discarded-wait", next)]);
     }
     let (ready, failed) = wait_ready(s, id, w);
     let due = w.deadline.is_some_and(Countdown::zero);
@@ -723,6 +738,26 @@ fn latch(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<Vec
         }
         for failure in failures {
             let mut next = s.clone();
+            let completed =
+                failure.or_else(|| (outcome == Outcome::Success).then_some(w.request).flatten());
+            if let Some(request) = completed {
+                let order = s.request(id, request).unwrap().order;
+                let prefix: Option<Vec<_>> = request_slots(s, id)
+                    .into_iter()
+                    .filter(|(_, _, _, prior_order)| *prior_order < order)
+                    .map(|(_, _, r, _)| {
+                        s.request(id, r)
+                            .unwrap()
+                            .status
+                            .terminal()
+                            .map(|status| (r, status))
+                    })
+                    .collect();
+                let Some(prefix) = prefix else { continue };
+                for (r, status) in prefix {
+                    next.request_mut(id, r).unwrap().status = status;
+                }
+            }
             let message = if outcome == Outcome::Success && w.kind == WaitKind::Mailbox {
                 s.mailboxes[&id].front().cloned()
             } else {
@@ -1645,15 +1680,33 @@ fn issue(
             ));
         }
         let mut next = base.clone();
-        let user = &mut next
+        let saved = next
             .contexts
             .get_mut(&id)
             .unwrap()
             .suspended
             .as_mut()
-            .unwrap()
-            .bank;
-        memory::discard_request(user, last.ra != 0, last.rd)?;
+            .unwrap();
+        let dma = last.ra != 0;
+        let table = if dma {
+            &saved.bank.resources.dma[..]
+        } else {
+            &saved.bank.resources.tags[..]
+        };
+        let record = table[last.rd as usize].as_ref().map(|q| DiscardedRequest {
+            identity: q.identity.unwrap(),
+            dma,
+            tag: last.rd,
+            site: q.site,
+            discard_pc: b.pc,
+            operation: q.operation,
+            bytes: q.bytes,
+            max_progress: q.progress_bound(),
+            status: q.status,
+            progress: q.progress.clone(),
+        });
+        memory::discard_request(&mut saved.bank, dma, last.rd)?;
+        saved.discarded.push(record.unwrap());
         next.unsupported("tag discard and recovery authorization require Step 3D contracts");
         let c = next.contexts.get_mut(&id).unwrap();
         c.pc = b.end;

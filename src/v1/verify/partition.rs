@@ -40,6 +40,19 @@ struct SuspensionShape {
     wait: Option<WaitShape>,
     bank: BankShape,
     failure: Option<FailureShape>,
+    discarded: Vec<DiscardShape>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct DiscardShape {
+    identity: u128,
+    dma: bool,
+    tag: u8,
+    site: usize,
+    discard_pc: usize,
+    operation: Opcode,
+    bytes: u64,
+    max_progress: u64,
+    blocks: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct FailureShape {
@@ -211,6 +224,21 @@ impl Labels {
                     max_progress: f.max_progress,
                     blocks: f.progress.blocks,
                 }),
+                discarded: s
+                    .discarded
+                    .iter()
+                    .map(|d| DiscardShape {
+                        identity: self.id(d.identity),
+                        dma: d.dma,
+                        tag: d.tag,
+                        site: d.site,
+                        discard_pc: d.discard_pc,
+                        operation: d.operation,
+                        bytes: d.bytes,
+                        max_progress: d.max_progress,
+                        blocks: d.progress.blocks,
+                    })
+                    .collect(),
             }),
             special: c.special.clone(),
         }

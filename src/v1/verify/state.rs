@@ -160,6 +160,22 @@ pub(crate) struct FailedRequest {
     pub max_progress: u64,
     pub progress: super::request::Progress,
 }
+/// A handler cannot allocate replacement work. At most one terminal record per
+/// tag therefore survives until this suspension is resolved. These are history,
+/// not active leases or permission to replay external writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DiscardedRequest {
+    pub identity: RequestId,
+    pub dma: bool,
+    pub tag: u8,
+    pub site: usize,
+    pub discard_pc: usize,
+    pub operation: crate::v1::Opcode,
+    pub bytes: u64,
+    pub max_progress: u64,
+    pub status: super::request::RequestStatus,
+    pub progress: super::request::Progress,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Suspended {
     pub pc: usize,
@@ -168,6 +184,7 @@ pub(crate) struct Suspended {
     pub wait: Option<WaitFacts>,
     pub cause: Cause,
     pub failure: Option<FailedRequest>,
+    pub discarded: Vec<DiscardedRequest>,
     pub retryable: bool,
     pub resume_entry: EntryKind,
     pub drain: u8,
@@ -235,6 +252,10 @@ impl ContextFacts {
         }
         if let (Some(a), Some(b)) = (&mut self.suspended, &b.suspended) {
             if let (Some(a), Some(b)) = (&mut a.failure, &b.failure) {
+                a.progress.join(&b.progress)?;
+            }
+            for (a, b) in a.discarded.iter_mut().zip(&b.discarded) {
+                a.status = a.status.join(b.status);
                 a.progress.join(&b.progress)?;
             }
             a.bank.join(&b.bank, widen)?;
@@ -387,6 +408,11 @@ impl AnalysisState {
             if let Some(f) = c.suspended.as_ref().and_then(|u| u.failure.as_ref()) {
                 add(f.identity);
             }
+            if let Some(u) = &c.suspended {
+                for d in &u.discarded {
+                    add(d.identity);
+                }
+            }
             for bank in std::iter::once(&c.bank).chain(c.suspended.iter().map(|s| &s.bank)) {
                 for r in bank
                     .resources
@@ -455,6 +481,11 @@ impl AnalysisState {
             if let Some(f) = c.suspended.as_mut().and_then(|u| u.failure.as_mut()) {
                 f.identity = map[&f.identity];
             }
+            if let Some(u) = &mut c.suspended {
+                for d in &mut u.discarded {
+                    d.identity = map[&d.identity];
+                }
+            }
             for bank in
                 std::iter::once(&mut c.bank).chain(c.suspended.iter_mut().map(|s| &mut s.bank))
             {
@@ -510,6 +541,9 @@ impl AnalysisState {
         for c in self.contexts.values() {
             if let Some(f) = c.suspended.as_ref().and_then(|u| u.failure.as_ref()) {
                 ids.insert(f.identity);
+            }
+            if let Some(u) = &c.suspended {
+                ids.extend(u.discarded.iter().map(|d| d.identity));
             }
             for b in std::iter::once(&c.bank).chain(c.suspended.iter().map(|s| &s.bank)) {
                 ids.extend(
@@ -615,6 +649,7 @@ impl AnalysisState {
             if c.suspended.as_ref().is_some_and(|u| u.failure.is_some()) {
                 n += 1024;
             }
+            n += c.suspended.as_ref().map_or(0, |u| u.discarded.len() * 1024);
             for w in c
                 .wait
                 .iter()
