@@ -188,6 +188,7 @@ mod tests {
         );
         assert!(generations.bit_and(WordRange::constant(64)).contains(0));
         assert!(generations.bit_and(WordRange::constant(64)).contains(64));
+        println!("V1_MASK_ORACLE ranges=576 masks_per_range=128 concrete_results=663552");
     }
     #[test]
     fn exhaustive_small_domain_and_wrapping_boundaries() {

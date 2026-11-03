@@ -1522,6 +1522,7 @@ fn joined_wait_readiness_covers_both_switch_owner_decisions() {
             .values()
             .any(|s| s.cores[0].owner == Some(1) && s.contexts[&ID].pc == 2)
     );
+    println!("V1_WAIT_OWNER_ORACLE masks=7");
 }
 
 #[test]
@@ -1645,6 +1646,7 @@ fn discard_history_retains_unreported_errors_and_rejects_forged_effects() {
             "discard mutation {mutation}"
         );
     }
+    println!("V1_RECOVERY_HISTORY mutations=8");
 }
 
 #[test]
