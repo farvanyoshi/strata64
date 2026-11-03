@@ -543,4 +543,30 @@ mod certificate_challenges {
             .contains("preservation")
         );
     }
+    #[test]
+    fn inactive_data_does_not_bypass_a_pending_guard_read() {
+        use crate::v1::{Bank, Register};
+        let p = MachineProfile::reference();
+        let d = deployment(&p);
+        let proofs = ProofInputs::parse(b"[]", &p).unwrap();
+        let context = ContextId { core: 0, thread: 0 };
+        let env = Environment {
+            context,
+            deployment: &d,
+            profile: &p,
+            proofs: &proofs,
+        };
+        let w = assembly::assemble("{(p2) mov 9,8,0}\n{halt 0,0,0}", Default::default()).unwrap();
+        let program = ProgramStructure::analyze(&[(0, w)], &[0], &p).unwrap();
+        let mut state = State::reset(true);
+        state.ready.insert(Register::new(Bank::Scalar, 8), 3);
+        assert!(transfer::step(&program.bundles()[&0], &state, &program, &env).is_ok());
+        state.ready.insert(Register::new(Bank::Predicate, 2), 3);
+        assert!(
+            transfer::step(&program.bundles()[&0], &state, &program, &env)
+                .unwrap_err()
+                .obligation
+                .contains("guard readiness")
+        );
+    }
 }

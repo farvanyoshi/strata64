@@ -19,6 +19,17 @@ pub(crate) fn step(
     env: &Environment<'_>,
 ) -> Result<(Vec<Edge>, Evidence)> {
     input.check_size()?;
+    for i in &b.instructions {
+        let guard = input.physical(Bank::Predicate, i.guard);
+        if input.ready.contains_key(&guard) {
+            return Err(error(
+                "guard readiness",
+                "predicate guard is read before its pending write is visible",
+                "wait for the guard even when its eventual value is false",
+            ));
+        }
+    }
+
     let mut accumulated = Evidence::default();
     let quiet_entry = program.control().calls.contains(&b.pc)
         || program.control().returns.contains(&b.pc)
