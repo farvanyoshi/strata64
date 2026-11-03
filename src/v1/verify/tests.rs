@@ -1459,6 +1459,97 @@ fn all_successful_fence_paths_still_require_consuming_their_tags() {
 }
 
 #[test]
+fn joined_wait_readiness_covers_both_switch_owner_decisions() {
+    let image = two_thread_image(
+        "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}\nsecond:\n{nop.n 0,0,3}\n{halt 0,0,0}",
+        0,
+    );
+    let cert = image_graph(&image);
+    let profile = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &profile).unwrap();
+    let start = cert
+        .facts
+        .values()
+        .find(|s| {
+            s.stage == Stage::Issue(0)
+                && s.cores[0].owner == Some(0)
+                && s.contexts[&ID].pc == 1
+                && s.contexts[&ID].bank.resources.tags[0].is_some()
+        })
+        .unwrap();
+    for mask in 1..8u8 {
+        let statuses = [
+            RequestStatus::PENDING,
+            RequestStatus::SUCCESS,
+            RequestStatus::ERROR,
+        ];
+        let mut state = start.clone();
+        state.contexts.get_mut(&ID).unwrap().bank.resources.tags[0]
+            .as_mut()
+            .unwrap()
+            .status = statuses
+            .iter()
+            .enumerate()
+            .filter(|(n, _)| mask & (1 << n) != 0)
+            .map(|(_, status)| *status)
+            .reduce(RequestStatus::join)
+            .unwrap();
+        let edges =
+            kernel::successors(&state, &inputs, &mut Names::default(), 32 * 1024 * 1024).unwrap();
+        let owners: std::collections::BTreeSet<_> =
+            edges.iter().map(|e| e.state.cores[0].owner).collect();
+        // Concrete successful responses are ready at issue. Pending/error
+        // alternatives yield; a later completion never preempts the new owner.
+        assert_eq!(owners.contains(&Some(0)), mask & 2 != 0, "{mask}");
+        assert_eq!(owners.contains(&Some(1)), mask & 5 != 0, "{mask}");
+        for e in edges.iter().filter(|e| e.state.cores[0].owner == Some(0)) {
+            assert_eq!(
+                e.state.contexts[&ID].bank.resources.tags[0]
+                    .as_ref()
+                    .unwrap()
+                    .status,
+                RequestStatus::SUCCESS
+            );
+        }
+    }
+    assert!(
+        cert.facts
+            .values()
+            .any(|s| s.cores[0].owner == Some(0) && s.contexts[&ID].pc == 2)
+    );
+    assert!(
+        cert.facts
+            .values()
+            .any(|s| s.cores[0].owner == Some(1) && s.contexts[&ID].pc == 2)
+    );
+}
+
+#[test]
+fn variable_zero_publication_preserves_the_nonblocking_wait_path() {
+    let image = two_thread_image(
+        "{ldg.async 0,0,0}\n{ldg.wait 2,0,0}\n{movi 3,0,1}\n{and 2,2,3}\n{movi 1,0,0 [0x200]}\n{dma.get 1,0,2 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}\nsecond:\n{nop.n 0,0,3}\n{halt 0,0,0}",
+        0,
+    );
+    let cert = image_graph(&image);
+    // The request can have zero actual bytes despite a positive lease envelope.
+    // Its completed zero-size path keeps owner 0. Positive publication yields.
+    assert!(cert.facts.values().any(|s| {
+        s.cores[0].owner == Some(0)
+            && s.contexts[&ID]
+                .wait
+                .as_ref()
+                .is_some_and(|w| w.kind == WaitKind::Dma && w.publication.zero())
+    }));
+    assert!(cert.facts.values().any(|s| {
+        s.cores[0].owner == Some(1)
+            && s.contexts[&ID]
+                .wait
+                .as_ref()
+                .is_some_and(|w| w.kind == WaitKind::Dma && w.publication.hi > 0)
+    }));
+}
+
+#[test]
 fn recovery_views_distinguish_double_fault_from_the_preserved_original_cause() {
     let source = handler(
         "{trap 0,0,0}",

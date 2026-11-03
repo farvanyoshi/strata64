@@ -628,6 +628,27 @@ fn wait_ready(s: &AnalysisState, id: ContextId, w: &WaitFacts) -> (bool, bool) {
             .unwrap_or((false, false)),
     }
 }
+fn wait_certainly_ready(s: &AnalysisState, id: ContextId, w: &WaitFacts) -> bool {
+    if !w.publication.zero() || w.original_budget.is_some_and(|budget| budget != 1) {
+        return false;
+    }
+    match w.kind {
+        WaitKind::Mailbox => !s.mailboxes[&id].is_empty(),
+        WaitKind::Fence => w.fence.iter().all(|request| {
+            s.request(id, *request)
+                .is_some_and(|q| q.status == RequestStatus::SUCCESS)
+        }),
+        _ => w
+            .request
+            .and_then(|r| s.request(id, r))
+            .is_some_and(|q| q.status == RequestStatus::SUCCESS),
+    }
+}
+fn select_wait_success(s: &mut AnalysisState, id: ContextId, w: &WaitFacts) {
+    for request in w.request.iter().chain(&w.fence) {
+        s.request_mut(id, *request).unwrap().status = RequestStatus::SUCCESS;
+    }
+}
 fn latch(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<Vec<Transition>> {
     let id = ids(s)[n];
     let Some(w) = s.contexts[&id].waiting() else {
@@ -1004,8 +1025,11 @@ fn begin_wait(
         vec![extent]
     };
     let mut out = vec![];
-    for extent in publications {
-        let mut next = s.clone();
+    let publications: BTreeSet<_> = publications
+        .into_iter()
+        .flat_map(|extent| Countdown::from_range(extent).split_publication())
+        .collect();
+    for publication in publications {
         let wait = WaitFacts {
             identity: names.fresh()?,
             pc: b.pc,
@@ -1020,30 +1044,49 @@ fn begin_wait(
             outcome: Outcome::Pending,
             failure: None,
             message: None,
-            publication: Countdown::from_range(extent),
+            publication,
         };
-        let ready_now = wait_ready(&next, id, &wait).0 && original_budget.is_none_or(|w| w == 1);
-        let c = next.contexts.get_mut(&id).unwrap();
-        c.execution = Execution::Waiting;
-        c.wait = Some(wait);
-        c.entry = EntryKind::ControlFlow;
-        if !ready_now {
-            release(&mut next, id);
-            select(&mut next, id.core, inputs);
+        let ready = wait_ready(s, id, &wait).0 && original_budget.is_none_or(|w| w == 1);
+        let certain = wait_certainly_ready(s, id, &wait);
+        // A joined success/pending response represents both owner decisions.
+        // Future external completion cannot retroactively undo a yield at issue.
+        let decisions: &[bool] = if inputs.deployment().mode() & 2 != 0 || certain {
+            &[false]
+        } else if ready {
+            &[false, true]
+        } else {
+            &[true]
+        };
+        for yield_owner in decisions {
+            let mut next = s.clone();
+            if !yield_owner && inputs.deployment().mode() & 2 == 0 {
+                select_wait_success(&mut next, id, &wait);
+            }
+            let c = next.contexts.get_mut(&id).unwrap();
+            c.execution = Execution::Waiting;
+            c.wait = Some(wait.clone());
+            c.entry = EntryKind::ControlFlow;
+            if *yield_owner {
+                release(&mut next, id);
+                select(&mut next, id.core, inputs);
+            }
+            next_stage(&mut next, inputs);
+            let mut t = edge(
+                format!(
+                    "wait-start:{id:?}:{}..{}:yield={yield_owner}",
+                    publication.lo, publication.hi
+                ),
+                next,
+            );
+            t.actor = Some(id);
+            t.issue_pc = Some(b.pc);
+            t.evidence.dynamic.insert(DynamicCheck {
+                context: id,
+                pc: b.pc,
+                kind: DynamicCheckKind::WaitDeadlineAndExternalError,
+            });
+            out.push(t);
         }
-        next_stage(&mut next, inputs);
-        let mut t = edge(
-            format!("wait-start:{id:?}:{}..{}", extent.min(), extent.max()),
-            next,
-        );
-        t.actor = Some(id);
-        t.issue_pc = Some(b.pc);
-        t.evidence.dynamic.insert(DynamicCheck {
-            context: id,
-            pc: b.pc,
-            kind: DynamicCheckKind::WaitDeadlineAndExternalError,
-        });
-        out.push(t);
     }
     Ok(out)
 }
