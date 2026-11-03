@@ -41,6 +41,14 @@ assert checker_oracle and tuple(map(int,checker_oracle.groups()))==(544,295936)
 (root/'reports/v1-invariant-checker-tests.log').write_text(checker_log)
 geometry=re.search(r'V1_DMA_GEOMETRY_ORACLE cases=(\d+) products=(\d+)',model_log)
 assert geometry and tuple(map(int,geometry.groups()))==(144,745)
+status_oracle=re.search(r'V1_REQUEST_STATUS_ORACLE mask_pairs=(\d+)',model_log)
+assert status_oracle and int(status_oracle.group(1))==49
+owner_oracle=re.search(r'V1_WAIT_OWNER_ORACLE masks=(\d+)',model_log)
+assert owner_oracle and int(owner_oracle.group(1))==7
+mask_oracle=re.search(r'V1_MASK_ORACLE ranges=(\d+) masks_per_range=(\d+) concrete_results=(\d+)',model_log)
+assert mask_oracle and tuple(map(int,mask_oracle.groups()))==(576,128,663552)
+history=re.search(r'V1_RECOVERY_HISTORY mutations=(\d+)',model_log)
+assert history and int(history.group(1))==8
 deployment_log=full_log if from_acceptance else subprocess.run(['cargo','test','--offline','--test','v1_verifier','independent_reduced_deployment_oracle','--','--nocapture'],cwd=root,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT).stdout
 deployment=re.search(r'V1_DEPLOYMENT_ORACLE cases=(\d+) accepted=(\d+) rejected=(\d+)',deployment_log)
 assert deployment and tuple(map(int,deployment.groups()))==(48,44,4)
@@ -68,6 +76,12 @@ report={
  'invariant_checker_oracle':{'ranges':544,'inclusion_pairs':295936,'shares_inference_comparisons':False,'hand_constructed_certificate_checked':True,'malformed_facts_reject_without_panics':True},
  'dma_geometry_oracle':{'cases':144,'concrete_products':745,'uses_independent_exact_integer_products':True},
  'reduced_deployment_oracle':{'cases':48,'accepted':44,'rejected_actual_writeback_conflicts':4,'shares_verifier_calendars_or_transitions':False},
+ 'request_status_oracle':{'abstract_mask_pairs':49,'independently_enumerates_concrete_prefix_states':True},
+ 'retained_external_failure_evidence':True,
+ 'retained_discard_history':{'bounded_records_per_suspension':24,'adversarial_certificate_mutations':8,'includes_unreported_terminal_errors':True,'grants_resume_authority':False},
+ 'uncertain_wait_owner_oracle':{'status_masks':7,'covers_keep_and_yield':True},
+ 'congruence_mask_oracle':{'ranges':576,'masks_per_range':128,'concrete_results':663552},
+ 'execution_content_identity':{'format_version':1,'excludes_only_claimed_resume_digests_and_elf_layout':True,'exact_image_binding_remains_required':True,'is_resume_contract':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
  'remaining':['handler/interrupt/repair authorization; canonical resume digests and validate_resume','remote-local/mailbox ownership handoff and staging permissions','broader symbolic geometry,bounds and loop proofs','complete remote ownership,interrupt/completion and multi-image deployment policies','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
  'regression_stages_passed':len(acceptance['checks']),
