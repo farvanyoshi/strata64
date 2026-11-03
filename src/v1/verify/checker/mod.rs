@@ -16,7 +16,7 @@ mod bootstrap;
 mod include;
 mod resources;
 mod validate;
-pub(crate) const REVISION: u32 = 2;
+pub(crate) const REVISION: u32 = 3;
 /// Only this module constructs this token, after checking the complete graph.
 /// It is checked analysis evidence, never executable approval.
 pub(super) struct CheckedInvariants {

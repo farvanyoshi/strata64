@@ -242,6 +242,13 @@ fn wait(a: &Option<WaitFacts>, b: &Option<WaitFacts>, ids: &mut Ids) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(a), Some(b)) => {
+            if !match (a.failure, b.failure) {
+                (None, None) => true,
+                (Some(a), Some(b)) => ids.pair(a, b),
+                _ => false,
+            } {
+                return false;
+            }
             if (
                 a.pc,
                 a.continuation,
@@ -332,6 +339,29 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
         match (&ac.suspended, &bc.suspended) {
             (None, None) => {}
             (Some(a), Some(b)) => {
+                match (&a.failure, &b.failure) {
+                    (None, None) => {}
+                    (Some(a), Some(b))
+                        if (
+                            a.dma,
+                            a.tag,
+                            a.site,
+                            a.wait_pc,
+                            a.operation,
+                            a.bytes,
+                            a.max_progress,
+                        ) == (
+                            b.dma,
+                            b.tag,
+                            b.site,
+                            b.wait_pc,
+                            b.operation,
+                            b.bytes,
+                            b.max_progress,
+                        ) && ids.pair(a.identity, b.identity)
+                            && progress(&a.progress, &b.progress) => {}
+                    _ => return Err(fail("retained external failure identity/progress")),
+                }
                 if a.pc != b.pc
                     || a.cause != b.cause
                     || a.retryable != b.retryable

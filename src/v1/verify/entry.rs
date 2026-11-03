@@ -3,6 +3,7 @@
 pub use super::state::EntryKind;
 use super::{
     inputs::AnalysisIdentity,
+    recovery::FaultView,
     state::{AnalysisState, Execution},
     wait::WaitView,
 };
@@ -17,6 +18,7 @@ pub struct EntryFacts {
     suspended: bool,
     execution: String,
     wait: Option<WaitView>,
+    fault: Option<FaultView>,
 }
 impl EntryFacts {
     pub(crate) fn view(s: &AnalysisState, id: ContextId) -> Self {
@@ -42,6 +44,10 @@ impl EntryFacts {
             suspended: c.suspended.is_some(),
             execution,
             wait: c.waiting().map(WaitView::view),
+            fault: c
+                .suspended
+                .as_ref()
+                .map(|u| FaultView::view(u, matches!(c.execution, Execution::DoubleFault))),
         }
     }
     pub fn identity(&self) -> AnalysisIdentity {
@@ -67,5 +73,8 @@ impl EntryFacts {
     }
     pub fn wait(&self) -> Option<&WaitView> {
         self.wait.as_ref()
+    }
+    pub fn fault(&self) -> Option<&FaultView> {
+        self.fault.as_ref()
     }
 }

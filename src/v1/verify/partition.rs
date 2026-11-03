@@ -39,6 +39,19 @@ struct SuspensionShape {
     execution: (u8, u8),
     wait: Option<WaitShape>,
     bank: BankShape,
+    failure: Option<FailureShape>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct FailureShape {
+    identity: u128,
+    dma: bool,
+    tag: u8,
+    site: usize,
+    wait_pc: usize,
+    operation: Opcode,
+    bytes: u64,
+    max_progress: u64,
+    blocks: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct BankShape {
@@ -74,6 +87,7 @@ struct WaitShape {
     continuation: usize,
     budget: Option<u64>,
     outcome: Outcome,
+    failure: Option<u128>,
     deadline: Option<u8>,
     minimum: u8,
     publication: u8,
@@ -103,6 +117,7 @@ impl Labels {
             continuation: w.continuation,
             budget: w.original_budget,
             outcome: w.outcome,
+            failure: w.failure.map(|id| self.id(id)),
             deadline: w.deadline.map(|t| t.shape()),
             minimum: w.minimum.shape(),
             publication: u8::from(!w.publication.zero()),
@@ -185,6 +200,17 @@ impl Labels {
                 execution: s.execution.shape(),
                 bank: self.bank(&s.bank),
                 wait: s.wait.as_ref().map(|w| self.wait(w)),
+                failure: s.failure.as_ref().map(|f| FailureShape {
+                    identity: self.id(f.identity),
+                    dma: f.dma,
+                    tag: f.tag,
+                    site: f.site,
+                    wait_pc: f.wait_pc,
+                    operation: f.operation,
+                    bytes: f.bytes,
+                    max_progress: f.max_progress,
+                    blocks: f.progress.blocks,
+                }),
             }),
             special: c.special.clone(),
         }

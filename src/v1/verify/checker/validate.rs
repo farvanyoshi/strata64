@@ -405,6 +405,20 @@ fn wait(
         "dangling wait allocation",
     )?;
     need(
+        (w.outcome == Outcome::External) == w.failure.is_some()
+            && w.failure
+                .is_none_or(|r| Some(r) == w.request || w.fence.contains(&r)),
+        "latched failure identity/outcome",
+    )?;
+    if let Some(failure) = w.failure
+        && let Some(q) = s.request(id, failure)
+    {
+        need(
+            q.status.bits() == 4,
+            "latched failure has nonterminal request status",
+        )?;
+    }
+    need(
         match w.kind {
             WaitKind::Async => {
                 i.opcode == Opcode::LdgWait && w.request.is_some() && w.fence.is_empty()
@@ -575,6 +589,97 @@ pub(super) fn state(
             && let Some(w) = &u.wait
         {
             wait(w, &u.bank, s, *id, input, &mut defs, discard)?;
+        }
+    }
+    let mut archived = BTreeSet::new();
+    for (id, c) in &s.contexts {
+        if let Some(u) = &c.suspended {
+            need(
+                u.cause != crate::v1::diagnostic::Cause::External || u.failure.is_some(),
+                "external fault without retained evidence",
+            )?;
+            if let Some(f) = &u.failure {
+                budget.charge(1)?;
+                need(
+                    f.identity.0 != 0
+                        && archived.insert(f.identity)
+                        && f.tag < if f.dma { 8 } else { 16 },
+                    "failure identity/tag",
+                )?;
+                need(
+                    f.bytes <= p.max_dma_bytes
+                        && f.progress.confirmed.max() <= f.max_progress
+                        && (f.progress.blocks || f.max_progress <= f.bytes)
+                        && f.progress.blocks
+                            == matches!(f.operation, Opcode::DmaGather | Opcode::DmaScatter),
+                    "failure progress units/bounds",
+                )?;
+                range(f.progress.confirmed)?;
+                need(
+                    input.program().bundles().get(&f.site).is_some_and(|b| {
+                        b.instructions.iter().any(|i| {
+                            i.opcode == f.operation
+                                && i.resources().contains(
+                                    &crate::v1::effects::ResourceEffect::Allocate(
+                                        if f.dma {
+                                            crate::v1::effects::TagBank::Dma
+                                        } else {
+                                            crate::v1::effects::TagBank::Async
+                                        },
+                                        f.tag,
+                                    ),
+                                )
+                        })
+                    }),
+                    "failure decoded allocation origin",
+                )?;
+                need(
+                    input.program().bundles().get(&f.wait_pc).is_some_and(|b| {
+                        let i = &b.instructions[0];
+                        b.instructions.len() == 1
+                            && match i.opcode {
+                                Opcode::Fence => true,
+                                Opcode::DmaWait => f.dma && i.rd == f.tag,
+                                Opcode::LdgWait => !f.dma && i.ra == f.tag,
+                                _ => false,
+                            }
+                    }),
+                    "failure wait origin",
+                )?;
+                need(
+                    u.wait
+                        .as_ref()
+                        .is_some_and(|w| w.failure == Some(f.identity) && w.pc == f.wait_pc)
+                        || u.wait.is_none() && u.resume_entry == EntryKind::AlternateQuiet,
+                    "retained failure/wait relationship",
+                )?;
+                if allocations.contains(&f.identity) {
+                    need(
+                        s.request(*id, f.identity).is_some_and(|q| {
+                            q.site == f.site && q.operation == f.operation && q.status.bits() == 4
+                        }),
+                        "failure identity aliases a different live allocation",
+                    )?;
+                    let table = if f.dma {
+                        &u.bank.resources.dma[..]
+                    } else {
+                        &u.bank.resources.tags[..]
+                    };
+                    need(
+                        table[f.tag as usize]
+                            .as_ref()
+                            .is_some_and(|q| q.identity == Some(f.identity)),
+                        "failure tag aliases a different live allocation",
+                    )?;
+                } else {
+                    definition(f.identity, &mut defs)?;
+                }
+            } else {
+                need(
+                    u.wait.as_ref().is_none_or(|w| w.failure.is_none()),
+                    "lost suspended failure evidence",
+                )?;
+            }
         }
     }
     for (id, q) in &s.mailboxes {

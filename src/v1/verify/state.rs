@@ -12,7 +12,7 @@ use crate::v1::{
     effects::Register,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-pub const MODEL_REVISION: u32 = 3;
+pub const MODEL_REVISION: u32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EntryKind {
     Bootstrap,
@@ -114,6 +114,7 @@ pub(crate) struct WaitFacts {
     pub deadline: Option<Countdown>,
     pub minimum: Countdown,
     pub outcome: Outcome,
+    pub failure: Option<RequestId>,
     pub message: Option<Message>,
     pub publication: Countdown,
 }
@@ -126,6 +127,7 @@ impl WaitFacts {
             || self.identity != b.identity
             || self.request != b.request
             || self.fence != b.fence
+            || self.failure != b.failure
             || self.message.as_ref().map(|m| (m.identity, m.sender))
                 != b.message.as_ref().map(|m| (m.identity, m.sender))
         {
@@ -147,12 +149,25 @@ impl WaitFacts {
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FailedRequest {
+    pub identity: RequestId,
+    pub dma: bool,
+    pub tag: u8,
+    pub site: usize,
+    pub wait_pc: usize,
+    pub operation: crate::v1::Opcode,
+    pub bytes: u64,
+    pub max_progress: u64,
+    pub progress: super::request::Progress,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Suspended {
     pub pc: usize,
     pub bank: BankFacts,
     pub execution: Execution,
     pub wait: Option<WaitFacts>,
     pub cause: Cause,
+    pub failure: Option<FailedRequest>,
     pub retryable: bool,
     pub resume_entry: EntryKind,
     pub drain: u8,
@@ -219,6 +234,9 @@ impl ContextFacts {
             a.join(b, widen)?;
         }
         if let (Some(a), Some(b)) = (&mut self.suspended, &b.suspended) {
+            if let (Some(a), Some(b)) = (&mut a.failure, &b.failure) {
+                a.progress.join(&b.progress)?;
+            }
             a.bank.join(&b.bank, widen)?;
             a.execution.join(&b.execution, widen)?;
             if let (Some(a), Some(b)) = (&mut a.wait, &b.wait) {
@@ -366,6 +384,9 @@ impl AnalysisState {
             ids.entry(id).or_insert(next);
         };
         for c in self.contexts.values() {
+            if let Some(f) = c.suspended.as_ref().and_then(|u| u.failure.as_ref()) {
+                add(f.identity);
+            }
             for bank in std::iter::once(&c.bank).chain(c.suspended.iter().map(|s| &s.bank)) {
                 for r in bank
                     .resources
@@ -387,6 +408,9 @@ impl AnalysisState {
                 add(w.identity);
                 if let Some(id) = w.request {
                     add(id)
+                }
+                if let Some(id) = w.failure {
+                    add(id);
                 }
                 for id in &w.fence {
                     add(*id)
@@ -421,12 +445,16 @@ impl AnalysisState {
         let rename_wait = |w: &mut WaitFacts| {
             w.identity = map[&w.identity];
             w.request = w.request.map(|id| map[&id]);
+            w.failure = w.failure.map(|id| map[&id]);
             w.fence = w.fence.iter().map(|id| map[id]).collect();
             if let Some(m) = &mut w.message {
                 m.identity = map[&m.identity]
             }
         };
         for c in self.contexts.values_mut() {
+            if let Some(f) = c.suspended.as_mut().and_then(|u| u.failure.as_mut()) {
+                f.identity = map[&f.identity];
+            }
             for bank in
                 std::iter::once(&mut c.bank).chain(c.suspended.iter_mut().map(|s| &mut s.bank))
             {
@@ -480,6 +508,9 @@ impl AnalysisState {
     pub fn live_ids(&self) -> BTreeSet<RequestId> {
         let mut ids = BTreeSet::new();
         for c in self.contexts.values() {
+            if let Some(f) = c.suspended.as_ref().and_then(|u| u.failure.as_ref()) {
+                ids.insert(f.identity);
+            }
             for b in std::iter::once(&c.bank).chain(c.suspended.iter().map(|s| &s.bank)) {
                 ids.extend(
                     b.resources
@@ -497,6 +528,7 @@ impl AnalysisState {
             {
                 ids.insert(w.identity);
                 ids.extend(w.request);
+                ids.extend(w.failure);
                 ids.extend(&w.fence);
                 if let Some(m) = &w.message {
                     ids.insert(m.identity);
@@ -580,6 +612,9 @@ impl AnalysisState {
         n += self.policies.iter().map(|p| 256 + p.len()).sum::<usize>();
         for c in self.contexts.values() {
             n += 2048;
+            if c.suspended.as_ref().is_some_and(|u| u.failure.is_some()) {
+                n += 1024;
+            }
             for w in c
                 .wait
                 .iter()

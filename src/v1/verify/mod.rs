@@ -8,6 +8,7 @@ mod faults;
 pub mod inputs;
 mod kernel;
 mod partition;
+pub mod recovery;
 mod request;
 mod state;
 mod time;

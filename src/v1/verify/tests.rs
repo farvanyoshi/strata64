@@ -1219,6 +1219,145 @@ fn commit_has_no_address_failure_after_its_epoch_is_checked() {
 }
 
 #[test]
+fn external_failure_evidence_survives_discard_and_keeps_generation_bits_unknown() {
+    let source = handler(
+        "{stg 0,0,0}\n{ldg.wait 8,0,0}",
+        "{mov.sr 8,18,0}\n{movi 9,0,9}\n{cmp.eq 2,8,9}\n{(p3) br @done}\n{mov.sr 10,38,0}\n{mov.sr 11,39,0}\n{tag.cancel 0,0,0}\n{mov.sr 12,38,0}\n{mov.sr 13,39,0}\ndone:\n{halt 0,0,0}",
+    );
+    let (image, c) = graph(&source, 0, true, 5);
+    let mut retained = false;
+    let mut read_after_discard = false;
+    for s in c.facts.values() {
+        let Some(u) = s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .filter(|u| u.cause == crate::v1::diagnostic::Cause::External)
+        else {
+            continue;
+        };
+        let f = u.failure.as_ref().unwrap();
+        assert!(!f.dma && f.tag == 0 && f.operation == crate::v1::Opcode::Stg);
+        assert_eq!(u.wait.as_ref().unwrap().failure, Some(f.identity));
+        if u.bank.resources.tags[0].is_none() {
+            retained = true;
+            let mut copy = s.clone();
+            let mut names = Names::default();
+            for _ in 0..256 {
+                names.fresh().unwrap();
+            }
+            copy.rebase(&mut names).unwrap();
+            copy.canonicalize();
+            assert_eq!(&copy, s);
+            if s.contexts[&ID].bank.registers.scalar[12].range.min() == 1 {
+                read_after_discard = true;
+                let tag = s.contexts[&ID].bank.registers.scalar[12].range;
+                assert_eq!(tag.stride(), 64);
+                assert!(tag.contains(1) && tag.contains(u64::MAX - 62));
+            }
+        }
+    }
+    assert!(retained && read_after_discard);
+    let p = MachineProfile::reference();
+    let report = analyze_state_model(
+        &AnalysisInputs::new(&image, &p).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(
+        report
+            .checked
+            .entries
+            .iter()
+            .filter_map(|e| e.fault())
+            .filter_map(|f| f.failed_request())
+            .any(|f| f.tag() == 0 && f.may_have_irreversible_effects())
+    );
+    for mutation in 0..6 {
+        let mut forged = c.clone();
+        let state = forged
+            .facts
+            .values_mut()
+            .find(|s| {
+                s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+                    u.failure.as_ref().is_some_and(|f| f.progress.irreversible)
+                        && u.bank.resources.tags[0].is_none()
+                })
+            })
+            .unwrap();
+        let u = state
+            .contexts
+            .get_mut(&ID)
+            .unwrap()
+            .suspended
+            .as_mut()
+            .unwrap();
+        match mutation {
+            0 => u.failure = None,
+            1 => u.failure.as_mut().unwrap().identity = u.wait.as_ref().unwrap().identity,
+            2 => {
+                u.failure.as_mut().unwrap().progress.confirmed =
+                    super::domain::WordRange::constant(8)
+            }
+            3 => u.failure.as_mut().unwrap().progress.irreversible = false,
+            4 => u.failure.as_mut().unwrap().tag = 1,
+            _ => u.wait.as_mut().unwrap().failure = None,
+        }
+        assert!(
+            recheck(&forged, &image).is_err(),
+            "accepted forged failure {mutation}"
+        );
+    }
+}
+
+#[test]
+fn fenced_errors_explore_each_tag_and_dma_errors_keep_progress_units() {
+    let (_, c) = graph(
+        &handler(
+            "{stg 0,0,0}\n{stg 1,0,0}\n{fence 0,0,0}\n{ldg.wait 8,0,0}\n{ldg.wait 9,1,0}",
+            "{halt 0,0,0}",
+        ),
+        0,
+        true,
+        5,
+    );
+    let tags: std::collections::BTreeSet<_> = c
+        .facts
+        .values()
+        .filter_map(|s| s.contexts[&ID].suspended.as_ref())
+        .filter_map(|u| u.failure.as_ref())
+        .map(|f| f.tag)
+        .collect();
+    assert_eq!(tags, std::collections::BTreeSet::from([0, 1]));
+    for (command, blocks, max_progress) in [
+        ("{dma.put 0,1,4 [3]}", false, 16),
+        ("{dma.scatter 1,0,2 [0x1b]}", true, 2),
+    ] {
+        let body = format!(
+            "{{movi 1,0,16}}\n{{movi 2,0,2}}\n{{movi 3,0,8}}\n{{movi 4,0,16}}\n{command}\n{{dma.wait 3,0,0}}"
+        );
+        let (_, c) = graph(
+            &handler(&body, "{mov.sr 10,38,0}\n{mov.sr 11,39,0}\n{halt 0,0,0}"),
+            0,
+            true,
+            5,
+        );
+        let failures: Vec<_> = c
+            .facts
+            .values()
+            .filter_map(|s| s.contexts[&ID].suspended.as_ref())
+            .filter_map(|u| u.failure.as_ref())
+            .collect();
+        assert!(!failures.is_empty());
+        assert!(failures.iter().all(|f| f.dma
+            && f.tag == 3
+            && f.progress.blocks == blocks
+            && f.max_progress == max_progress
+            && f.bytes == 16));
+        assert!(failures.iter().any(|f| f.progress.irreversible));
+    }
+}
+
+#[test]
 fn independent_status_oracle_covers_later_completions_after_merged_prefixes() {
     let source = handler(
         "{stg 0,0,0}\n{stg 1,0,0}\n{fence 0,0,0}\n{ldg.wait 8,0,0}\n{ldg.wait 9,1,0}",
@@ -1317,4 +1456,32 @@ fn all_successful_fence_paths_still_require_consuming_their_tags() {
         "{ldg.wait 8,0,0}\n{ldg.wait 9,1,0}\n{halt 0,0,0}",
     );
     graph(&good, 0, false, 5);
+}
+
+#[test]
+fn recovery_views_distinguish_double_fault_from_the_preserved_original_cause() {
+    let source = handler(
+        "{trap 0,0,0}",
+        "{movi 8,0,63 [0xfffffff,0xfffffff]}\n{ld.lsd 9,8,0}\n{nop.n 0,0,3}\n{halt 0,0,0}",
+    );
+    let image = fixture::state_model_image(&source, 0, true, 5);
+    let p = MachineProfile::reference();
+    let report = analyze_state_model(
+        &AnalysisInputs::new(&image, &p).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    let views: Vec<_> = report
+        .checked
+        .entries
+        .iter()
+        .filter(|e| e.execution() == "double-fault")
+        .filter_map(|e| e.fault())
+        .collect();
+    assert!(!views.is_empty());
+    assert!(
+        views
+            .iter()
+            .all(|v| v.cause_code() == 11 && v.original_cause_code() == 10)
+    );
 }

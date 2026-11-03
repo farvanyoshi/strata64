@@ -317,9 +317,9 @@ fn suspend(
     cause: Cause,
     inputs: &AnalysisInputs<'_>,
 ) -> Result<()> {
-    let c = s.contexts.get_mut(&id).unwrap();
+    let c = &s.contexts[&id];
     if c.bank.handler || c.suspended.is_some() {
-        c.execution = Execution::DoubleFault;
+        s.contexts.get_mut(&id).unwrap().execution = Execution::DoubleFault;
         release(s, id);
         return Ok(());
     }
@@ -343,12 +343,20 @@ fn suspend(
         cause,
         Cause::Deadline | Cause::External | Cause::DoubleFault
     );
+    let failure = c
+        .wait
+        .as_ref()
+        .and_then(|w| w.failure.map(|request| (w.pc, request)))
+        .map(|(pc, request)| failure_record(s, id, pc, request))
+        .transpose()?;
+    let c = s.contexts.get_mut(&id).unwrap();
     c.suspended = Some(Box::new(Suspended {
         pc: c.pc,
         bank,
         execution: c.execution.clone(),
         wait: c.wait.take(),
         cause,
+        failure,
         retryable,
         resume_entry: EntryKind::Retry,
         drain,
@@ -388,6 +396,35 @@ fn suspend(
     }
     release(s, id);
     Ok(())
+}
+fn failure_record(
+    s: &AnalysisState,
+    id: ContextId,
+    wait_pc: usize,
+    request: RequestId,
+) -> Result<FailedRequest> {
+    let (dma, tag, _, _) = request_slots(s, id)
+        .into_iter()
+        .find(|r| r.2 == request)
+        .ok_or_else(|| {
+            error(
+                "failure evidence",
+                "latched error names a retired request before trap entry",
+                "preserve its request until recovery snapshots the error",
+            )
+        })?;
+    let q = s.request(id, request).unwrap();
+    Ok(FailedRequest {
+        identity: request,
+        dma,
+        tag,
+        site: q.site,
+        wait_pc,
+        operation: q.operation,
+        bytes: q.bytes,
+        max_progress: q.progress_bound(),
+        progress: q.progress.clone(),
+    })
 }
 fn fault_edge(
     state: &AnalysisState,
@@ -642,30 +679,67 @@ fn latch(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<Vec
     outcomes.dedup();
     let mut out = vec![];
     for outcome in outcomes {
-        let mut next = s.clone();
-        let message = if outcome == Outcome::Success && w.kind == WaitKind::Mailbox {
-            s.mailboxes[&id].front().cloned()
+        let failures: Vec<_> = if outcome == Outcome::External {
+            w.request
+                .iter()
+                .chain(&w.fence)
+                .copied()
+                .filter(|request| {
+                    s.request(id, *request)
+                        .is_some_and(|q| q.status.may_error())
+                })
+                .map(Some)
+                .collect()
         } else {
-            None
+            vec![None]
         };
-        if let Some(request) = w.request {
-            if outcome == Outcome::Success {
-                next.request_mut(id, request).unwrap().status = RequestStatus::SUCCESS;
+        if failures.is_empty() {
+            return Err(error(
+                "failure evidence",
+                "external outcome has no failing allocation",
+                "retain the original failed request",
+            ));
+        }
+        for failure in failures {
+            let mut next = s.clone();
+            let message = if outcome == Outcome::Success && w.kind == WaitKind::Mailbox {
+                s.mailboxes[&id].front().cloned()
+            } else {
+                None
+            };
+            if let Some(request) = w.request {
+                if outcome == Outcome::Success {
+                    next.request_mut(id, request).unwrap().status = RequestStatus::SUCCESS;
+                }
+                if outcome == Outcome::External {
+                    next.request_mut(id, request).unwrap().status = RequestStatus::ERROR;
+                }
             }
-            if outcome == Outcome::External {
+            if w.kind == WaitKind::Fence && outcome == Outcome::Success {
+                for request in &w.fence {
+                    next.request_mut(id, *request).unwrap().status = RequestStatus::SUCCESS;
+                }
+            }
+            if let Some(request) = failure {
                 next.request_mut(id, request).unwrap().status = RequestStatus::ERROR;
+                if next.contexts[&id].suspended.is_some() {
+                    let record = failure_record(&next, id, w.pc, request)?;
+                    next.contexts
+                        .get_mut(&id)
+                        .unwrap()
+                        .suspended
+                        .as_mut()
+                        .unwrap()
+                        .failure = Some(record);
+                }
             }
+            let wait = next.contexts.get_mut(&id).unwrap().waiting_mut().unwrap();
+            wait.outcome = outcome;
+            wait.failure = failure;
+            wait.message = message;
+            next_stage(&mut next, inputs);
+            out.push(edge(format!("latch:{id:?}:{outcome:?}"), next));
         }
-        if w.kind == WaitKind::Fence && outcome == Outcome::Success {
-            for request in &w.fence {
-                next.request_mut(id, *request).unwrap().status = RequestStatus::SUCCESS;
-            }
-        }
-        let wait = next.contexts.get_mut(&id).unwrap().waiting_mut().unwrap();
-        wait.outcome = outcome;
-        wait.message = message;
-        next_stage(&mut next, inputs);
-        out.push(edge(format!("latch:{id:?}:{outcome:?}"), next));
     }
     Ok(out)
 }
@@ -944,6 +1018,7 @@ fn begin_wait(
             deadline: original_budget.map(Countdown::exact),
             minimum: Countdown::exact(1),
             outcome: Outcome::Pending,
+            failure: None,
             message: None,
             publication: Countdown::from_range(extent),
         };
@@ -1116,6 +1191,29 @@ fn repair_write(s: &mut AnalysisState, id: ContextId, i: &crate::v1::Instruction
     Ok(())
 }
 fn read_special(c: &ContextFacts, register: u8) -> Result<Option<Value>> {
+    if matches!(register, 38 | 39) {
+        let Some(saved) = &c.suspended else {
+            return Ok(Some(Value::constant(0)));
+        };
+        let Some(f) = &saved.failure else {
+            return Ok(Some(Value::constant(0)));
+        };
+        let mut range = if register == 39 {
+            f.progress.confirmed
+        } else {
+            let low = 1 + 2 * u64::from(f.dma) + 4 * f.tag as u64;
+            super::domain::WordRange::new(low, (u64::MAX - 63) + low, 64).unwrap()
+        };
+        // A saved interrupt may contain an error latched before/during handler
+        // execution. Do not assert that it was already the reported trap cause.
+        if saved.cause != Cause::External {
+            range = range.join(super::domain::WordRange::constant(0));
+        }
+        return Ok(Some(Value {
+            range,
+            ..Value::constant(0)
+        }));
+    }
     if matches!(register, 32..=34) {
         let saved = c.suspended.as_ref().ok_or_else(|| {
             error(
