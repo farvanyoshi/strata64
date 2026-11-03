@@ -28,7 +28,10 @@ results belong in [verifier evidence](../reports/v1-verifier-progress.json).
 
 - **Independent inference checking:** the state-level checker independently
   derives bootstrap and checks every reachable predecessor, successor and subset
-  obligation. It never invokes inference's joins/widening. This does not complete
+  obligation. Checker revision 1 adds structural validation, typed partition keys,
+  checker-owned component inclusion and explicit identity correspondences. It
+  never invokes inference's joins, widening or normalization. See the
+  [checker contract](v1-invariant-checker.md) and current acceptance gate. This does not complete
   the five Step 3 proof areas or all possible annotation proof techniques.
 - **Architectural fault behavior:** common transitions separate required static
   obligations from permitted dynamic faults; faults cancel the current bundle and

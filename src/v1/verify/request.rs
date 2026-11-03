@@ -24,6 +24,9 @@ impl RequestStatus {
     pub const PENDING: Self = Self(1);
     pub const SUCCESS: Self = Self(2);
     pub const ERROR: Self = Self(4);
+    pub fn bits(self) -> u8 {
+        self.0
+    }
     pub fn may_pending(self) -> bool {
         self.0 & 1 != 0
     }
@@ -35,9 +38,6 @@ impl RequestStatus {
     }
     pub fn join(self, b: Self) -> Self {
         Self(self.0 | b.0)
-    }
-    pub fn entails(self, b: Self) -> bool {
-        self.0 & !b.0 == 0
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,10 +65,5 @@ impl Progress {
         self.confirmed = self.confirmed.join(b.confirmed);
         self.irreversible |= b.irreversible;
         Ok(())
-    }
-    pub fn entails(&self, b: &Self) -> bool {
-        self.blocks == b.blocks
-            && (!self.irreversible || b.irreversible)
-            && self.confirmed.entails(b.confirmed)
     }
 }

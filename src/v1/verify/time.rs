@@ -94,9 +94,6 @@ impl Countdown {
         }
         Ok(())
     }
-    pub fn entails(self, b: Self) -> bool {
-        self.lo >= b.lo && self.hi <= b.hi && self.residues & !b.residues == 0
-    }
 }
 #[cfg(test)]
 mod tests {

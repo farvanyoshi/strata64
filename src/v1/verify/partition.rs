@@ -1,0 +1,260 @@
+//! Typed worklist indexes. Equality is never a substitute for fact inclusion.
+use super::{model::*, request::RequestId, state::*};
+use crate::v1::{
+    Opcode,
+    deployment::{ContextId, RangeKind},
+    effects::Register,
+};
+use std::collections::{BTreeMap, BTreeSet};
+type CoreShape = (Option<u8>, u8, u32, usize, [bool; 4]);
+type QueueShape = (ContextId, Vec<(u128, Option<ContextId>)>);
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct PartitionKey {
+    stage: Stage,
+    phase: u8,
+    cores: Vec<CoreShape>,
+    contexts: Vec<(ContextId, ContextShape)>,
+    ownership: Vec<(u8, u64, u64, RangeKind, OwnerShape)>,
+    messages: Vec<QueueShape>,
+    policies: BTreeSet<String>,
+    controls: BTreeSet<usize>,
+    receipts: BTreeSet<u128>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct ContextShape {
+    pc: usize,
+    entry: EntryKind,
+    execution: (u8, u8),
+    bank: BankShape,
+    wait: Option<WaitShape>,
+    suspended: Option<SuspensionShape>,
+    special: SpecialFacts,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SuspensionShape {
+    pc: usize,
+    cause: u8,
+    retry: bool,
+    resume: EntryKind,
+    execution: (u8, u8),
+    wait: Option<WaitShape>,
+    bank: BankShape,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct BankShape {
+    rrb: u8,
+    lc: Option<u64>,
+    ec: Option<u64>,
+    supervisor: bool,
+    handler: bool,
+    requests: Vec<Option<RequestShape>>,
+    stores: Vec<(Space, u64, bool)>,
+    commit: Vec<(Space, u64, bool)>,
+    cache: Option<(u64, u64, u16, u8)>,
+    speculation: Vec<usize>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct RequestShape {
+    identity: Option<u128>,
+    site: usize,
+    operation: Opcode,
+    order: usize,
+    eligible: bool,
+    bytes: u64,
+    blocks: bool,
+    action: TagAction,
+    leases: Vec<(Space, u64, bool)>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct WaitShape {
+    identity: u128,
+    kind: WaitKind,
+    destination: Option<Register>,
+    pc: usize,
+    continuation: usize,
+    budget: Option<u64>,
+    outcome: Outcome,
+    deadline: Option<u8>,
+    minimum: u8,
+    publication: u8,
+    request: Option<u128>,
+    fence: BTreeSet<u128>,
+    message: Option<(u128, Option<ContextId>)>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum OwnerShape {
+    Owned(ContextId),
+    Unknown,
+    Transferring(ContextId, ContextId, u128),
+}
+#[derive(Default)]
+struct Labels(BTreeMap<RequestId, u128>);
+impl Labels {
+    fn id(&mut self, id: RequestId) -> u128 {
+        let next = self.0.len() as u128 + 1;
+        *self.0.entry(id).or_insert(next)
+    }
+    fn wait(&mut self, w: &WaitFacts) -> WaitShape {
+        WaitShape {
+            identity: self.id(w.identity),
+            kind: w.kind,
+            destination: w.destination,
+            pc: w.pc,
+            continuation: w.continuation,
+            budget: w.original_budget,
+            outcome: w.outcome,
+            deadline: w.deadline.map(|t| t.shape()),
+            minimum: w.minimum.shape(),
+            publication: w.publication.shape(),
+            request: w.request.map(|r| self.id(r)),
+            fence: w.fence.iter().map(|r| self.id(*r)).collect(),
+            message: w.message.as_ref().map(|m| (self.id(m.identity), m.sender)),
+        }
+    }
+    fn bank(&mut self, b: &BankFacts) -> BankShape {
+        let orders: BTreeSet<_> = b
+            .resources
+            .tags
+            .iter()
+            .chain(&b.resources.dma)
+            .flatten()
+            .map(|r| r.order)
+            .collect();
+        let requests = b
+            .resources
+            .tags
+            .iter()
+            .chain(&b.resources.dma)
+            .map(|r| {
+                r.as_ref().map(|r| RequestShape {
+                    identity: r.identity.map(|id| self.id(id)),
+                    site: r.site,
+                    operation: r.operation,
+                    order: orders.range(..r.order).count(),
+                    eligible: r.eligible,
+                    bytes: r.bytes,
+                    blocks: r.progress.blocks,
+                    action: r.action.clone(),
+                    leases: r
+                        .leases
+                        .iter()
+                        .map(|f| (f.space, f.bytes, f.write))
+                        .collect(),
+                })
+            })
+            .collect();
+        BankShape {
+            rrb: b.registers.rrb,
+            lc: b.registers.lc.range.singleton().filter(|n| *n <= 128),
+            ec: b.registers.ec.range.singleton().filter(|n| *n <= 128),
+            supervisor: b.supervisor,
+            handler: b.handler,
+            requests,
+            stores: b
+                .resources
+                .stores
+                .iter()
+                .map(|f| (f.space, f.bytes, f.write))
+                .collect(),
+            commit: b
+                .resources
+                .commit
+                .iter()
+                .map(|f| (f.space, f.bytes, f.write))
+                .collect(),
+            cache: b
+                .resources
+                .cache
+                .as_ref()
+                .map(|c| (c.base, c.line, c.sets, c.ways)),
+            speculation: b.resources.speculation.keys().copied().collect(),
+        }
+    }
+    fn context(&mut self, c: &ContextFacts) -> ContextShape {
+        ContextShape {
+            pc: c.pc,
+            entry: c.entry,
+            execution: c.execution.shape(),
+            bank: self.bank(&c.bank),
+            wait: c.wait.as_ref().map(|w| self.wait(w)),
+            suspended: c.suspended.as_ref().map(|s| SuspensionShape {
+                pc: s.pc,
+                cause: s.cause as u8,
+                retry: s.retryable,
+                resume: s.resume_entry,
+                execution: s.execution.shape(),
+                bank: self.bank(&s.bank),
+                wait: s.wait.as_ref().map(|w| self.wait(w)),
+            }),
+            special: c.special.clone(),
+        }
+    }
+}
+pub(crate) fn key(s: &AnalysisState) -> PartitionKey {
+    let mut labels = Labels::default();
+    let contexts = s
+        .contexts
+        .iter()
+        .map(|(id, c)| (*id, labels.context(c)))
+        .collect();
+    let messages = s
+        .mailboxes
+        .iter()
+        .map(|(id, q)| {
+            (
+                *id,
+                q.iter()
+                    .map(|m| (labels.id(m.identity), m.sender))
+                    .collect(),
+            )
+        })
+        .collect();
+    let ownership = s
+        .ownership
+        .iter()
+        .map(|o| {
+            (
+                o.core,
+                o.base,
+                o.bytes,
+                o.kind,
+                match o.state {
+                    Ownership::Owned(id) => OwnerShape::Owned(id),
+                    Ownership::Unknown => OwnerShape::Unknown,
+                    Ownership::Transferring { from, to, request } => {
+                        OwnerShape::Transferring(from, to, labels.id(request))
+                    }
+                },
+            )
+        })
+        .collect();
+    PartitionKey {
+        stage: s.stage,
+        phase: s.phase,
+        contexts,
+        ownership,
+        messages,
+        cores: s
+            .cores
+            .iter()
+            .map(|c| {
+                (
+                    c.owner,
+                    c.cursor,
+                    c.dma_available,
+                    c.dma_cursor,
+                    c.commit_used,
+                )
+            })
+            .collect(),
+        policies: s.policies.clone(),
+        controls: s.control_applied.clone(),
+        receipts: s.ownership_receipts.iter().map(|r| labels.id(*r)).collect(),
+    }
+}
+pub(crate) fn context_shape(c: &ContextFacts) -> ContextShape {
+    Labels::default().context(c)
+}
+pub(crate) fn wait_shape(w: &WaitFacts) -> impl PartialEq + use<> {
+    Labels::default().wait(w)
+}

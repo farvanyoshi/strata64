@@ -5,11 +5,23 @@ use super::{
 use crate::v1::{Access, Bank, Opcode, deployment::ProofInput, structure::ProgramStructure};
 use std::collections::BTreeSet;
 pub(crate) fn validate(
-    c: &ContextCertificate,
+    checked: &super::checker::CheckedInvariants,
+    context: crate::v1::deployment::ContextId,
     program: &ProgramStructure,
     env: &Environment<'_>,
     budget: &mut super::analysis::Budget,
 ) -> Result<()> {
+    let c = checked
+        .contexts()
+        .iter()
+        .find(|c| c.context == context)
+        .ok_or_else(|| {
+            error(
+                "proof context",
+                "context lacks checked invariants",
+                "check its predecessor graph first",
+            )
+        })?;
     for proof in env.proofs.inputs() {
         budget.charge(c.facts.len().saturating_add(program.bundles().len()))?;
         let pc = match *proof {
@@ -272,9 +284,10 @@ fn loop_bound(
     Ok(())
 }
 pub(crate) fn coverage(
-    contexts: &[ContextCertificate],
+    checked: &super::checker::CheckedInvariants,
     proofs: &crate::v1::deployment::ProofInputs,
 ) -> Result<()> {
+    let contexts = checked.contexts();
     for input in proofs.inputs() {
         let pc = match input {
             ProofInput::Range { pc, .. } | ProofInput::Disjoint { pc, .. } => pc,

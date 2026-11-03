@@ -26,6 +26,10 @@ boundary=re.search(r'V1_BOUNDARY_ORACLE scenarios=(\d+) observations=(\d+)',mode
 assert boundary and tuple(map(int,boundary.groups()))==(48,108)
 (root/'build/v1-state-model-tests.log').write_text(model_log)
 (root/'reports/v1-state-model-tests.log').write_text(model_log)
+checker_log=subprocess.run(['cargo','test','--offline','--lib','v1::verify::checker','--','--nocapture'],cwd=root,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT).stdout
+checker_oracle=re.search(r'V1_CHECKER_ORACLE ranges=(\d+) inclusion_pairs=(\d+)',checker_log)
+assert checker_oracle and tuple(map(int,checker_oracle.groups()))==(544,295936)
+(root/'reports/v1-invariant-checker-tests.log').write_text(checker_log)
 assert source_hashes=={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}, 'source changed during tests'
 oracle=re.search(r'V1_ORACLE cases=(\d+) accepted=(\d+) rejected=(\d+) schedules=(\d+)',log)
 mutations=re.search(r'V1_MUTATIONS cases=(\d+) accepted=(\d+) rejected=(\d+)',log)
@@ -37,6 +41,7 @@ assert mcases==256 and maccepted>=50 and mrejected>=50
 report={
  'scope':'tested unified V1 analysis increment; not full verifier completion',
  'partial_state_model_replaced':acceptance['v1_partial_state_model_replaced'],'state_model_revision':acceptance['v1_state_model_revision'],
+ 'independent_inferred_facts_complete':acceptance['v1_independent_inferred_facts_complete'],'checker_revision':acceptance['v1_checker_revision'],
  'full_verifier_complete':False,'phase_1_complete':False,'execution_approval_available':False,
  'functional_v1_engine_started':False,'cycle_v1_engine_started':False,
  'supported_solver':'builtin','external_solver_adapter_available':False,'reserved_cargo_feature_only_documented':'external-proof-solver',
@@ -45,6 +50,7 @@ report={
  'positive_and_negative_evidence':['ordinary dynamic faults remain permitted','fence is nonconsuming','same-bundle new lease conflicts','cache misses,fill/flush,pinning and dirty restrictions','fixed 16-cycle commit and epoch capacity','native/prepared quiet entries','bounds/check identity and predication dependency laundering','counted-loop initialization and preservation','cross-context phase collision and cross-core separation','forged initialization,transfer and circular invariant certificates'],
  'independent_reduced_oracle':{'seed':'0x5354524154415631','programs':cases,'accepted_programs':accepted,'rejected_programs':rejected,'external_delays':list(range(9)),'accepted_concrete_schedules':schedules,'shares_decoder':True,'shares_effects_or_transfer_functions':False,'is_full_execution_engine':False},
  'boundary_oracle':{'scenarios':48,'observations':108,'shares_verifier_transitions':False,'coverage':'deadline response/error,interrupt ties and tag consumption'},
+ 'invariant_checker_oracle':{'ranges':544,'inclusion_pairs':295936,'shares_inference_comparisons':False,'hand_constructed_certificate_checked':True,'malformed_facts_reject_without_panics':True},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
  'remaining':['handler/interrupt/repair authorization; canonical resume digests and validate_resume','remote-local/mailbox ownership handoff and staging permissions','broader symbolic geometry,bounds and loop proofs','complete deployment proof policies beyond retained conservative envelopes','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
  'regression_stages_passed':len(acceptance['checks']),

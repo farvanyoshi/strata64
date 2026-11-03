@@ -1,10 +1,12 @@
 //! Conservative final-byte deployment verification. Parsing and partial analyses
 //! cannot construct approval. The public approval path is introduced only with
 //! its independently checked resource, proof and resume obligations.
+mod checker;
 pub mod domain;
 pub mod entry;
 pub mod inputs;
 mod kernel;
+mod partition;
 mod request;
 mod state;
 mod time;
@@ -138,6 +140,7 @@ mod proofs;
 #[derive(Clone, Debug)]
 pub struct CheckedReport {
     pub state_model_revision: u32,
+    pub checker_revision: u32,
     pub unified_states: usize,
     pub entries: Vec<entry::EntryFacts>,
     pub expansions: usize,
@@ -149,6 +152,7 @@ pub struct CheckedReport {
 fn report(checked: analysis::CheckedAnalysis) -> CheckedReport {
     CheckedReport {
         state_model_revision: state::MODEL_REVISION,
+        checker_revision: checker::REVISION,
         unified_states: checked.states,
         entries: checked.entries,
         expansions: checked.expansions,

@@ -1,8 +1,8 @@
 //! Adversarial certificates and lifecycle coverage all use the production driver.
-use super::{analysis::*, inputs::*, kernel, model::*, request::*, state::*, *};
+use super::{analysis::*, checker::check, inputs::*, kernel, model::*, request::*, state::*, *};
 use crate::v1::{deployment::ContextId, image::InspectedImage, profile::MachineProfile};
 #[path = "../../../tests/support/v1_image.rs"]
-mod fixture;
+pub(super) mod fixture;
 const ID: ContextId = ContextId { core: 0, thread: 0 };
 fn graph(source: &str, mode: u64, handler: bool, budget: u64) -> (InspectedImage, Certificate) {
     let image = fixture::state_model_image(source, mode, handler, budget);
@@ -389,7 +389,16 @@ fn driver_joins_do_not_erase_status_progress_or_suspend_and_ownership_shapes() {
         .irreversible = true;
     let mut joined = a.clone();
     joined.join(&b, true).unwrap();
-    assert!(a.entails(&joined) && b.entails(&joined));
+    assert!(
+        super::checker::inclusion(&a, &joined, &mut Budget::new(&Default::default()).unwrap())
+            .is_ok()
+            && super::checker::inclusion(
+                &b,
+                &joined,
+                &mut Budget::new(&Default::default()).unwrap()
+            )
+            .is_ok()
+    );
     let r = joined.contexts[&ID].user_bank().resources.dma[0]
         .as_ref()
         .unwrap();

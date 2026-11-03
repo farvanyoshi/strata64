@@ -47,12 +47,6 @@ impl Value {
             },
         }
     }
-    pub fn entails(&self, b: &Self) -> bool {
-        self.range.entails(b.range)
-            && (!self.poison || b.poison)
-            && self.dependencies.is_subset(&b.dependencies)
-            && (b.affine.is_none() || self.affine == b.affine)
-    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Space {
@@ -131,15 +125,8 @@ impl Footprint {
             ..self.clone()
         })
     }
-    pub fn entails(&self, b: &Self) -> bool {
-        self.space == b.space
-            && self.bytes == b.bytes
-            && self.write == b.write
-            && self.starts.entails(b.starts)
-            && (b.affine.is_none() || self.affine == b.affine)
-    }
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum TagAction {
     Ordinary,
     Fill {
@@ -365,12 +352,29 @@ impl BankFacts {
                 .chain(&self.resources.dma)
                 .all(Option::is_none)
     }
-    pub fn fresh(&self) -> Value {
-        let symbol = self.all_affines().map(|a| a.symbol).max().unwrap_or(0) + 1;
-        Value {
+    pub fn fresh(&self) -> Result<Value> {
+        let used: BTreeSet<_> = self.all_affines().map(|a| a.symbol).collect();
+        let bound = u32::try_from(used.len())
+            .ok()
+            .and_then(|n| n.checked_add(1))
+            .ok_or_else(|| {
+                error(
+                    "affine identity",
+                    "symbol capacity exhausted",
+                    "reject analysis without approval",
+                )
+            })?;
+        let symbol = (1..=bound).find(|n| !used.contains(n)).ok_or_else(|| {
+            error(
+                "affine identity",
+                "no fresh symbol",
+                "reject analysis without approval",
+            )
+        })?;
+        Ok(Value {
             affine: Some(Affine { symbol, offset: 0 }),
             ..Value::unknown()
-        }
+        })
     }
     fn all_affines(&self) -> impl Iterator<Item = Affine> + '_ {
         self.registers
@@ -771,130 +775,6 @@ impl BankFacts {
         }
         self.normalize();
         Ok(*self != old)
-    }
-    pub fn entails(&self, b: &Self) -> bool {
-        let values = self
-            .registers
-            .scalar
-            .iter()
-            .chain(&self.registers.vector)
-            .chain(&self.registers.branch)
-            .chain([&self.registers.lc, &self.registers.ec])
-            .zip(
-                b.registers
-                    .scalar
-                    .iter()
-                    .chain(&b.registers.vector)
-                    .chain(&b.registers.branch)
-                    .chain([&b.registers.lc, &b.registers.ec]),
-            )
-            .all(|(a, b)| a.entails(b));
-        let predicates = self
-            .registers
-            .predicates
-            .iter()
-            .zip(&b.registers.predicates)
-            .all(|(a, b)| {
-                a.truth & !b.truth == 0
-                    && (b.condition.is_none() || a.condition == b.condition)
-                    && a.dependencies.is_subset(&b.dependencies)
-            });
-        let requests = self
-            .resources
-            .tags
-            .iter()
-            .chain(&self.resources.dma)
-            .zip(b.resources.tags.iter().chain(&b.resources.dma))
-            .all(|(a, b)| match (a, b) {
-                (None, None) => true,
-                (Some(a), Some(b)) => {
-                    a.action == b.action
-                        && (a.identity, a.site, a.operation, a.order)
-                            == (b.identity, b.site, b.operation, b.order)
-                        && (!b.eligible || a.eligible)
-                        && a.operands.len() == b.operands.len()
-                        && a.operands
-                            .iter()
-                            .zip(&b.operands)
-                            .all(|(a, b)| a.entails(b))
-                        && a.status.entails(b.status)
-                        && a.progress.entails(&b.progress)
-                        && a.bytes <= b.bytes
-                        && a.leases.len() == b.leases.len()
-                        && a.leases.iter().zip(&b.leases).all(|(a, b)| a.entails(b))
-                }
-                _ => false,
-            });
-        let preps = self
-            .registers
-            .preparations
-            .iter()
-            .zip(&b.registers.preparations)
-            .all(|(a, b)| match (a, b) {
-                (_, None) => true,
-                (Some(a), Some(b)) => a.targets.is_subset(&b.targets) && a.age >= b.age,
-                _ => false,
-            });
-        let cache = match (&self.resources.cache, &b.resources.cache) {
-            (None, None) => true,
-            (Some(a), Some(b)) => {
-                (a.base, a.line, a.sets, a.ways) == (b.base, b.line, b.sets, b.ways)
-                    && b.resident.is_subset(&a.resident)
-                    && a.pinned.is_subset(&b.pinned)
-                    && a.dirty.is_subset(&b.dirty)
-                    && a.busy
-                        .iter()
-                        .all(|(set, n)| b.busy.get(set).is_some_and(|m| n <= m))
-            }
-            _ => false,
-        };
-        let speculation = self.resources.speculation.len() == b.resources.speculation.len()
-            && self.resources.speculation.iter().all(|(pc, a)| {
-                b.resources.speculation.get(pc).is_some_and(|b| {
-                    a.destination == b.destination
-                        && (!b.checked || a.checked)
-                        && (!b.bounded || a.bounded)
-                        && (!b.recovered || a.recovered)
-                        && a.footprint.entails(&b.footprint)
-                })
-            });
-        values
-            && predicates
-            && requests
-            && preps
-            && cache
-            && speculation
-            && self.registers.rrb == b.registers.rrb
-            && self.supervisor == b.supervisor
-            && self.handler == b.handler
-            && b.registers.exclusive.is_subset(&self.registers.exclusive)
-            && b.registers.exhaustive.is_subset(&self.registers.exhaustive)
-            && self
-                .registers
-                .ready
-                .iter()
-                .all(|(r, n)| b.registers.ready.get(r).is_some_and(|m| n <= m))
-            && self
-                .registers
-                .ports
-                .iter()
-                .flatten()
-                .zip(b.registers.ports.iter().flatten())
-                .all(|(a, b)| a <= b)
-            && self.resources.stores.len() == b.resources.stores.len()
-            && self.resources.commit.len() == b.resources.commit.len()
-            && self.resources.commit_remaining <= b.resources.commit_remaining
-            && self
-                .resources
-                .stores
-                .iter()
-                .chain(&self.resources.commit)
-                .zip(b.resources.stores.iter().chain(&b.resources.commit))
-                .all(|(a, b)| a.entails(b))
-            && b.resources
-                .act
-                .iter()
-                .all(|a| self.resources.act.contains(a))
     }
 }
 pub(crate) fn local_ownership(

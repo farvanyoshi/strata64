@@ -448,5 +448,6 @@ fn user_code_region_does_not_silently_change_reset_privilege() {
     assert!(check(source).unwrap_err().contains("readiness"));
     // The explicit quiet privilege drop is the architectural transition.
     let source = "{mov.rs 23,0,0}\n{mov.sr 8,23,0}\n{cmp.eq 2,8,0}\n{(p2) br @done}\n{ld.lsd 9,0,0}\n{mov 10,9,0}\n{nop.n 0,0,3}\ndone:\n{halt 0,0,0}";
-    assert!(check(source).is_ok());
+    let result = check(source);
+    assert!(result.is_ok(), "{result:?}");
 }

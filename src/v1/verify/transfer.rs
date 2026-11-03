@@ -986,7 +986,7 @@ fn value_effects(
                             .singleton()
                             .is_none()
                     {
-                        after.registers.scalar[r.index as usize].affine = after.fresh().affine;
+                        after.registers.scalar[r.index as usize].affine = after.fresh()?.affine;
                     }
                 }
                 Bank::Vector => {

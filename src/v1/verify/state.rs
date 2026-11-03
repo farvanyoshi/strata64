@@ -86,14 +86,6 @@ impl Execution {
         }
         Ok(())
     }
-    fn entails(&self, b: &Self) -> bool {
-        self.shape() == b.shape()
-            && match (self.timer(), b.timer()) {
-                (Some(a), Some(b)) => a.entails(b),
-                (None, None) => true,
-                _ => false,
-            }
-    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum WaitKind {
@@ -126,22 +118,8 @@ pub(crate) struct WaitFacts {
     pub publication: Countdown,
 }
 impl WaitFacts {
-    fn shape(&self) -> String {
-        format!(
-            "{:?}:{:?}:{}:{}:{:?}:{:?}:{:?}:{}:{}:{:?}:{:?}:{:?}",
-            self.kind,
-            self.destination,
-            self.pc,
-            self.continuation,
-            self.original_budget,
-            self.outcome,
-            self.deadline.map(|d| d.shape()),
-            self.minimum.shape(),
-            self.publication.shape(),
-            self.request,
-            self.fence,
-            self.message.as_ref().map(|m| (m.identity, m.sender))
-        )
+    fn shape(&self) -> impl PartialEq + use<> {
+        super::partition::wait_shape(self)
     }
     fn join(&mut self, b: &Self, widen: bool) -> Result<()> {
         if self.shape() != b.shape()
@@ -167,22 +145,6 @@ impl WaitFacts {
         self.publication.join(b.publication, widen)?;
         Ok(())
     }
-    fn entails(&self, b: &Self) -> bool {
-        self.shape() == b.shape()
-            && self.identity == b.identity
-            && self.request == b.request
-            && self.fence == b.fence
-            && option_entails(&self.message, &b.message, |a, b| {
-                a.identity == b.identity && a.sender == b.sender && a.value.entails(&b.value)
-            })
-            && self.minimum.entails(b.minimum)
-            && self.publication.entails(b.publication)
-            && match (self.deadline, b.deadline) {
-                (None, None) => true,
-                (Some(a), Some(b)) => a.entails(b),
-                _ => false,
-            }
-    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Suspended {
@@ -195,7 +157,7 @@ pub(crate) struct Suspended {
     pub resume_entry: EntryKind,
     pub drain: u8,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct SpecialFacts {
     pub tvec: usize,
     pub epc: usize,
@@ -240,65 +202,8 @@ impl ContextFacts {
             self.wait.as_ref()
         }
     }
-    fn shape(&self) -> String {
-        let bank_shape = |b: &BankFacts| {
-            let reqs: Vec<_> = b
-                .resources
-                .tags
-                .iter()
-                .chain(&b.resources.dma)
-                .map(|r| {
-                    r.as_ref().map(|r| {
-                        (
-                            r.site,
-                            r.operation,
-                            r.order,
-                            r.eligible,
-                            r.bytes,
-                            r.progress.blocks,
-                            r.action.clone(),
-                            r.leases
-                                .iter()
-                                .map(|f| (f.space, f.bytes, f.write))
-                                .collect::<Vec<_>>(),
-                        )
-                    })
-                })
-                .collect();
-            format!(
-                "{}:{:?}:{:?}:{}:{}:{reqs:?}:{}:{}:{:?}:{:?}",
-                b.registers.rrb,
-                b.registers.lc.range.singleton().filter(|n| *n <= 128),
-                b.registers.ec.range.singleton().filter(|n| *n <= 128),
-                b.supervisor,
-                b.handler,
-                b.resources.stores.len(),
-                b.resources.commit.len(),
-                b.resources
-                    .cache
-                    .as_ref()
-                    .map(|c| (c.base, c.line, c.sets, c.ways)),
-                b.resources.speculation.keys().collect::<Vec<_>>()
-            )
-        };
-        format!(
-            "{}:{:?}:{:?}:{}:{:?}:{:?}:{:?}",
-            self.pc,
-            self.entry,
-            self.execution.shape(),
-            bank_shape(&self.bank),
-            self.wait.as_ref().map(WaitFacts::shape),
-            self.suspended.as_ref().map(|s| (
-                s.pc,
-                s.cause as u8,
-                s.retryable,
-                s.resume_entry,
-                s.execution.shape(),
-                s.wait.as_ref().map(WaitFacts::shape),
-                bank_shape(&s.bank)
-            )),
-            self.special
-        )
+    fn shape(&self) -> super::partition::ContextShape {
+        super::partition::context_shape(self)
     }
     fn join(&mut self, b: &Self, widen: bool) -> Result<()> {
         if self.shape() != b.shape() {
@@ -323,26 +228,8 @@ impl ContextFacts {
         }
         Ok(())
     }
-    fn entails(&self, b: &Self) -> bool {
-        self.shape() == b.shape()
-            && self.bank.entails(&b.bank)
-            && self.execution.entails(&b.execution)
-            && option_entails(&self.wait, &b.wait, WaitFacts::entails)
-            && option_entails(&self.suspended, &b.suspended, |a, b| {
-                a.bank.entails(&b.bank)
-                    && a.execution.entails(&b.execution)
-                    && a.drain <= b.drain
-                    && option_entails(&a.wait, &b.wait, WaitFacts::entails)
-            })
-    }
 }
-fn option_entails<T>(a: &Option<T>, b: &Option<T>, f: impl Fn(&T, &T) -> bool) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(a), Some(b)) => f(a, b),
-        _ => false,
-    }
-}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CoreFacts {
     pub owner: Option<u8>,
@@ -467,40 +354,8 @@ impl AnalysisState {
             ownership_receipts: BTreeSet::new(),
         })
     }
-    pub fn key(&self) -> String {
-        let cores: Vec<_> = self
-            .cores
-            .iter()
-            .map(|c| {
-                (
-                    c.owner,
-                    c.cursor,
-                    c.dma_available,
-                    c.dma_cursor,
-                    c.commit_used,
-                )
-            })
-            .collect();
-        let messages: Vec<_> = self
-            .mailboxes
-            .iter()
-            .map(|(id, q)| (*id, q.iter().map(|m| m.sender).collect::<Vec<_>>()))
-            .collect();
-        format!(
-            "{:?}:{}:{cores:?}:{:?}:{messages:?}:{:?}:{:?}",
-            self.stage,
-            self.phase,
-            self.ownership,
-            self.contexts
-                .iter()
-                .map(|(id, c)| (*id, c.shape()))
-                .collect::<Vec<_>>(),
-            (
-                &self.policies,
-                &self.control_applied,
-                &self.ownership_receipts
-            )
-        )
+    pub fn key(&self) -> super::partition::PartitionKey {
+        super::partition::key(self)
     }
     /// Stable alpha-renaming across every live reference, including suspended waits
     /// and mailbox/ownership references which can outlive an allocated tag.
@@ -709,27 +564,6 @@ impl AnalysisState {
         }
         Ok(*self != old)
     }
-    /// Subset checking is explicit and does not invoke join or widening.
-    pub fn entails(&self, b: &Self) -> bool {
-        let (mut a, mut b) = (self.clone(), b.clone());
-        a.canonicalize();
-        b.canonicalize();
-        a.identity == b.identity
-            && a.key() == b.key()
-            && a.contexts.iter().all(|(id, c)| c.entails(&b.contexts[id]))
-            && a.cores.iter().zip(&b.cores).all(|(a, b)| {
-                a.ports
-                    .iter()
-                    .flatten()
-                    .zip(b.ports.iter().flatten())
-                    .all(|(a, b)| a <= b)
-            })
-            && a.mailboxes.iter().all(|(id, q)| {
-                q.iter()
-                    .zip(&b.mailboxes[id])
-                    .all(|(a, b)| a.identity == b.identity && a.value.entails(&b.value))
-            })
-    }
     pub fn estimated_bytes(&self) -> usize {
         // Deliberately over-account tree nodes, allocator capacity, keys, driver
         // indexes and checker projections. This is a deterministic limit, not RSS.
@@ -737,7 +571,7 @@ impl AnalysisState {
         let wait = |w: &WaitFacts| {
             1024 + 256 * w.fence.len() + w.message.as_ref().map_or(0, |m| value(&m.value))
         };
-        let mut n = 4096 + std::mem::size_of::<Self>() + self.key().len() * 8;
+        let mut n = 4096 + std::mem::size_of::<Self>() + format!("{:?}", self.key()).len() * 8;
         n += self.cores.len() * 2048 + self.ownership.len() * 256;
         n += 256 * (self.control_applied.len() + self.ownership_receipts.len());
         n += self.policies.iter().map(|p| 256 + p.len()).sum::<usize>();

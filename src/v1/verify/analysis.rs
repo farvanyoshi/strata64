@@ -6,6 +6,7 @@ use super::{
     kernel::{self, Transition},
     memory::Evidence,
     model::*,
+    partition::PartitionKey,
     request::Names,
     state::*,
 };
@@ -94,16 +95,12 @@ impl Budget {
 }
 #[derive(Clone, Debug)]
 pub(crate) struct Certificate {
-    pub facts: BTreeMap<String, AnalysisState>,
-    pub predecessor: BTreeMap<String, (String, String)>,
-}
-fn merge_evidence(a: &mut Evidence, b: Evidence) {
-    a.merge(b)
+    pub facts: BTreeMap<PartitionKey, AnalysisState>,
 }
 fn locate(
     e: super::VerificationError,
     s: &AnalysisState,
-    pred: Option<&(String, String)>,
+    pred: Option<&(PartitionKey, String)>,
 ) -> super::VerificationError {
     let actor = match s.stage {
         Stage::Issue(core) => s.contexts.keys().find(|id| id.core == core).copied(),
@@ -131,7 +128,7 @@ pub(super) fn infer(
     budget.replace_memory(0, initial.estimated_bytes())?;
     let mut facts = BTreeMap::from([(root.clone(), initial)]);
     let mut predecessor = BTreeMap::new();
-    let mut updates: BTreeMap<String, usize> = BTreeMap::new();
+    let mut updates: BTreeMap<PartitionKey, usize> = BTreeMap::new();
     let mut queue = VecDeque::from([root.clone()]);
     let mut queued = BTreeSet::from([root]);
     while let Some(key) = queue.pop_front() {
@@ -191,145 +188,7 @@ pub(super) fn infer(
     }
     facts.retain(|key, _| live.contains(key));
     predecessor.retain(|key, _| live.contains(key));
-    Ok(Certificate { facts, predecessor })
-}
-pub(super) struct CheckedCertificate {
-    edges: usize,
-    contexts: Vec<ContextCertificate>,
-    entries: Vec<super::entry::EntryFacts>,
-    policies: BTreeSet<String>,
-}
-pub(super) fn check(
-    c: &Certificate,
-    inputs: &AnalysisInputs<'_>,
-    budget: &mut Budget,
-    names: &mut Names,
-) -> Result<CheckedCertificate> {
-    let mut initial = AnalysisState::bootstrap(inputs)?;
-    initial.canonicalize();
-    let claim = c.facts.get(&initial.key()).ok_or_else(|| {
-        error(
-            "invariant initialization",
-            "missing independently derived bootstrap root",
-            "do not let inference assert its own entry assumptions",
-        )
-    })?;
-    if !initial.entails(claim) {
-        return Err(error(
-            "invariant initialization",
-            "bootstrap is excluded by proposed facts",
-            "rederive reset/ownership inputs independently",
-        ));
-    }
-    let mut contexts: BTreeMap<_, _> = inputs
-        .deployment()
-        .entries()
-        .iter()
-        .map(|e| {
-            (
-                e.context,
-                ContextCertificate {
-                    context: e.context,
-                    facts: BTreeMap::new(),
-                    evidence: Evidence::default(),
-                },
-            )
-        })
-        .collect();
-    let mut count = 0;
-    let mut adjacency: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut entries = vec![];
-    let mut policies = BTreeSet::new();
-    for (index, (key, fact)) in c.facts.iter().enumerate() {
-        budget.charge(1)?;
-        if fact.identity != inputs.identity() || fact.key() != *key {
-            return Err(error(
-                "invariant identity",
-                "state input binding or partition is forged",
-                "check facts only against their exact inspected inputs",
-            ));
-        }
-        if let Some(id) = kernel::issuing_context(fact, inputs) {
-            let pc = fact.contexts[&id].pc;
-            contexts.get_mut(&id).unwrap().facts.insert(
-                ProjectionKey { pc, state: index },
-                fact.contexts[&id].bank.clone(),
-            );
-        }
-        let edges = kernel::successors(fact, inputs, names, budget.working_limit)
-            .map_err(|e| locate(e, fact, c.predecessor.get(key)))?;
-        budget.charge(edges.len())?;
-        policies.extend(fact.policies.iter().cloned());
-        for id in fact.contexts.keys() {
-            entries.push(super::entry::EntryFacts::view(fact, *id));
-        }
-        for edge in edges {
-            let next = edge.state.key();
-            adjacency.entry(key.clone()).or_default().push(next.clone());
-            let target = c.facts.get(&next).ok_or_else(|| {
-                locate(
-                    error(
-                        "invariant coverage",
-                        "reachable boundary/issue successor is absent",
-                        "include every external,wait,drain and entry predecessor",
-                    ),
-                    fact,
-                    c.predecessor.get(key),
-                )
-            })?;
-            if !edge.state.entails(target) {
-                return Err(locate(
-                    error(
-                        "invariant preservation",
-                        "unified transfer is not included in its target facts",
-                        "repair the register/resource/execution invariant",
-                    ),
-                    fact,
-                    c.predecessor.get(key),
-                ));
-            }
-            if let (Some(id), Some(pc)) = (edge.actor, edge.issue_pc) {
-                let projection = contexts.get_mut(&id).unwrap();
-                projection.facts.insert(
-                    ProjectionKey { pc, state: index },
-                    fact.contexts[&id].bank.clone(),
-                );
-                merge_evidence(&mut projection.evidence, edge.evidence);
-            }
-            count += 1;
-        }
-    }
-    // No asserted handler/retry island may act as an independent entry root.
-    let mut reachable = BTreeSet::new();
-    let mut todo = vec![initial.key()];
-    while let Some(key) = todo.pop() {
-        if reachable.insert(key.clone()) {
-            todo.extend(adjacency.remove(&key).unwrap_or_default());
-        }
-    }
-    if reachable.len() != c.facts.len() {
-        return Err(error(
-            "invariant entry",
-            "certificate contains facts without a bootstrap predecessor path",
-            "derive every non-bootstrap entry through the common transition relation",
-        ));
-    }
-    for ctx in contexts.values_mut() {
-        ctx.evidence
-            .accesses
-            .sort_by_key(|(pc, slot, _)| (*pc, *slot));
-        ctx.evidence.accesses.dedup();
-        ctx.evidence.leases.sort_by_key(|(pc, _)| *pc);
-        ctx.evidence.leases.dedup();
-    }
-    entries.sort();
-    entries.dedup();
-    Ok(CheckedCertificate {
-        edges: count,
-        contexts: contexts.into_values().collect(),
-        entries,
-        policies,
-    })
+    Ok(Certificate { facts })
 }
 fn combine(
     contexts: &[ContextCertificate],
@@ -433,13 +292,12 @@ pub(crate) fn analyze_model(
         ));
     }
     let certificate = infer(inputs, &mut budget, &mut names)?;
-    let CheckedCertificate {
-        edges: checked_edges,
-        contexts,
-        entries,
-        mut policies,
-    } = check(&certificate, inputs, &mut budget, &mut names)?;
-    for c in &contexts {
+    let checked = super::checker::check(&certificate, inputs, &mut budget, &mut names)?;
+    let contexts = checked.contexts();
+    let checked_edges = checked.edges();
+    let entries = checked.entries().to_vec();
+    let mut policies = checked.policies().clone();
+    for c in contexts {
         let env = super::memory::Environment {
             context: c.context,
             deployment: inputs.deployment(),
@@ -447,10 +305,10 @@ pub(crate) fn analyze_model(
             proofs: inputs.proofs(),
             ownership: None,
         };
-        super::proofs::validate(c, inputs.program(), &env, &mut budget)?;
+        super::proofs::validate(&checked, c.context, inputs.program(), &env, &mut budget)?;
     }
-    super::proofs::coverage(&contexts, inputs.proofs())?;
-    let core_peaks = combine(&contexts, inputs.profile(), inputs.deployment())?;
+    super::proofs::coverage(&checked, inputs.proofs())?;
+    let core_peaks = combine(contexts, inputs.profile(), inputs.deployment())?;
     if !inputs.image().handlers().is_empty() || inputs.deployment().mode() & 4 != 0 {
         policies
             .insert("handler authorization and canonical resume contracts require Step 3D".into());
@@ -461,7 +319,7 @@ pub(crate) fn analyze_model(
         );
     }
     Ok(CheckedAnalysis {
-        contexts,
+        contexts: contexts.to_vec(),
         expansions: budget.used,
         checked_edges,
         core_peaks,

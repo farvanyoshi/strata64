@@ -1,0 +1,427 @@
+//! Checker-owned inclusion. No inference joins, widening or normalization.
+use super::super::{
+    domain::WordRange,
+    request::{Progress, RequestId},
+    time::Countdown,
+};
+use super::*;
+#[derive(Default)]
+struct Symbols(BTreeMap<u32, (u32, i128)>);
+#[derive(Default)]
+struct Ids {
+    forward: BTreeMap<RequestId, RequestId>,
+    reverse: BTreeMap<RequestId, RequestId>,
+}
+impl Ids {
+    fn pair(&mut self, a: RequestId, b: RequestId) -> bool {
+        if self.forward.get(&a).is_some_and(|v| *v != b)
+            || self.reverse.get(&b).is_some_and(|v| *v != a)
+        {
+            return false;
+        }
+        self.forward.insert(a, b);
+        self.reverse.insert(b, a);
+        true
+    }
+}
+pub(super) fn range(a: WordRange, b: WordRange) -> bool {
+    a.min() >= b.min()
+        && a.max() <= b.max()
+        && (a.min() - b.min()).is_multiple_of(b.stride())
+        && (a.min() == a.max() || a.stride().is_multiple_of(b.stride()))
+}
+fn time(a: Countdown, b: Countdown) -> bool {
+    a.lo >= b.lo && a.hi <= b.hi && a.residues & !b.residues == 0
+}
+fn affine(a: Option<Affine>, b: Option<Affine>, symbols: &mut Symbols) -> bool {
+    let Some(b) = b else {
+        return true;
+    };
+    let Some(a) = a else {
+        return false;
+    };
+    let Some(delta) = a.offset.checked_sub(b.offset) else {
+        return false;
+    };
+    match symbols.0.get(&b.symbol) {
+        Some(pair) => *pair == (a.symbol, delta),
+        None => {
+            symbols.0.insert(b.symbol, (a.symbol, delta));
+            true
+        }
+    }
+}
+fn value(a: &Value, b: &Value, s: &mut Symbols) -> bool {
+    range(a.range, b.range)
+        && (!a.poison || b.poison)
+        && a.dependencies.is_subset(&b.dependencies)
+        && affine(a.affine, b.affine, s)
+}
+fn footprint(a: &Footprint, b: &Footprint, s: &mut Symbols) -> bool {
+    a.space == b.space
+        && a.bytes == b.bytes
+        && a.write == b.write
+        && range(a.starts, b.starts)
+        && affine(a.affine, b.affine, s)
+}
+fn progress(a: &Progress, b: &Progress) -> bool {
+    a.blocks == b.blocks && (!a.irreversible || b.irreversible) && range(a.confirmed, b.confirmed)
+}
+fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) -> bool {
+    *path = "privilege and RRB";
+    let mut symbols = Symbols::default();
+    let ar = &a.registers;
+    let br = &b.registers;
+    let ax = &a.resources;
+    let bx = &b.resources;
+    if a.supervisor != b.supervisor || a.handler != b.handler || ar.rrb != br.rrb {
+        return false;
+    }
+    *path = "register ranges, affine aliases, poison and dependencies";
+    if !ar
+        .scalar
+        .iter()
+        .chain(&ar.vector)
+        .chain(&ar.branch)
+        .chain([&ar.lc, &ar.ec])
+        .zip(
+            br.scalar
+                .iter()
+                .chain(&br.vector)
+                .chain(&br.branch)
+                .chain([&br.lc, &br.ec]),
+        )
+        .all(|(a, b)| value(a, b, &mut symbols))
+    {
+        return false;
+    }
+    *path = "predicate truth and provenance";
+    if !ar.predicates.iter().zip(&br.predicates).all(|(a, b)| {
+        a.truth & !b.truth == 0
+            && (b.condition.is_none() || a.condition == b.condition)
+            && a.dependencies.is_subset(&b.dependencies)
+    }) {
+        return false;
+    }
+    *path = "predicate relationships, pending destinations and writeback reservations";
+    if !br.exclusive.is_subset(&ar.exclusive)
+        || !br.exhaustive.is_subset(&ar.exhaustive)
+        || !ar
+            .ready
+            .iter()
+            .all(|(r, n)| br.ready.get(r).is_some_and(|m| n <= m))
+        || !ar
+            .ports
+            .iter()
+            .flatten()
+            .zip(br.ports.iter().flatten())
+            .all(|(a, b)| a <= b)
+    {
+        return false;
+    }
+    *path = "preparation targets and minimum ages";
+    for (a, b) in ar.preparations.iter().zip(&br.preparations) {
+        match (a, b) {
+            (_, None) => {}
+            (Some(a), Some(b)) if a.age >= b.age && a.targets.is_subset(&b.targets) => {}
+            _ => return false,
+        }
+    }
+    *path = "request identity, status, progress, operands or lease";
+    let ars: Vec<_> = ax.tags.iter().chain(&ax.dma).collect();
+    let brs: Vec<_> = bx.tags.iter().chain(&bx.dma).collect();
+    for (a, b) in ars.iter().zip(&brs) {
+        match (a, b) {
+            (None, None) => {}
+            (Some(a), Some(b)) => {
+                if (a.site, a.operation, a.bytes, a.action.clone())
+                    != (b.site, b.operation, b.bytes, b.action.clone())
+                    || (!a.eligible && b.eligible)
+                    || a.status.bits() & !b.status.bits() != 0
+                    || !progress(&a.progress, &b.progress)
+                    || !matches!((a.identity,b.identity),(Some(x),Some(y)) if ids.pair(x,y))
+                    || a.operands.len() != b.operands.len()
+                    || !a
+                        .operands
+                        .iter()
+                        .zip(&b.operands)
+                        .all(|(a, b)| value(a, b, &mut symbols))
+                    || a.leases.len() != b.leases.len()
+                    || !a
+                        .leases
+                        .iter()
+                        .zip(&b.leases)
+                        .all(|(a, b)| footprint(a, b, &mut symbols))
+                {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    // Allocation order is ordinal; a monotone relabeling is harmless.
+    for (i, a) in ars.iter().enumerate() {
+        for (j, c) in ars.iter().enumerate() {
+            if let (Some(a), Some(c), Some(b), Some(d)) = (a, c, brs[i], brs[j])
+                && a.order.cmp(&c.order) != b.order.cmp(&d.order)
+            {
+                return false;
+            }
+        }
+    }
+    *path = "store epochs and pending commit publication";
+    if ax.stores.len() != bx.stores.len()
+        || ax.commit.len() != bx.commit.len()
+        || ax.commit_remaining > bx.commit_remaining
+        || !ax
+            .stores
+            .iter()
+            .chain(&ax.commit)
+            .zip(bx.stores.iter().chain(&bx.commit))
+            .all(|(a, b)| footprint(a, b, &mut symbols))
+    {
+        return false;
+    }
+    *path = "cache configuration, residency, pins, dirty lines or busy sets";
+    match (&ax.cache, &bx.cache) {
+        (None, None) => {}
+        (Some(a), Some(b))
+            if (a.base, a.line, a.sets, a.ways) == (b.base, b.line, b.sets, b.ways)
+                && b.resident.is_subset(&a.resident)
+                && a.pinned.is_subset(&b.pinned)
+                && a.dirty.is_subset(&b.dirty)
+                && a.busy
+                    .iter()
+                    .all(|(k, n)| b.busy.get(k).is_some_and(|m| n <= m)) => {}
+        _ => return false,
+    }
+    // ACT entries are guaranteed validation facts, unlike possible outstanding
+    // requests. A target may forget validation, never invent it.
+    *path = "ACT validation identities and replacement order";
+    if !bx.act.is_empty() {
+        if ax.act.len() != bx.act.len() {
+            return false;
+        }
+        for (a, b) in ax.act.iter().zip(&bx.act) {
+            if a.destination != b.destination
+                || (!a.valid && b.valid)
+                || !footprint(&a.footprint, &b.footprint, &mut symbols)
+            {
+                return false;
+            }
+        }
+    }
+    *path = "speculation dependencies and established checks";
+    if ax.speculation.keys().ne(bx.speculation.keys()) {
+        return false;
+    }
+    for (key, a) in &ax.speculation {
+        let b = &bx.speculation[key];
+        if a.load != b.load
+            || a.destination != b.destination
+            || (!a.checked && b.checked)
+            || (!a.bounded && b.bounded)
+            || (!a.recovered && b.recovered)
+            || !footprint(&a.footprint, &b.footprint, &mut symbols)
+        {
+            return false;
+        }
+    }
+    true
+}
+fn execution(a: &Execution, b: &Execution) -> bool {
+    std::mem::discriminant(a) == std::mem::discriminant(b)
+        && match (a.timer(), b.timer()) {
+            (None, None) => true,
+            (Some(a), Some(b)) => time(a, b),
+            _ => false,
+        }
+}
+fn wait(a: &Option<WaitFacts>, b: &Option<WaitFacts>, ids: &mut Ids) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            if (
+                a.pc,
+                a.continuation,
+                a.kind,
+                a.destination,
+                a.original_budget,
+                a.outcome,
+            ) != (
+                b.pc,
+                b.continuation,
+                b.kind,
+                b.destination,
+                b.original_budget,
+                b.outcome,
+            ) || !ids.pair(a.identity, b.identity)
+                || !time(a.minimum, b.minimum)
+                || !time(a.publication, b.publication)
+            {
+                return false;
+            }
+            if !match (a.deadline, b.deadline) {
+                (None, None) => true,
+                (Some(a), Some(b)) => time(a, b),
+                _ => false,
+            } {
+                return false;
+            }
+            if !match (a.request, b.request) {
+                (None, None) => true,
+                (Some(a), Some(b)) => ids.pair(a, b),
+                _ => false,
+            } {
+                return false;
+            }
+            if a.fence.len() != b.fence.len()
+                || !a.fence.iter().all(|a| {
+                    ids.forward
+                        .get(a)
+                        .is_some_and(|mapped| b.fence.contains(mapped))
+                })
+            {
+                return false;
+            }
+            match (&a.message, &b.message) {
+                (None, None) => true,
+                (Some(a), Some(b)) => message(a, b, ids),
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+fn message(a: &Message, b: &Message, ids: &mut Ids) -> bool {
+    ids.pair(a.identity, b.identity)
+        && a.sender == b.sender
+        && value(&a.value, &b.value, &mut Symbols::default())
+}
+/// Both inputs have already passed structural validation. No canonicalization.
+pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget) -> Result<()> {
+    budget.charge(1 + (a.estimated_bytes() / 4096))?;
+    let mut ids = Ids::default();
+    let fail = |component: &str| {
+        error(
+            "invariant preservation",
+            &format!("checker-owned inclusion failed for {component}"),
+            "retain every possible value, effect, resource and original wait/delay obligation",
+        )
+    };
+    if a.identity != b.identity
+        || a.stage != b.stage
+        || a.phase != b.phase
+        || a.contexts.keys().ne(b.contexts.keys())
+        || a.cores.len() != b.cores.len()
+        || a.ownership.len() != b.ownership.len()
+        || a.mailboxes.keys().ne(b.mailboxes.keys())
+        || !a.policies.is_subset(&b.policies)
+        || a.control_applied != b.control_applied
+    {
+        return Err(fail("execution, wait, scheduler or ownership facts"));
+    }
+    // First map every allocation, then references (which may be in another context).
+    let mut component = "register/resource bank";
+    for (id, ac) in &a.contexts {
+        let bc = &b.contexts[id];
+        if !bank(&ac.bank, &bc.bank, &mut ids, &mut component) {
+            return Err(fail(component).at(*id, ac.pc, None));
+        }
+        match (&ac.suspended, &bc.suspended) {
+            (None, None) => {}
+            (Some(a), Some(b)) => {
+                if a.pc != b.pc
+                    || a.cause != b.cause
+                    || a.retryable != b.retryable
+                    || a.resume_entry != b.resume_entry
+                    || a.drain > b.drain
+                    || !bank(&a.bank, &b.bank, &mut ids, &mut component)
+                    || !execution(&a.execution, &b.execution)
+                {
+                    return Err(fail(component).at(*id, ac.pc, None));
+                }
+            }
+            _ => return Err(fail("execution, wait, scheduler or ownership facts")),
+        }
+    }
+    for (id, ac) in &a.contexts {
+        let bc = &b.contexts[id];
+        if ac.pc != bc.pc
+            || ac.entry != bc.entry
+            || ac.special != bc.special
+            || !execution(&ac.execution, &bc.execution)
+            || !wait(&ac.wait, &bc.wait, &mut ids)
+        {
+            return Err(fail("execution, wait, scheduler or ownership facts").at(*id, ac.pc, None));
+        }
+        if let (Some(a), Some(b)) = (&ac.suspended, &bc.suspended)
+            && !wait(&a.wait, &b.wait, &mut ids)
+        {
+            return Err(fail("execution, wait, scheduler or ownership facts"));
+        }
+    }
+    for (id, q) in &a.mailboxes {
+        let r = &b.mailboxes[id];
+        if q.len() != r.len() || !q.iter().zip(r).all(|(a, b)| message(a, b, &mut ids)) {
+            return Err(fail("execution, wait, scheduler or ownership facts"));
+        }
+    }
+    for (a, b) in a.cores.iter().zip(&b.cores) {
+        if (
+            a.owner,
+            a.cursor,
+            a.dma_available,
+            a.dma_cursor,
+            a.commit_used,
+        ) != (
+            b.owner,
+            b.cursor,
+            b.dma_available,
+            b.dma_cursor,
+            b.commit_used,
+        ) || !a
+            .ports
+            .iter()
+            .flatten()
+            .zip(b.ports.iter().flatten())
+            .all(|(a, b)| a <= b)
+        {
+            return Err(fail("execution, wait, scheduler or ownership facts"));
+        }
+    }
+    for (a, b) in a.ownership.iter().zip(&b.ownership) {
+        if (a.core, a.base, a.bytes, a.kind) != (b.core, b.base, b.bytes, b.kind) {
+            return Err(fail("execution, wait, scheduler or ownership facts"));
+        }
+        match (&a.state, &b.state) {
+            (Ownership::Owned(a), Ownership::Owned(b)) if a == b => {}
+            (Ownership::Unknown, Ownership::Unknown) => {}
+            (
+                Ownership::Transferring {
+                    from: a,
+                    to: c,
+                    request: r,
+                },
+                Ownership::Transferring {
+                    from: b,
+                    to: d,
+                    request: s,
+                },
+            ) if a == b && c == d && ids.pair(*r, *s) => {}
+            _ => return Err(fail("execution, wait, scheduler or ownership facts")),
+        }
+    }
+    // A consumed transfer receipt may outlive its allocation. Ownership above
+    // establishes its correspondence without guessing labels from their numbers.
+    if a.ownership_receipts.len() != b.ownership_receipts.len()
+        || !a.ownership_receipts.iter().all(|r| {
+            ids.forward
+                .get(r)
+                .is_some_and(|s| b.ownership_receipts.contains(s))
+        })
+    {
+        return Err(fail("execution, wait, scheduler or ownership facts"));
+    }
+    Ok(())
+}

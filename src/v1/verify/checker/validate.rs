@@ -1,0 +1,625 @@
+//! Validate representation invariants before any keying, indexing or execution.
+use super::super::{domain::WordRange, request::RequestId, time::Countdown};
+use super::*;
+use crate::v1::{Bank, Opcode};
+fn need(ok: bool, field: &str) -> Result<()> {
+    if ok {
+        Ok(())
+    } else {
+        Err(error(
+            "certificate structure",
+            &format!("invalid {field}"),
+            "discard malformed facts and derive them from checked predecessor transitions",
+        ))
+    }
+}
+fn range(r: WordRange) -> Result<()> {
+    need(
+        r.stride() != 0 && r.min() <= r.max() && (r.max() - r.min()).is_multiple_of(r.stride()),
+        "interval/congruence",
+    )
+}
+fn timer(t: Countdown) -> Result<()> {
+    need(t.lo <= t.hi && t.residues != 0, "relative-time interval")?;
+    // Endpoints may be envelopes rather than represented values. There must be
+    // at least one residue inside the interval, and near partitions are exact.
+    need(
+        (0..64).any(|n| {
+            t.lo.checked_add(n)
+                .is_some_and(|v| v <= t.hi && t.residues & (1 << (v % 64)) != 0)
+        }),
+        "empty timing residues",
+    )?;
+    need(
+        if t.hi <= 17 {
+            t.lo == t.hi && t.residues & (1 << (t.lo % 64)) != 0
+        } else {
+            t.lo >= 18
+        },
+        "unsplit near/far timing partition",
+    )
+}
+fn affine(a: Option<Affine>) -> Result<()> {
+    if let Some(a) = a {
+        need(
+            a.symbol != 0 && a.offset.abs_diff(0) < (1u128 << 96),
+            "affine identity/offset bound",
+        )?;
+    }
+    Ok(())
+}
+fn value(v: &Value, input: &AnalysisInputs<'_>, atoms: &mut usize) -> Result<()> {
+    range(v.range)?;
+    affine(v.affine)?;
+    need(
+        v.dependencies.len() <= 64
+            && v.dependencies.iter().all(|pc| {
+                input.program().bundles().get(pc).is_some_and(|b| {
+                    b.instructions
+                        .iter()
+                        .any(|i| matches!(i.opcode, Opcode::LdS | Opcode::LdSa))
+                })
+            }),
+        "speculative dependency reference",
+    )?;
+    *atoms += v.dependencies.len();
+    Ok(())
+}
+fn footprint(f: &Footprint, input: &AnalysisInputs<'_>) -> Result<()> {
+    range(f.starts)?;
+    affine(f.affine)?;
+    let bytes = match f.space {
+        Space::Local(core) => {
+            need(core < input.profile().cores(), "local footprint core")?;
+            input.profile().local_bytes
+        }
+        Space::Dram => input.profile().dram_bytes,
+        Space::Shared => input.profile().shared_bytes,
+    };
+    // Widened start envelopes can include faulting addresses; retain those
+    // possibilities. Nonwrapping endpoint/ownership proofs belong to Step 3A.
+    need(f.bytes <= bytes, "footprint width")
+}
+fn definition(id: RequestId, definitions: &mut BTreeSet<RequestId>) -> Result<()> {
+    need(
+        id.0 != 0 && definitions.insert(id),
+        "duplicate or zero allocation identity",
+    )
+}
+fn bank(
+    b: &BankFacts,
+    input: &AnalysisInputs<'_>,
+    defs: &mut BTreeSet<RequestId>,
+    budget: &mut Budget,
+) -> Result<()> {
+    let r = &b.registers;
+    let x = &b.resources;
+    let p = input.profile();
+    let mut atoms = 0;
+    budget.charge(8 + (x.act.len() + x.speculation.len() + x.stores.len() + x.commit.len()) / 8)?;
+    need(
+        r.rrb < 64 && (!b.handler || b.supervisor),
+        "bank mapping/privilege",
+    )?;
+    need(
+        r.scalar[0] == Value::constant(0)
+            && r.predicates[0].truth == 2
+            && r.predicates[0].condition.is_none()
+            && r.predicates[0].dependencies.is_empty(),
+        "constant r0/p0",
+    )?;
+    for v in r
+        .scalar
+        .iter()
+        .chain(&r.vector)
+        .chain(&r.branch)
+        .chain([&r.lc, &r.ec])
+    {
+        value(v, input, &mut atoms)?;
+    }
+    for v in &r.predicates {
+        need(
+            (1..=3).contains(&v.truth) && v.dependencies.len() <= 64,
+            "predicate truth/dependency capacity",
+        )?;
+        for pc in &v.dependencies {
+            need(
+                input.program().bundles().get(pc).is_some_and(|b| {
+                    b.instructions
+                        .iter()
+                        .any(|i| matches!(i.opcode, Opcode::LdS | Opcode::LdSa))
+                }),
+                "predicate dependency origin",
+            )?;
+        }
+        atoms += v.dependencies.len();
+        if let Some(c) = v.condition {
+            need(
+                c.left < 64
+                    && c.right < 64
+                    && input.program().bundles().get(&c.pc).is_some_and(|b| {
+                        b.instructions.iter().any(|i| {
+                            i.opcode == c.opcode && i.opcode.spec().name.starts_with("cmp.")
+                        })
+                    }),
+                "predicate condition reference",
+            )?;
+        }
+    }
+    for (a, b) in r.exclusive.iter().chain(&r.exhaustive) {
+        need(*a < *b && *b < 16, "predicate relationship")?;
+    }
+    for (reg, t) in &r.ready {
+        let width = match reg.bank {
+            Bank::Scalar => 64,
+            Bank::Vector => 32,
+            Bank::Predicate => 16,
+            Bank::Branch => 8,
+            Bank::Lc | Bank::Ec | Bank::Rrb => 1,
+            Bank::Special => 43,
+        };
+        need(
+            reg.index < width && !reg.constant() && (1..=16).contains(t),
+            "pending physical destination",
+        )?;
+        let k = match reg.bank {
+            Bank::Scalar => 0,
+            Bank::Vector => 1,
+            Bank::Predicate => 2,
+            Bank::Branch => 3,
+            Bank::Lc => 4,
+            Bank::Ec => 5,
+            Bank::Rrb => 6,
+            Bank::Special => 7,
+        };
+        need(
+            k == 7 || r.ports[k][*t as usize] != 0,
+            "pending destination writeback reservation",
+        )?;
+    }
+    for prep in r.preparations.iter().flatten() {
+        need(
+            prep.age <= 4
+                && !prep.targets.is_empty()
+                && prep
+                    .targets
+                    .iter()
+                    .all(|pc| input.program().control().preparations.contains(pc)),
+            "preparation provenance/age",
+        )?;
+    }
+    let mut orders = BTreeSet::new();
+    for (n, request) in x.tags.iter().chain(&x.dma).enumerate() {
+        if let Some(q) = request {
+            definition(
+                q.identity.ok_or_else(|| {
+                    error(
+                        "certificate structure",
+                        "unbound request identity",
+                        "bind each issue allocation",
+                    )
+                })?,
+                defs,
+            )?;
+            need(
+                q.order > 0 && orders.insert(q.order),
+                "duplicate/zero request order",
+            )?;
+            need(
+                q.status.bits() != 0 && q.status.bits() & !7 == 0,
+                "request status bitset",
+            )?;
+            need(
+                q.operands.len() == 2 && q.bytes <= p.max_dma_bytes,
+                "request capture shape/size",
+            )?;
+            need(
+                input.program().bundles().get(&q.site).is_some_and(|b| {
+                    b.instructions.iter().any(|i| {
+                        i.opcode == q.operation
+                            && i.resources().contains(
+                                &crate::v1::effects::ResourceEffect::Allocate(
+                                    if n >= 16 {
+                                        crate::v1::effects::TagBank::Dma
+                                    } else {
+                                        crate::v1::effects::TagBank::Async
+                                    },
+                                    if n >= 16 { (n - 16) as u8 } else { n as u8 },
+                                ),
+                            )
+                    })
+                }),
+                "request instruction origin",
+            )?;
+            let is_dma = matches!(
+                q.operation,
+                Opcode::DmaGet
+                    | Opcode::DmaPut
+                    | Opcode::DmaCopy
+                    | Opcode::DmaGet2d
+                    | Opcode::DmaGather
+                    | Opcode::DmaScatter
+                    | Opcode::ScFill
+                    | Opcode::ScFlush
+                    | Opcode::Ifetch
+            );
+            need((n >= 16) == is_dma, "request tag bank")?;
+            for v in &q.operands {
+                value(v, input, &mut atoms)?;
+            }
+            range(q.progress.confirmed)?;
+            need(
+                q.progress.blocks == matches!(q.operation, Opcode::DmaGather | Opcode::DmaScatter)
+                    && q.progress.confirmed.max() <= q.progress_bound(),
+                "request progress units/bounds",
+            )?;
+            for f in &q.leases {
+                footprint(f, input)?;
+            }
+            if let TagAction::Fill { sets, .. } = &q.action {
+                need(
+                    x.cache
+                        .as_ref()
+                        .is_some_and(|c| sets.iter().all(|s| *s < c.sets)),
+                    "cache-fill reservation",
+                )?;
+            }
+        }
+    }
+    need(
+        atoms <= 4096 && x.speculation.len() <= 64,
+        "dependency atom budget",
+    )?;
+    need(
+        x.stores.len() <= p.ssb_entries as usize
+            && x.commit.len() <= p.ssb_entries as usize
+            && x.commit_remaining <= 16
+            && (x.commit_remaining != 0 || x.commit.is_empty()),
+        "store epoch/commit structure",
+    )?;
+    for f in x.stores.iter().chain(&x.commit) {
+        footprint(f, input)?;
+    }
+    if let Some(c) = &x.cache {
+        need(
+            c.line.is_power_of_two()
+                && (64..=1024).contains(&c.line)
+                && c.sets.is_power_of_two()
+                && (1..=4).contains(&c.ways),
+            "cache geometry",
+        )?;
+        let bytes = c
+            .line
+            .checked_mul(c.sets as u64)
+            .and_then(|n| n.checked_mul(c.ways as u64));
+        need(
+            bytes.is_some_and(|n| {
+                c.base
+                    .checked_add(n)
+                    .is_some_and(|end| end <= p.local_bytes)
+            }) && c.base.is_multiple_of(c.line)
+                && c.sets as u32 * c.ways as u32 <= p.cache_entries as u32,
+            "cache capacity/address",
+        )?;
+        need(
+            c.resident.len() <= p.cache_entries as usize
+                && c.pinned.len() <= p.cache_entries as usize
+                && c.dirty.iter().all(|s| *s < c.sets)
+                && c.busy
+                    .iter()
+                    .all(|(s, n)| *s < c.sets && ((1..=4).contains(n) || *n == 255)),
+            "cache line/set reservations",
+        )?;
+    }
+    need(x.act.len() <= p.act_entries as usize, "ACT capacity")?;
+    let mut destinations = BTreeSet::new();
+    for a in &x.act {
+        need(
+            a.destination < 64 && destinations.insert(a.destination),
+            "ACT destination identity",
+        )?;
+        footprint(&a.footprint, input)?;
+    }
+    for (pc, s) in &x.speculation {
+        need(
+            *pc == s.load && s.destination < 64 && input.program().bundles().contains_key(pc),
+            "speculation identity",
+        )?;
+        footprint(&s.footprint, input)?;
+    }
+    Ok(())
+}
+fn execution(e: &Execution) -> Result<()> {
+    if let Some(t) = e.timer() {
+        timer(t)?;
+        need(!t.zero(), "zero remaining execution delay")?;
+    }
+    Ok(())
+}
+fn wait(
+    w: &WaitFacts,
+    bank: &BankFacts,
+    s: &AnalysisState,
+    id: ContextId,
+    input: &AnalysisInputs<'_>,
+    defs: &mut BTreeSet<RequestId>,
+    discard: bool,
+) -> Result<()> {
+    definition(w.identity, defs)?;
+    timer(w.minimum)?;
+    timer(w.publication)?;
+    need(w.minimum.hi <= 1, "wait minimum delay")?;
+    need(
+        match (w.original_budget, w.deadline) {
+            (None, None) => true,
+            (Some(n), Some(t)) if n > 0 => {
+                timer(t)?;
+                t.lo <= n
+            }
+            _ => false,
+        },
+        "original wait budget/deadline",
+    )?;
+    let b = input.program().bundles().get(&w.pc).ok_or_else(|| {
+        error(
+            "certificate structure",
+            "wait PC is not a bundle",
+            "retain its decoded issue origin",
+        )
+    })?;
+    need(
+        w.continuation == b.end && b.instructions.len() == 1,
+        "wait continuation",
+    )?;
+    let i = &b.instructions[0];
+    let refs: Vec<_> = bank
+        .resources
+        .tags
+        .iter()
+        .chain(&bank.resources.dma)
+        .flatten()
+        .filter_map(|r| r.identity)
+        .collect();
+    need(
+        w.request.is_none_or(|r| refs.contains(&r) || discard)
+            && w.fence.iter().all(|r| refs.contains(r) || discard),
+        "dangling wait allocation",
+    )?;
+    need(
+        match w.kind {
+            WaitKind::Async => {
+                i.opcode == Opcode::LdgWait && w.request.is_some() && w.fence.is_empty()
+            }
+            WaitKind::Dma => {
+                i.opcode == Opcode::DmaWait
+                    && w.request.is_some()
+                    && w.destination.is_none()
+                    && w.fence.is_empty()
+            }
+            WaitKind::Mailbox => {
+                i.opcode == Opcode::MboxRecv && w.request.is_none() && w.fence.is_empty()
+            }
+            WaitKind::Fence => {
+                i.opcode == Opcode::Fence && w.request.is_none() && w.destination.is_none()
+            }
+        },
+        "wait kind/capture",
+    )?;
+    if let Some(r) = w.destination {
+        need(
+            r.bank == Bank::Scalar && r.index < 64,
+            "wait physical destination",
+        )?;
+    }
+    if let Some(m) = &w.message {
+        need(
+            w.kind == WaitKind::Mailbox
+                && w.outcome == Outcome::Success
+                && s.mailboxes[&id]
+                    .front()
+                    .is_some_and(|q| q.identity == m.identity && q.sender == m.sender),
+            "latched mailbox identity",
+        )?;
+    }
+    Ok(())
+}
+pub(super) fn state(
+    s: &AnalysisState,
+    input: &AnalysisInputs<'_>,
+    budget: &mut Budget,
+) -> Result<()> {
+    let p = input.profile();
+    let enabled: BTreeSet<_> = input
+        .deployment()
+        .entries()
+        .iter()
+        .map(|e| e.context)
+        .collect();
+    need(s.identity == input.identity(), "exact input identity")?;
+    need(
+        s.contexts.keys().copied().collect::<BTreeSet<_>>() == enabled
+            && s.cores.len() == p.cores() as usize,
+        "deployment context/core membership",
+    )?;
+    let queues: BTreeSet<_> = (0..p.cores())
+        .flat_map(|core| (0..p.contexts()).map(move |thread| ContextId { core, thread }))
+        .collect();
+    need(
+        s.mailboxes.keys().copied().collect::<BTreeSet<_>>() == queues && s.phase < 4,
+        "mailbox membership/scheduling phase",
+    )?;
+    need(
+        match s.stage {
+            Stage::Issue(core) => core < p.cores(),
+            Stage::External(n) => n <= s.contexts.len(),
+            Stage::Latch(n) | Stage::Interrupt(n) | Stage::Publish(n) => n < s.contexts.len(),
+            _ => true,
+        },
+        "boundary stage index",
+    )?;
+    need(
+        s.control_applied
+            .iter()
+            .all(|n| *n < input.proposals().len()),
+        "control proposal reference",
+    )?;
+    let mut defs = BTreeSet::new();
+    let mut allocations = BTreeSet::new();
+    for (id, c) in &s.contexts {
+        budget.charge(1)?;
+        need(input.program().bundles().contains_key(&c.pc), "active PC")?;
+        need(
+            c.special.budgets.iter().all(|n| *n > 0)
+                && c.special.irq_must & !c.special.irq_may == 0,
+            "special budget/interrupt facts",
+        )?;
+        need(
+            c.special.tvec == 0
+                || input
+                    .image()
+                    .handlers()
+                    .iter()
+                    .any(|h| h.pc == c.special.tvec),
+            "TVEC handler declaration",
+        )?;
+        if let Some(v) = c.special.selector {
+            let bank = (v >> 6) & 3;
+            let idx = v & 63;
+            need(
+                v < 1024
+                    && (bank == 1 || v >> 8 == 0)
+                    && match bank {
+                        0 => true,
+                        1 => idx < 32,
+                        2 => idx < 16,
+                        _ => idx <= 10,
+                    },
+                "saved-state selector",
+            )?;
+        }
+        execution(&c.execution)?;
+        bank(&c.bank, input, &mut defs, budget).map_err(|e| e.at(*id, c.pc, None))?;
+        if let Some(u) = &c.suspended {
+            need(
+                c.bank.handler
+                    && !u.bank.handler
+                    && u.drain <= p.drain_bound
+                    && input.program().bundles().contains_key(&u.pc),
+                "suspended bank/origin/drain",
+            )?;
+            execution(&u.execution)?;
+            need(
+                matches!(u.execution, Execution::Waiting) == u.wait.is_some(),
+                "suspended wait/execution consistency",
+            )?;
+            bank(&u.bank, input, &mut defs, budget)?;
+        } else {
+            need(
+                !c.bank.handler
+                    && !matches!(
+                        c.execution,
+                        Execution::Draining(_)
+                            | Execution::HandlerFetch(_)
+                            | Execution::ResumeFetch(_)
+                            | Execution::DoubleFault
+                    ),
+                "handler bank without suspension",
+            )?;
+        }
+        need(
+            c.suspended.is_none() || c.wait.is_none(),
+            "duplicate active and suspended wait",
+        )?;
+        need(
+            matches!(c.execution, Execution::Waiting) == c.wait.is_some(),
+            "blocked context without wait",
+        )?;
+        for b in std::iter::once(&c.bank).chain(c.suspended.iter().map(|u| &u.bank)) {
+            allocations.extend(
+                b.resources
+                    .tags
+                    .iter()
+                    .chain(&b.resources.dma)
+                    .flatten()
+                    .filter_map(|r| r.identity),
+            );
+        }
+    }
+    for (id, c) in &s.contexts {
+        let discard = c.suspended.is_some()
+            && s.policies
+                .contains("tag discard and recovery authorization require Step 3D contracts");
+        if let Some(w) = &c.wait {
+            wait(w, &c.bank, s, *id, input, &mut defs, false)?;
+        }
+        if let Some(u) = &c.suspended
+            && let Some(w) = &u.wait
+        {
+            wait(w, &u.bank, s, *id, input, &mut defs, discard)?;
+        }
+    }
+    for (id, q) in &s.mailboxes {
+        need(q.len() <= p.mailbox_depth as usize, "mailbox capacity")?;
+        for m in q {
+            definition(m.identity, &mut defs)?;
+            need(
+                m.sender.is_none_or(|id| enabled.contains(&id))
+                    && m.value.affine.is_none()
+                    && !m.value.poison
+                    && m.value.dependencies.is_empty(),
+                "mailbox value/sender",
+            )?;
+            range(m.value.range)?;
+        }
+        let _ = id;
+    }
+    for (core, c) in s.cores.iter().enumerate() {
+        let threads = s
+            .contexts
+            .keys()
+            .filter(|id| id.core as usize == core)
+            .count();
+        need(
+            c.owner.is_none_or(|t| {
+                enabled.contains(&ContextId {
+                    core: core as u8,
+                    thread: t,
+                })
+            }) && c.cursor < 4
+                && c.dma_available <= p.local_ports().dma_bytes
+                && (threads == 0 && c.dma_cursor == 0 || threads != 0 && c.dma_cursor < threads),
+            "scheduler owner/cursor/service capacity",
+        )?;
+    }
+    need(
+        s.ownership.len() == input.deployment().ranges().len(),
+        "ownership catalog shape",
+    )?;
+    let mut transferred = BTreeSet::new();
+    for (o, r) in s.ownership.iter().zip(input.deployment().ranges()) {
+        need(
+            (o.core, o.base, o.bytes, o.kind) == (r.context.core, r.base, r.bytes, r.kind),
+            "ownership object declaration",
+        )?;
+        match o.state {
+            Ownership::Owned(id) => need(enabled.contains(&id), "ownership holder")?,
+            Ownership::Unknown => {}
+            Ownership::Transferring { from, to, request } => {
+                need(
+                    enabled.contains(&from)
+                        && enabled.contains(&to)
+                        && from.core == o.core
+                        && (allocations.contains(&request)
+                            || s.ownership_receipts.contains(&request)),
+                    "pending ownership reference",
+                )?;
+                transferred.insert(request);
+            }
+        }
+    }
+    need(
+        s.ownership_receipts.is_subset(&transferred),
+        "orphaned ownership receipt",
+    )?;
+    Ok(())
+}

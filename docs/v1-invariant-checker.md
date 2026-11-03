@@ -1,0 +1,95 @@
+# Independent validation of inferred facts — checker revision 1
+
+This closes the independent-inference-checking subsection of Step 2 when the
+acceptance report records its gate as passed. State-model revision remains 2.
+Neither revision confers execution approval or completes the five Step 3 areas.
+
+## Trust boundary
+
+Inference proposes an internal, in-memory certificate. Only the checker can
+construct `CheckedInvariants`, and production annotation validation requires that
+token. Entry views, resource evidence and reports are published after the whole
+certificate succeeds. There is no persisted-certificate input or public unchecked
+conversion. Exact inspected image/catalog/profile/ABI/deployment/proof/control
+identities remain bound to the facts.
+
+The trusted semantic base consists of the closed decoder/effects definitions,
+validated profile/deployment, checked instruction/boundary transition relation,
+and checker code. The checker does not call inference joins, widening,
+normalization or convergence logic. Shared instruction semantics are intentional;
+independently implemented reduced concrete oracles challenge that shared base.
+This is inductive certificate checking, not a second ISA simulator or a formal
+proof that the trusted semantic code has no bugs.
+
+## Structure, indexing and inclusion
+
+Every proposed state passes structural validation before key interpretation,
+indexing through its references or execution of a transition. Checks cover
+context/core/mailbox membership, constant registers, physical mappings and pending
+destinations, predicate/status domains, numeric/timing representations,
+request definitions/order/captures, wait relationships, separate suspended banks,
+cache geometry, epochs, ACT, scheduler state and ownership references. Malformed
+facts reject with diagnostics; normalization cannot silently fix them.
+
+Worklist keys are typed structures rather than formatted debug strings. They
+partition execution/resource shapes and index the candidate graph. Key equality
+alone cannot establish inclusion. The checker explicitly compares each component.
+Possible poison, errors, progress, leases and pending effects cannot disappear;
+claims about ranges, exclusions, checks or preparation readiness cannot become
+stronger without an independently checked predecessor.
+
+Request identities are compared with a bijective correspondence, consistently
+across allocations, waits, fence references, mailbox messages, transfers and
+receipts. They are nominal proof labels, never concrete hardware generations.
+Affine symbols use checker-owned correspondence with consistent relative offsets
+within each register/resource bank. Consistent renaming and valid abstraction
+are accepted without invoking inference canonicalization. ACT comparison preserves
+replacement order when validation identities are retained; forgetting all known
+validation does not invent newly available physical ACT capacity.
+
+## Initialization and graph checking
+
+Architectural bootstrap is expressed directly from inspected inputs, independently
+of inference's reset constructor. It must be included in the proposed root.
+Starting there, the checker regenerates all possible instruction/boundary edges,
+checks target coverage and component inclusion, and follows only these checked
+edges. Every candidate partition needs a bootstrap predecessor path. A handler,
+retry root or loop invariant cannot initialize itself.
+
+Loop initialization and back-edge preservation are separate obligations. Proof
+annotations are validated only after invariants have passed; an assertion cannot
+supply the assumption used to validate itself. Unresolved handler, repair and
+ownership policies survive checking and cannot become execution permissions.
+Diagnostic predecessor paths are reconstructed from checked edges, with the
+nearest eight edges retained for bounded diagnostics. Inference's diagnostic
+predecessor map is not part of the certificate.
+
+Validation, traversal and inclusion consume the shared one-million-expansion
+budget. Retained-state accounting remains capped at 512 MiB by default and
+transition/checker scratch at 32 MiB. Explicitly smaller budgets are supported;
+exhaustion returns no checked token. These are conservative accounting limits,
+not measured process RSS bounds.
+
+## Evidence and reproduction
+
+Tests check a hand-constructed startup/halt certificate without running the
+worklist, valid conservative invariants, consistent identity/affine renaming,
+loops and widening, plus mutations of registers, poison/dependencies, readiness,
+calendars, preparations, requests/leases/progress, waits, suspensions, cache/ACT,
+epochs and ownership. Malformed shapes, duplicate/dangling identities, disconnected
+entry islands, binding changes and resource-limit exhaustion must reject without
+panics. The independent small-domain oracle checks 295,936 inclusion pairs and
+wrapping arithmetic against concrete values.
+
+```sh
+cargo test --offline --lib v1::verify::checker -- --nocapture
+cargo clippy --offline --all-targets -- -D warnings
+python3 scripts/check.py
+python3 scripts/report_v1_foundation.py
+python3 scripts/report_v1_verifier.py
+python3 scripts/package.py
+```
+
+Evidence is published in `reports/v1-invariant-checker-tests.log` and
+`reports/v1-verifier-progress.json`. Full-verifier, Phase 1, runtime resume
+permission and both V1 engine completion flags remain false.
