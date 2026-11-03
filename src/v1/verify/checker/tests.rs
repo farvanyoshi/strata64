@@ -148,6 +148,24 @@ fn malformed_shapes_return_diagnostics_without_panics() {
         assert!(!err.remedy.is_empty());
     }
 }
+
+#[test]
+fn whole_payload_structure_is_checked_before_any_proposed_key_is_used() {
+    let image = inspect("{halt 0,0,0}");
+    let mut certificate = inferred(&image);
+    let keys: Vec<_> = certificate.facts.keys().cloned().collect();
+    let first = certificate.facts.get_mut(&keys[0]).unwrap();
+    first.phase = (first.phase + 1) % 4; // Valid payload, mismatching proposed key.
+    certificate
+        .facts
+        .get_mut(keys.last().unwrap())
+        .unwrap()
+        .cores
+        .clear();
+    let error = run(&certificate, &image).err().unwrap();
+    assert_eq!(error.obligation, "certificate structure");
+    assert!(error.detail.contains("context/core membership"), "{error}");
+}
 #[test]
 fn field_mutations_cannot_strengthen_reachable_invariants() {
     type Mutation = fn(&mut BankFacts);

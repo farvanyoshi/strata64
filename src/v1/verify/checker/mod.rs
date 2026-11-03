@@ -85,15 +85,17 @@ pub(super) fn check(
     names: &mut Names,
 ) -> Result<CheckedInvariants> {
     need_certificate_size(c, input, budget)?;
+    // Validate the entire payload before interpreting any proposed index key.
+    for fact in c.facts.values() {
+        validate::state(fact, input, budget)?;
+    }
     let bytes = c
         .facts
         .values()
         .map(AnalysisState::estimated_bytes)
         .sum::<usize>();
     storage(bytes, 0, budget)?;
-    // No fact is interpreted or normalized before this entire structural pass.
     for (key, fact) in &c.facts {
-        validate::state(fact, input, budget)?;
         if fact.key() != *key {
             return Err(error(
                 "invariant identity",

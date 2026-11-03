@@ -34,6 +34,10 @@ destinations, predicate/status domains, numeric/timing representations,
 request definitions/order/captures, wait relationships, separate suspended banks,
 cache geometry, epochs, ACT, scheduler state and ownership references. Malformed
 facts reject with diagnostics; normalization cannot silently fix them.
+The whole payload is validated before any proposed key is inspected. Raw memory
+accounting uses component sizes and allowances, without constructing keys or
+normalizing nominal identities. A malformed later state cannot be hidden behind
+an earlier key mismatch.
 
 Worklist keys are typed structures rather than formatted debug strings. They
 partition execution/resource shapes and index the candidate graph. Key equality

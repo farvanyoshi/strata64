@@ -571,7 +571,10 @@ impl AnalysisState {
         let wait = |w: &WaitFacts| {
             1024 + 256 * w.fence.len() + w.message.as_ref().map_or(0, |m| value(&m.value))
         };
-        let mut n = 4096 + std::mem::size_of::<Self>() + format!("{:?}", self.key()).len() * 8;
+        // Raw storage accounting must not construct or normalize a partition
+        // key: the checker also uses it before consuming untrusted facts.
+        // Per-component allowances below include the corresponding key nodes.
+        let mut n = 8192 + 2 * std::mem::size_of::<Self>();
         n += self.cores.len() * 2048 + self.ownership.len() * 256;
         n += 256 * (self.control_applied.len() + self.ownership_receipts.len());
         n += self.policies.iter().map(|p| 256 + p.len()).sum::<usize>();
