@@ -6,7 +6,7 @@ Execution logic and numerical algorithms remain independent between engines.
 
 | Phase | Required gate | Current state |
 |---|---|---|
-| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: codec/field tools,control/register timing,metadata/deployment inputs and STRATA04 integrity; full proof/deployment approval remains |
+| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: decoder/field tools,unified checked range/resource analysis,metadata/deployment inputs and STRATA04 integrity; handler/resume and full approval remain |
 | 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Not started; blocked on phase 1 gate |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
@@ -39,11 +39,15 @@ sections does not complete the verifier,interfaces or either V1 execution engine
 
 ## Latest validation
 
-All33 regression stages pass,including132 Rust integration tests (49 V1
-foundation and83 legacy),existing compiler/runtime/RTL comparisons and both
-lints. This validates the completed foundation increments,not the unfinished
-Phase1 deployment gate or either full-V1 engine. The machine-readable report is
-[reports/v1-foundation-report.json](../reports/v1-foundation-report.json).
+All 33 regression stages pass, including 158 Rust tests
+(75 V1 and 83 legacy), strict Clippy, specification/generated checks,
+compiler/runtime/RTL comparisons and both RTL lints. The reduced independent
+oracle checks 3,699 concrete schedules and 256 encoded-operand mutations.
+These results validate the implemented analysis increment, not the full verifier
+or either V1 engine. Full-verifier approval remains unavailable. See
+[v1-verifier.md](v1-verifier.md),
+[verifier evidence](../reports/v1-verifier-progress.json) and
+[foundation report](../reports/v1-foundation-report.json).
 
 ## Shared decoder increment
 

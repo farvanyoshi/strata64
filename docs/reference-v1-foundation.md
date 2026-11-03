@@ -86,6 +86,21 @@ data/BSS,control sets and the complete return bitmap. Handler resume hashes and
 overlay declarations remain claims. Inspection never grants permission to execute
 or replace code. V1 causes use structured codes1..27; host-budget stops are separate.
 
+## Unified checked analysis
+
+`v1::verify::analyze_v1` performs builtin inference and separate inductiveness
+checking over inspected final bytes and the declared deployment. Its
+`CheckedReport` exposes counts, conservative core writeback envelopes and required
+dynamic checks. It is not approval. All four parsed proof kinds are semantically
+checked in the supported builtin forms; no claim initializes its own facts.
+
+`verify-v1 image.elf --proof-solver builtin --max-expansions 1000000` exposes the
+current analysis diagnostics, then reports the closed full-verifier gate. It
+returns nonzero and produces no approved executable. Explicit external selection
+returns unavailable; no Cargo adapter feature is enabled. Current resource,
+speculation, oracle coverage and conservative rejection limits are documented in
+[v1-verifier.md](v1-verifier.md).
+
 ## Remaining Phase1 gate
 
 Complete memory/cache/DMA lease and speculation proof validation; whole-core

@@ -29,8 +29,9 @@ claims do not initialize facts or skip checks. Claims with no checked location
 are rejected, including otherwise unnecessary claims.
 
 The default effort budget is 1,000,000 state/edge expansions, including invariant
-checking and annotation work. A separate 4,096-partition per-context bound limits
-memory. Exhaustion and unsupported proofs reject. Small counted counters use
+checking and annotation work. A separate 4,096-partition per-context bound, 256 guarded alternatives per
+bundle, 64 speculative origins per value/state and 4,096 total dependency atoms
+limit memory. Exhaustion and unsupported proofs reject. Small counted counters use
 finite partitions; larger counters widen. This is not a termination prover.
 
 Ordinary dynamic address/alignment/poison/overlap faults remain legal. Analysis

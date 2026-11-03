@@ -7,7 +7,7 @@
 | Architecture contract | Complete normative [v1 design baseline](docs/spec/README.md),163 opcode entries,52 formats,FP/vector numerics,privilege/traps,rotation,threads,DMA/cache/atomics,staging and full bare-metal ABI; legacy scalar contract retained | Implementation conformance and eventual binary freeze; full-reference profile is explicitly unimplemented |
 | Software reference | Independent Rust interpreter and cycle/event model covering all 57 enabled scalar instructions; cross-checks of values, branch/counter state, tagged instruction buffers, local bytes, exact issue timing, waits, faults and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
-| Verifier | Binary structural/CFG analysis, RAW/WAW and predicate rules, future writeback reservations, SSB/tag limits, conservative joins/loops, feature allowlists, finite preparation provenance, all legal return continuations, quiet points and code capacities | Rotation/arbitrary indirect paths, DMA lifetimes, full speculation provenance/security rules |
+| Verifier | Existing scalar verification retained; V1 adds independently checked range/physical-provenance facts, supported annotation proofs, DMA/cache/store lifetime checks, conservative deployment envelopes and reduced independent-oracle tests | Full handler/resume and remote-ownership proofs, broader builtin reasoning, precise switch ownership, immutable multi-image approval and all-family/system acceptance; V1 approval gate remains closed |
 | Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | Indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
 | Runtime | One-time globals, isolated checked call stack, native returns and continuation dispatcher, per-loop counter slots, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
 | RTL | Fetched 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
@@ -19,8 +19,8 @@
 The identified specification inconsistencies (E-001–E-006) and decoder/ISA
 representation sections are complete. A small consistency fix explicitly records
 preparation-entry reads for register branches and native calls/returns,matching
-the normative pre-issue rule. All133 Rust tests,strict Clippy and spec/generated
-checks pass. The prior full33-stage regression remains the compiler/RTL baseline.
+the normative pre-issue rule. At that scoped closure,133 Rust tests,strict Clippy
+and spec/generated checks passed. Current evidence is reported below.
 The full verifier and shared execution interfaces remain unfinished; see the
 [section-level progress](docs/reference-v1-progress.md#phase1-sections).
 
@@ -31,16 +31,21 @@ The requested four-phase implementation is tracked in
 now has all163 opcode layouts/52 formats,lossless field tools,typed effects,
 bounded canonical metadata,validated profiles,binary-derived control maps,
 physical-register timing analysis,deployment/proof input parsing and STRATA04
-integrity inspection. These partial passes do not grant execution approval.
+integrity inspection. The unified checked analysis adds range/congruence,
+physical provenance,DMA/cache/store lifetimes and conservative deployment
+envelopes,with independent invariant checking and a reduced transition oracle.
+These partial passes do not grant execution approval.
 
-The full33-stage regression passes with132 Rust tests (49 new V1,83 legacy),
-all existing compiler/runtime/RTL comparisons and both lints. Remaining Phase1
-work includes full memory/lease/speculation proofs,whole-deployment resources,
-resume/handler contracts,verified emission/linking/installation and replay/state
-interfaces. Neither V1 execution engine is started. See the
-[foundation API/tool limits](docs/reference-v1-foundation.md) and
-[validation report](reports/v1-foundation-report.json). The two existing scalar
-engines retain their current57-instruction behavior.
+All 33 regression stages pass with 158 Rust tests
+(75 V1,83 legacy), strict linting, compiler/runtime/RTL comparisons
+and both RTL lints. Full-verifier approval is still unavailable: handler/resume,
+remote ownership,broader proofs and the immutable approval gate remain. V1
+`verify-v1` returns a closed-gate diagnostic even when partial analysis passes.
+Phase 1 also retains its separate linking/installation/replay interfaces gate.
+Neither V1 engine is started; the two existing scalar engines retain their
+57-instruction behavior. See [verifier scope](docs/v1-verifier.md),
+[verifier evidence](reports/v1-verifier-progress.json) and
+[foundation report](reports/v1-foundation-report.json).
 
 ## Architecture foundation completed (specification 1.0)
 
@@ -101,7 +106,7 @@ and current reports describe the current implementation.
 ## Next implementation gates
 
 1. Use the completed v1 architecture baseline as the foundation; implement its explicit architecture identity and reconcile scalar semantic differences before adding dependent features.
-2. Expand both reference evaluators and the verifier together by feature profile; implement explicit memory hierarchy and instruction-level trap behavior.
+2. Finish the V1 verifier and shared Phase 1 interfaces first; then implement the independent functional engine, followed by the cycle/event engine and full conformance, in that order.
 3. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
 4. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.
 5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
