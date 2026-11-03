@@ -191,7 +191,9 @@ fn check_facts(
                 "use a declared bootstrap entry",
             )
         })?;
-    let expected = State::reset(true);
+    let expected = super::entry::EntryFacts::bootstrap(c.context, env.deployment, env.profile)?
+        .bank()
+        .clone();
     if c.initial != expected || c.root != Key::new(entry.pc, &expected) {
         return Err(error(
             "invariant initialization",
@@ -375,7 +377,9 @@ pub(crate) fn analyze(
     for entry in d.entries() {
         // Reset/bootstrap starts supervisor even when its first code region is
         // user-executable. Region permission is not an implicit PRIV write.
-        let initial = State::reset(true);
+        let initial = super::entry::EntryFacts::bootstrap(entry.context, d, p)?
+            .bank()
+            .clone();
         let env = Environment {
             context: entry.context,
             deployment: d,

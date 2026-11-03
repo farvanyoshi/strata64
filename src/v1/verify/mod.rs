@@ -2,6 +2,8 @@
 //! cannot construct approval. The public approval path is introduced only with
 //! its independently checked resource, proof and resume obligations.
 pub mod domain;
+pub mod entry;
+pub mod wait;
 use super::deployment::ContextId;
 use std::fmt;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
