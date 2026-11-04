@@ -305,7 +305,9 @@ The return_bitmap_digest hashes the complete little-endian u32-word bitmap
 Canonical note/hash validation and independent verification are both mandatory.
 
 `ifetch` is supervisor-only, uses a DMA tag and stages bytes into an inactive,
-nonexecutable instruction region; destination/length divisible by4. It rejects
+nonexecutable instruction region. It captures rd as an instruction-store **byte
+offset**, ra as the global source byte address, and rb as the byte count;
+destination/length are divisible by4. It rejects
 any overlap with executing code, pending fetch/preparation or suspended retry/
 return regions. dma.wait completes staging only; **it never sets executable bits**.
 Trusted installation service then verifies final bytes/control metadata/profile/
