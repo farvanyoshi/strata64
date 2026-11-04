@@ -16,7 +16,7 @@ mod bootstrap;
 mod include;
 mod resources;
 mod validate;
-pub(crate) const REVISION: u32 = 4;
+pub(crate) const REVISION: u32 = 5;
 /// Only this module constructs this token, after checking the complete graph.
 /// It is checked analysis evidence, never executable approval.
 pub(super) struct CheckedInvariants<'a> {
@@ -173,6 +173,14 @@ pub(super) fn check<'a>(
         path.reverse();
         resources::state(fact, input, budget, &mut core_peaks)
             .map_err(|e| locate(e, fact, &path))?;
+        let issuer = kernel::issuing_context(fact, input);
+        if let Some(id) = issuer {
+            let c = &fact.contexts[&id];
+            let b = &input.program().bundles()[&c.pc];
+            budget.charge(1 + usize::from(c.bank.handler) * b.instructions.len())?;
+            super::handler::check_issue(b, c)
+                .map_err(|e| locate(e.at(id, c.pc, None), fact, &path))?;
+        }
         let edges = kernel::successors(fact, input, names, budget.working_limit)
             .map_err(|e| locate(e, fact, &path))?;
         budget.charge(edges.len())?;
@@ -187,7 +195,7 @@ pub(super) fn check<'a>(
             )
             .saturating_add(discovered.len() * 1024 + predecessor.len() * 1024);
         storage(bytes, scratch.saturating_add(resumes.len() * 256), budget)?;
-        if let Some(id) = kernel::issuing_context(fact, input) {
+        if let Some(id) = issuer {
             projections.entry(id).or_default().insert(
                 ProjectionKey {
                     pc: fact.contexts[&id].pc,

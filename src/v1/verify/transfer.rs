@@ -39,6 +39,7 @@ fn checked_issue(
     audit_only: bool,
 ) -> Result<(Vec<Edge>, Evidence)> {
     input.check_size()?;
+    super::handler::check_bank(b, input)?;
     for i in &b.instructions {
         let guard = input.physical(Bank::Predicate, i.guard);
         if input.registers.ready.contains_key(&guard) {
@@ -172,13 +173,6 @@ fn checked_issue(
             let unc = matches!(i.descriptor, Descriptor::Compare(1));
             if !active[slot] && !unc {
                 continue;
-            }
-            if before.handler && !handler_instruction(i) {
-                return Err(error(
-                    "handler subset",
-                    "instruction is forbidden in a drained handler bank",
-                    "use ordinary local/arithmetic/direct control and explicit repair operations",
-                ));
             }
             if before.resources.commit_remaining > 0 && i.opcode.spec().class == 0 {
                 return Err(error(
@@ -556,42 +550,6 @@ fn epoch_instruction(i: &Instruction) -> bool {
             | Opcode::Sabort
             | Opcode::Vld
             | Opcode::Vgather
-    )
-}
-pub(crate) fn handler_instruction(i: &Instruction) -> bool {
-    if matches!(
-        i.opcode,
-        Opcode::Bprep
-            | Opcode::BrReg
-            | Opcode::LcGet
-            | Opcode::LcSet
-            | Opcode::LoopSet
-            | Opcode::BrCloop
-            | Opcode::BrCtop
-            | Opcode::Trap
-    ) {
-        return false;
-    }
-    if i.opcode.spec().class != 0 {
-        return true;
-    }
-    matches!(
-        i.opcode,
-        Opcode::LdLsd
-            | Opcode::LdLsw
-            | Opcode::LdLsbU
-            | Opcode::LdLsh
-            | Opcode::LdLshU
-            | Opcode::LdLswU
-            | Opcode::LdLsb
-            | Opcode::StLsd
-            | Opcode::StLsw
-            | Opcode::StLsb
-            | Opcode::StLsh
-            | Opcode::Vld
-            | Opcode::Vst
-            | Opcode::Vgather
-            | Opcode::TagCancel
     )
 }
 fn truth_compare(op: Opcode, a: WordRange, b: WordRange) -> u8 {

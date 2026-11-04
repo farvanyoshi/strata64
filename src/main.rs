@@ -215,6 +215,10 @@ fn go() -> Result<()> {
                     ),
                     ("execution_approval".into(), Json::Bool(false)),
                     (
+                        "static_handler_policy_revision".into(),
+                        Json::Number(report.checked.handler_policy.revision() as u64),
+                    ),
+                    (
                         "unresolved_obligations".into(),
                         Json::Array(
                             report
@@ -231,9 +235,10 @@ fn go() -> Result<()> {
             let report = strata64::v1::verify::analyze_v1(&image, &p, &options)
                 .map_err(|e| e.to_string())?;
             return Err(format!(
-                "V1 full-verifier completion gate remains closed: state-model revision {}, checker revision {}, {} unified states; checked {} entry facts / {} edges / {} expansions; no execution approval generated. Handler/resume, ownership-transfer and complete acceptance gates remain unfinished; see docs/v1-verifier.md",
+                "V1 full-verifier completion gate remains closed: state-model revision {}, checker revision {}, static handler policy revision {}, {} unified states; checked {} entry facts / {} edges / {} expansions; no execution approval generated. Handler recovery/resume, ownership-transfer and complete acceptance gates remain unfinished; see docs/v1-verifier.md",
                 report.state_model_revision,
                 report.checker_revision,
+                report.handler_policy.revision(),
                 report.unified_states,
                 report.entry_facts,
                 report.checked_edges,

@@ -7,6 +7,7 @@ pub mod contracts;
 pub mod domain;
 pub mod entry;
 mod faults;
+pub mod handler;
 pub mod inputs;
 mod kernel;
 mod partition;
@@ -154,6 +155,7 @@ pub struct CheckedReport {
     pub dynamic_checks: Vec<DynamicCheck>,
     pub resume_contracts: contracts::DerivedResumeContracts,
     pub resume_metadata_validated: bool,
+    pub handler_policy: handler::HandlerPolicyEvidence,
 }
 fn report(checked: analysis::CheckedAnalysis) -> CheckedReport {
     CheckedReport {
@@ -165,6 +167,7 @@ fn report(checked: analysis::CheckedAnalysis) -> CheckedReport {
         checked_edges: checked.checked_edges,
         resume_contracts: checked.resume_contracts,
         resume_metadata_validated: checked.resume_metadata_validated,
+        handler_policy: checked.handler_policy,
         entry_facts: checked.contexts.iter().map(|c| c.facts.len()).sum(),
         core_writeback_envelopes: checked.core_peaks,
         dynamic_checks: checked

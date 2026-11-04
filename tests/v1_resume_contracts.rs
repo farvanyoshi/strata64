@@ -100,6 +100,11 @@ fn unused_and_tampered_handler_claims_are_still_checked() {
     let draft = model(&bytes);
     let c = &draft.checked.resume_contracts.contracts()[0];
     assert_eq!((c.entry_count(), c.resume_count()), (0, 0));
+    assert!(
+        draft.checked.handler_policy.handlers()[0]
+            .sites()
+            .is_empty()
+    );
     let p = MachineProfile::reference();
     let bad = InspectedImage::parse(&bytes, &p).unwrap();
     assert_eq!(

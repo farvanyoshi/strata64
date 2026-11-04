@@ -43,8 +43,7 @@ fn fault_handler_and_retry_are_checked_through_the_production_driver() {
 #[test]
 fn handler_double_fault_stops_without_a_second_saved_bank() {
     let p = MachineProfile::reference();
-    let source =
-        "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{trap 0,0,0}\n{halt 0,0,0}\nhandler:\n{trap 0,0,0}";
+    let source = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{trap 0,0,0}\n{halt 0,0,0}\nhandler:\n{movi 2,0,0 [8192,0]}\n{ld.lsd 8,2,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
     let i = image(source, 0, true, 5);
     let r =
         analyze_state_model(&AnalysisInputs::new(&i, &p).unwrap(), &Default::default()).unwrap();

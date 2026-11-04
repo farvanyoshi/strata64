@@ -34,6 +34,7 @@ pub(crate) struct CheckedAnalysis {
     pub states: usize,
     pub resume_contracts: super::contracts::DerivedResumeContracts,
     pub resume_metadata_validated: bool,
+    pub handler_policy: super::handler::HandlerPolicyEvidence,
 }
 pub(crate) struct Budget {
     remaining: usize,
@@ -223,6 +224,7 @@ pub(crate) fn analyze_model(
         super::proofs::validate(&checked, c.context, inputs.program(), &env, &mut budget)?;
     }
     super::proofs::coverage(&checked, inputs.proofs())?;
+    let handler_policy = super::handler::derive(&checked, inputs, &mut budget)?;
     let resume_contracts = super::contracts::derive(&checked, inputs, &mut budget)?;
     let resume_metadata_validated = match resume_contracts.validate_persisted(inputs) {
         Ok(()) => true,
@@ -234,7 +236,7 @@ pub(crate) fn analyze_model(
     let core_peaks = checked.core_peaks().to_vec();
     if !inputs.image().handlers().is_empty() || inputs.deployment().mode() & 4 != 0 {
         policies
-            .insert("handler authorization and runtime resume validation require Step 3D".into());
+            .insert("handler recovery/interrupt authorization and runtime resume validation require Step 3D".into());
     }
     if !inputs.image().overlays().is_empty() {
         policies.insert(
@@ -251,6 +253,7 @@ pub(crate) fn analyze_model(
         states: certificate.facts.len(),
         resume_contracts,
         resume_metadata_validated,
+        handler_policy,
     })
 }
 pub(crate) fn analyze(

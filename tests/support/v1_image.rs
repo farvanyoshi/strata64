@@ -305,8 +305,9 @@ pub fn state_model_image_with_owned(
             Json::Array(vec![Json::Number(budget); 4]),
         );
     }
+    let roots: Vec<_> = std::iter::once(0).chain(hp).collect();
     let structure =
-        strata64::v1::structure::ProgramStructure::analyze(&[(0, words.clone())], &[0], &p)
+        strata64::v1::structure::ProgramStructure::analyze(&[(0, words.clone())], &roots, &p)
             .unwrap();
     let control = structure.control();
     let file = build_profile(&words, None, b"[]", Some(&d.canonical()), &p, |m| {

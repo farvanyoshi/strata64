@@ -399,7 +399,7 @@ fn suspend(
             ));
         }
         s.policies
-            .insert("handler authorization and runtime resume validation require Step 3D".into());
+            .insert("handler recovery/interrupt authorization and runtime resume validation require Step 3D".into());
         let c = s.contexts.get_mut(&id).unwrap();
         c.execution = if drain == 0 {
             Execution::HandlerFetch(Countdown::exact(1))
@@ -1584,6 +1584,8 @@ fn issue(
         )
     })?;
     privilege(c.pc, &c.bank, inputs)?;
+    // Mandatory policy precedes every special dispatcher and fault shortcut.
+    super::handler::check_issue(b, c)?;
     let guards: BTreeSet<_> = b
         .instructions
         .iter()
@@ -1720,7 +1722,7 @@ fn issue(
             );
         }
         next.contexts.get_mut(&id).unwrap().execution = Execution::ResumeFetch(Countdown::exact(1));
-        next.unsupported("handler authorization and runtime resume validation require Step 3D");
+        next.unsupported("handler recovery/interrupt authorization and runtime resume validation require Step 3D");
         next_stage(&mut next, inputs);
         let mut transition = edge(format!("eret:{id:?}"), next);
         transition.resume = Some(resume);
