@@ -35,6 +35,7 @@ pub(crate) struct CheckedAnalysis {
     pub resume_contracts: super::contracts::DerivedResumeContracts,
     pub resume_metadata_validated: bool,
     pub handler_policy: super::handler::HandlerPolicyEvidence,
+    pub producer_evidence: super::ownership::ProducerEvidence,
 }
 pub(crate) struct Budget {
     remaining: usize,
@@ -238,6 +239,7 @@ pub(crate) fn analyze_model(
     }
     super::proofs::coverage(&checked, inputs.proofs())?;
     let handler_policy = super::handler::derive(&checked, inputs, &mut budget)?;
+    let producer_evidence = super::ownership::derive(&checked, inputs, &mut budget)?;
     let resume_contracts = super::contracts::derive(&checked, inputs, &mut budget)?;
     // Host retries are conditionally safe under the derived concrete contract.
     // Retain that required dynamic check rather than treating it as an unchecked
@@ -299,6 +301,7 @@ pub(crate) fn analyze_model(
         resume_contracts,
         resume_metadata_validated,
         handler_policy,
+        producer_evidence,
     })
 }
 pub(crate) fn analyze(

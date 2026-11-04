@@ -10,6 +10,7 @@ mod faults;
 pub mod handler;
 pub mod inputs;
 mod kernel;
+pub mod ownership;
 mod partition;
 pub mod recovery;
 mod request;
@@ -157,6 +158,7 @@ pub struct CheckedReport {
     pub resume_contracts: contracts::DerivedResumeContracts,
     pub resume_metadata_validated: bool,
     pub handler_policy: handler::HandlerPolicyEvidence,
+    pub producer_evidence: ownership::ProducerEvidence,
 }
 fn report(checked: analysis::CheckedAnalysis) -> CheckedReport {
     CheckedReport {
@@ -169,6 +171,7 @@ fn report(checked: analysis::CheckedAnalysis) -> CheckedReport {
         resume_contracts: checked.resume_contracts,
         resume_metadata_validated: checked.resume_metadata_validated,
         handler_policy: checked.handler_policy,
+        producer_evidence: checked.producer_evidence,
         entry_facts: checked.contexts.iter().map(|c| c.facts.len()).sum(),
         core_writeback_envelopes: checked.core_peaks,
         dynamic_checks: checked

@@ -22,3 +22,10 @@ Remote receiver leases and instruction-staging permissions remain separate.
 Until those relations are implemented and independently checked, proposals stay
 unresolved in production analysis. Neither producer evidence nor a mailbox
 payload can turn a proposed transfer into executable ownership approval.
+
+The evidence concerns captured command parameters at the declared pre-wait
+control states. It does not assert the wait has issued or completed, advance a
+fixed-interleave opportunity, or age a request. Positive programs overwrite live
+count registers after command issue to ensure the proof uses captured operands.
+Receiver publication remains dependent on separately checked completion receipts
+and a future generation-bound mailbox relation.
