@@ -204,4 +204,6 @@ pub fn analyze_v1(
 }
 
 #[cfg(test)]
+mod cache_tests;
+#[cfg(test)]
 mod tests;

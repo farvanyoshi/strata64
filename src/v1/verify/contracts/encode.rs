@@ -435,6 +435,7 @@ impl Encoder {
                      sets,
                      ways,
                      resident,
+                     occupied,
                      pinned,
                      dirty,
                      busy,
@@ -445,6 +446,10 @@ impl Encoder {
                         ("sets", number(*sets)),
                         ("ways", number(*ways)),
                         ("resident", list(resident.iter().copied(), number)),
+                        (
+                            "occupied",
+                            list(occupied, |(set, n)| list([*set as u64, *n as u64], number)),
+                        ),
                         ("pinned", list(pinned.iter().copied(), number)),
                         ("dirty", list(dirty.iter().copied(), number)),
                         (

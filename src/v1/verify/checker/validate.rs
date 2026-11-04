@@ -282,6 +282,7 @@ fn bank(
         footprint(f, input)?;
     }
     if let Some(c) = &x.cache {
+        budget.charge(1 + c.resident.len() + c.occupied.len())?;
         need(
             c.line.is_power_of_two()
                 && (64..=1024).contains(&c.line)
@@ -310,6 +311,19 @@ fn bank(
                     .iter()
                     .all(|(s, n)| *s < c.sets && ((1..=4).contains(n) || *n == 255)),
             "cache line/set reservations",
+        )?;
+        let mut counts = BTreeMap::new();
+        for line in &c.resident {
+            *counts.entry(c.set(*line)).or_insert(0usize) += 1;
+        }
+        need(
+            c.occupied
+                .iter()
+                .all(|(set, n)| *set < c.sets && *n > 0 && *n <= c.ways)
+                && counts
+                    .iter()
+                    .all(|(set, n)| *n <= c.occupied.get(set).copied().unwrap_or(0) as usize),
+            "cache guaranteed residency/occupied-way upper bound",
         )?;
     }
     need(x.act.len() <= p.act_entries as usize, "ACT capacity")?;

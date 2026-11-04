@@ -16,7 +16,7 @@ mod bootstrap;
 mod include;
 mod resources;
 mod validate;
-pub(crate) const REVISION: u32 = 7;
+pub(crate) const REVISION: u32 = 8;
 
 /// Runtime capture uses the same small, checker-owned inclusion relation. It
 /// never invokes inference normalization, joins, widening or instruction issue.

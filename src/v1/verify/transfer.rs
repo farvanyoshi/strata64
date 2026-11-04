@@ -349,7 +349,12 @@ fn checked_issue(
             match r.bank {
                 Bank::Scalar => {
                     let saved = after.resources.act.clone();
-                    after.forget_scalar(r.index);
+                    let cache_miss = group.len() == 1
+                        && matches!(group[0].0.opcode, Opcode::ScLdw | Opcode::ScLdd)
+                        && cache_hit(group[0].0, &before) == Some(false);
+                    if !cache_miss {
+                        after.forget_scalar(r.index);
+                    }
                     if group.len() == 1 && group[0].0.opcode == Opcode::LdC {
                         after.resources.act = saved;
                     }
@@ -870,7 +875,15 @@ fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<
         }
         ScLdw | ScLdd => {
             let old = &b.registers.scalar[b.physical(Bank::Scalar, i.rd).index as usize];
-            v = v.join(old, false);
+            v.poison = false;
+            if i.opcode == ScLdw {
+                v.range = WordRange::new(0, u32::MAX as u64, 1).unwrap();
+            }
+            v = match cache_hit(i, b) {
+                Some(false) => old.clone(),
+                Some(true) => v,
+                None => v.join(old, false),
+            };
         }
         LdC => {
             let old = &b.registers.scalar[b.physical(Bank::Scalar, i.rd).index as usize];
@@ -891,7 +904,10 @@ fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<
         _ => {}
     }
 
-    if v.poison && !matches!(i.opcode, Mov | Sel) {
+    if v.poison
+        && !matches!(i.opcode, Mov | Sel)
+        && !(matches!(i.opcode, ScLdw | ScLdd) && cache_hit(i, b) == Some(false))
+    {
         v.range = v.range.join(WordRange::constant(0));
         v.affine = None;
     }
@@ -1045,7 +1061,12 @@ fn value_effects(
                         if r.index == 8 { 2 } else { 1 }
                 }
                 Bank::Predicate if matches!(i.opcode, ScLdw | ScLdd | ScStw | ScStd) => {
-                    after.registers.predicates[r.index as usize].truth = 3
+                    after.registers.predicates[r.index as usize].truth = match cache_hit(i, before)
+                    {
+                        Some(true) => 1,
+                        Some(false) => 2,
+                        None => 3,
+                    }
                 }
                 _ => {}
             }

@@ -145,6 +145,7 @@ fn complete_joint_fact_encoding_binds_every_component() {
                 sets: 1,
                 ways: 1,
                 resident: BTreeSet::from([1]),
+                occupied: BTreeMap::from([(0, 1)]),
                 pinned: BTreeSet::from([1]),
                 dirty: BTreeSet::from([0]),
                 busy: BTreeMap::from([(0, 255)]),

@@ -1,0 +1,279 @@
+//! Independent physical-way traces challenge the production cache proof domain.
+use super::{
+    analysis::{Budget, Certificate, infer},
+    checker::check,
+    inputs::AnalysisInputs,
+    kernel,
+    request::Names,
+    tests::fixture,
+    *,
+};
+use crate::v1::{assembly, deployment::ContextId, image::InspectedImage, profile::MachineProfile};
+use std::collections::BTreeSet;
+const ID: ContextId = ContextId { core: 0, thread: 0 };
+fn image(source: &str) -> InspectedImage {
+    let p = MachineProfile::reference();
+    let deployment=crate::v1::metadata::parse_json(br#"{"contexts":[{"core":0,"entry":0,"thread":0}],"mode":0,"ranges":[{"base":32768,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":0,"bytes":4096,"core":0,"kind":"arena","thread":0},{"base":4096,"bytes":256,"core":0,"kind":"cache","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}],"wait_budgets":[600,600,600,600]}"#).unwrap().canonical();
+    let words = assembly::assemble(source, Default::default()).unwrap();
+    InspectedImage::parse(
+        &fixture::analysis_image(&words, b"[]", Some(&deployment), &p),
+        &p,
+    )
+    .unwrap()
+}
+fn setup(ways: u8) -> String {
+    let cfg = 0x806 | ((ways as u64 - 1) << 8);
+    format!(
+        "{{movi 1,0,0 [64]}}\n{{movi 2,0,6 [{}]}}\n{{sc.cfg 0,1,2}}\n",
+        cfg >> 6
+    )
+}
+fn graph(image: &InspectedImage) -> Certificate {
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(image, &p).unwrap();
+    let mut budget = Budget::new(&Default::default()).unwrap();
+    let mut names = Names::default();
+    let c = infer(&input, &mut budget, &mut names).unwrap();
+    check(&c, &input, &mut budget, &mut names).unwrap();
+    c
+}
+fn fill(source: &mut String, line: u64) -> usize {
+    source.push_str(&format!(
+        "{{movi 3,0,0 [{line}]}}\n{{sc.fill 0,3,0 [0]}}\n{{dma.wait 0,0,0}}\n"
+    ));
+    let pc = assembly::assemble(source, Default::default())
+        .unwrap()
+        .len();
+    source.push_str("{nop.n 0,0,1}\n");
+    pc
+}
+#[test]
+fn invalid_ways_preserve_old_residents_and_multiway_pin_exclusion() {
+    let p = MachineProfile::reference();
+    for ways in 2..=4 {
+        let mut source = setup(ways);
+        fill(&mut source, 0);
+        fill(&mut source, 1);
+        source.push_str("{sc.pin 0,0,0}\n{halt 0,0,0}");
+        assert!(
+            analyze_v1(&image(&source), &p, &Default::default()).is_ok(),
+            "lost resident in {ways}-way cache"
+        );
+        let bad = source.replace("{halt 0,0,0}", "{sc.pin 0,3,0}\n{halt 0,0,0}");
+        assert!(
+            analyze_v1(&image(&bad), &p, &Default::default())
+                .unwrap_err()
+                .detail
+                .contains("pinned")
+        );
+    }
+    let mut source = setup(1);
+    fill(&mut source, 0);
+    source.push_str("{sc.pin 0,0,0}\n");
+    fill(&mut source, 1);
+    source.push_str("{halt 0,0,0}");
+    assert!(
+        analyze_v1(&image(&source), &p, &Default::default())
+            .unwrap_err()
+            .obligation
+            .contains("cache victim")
+    );
+}
+#[test]
+fn physical_way_oracle_challenges_guaranteed_residents_and_occupancy_bounds() {
+    // This concrete model uses physical ways and independent LRU/RR ordering,
+    // unlike the verifier's guaranteed-tag and occupied-way upper bounds.
+    let mut cases = 0;
+    for ways in 1..=4u8 {
+        let mut source = setup(ways);
+        let mut markers = vec![];
+        let lines = [0, 1, 2, 0];
+        for line in lines {
+            markers.push(fill(&mut source, line));
+        }
+        source.push_str("{halt 0,0,0}");
+        let i = image(&source);
+        let c = graph(&i);
+        let p = MachineProfile::reference();
+        let input = AnalysisInputs::new(&i, &p).unwrap();
+        for lru in [false, true] {
+            let mut slots = vec![None; ways as usize];
+            let mut ages: Vec<_> = (0..ways as usize).collect();
+            let mut rr = 0;
+            for (line, pc) in lines.into_iter().zip(&markers) {
+                if !slots.contains(&Some(line)) {
+                    let victim = slots.iter().position(Option::is_none).unwrap_or(if lru {
+                        ages[0]
+                    } else {
+                        rr
+                    });
+                    slots[victim] = Some(line);
+                    rr = (victim + 1) % ways as usize;
+                    ages.retain(|w| *w != victim);
+                    ages.push(victim);
+                }
+                let actual: BTreeSet<_> = slots.iter().flatten().copied().collect();
+                let mut covered = false;
+                for s in c.facts.values().filter(|s| {
+                    kernel::issuing_context(s, &input) == Some(ID) && s.contexts[&ID].pc == *pc
+                }) {
+                    let cache = s.contexts[&ID].bank.resources.cache.as_ref().unwrap();
+                    assert!(
+                        cache.resident.is_subset(&actual),
+                        "invented resident for ways={ways},LRU={lru},line={line}"
+                    );
+                    assert!(cache.occupied.get(&0).copied().unwrap_or(0) as usize >= actual.len());
+                    covered = true;
+                }
+                assert!(covered);
+                cases += 1;
+            }
+        }
+    }
+    println!("V1_CACHE_WAY_ORACLE cases={cases}");
+}
+#[test]
+fn occupancy_certificate_mutations_reject_and_weaker_bounds_include() {
+    let mut source = setup(2);
+    fill(&mut source, 0);
+    fill(&mut source, 1);
+    fill(&mut source, 2);
+    source.push_str("{halt 0,0,0}");
+    let i = image(&source);
+    let c = graph(&i);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&i, &p).unwrap();
+    let key = c
+        .facts
+        .iter()
+        .find(|(_, s)| {
+            s.contexts[&ID]
+                .bank
+                .resources
+                .cache
+                .as_ref()
+                .is_some_and(|c| c.occupied.get(&0) == Some(&2) && c.resident.len() == 1)
+        })
+        .unwrap()
+        .0;
+    for mutation in 0..3 {
+        let mut bad = c.clone();
+        let cache = bad
+            .facts
+            .get_mut(key)
+            .unwrap()
+            .contexts
+            .get_mut(&ID)
+            .unwrap()
+            .bank
+            .resources
+            .cache
+            .as_mut()
+            .unwrap();
+        match mutation {
+            0 => {
+                cache.occupied.insert(0, 1);
+            }
+            1 => {
+                cache.occupied.insert(0, 3);
+            }
+            _ => {
+                cache.occupied.insert(1, 1);
+            }
+        }
+        assert_ne!(
+            super::contracts::encode::state(&c.facts[key])
+                .unwrap()
+                .canonical(),
+            super::contracts::encode::state(&bad.facts[key])
+                .unwrap()
+                .canonical(),
+            "canonical fact omitted occupied-way mutation {mutation}"
+        );
+        assert!(
+            check(
+                &bad,
+                &input,
+                &mut Budget::new(&Default::default()).unwrap(),
+                &mut Names::default()
+            )
+            .is_err(),
+            "accepted occupied-way mutation {mutation}"
+        );
+    }
+    let a = c.facts[key].clone();
+    let mut b = a.clone();
+    let cache = b
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .bank
+        .resources
+        .cache
+        .as_mut()
+        .unwrap();
+    cache.resident.clear(); // Forgetting guaranteed tags is a valid weakening.
+    super::checker::inclusion(&a, &b, &mut Budget::new(&Default::default()).unwrap()).unwrap();
+    println!("V1_CACHE_OCCUPANCY mutations=3");
+}
+
+#[test]
+fn proven_cache_outcomes_preserve_miss_identity_and_do_not_dirty_absent_lines() {
+    let p = MachineProfile::reference();
+    for populated in [false, true] {
+        let mut source = setup(2);
+        if populated {
+            fill(&mut source, 0);
+        }
+        source.push_str("{ld.a 8,0,0}\n{nop.n 0,0,3}\n{sc.ldd 8,0,2}\n{nop.n 0,0,4}\n{halt 0,0,0}");
+        let i = image(&source);
+        let cert = graph(&i);
+        let input = AnalysisInputs::new(&i, &p).unwrap();
+        let halt = *input.program().bundles().keys().last().unwrap();
+        let mut seen = false;
+        for s in cert.facts.values().filter(|s| {
+            kernel::issuing_context(s, &input) == Some(ID) && s.contexts[&ID].pc == halt
+        }) {
+            let b = &s.contexts[&ID].bank;
+            assert_eq!(
+                b.registers.predicates[2].truth,
+                if populated { 1 } else { 2 }
+            );
+            assert_eq!(
+                b.resources
+                    .act
+                    .iter()
+                    .any(|a| a.destination == 8 && a.valid),
+                !populated
+            );
+            seen = true;
+        }
+        assert!(seen);
+    }
+    let source = setup(2) + "{sc.std 0,0,2}\n{nop.n 0,0,4}\n{sc.inv 0,0,0}\n{halt 0,0,0}";
+    analyze_v1(&image(&source), &p, &Default::default()).unwrap();
+    let mut source = setup(2);
+    source.push_str("{movi 4,0,0 [8192,0]}\n{ld.s 8,4,0}\n{nop.n 0,0,3}\n{sc.ldd 8,0,2}\n{nop.n 0,0,4}\n{chk.s 8,@recovery}\n{halt 0,0,0}\nrecovery:\n{halt 0,0,0}");
+    let i = image(&source);
+    let cert = graph(&i);
+    let input = AnalysisInputs::new(&i, &p).unwrap();
+    let check = input
+        .program()
+        .bundles()
+        .iter()
+        .find(|(_, b)| b.instructions[0].opcode == crate::v1::Opcode::ChkS)
+        .unwrap()
+        .0;
+    let paths: Vec<_> = cert
+        .facts
+        .values()
+        .filter(|s| kernel::issuing_context(s, &input) == Some(ID) && s.contexts[&ID].pc == *check)
+        .collect();
+    assert!(
+        !paths.is_empty()
+            && paths
+                .iter()
+                .all(|s| s.contexts[&ID].bank.registers.scalar[8].poison)
+    );
+    println!("V1_CACHE_OUTCOMES cases=4");
+}

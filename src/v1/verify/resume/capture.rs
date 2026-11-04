@@ -339,6 +339,17 @@ fn check_registers(bank: &BankFacts, r: &ResumeRegisters) -> Result<()> {
         }
         if ways.values().any(|n| *n > cache.ways as usize)
             || !cache.pinned.is_subset(&cache.resident)
+            || ways.len() != cache.occupied.len()
+            || ways
+                .iter()
+                .any(|(set, n)| cache.occupied.get(set).copied().map(usize::from) != Some(*n))
+            || cache
+                .pinned
+                .iter()
+                .map(|line| cache.set(*line))
+                .collect::<BTreeSet<_>>()
+                .len()
+                != cache.pinned.len()
         {
             return Err(error(
                 "resume cache",
@@ -763,19 +774,16 @@ fn check_capture(
 }
 impl BankFacts {
     fn estimated_capture_work(&self) -> usize {
-        128 + self
+        128 + self.resources.cache.as_ref().map_or(0, |c| {
+            16 * (c.resident.len() + c.pinned.len() + c.occupied.len())
+        }) + self
             .resources
-            .cache
-            .as_ref()
-            .map_or(0, |c| 16 * (c.resident.len() + c.pinned.len()))
-            + self
-                .resources
-                .tags
-                .iter()
-                .chain(&self.resources.dma)
-                .flatten()
-                .map(|q| q.leases.len() + q.operands.len())
-                .sum::<usize>()
+            .tags
+            .iter()
+            .chain(&self.resources.dma)
+            .flatten()
+            .map(|q| q.leases.len() + q.operands.len())
+            .sum::<usize>()
     }
 }
 
@@ -1058,4 +1066,48 @@ fn check_anchor(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod cache_capture_tests {
+    use super::*;
+    #[test]
+    fn concrete_way_counts_and_single_pin_limit_cannot_be_abstracted() {
+        let mut b = BankFacts::reset(true);
+        b.resources.cache = Some(super::super::super::model::Cache {
+            base: 4096,
+            line: 64,
+            sets: 1,
+            ways: 2,
+            resident: BTreeSet::from([0, 1]),
+            occupied: BTreeMap::from([(0, 2)]),
+            pinned: BTreeSet::from([0]),
+            dirty: BTreeSet::new(),
+            busy: BTreeMap::new(),
+        });
+        let r = ResumeRegisters {
+            scalar: [0; 64],
+            vector: [[0; 4]; 32],
+            predicate: std::array::from_fn(|p| p == 0),
+            branch: [0; 8],
+            lc: 0,
+            ec: 0,
+            rrb: 0,
+            scalar_poison: [false; 64],
+            vector_poison: [false; 32],
+        };
+        check_registers(&b, &r).unwrap();
+        for count in [1, 3] {
+            let mut bad = b.clone();
+            bad.resources
+                .cache
+                .as_mut()
+                .unwrap()
+                .occupied
+                .insert(0, count);
+            assert!(check_registers(&bad, &r).is_err());
+        }
+        b.resources.cache.as_mut().unwrap().pinned.insert(1);
+        assert!(check_registers(&b, &r).is_err());
+    }
 }

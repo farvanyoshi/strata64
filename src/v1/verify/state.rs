@@ -12,7 +12,7 @@ use crate::v1::{
     effects::Register,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-pub const MODEL_REVISION: u32 = 6;
+pub const MODEL_REVISION: u32 = 7;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EntryKind {
     Bootstrap,
@@ -700,6 +700,7 @@ impl AnalysisState {
                     n += 256
                         * (cache.resident.len()
                             + cache.pinned.len()
+                            + cache.occupied.len()
                             + cache.dirty.len()
                             + cache.busy.len());
                 }

@@ -189,6 +189,8 @@ pub(crate) struct Cache {
     pub sets: u16,
     pub ways: u8,
     pub resident: BTreeSet<u64>,
+    /// Upper bound per set; absence means zero occupied ways.
+    pub occupied: BTreeMap<u16, u8>,
     pub pinned: BTreeSet<u64>,
     pub dirty: BTreeSet<u16>,
     pub busy: BTreeMap<u16, u8>, // 255: held by an unconsumed fill/flush
@@ -741,6 +743,12 @@ impl BankFacts {
                     ));
                 }
                 a.resident = a.resident.intersection(&b.resident).copied().collect();
+                for (set, n) in &b.occupied {
+                    a.occupied
+                        .entry(*set)
+                        .and_modify(|m| *m = (*m).max(*n))
+                        .or_insert(*n);
+                }
                 a.pinned.extend(&b.pinned);
                 a.dirty.extend(&b.dirty);
                 for (s, n) in &b.busy {

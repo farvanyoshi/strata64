@@ -13,6 +13,12 @@ victims rather than guessing replacement order. The new known line becomes
 guaranteed resident. An unknown line conservatively affects every possible set.
 Bounds saturate at the physical way count, so repeated fills have finite state.
 
+A guaranteed resident tag proves a hit. An empty possible set, or a complete
+known resident set that excludes the target, proves a miss. The miss preserves
+the scalar value, poison, predicate relationships and ACT identity. A store miss
+does not dirty a line. Unknown hit/miss results remain a conservative union;
+predicate readiness and four-cycle reservations remain explicit.
+
 Joins intersect guaranteed residency and take the maximum occupancy bound.
 The independent checker compares occupancy bounds in the opposite direction
 from guaranteed resident sets. It validates that guaranteed residents fit both

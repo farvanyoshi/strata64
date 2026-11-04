@@ -189,6 +189,9 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
         (Some(a), Some(b))
             if (a.base, a.line, a.sets, a.ways) == (b.base, b.line, b.sets, b.ways)
                 && b.resident.is_subset(&a.resident)
+                && a.occupied
+                    .iter()
+                    .all(|(set, n)| *n <= b.occupied.get(set).copied().unwrap_or(0))
                 && a.pinned.is_subset(&b.pinned)
                 && a.dirty.is_subset(&b.dirty)
                 && a.busy

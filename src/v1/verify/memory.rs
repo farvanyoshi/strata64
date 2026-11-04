@@ -785,6 +785,7 @@ fn configure(
         sets,
         ways,
         resident: BTreeSet::new(),
+        occupied: Default::default(),
         pinned: BTreeSet::new(),
         dirty: BTreeSet::new(),
         busy: Default::default(),
@@ -798,6 +799,34 @@ fn sets_for(c: &Cache, address: WordRange) -> BTreeSet<u16> {
         return (0..c.sets).collect();
     }
     (first..=last).map(|line| c.set(line)).collect()
+}
+/// Guaranteed tag outcome only. Unknown outcomes retain both hit and miss.
+pub(crate) fn cache_hit(i: &Instruction, bank: &BankFacts) -> Option<bool> {
+    let c = bank.resources.cache.as_ref()?;
+    let address = bank.r(i.ra).range;
+    let first = address.min() / c.line;
+    let last = address.max() / c.line;
+    if first == last {
+        if c.resident.contains(&first) {
+            return Some(true);
+        }
+        let set = c.set(first);
+        if c.resident
+            .iter()
+            .filter(|line| c.set(**line) == set)
+            .count()
+            == c.occupied.get(&set).copied().unwrap_or(0) as usize
+        {
+            return Some(false);
+        }
+    }
+    if sets_for(c, address)
+        .iter()
+        .all(|set| c.occupied.get(set).copied().unwrap_or(0) == 0)
+    {
+        return Some(false);
+    }
+    None
 }
 fn cache_effects(
     i: &Instruction,
@@ -863,7 +892,7 @@ fn cache_effects(
         let c = after.resources.cache.as_mut().unwrap();
         for set in sets {
             c.busy.insert(set, 4);
-            if write {
+            if write && cache_hit(i, before) != Some(false) {
                 c.dirty.insert(set);
             }
         }
@@ -986,7 +1015,15 @@ fn cache_effects(
             }
             let c = after.resources.cache.as_mut().unwrap();
             if let Some(line) = line {
-                c.resident.remove(&line);
+                if c.resident.remove(&line) {
+                    let set = c.set(line);
+                    if let Some(n) = c.occupied.get_mut(&set) {
+                        *n -= 1;
+                        if *n == 0 {
+                            c.occupied.remove(&set);
+                        }
+                    }
+                }
             } else {
                 let sets_count = c.sets as u64;
                 c.resident
@@ -1034,15 +1071,24 @@ pub(crate) fn consume_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<
             for set in &sets {
                 c.busy.remove(set);
             }
-            if let Some(line) = line {
-                let set = c.set(line);
-                let sets_count = c.sets as u64;
-                let pinned = c.pinned.clone();
-                c.resident
-                    .retain(|old| (*old % sets_count) as u16 != set || pinned.contains(old));
-                c.resident.insert(line);
-                // Dirty victim choice is not inferred: only confirmed flush can clear its summary.
+            if !line.is_some_and(|l| c.resident.contains(&l)) {
+                for set in &sets {
+                    let count = c.occupied.get(set).copied().unwrap_or(0);
+                    if count == c.ways {
+                        let sets_count = c.sets as u64;
+                        let pinned = &c.pinned;
+                        c.resident.retain(|old| {
+                            (*old % sets_count) as u16 != *set || pinned.contains(old)
+                        });
+                    }
+                    c.occupied.insert(*set, count.saturating_add(1).min(c.ways));
+                }
+                if let Some(line) = line {
+                    c.resident.insert(line);
+                }
             }
+            // Retain possible dirty victims after uncertain replacement;
+            // only confirmed writeback/flush can establish cleanliness.
         }
         TagAction::Flush => {
             let c = bank.resources.cache.as_mut().unwrap();
