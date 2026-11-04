@@ -1,10 +1,10 @@
 # Step 3 verifier progress
 
 Step 2 remains complete at its historical source-bound checkpoint. The current
-increment uses state-model revision 7, checker revision 8 and resume-contract
+increment uses state-model revision 7, checker revision 9 and resume-contract
 format 3. Full executable approval remains unavailable.
 
-The current acceptance report records **280 Rust tests (197 V1, 83 legacy)** and
+The current acceptance report records **283 Rust tests (200 V1, 83 legacy)** and
 all **33 acceptance stages**, including strict Clippy, specification/generated
 checks, compiler/runtime/RTL comparisons and both RTL lints. The verifier report
 binds the exact source bytes and independent-oracle output. Historical Step 2
@@ -14,7 +14,7 @@ reports remain unchanged.
 |---|---|---|
 | A: memory/DMA/cache | Bounded DMA geometry, leases and tag lifetimes; multiway occupied-way bounds; known hit/miss effects and conservative unknown outcomes | Remote receiver grants, fuller dirty-victim/progress outcomes, broader address relations and instruction-family evidence |
 | B: speculation/bounds | Physical dependencies, supported unsigned bounds, recovery, ACT invalidation and epochs | Broader joins/loops, ACT/SSB forwarding/commit proofs and comprehensive challenges |
-| C: deployment resources | Checked joint calendars, real phases/owners, waits/wakeups, leases and mailbox state | Independently checked handoff protocols, remote/cache synchronization, staging permissions and broader cross-core interrupt/completion evidence |
+| C: deployment resources | Checked joint calendars, real phases/owners, waits/wakeups, leases, mailbox state and independently checked producer-side handoff facts | Independently checked handoff protocols, remote/cache synchronization, staging permissions and broader cross-core interrupt/completion evidence |
 | D: handler/resume | **Verification-layer gate complete**: checked recovery/discard policy, concrete whole-deployment matching, host retry transitions and original wait/delay preservation | Engine capture adapters/enforcement and installer transitions remain subsequent execution work |
 | E: asserted proofs | Four semantic annotation kinds checked after independent invariant validation | Broader arithmetic/alias/loop/speculation forms and complete adversarial evidence |
 
@@ -76,3 +76,14 @@ Compiler defaults, legacy scalar engines and RTL remain unchanged. A, B, C and E
 and Step 4's immutable approval API remain open; the full-verifier gate is closed.
 The external-solver roadmap remains future work, and external requests still
 fail explicitly without fallback.
+
+## Producer proof continuation
+
+The next A/C increment validates producer declarations against final allocation
+and consuming-wait bytes, current ownership and captured minimum actual extents.
+Four direction/thread-mode positives pass. A fence, an inferred short transfer,
+an unreachable declaration, eight forged claims and changed input/budget limits
+reject. The evidence stays separate from pending release/acquire permissions;
+external proposals remain unresolved and cannot grant receiver access. The
+[historical D checkpoint](v1-step3-d-gate.json) retains its original 280-test
+source identity and log; current acceptance covers the later producer increment.

@@ -4,7 +4,7 @@
   "partial_state_model_replaced": true,
   "state_model_revision": 7,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 8,
+  "checker_revision": 9,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
@@ -28,9 +28,9 @@
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 197,
+  "new_rust_tests": 200,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 280,
+  "total_rust_tests": 283,
   "acceptance_stages_passed": 33,
   "negative_evidence": {
     "decoder_arbitrary_inputs": 20000,
@@ -54,7 +54,8 @@
     "checked canonical joint-state resume contracts and persisted metadata validation",
     "static handler admission before all special and fault dispatches, with checked exact-input policy evidence",
     "checked recovery/discard policy and read-only concrete resume matching against complete joint alternatives",
-    "production host retries with preserved original delays/deadlines and explicit fetch timing"
+    "production host retries with preserved original delays/deadlines and explicit fetch timing",
+    "independent producer-side ownership evidence from exact allocation/wait bytes and minimum actual extents"
   ],
   "remaining_phase_1": [
     "finish full memory/cache/speculation proofs beyond the tested builtin subset",
