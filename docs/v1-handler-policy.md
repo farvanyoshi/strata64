@@ -34,6 +34,23 @@ fault behavior. Reads/writes of the saved physical bank cannot fabricate a
 preparation token or pending-result readiness. Trap-stack accesses must remain
 within the current context's declared trap range and respect suspended leases.
 
+## Version and evidence
+
+Policy revision 1 uses state-model revision 5 and checker revision 5. Existing
+claimed resume digests must be regenerated and rechecked under these revisions.
+No instruction encoding, machine profile or legacy execution engine changes.
+
+## Parallel special-register reads
+
+Every active `mov.sr` reads the common control snapshot from before the whole
+bundle issues, including updated wait budgets, trap status and the saved repair
+window. It may occupy either I slot and coexist with other compatible effects.
+Guard decisions use the same pre-issue predicate snapshot as ordinary operations.
+A false guard retains the destination; an uncertain guard retains both permitted
+alternatives. A simultaneous predicate write cannot change that decision.
+No post-issue overwrite of a destination may invent an active read, drop an
+inactive path, or substitute reset configuration for the current control state.
+
 ## Evidence and remaining work
 
 Read-only static policy evidence is derived only after the full invariant graph
