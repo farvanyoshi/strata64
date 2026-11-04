@@ -128,6 +128,46 @@ fn zero_dma(i: &Instruction, b: &BankFacts) -> bool {
     }
     matches!(i.descriptor,Descriptor::Dma{row_bytes:Some(r),..} if b.r(r).range.singleton()==Some(0))
 }
+fn all_global_addresses(
+    range: super::domain::WordRange,
+    bytes: u64,
+    alignment: u64,
+    profile: &crate::v1::profile::MachineProfile,
+) -> bool {
+    if bytes == 0 {
+        return true;
+    }
+    let aligned = range.min().is_multiple_of(alignment)
+        && (range.singleton().is_some() || range.stride().is_multiple_of(alignment));
+    aligned
+        && [(0, profile.dram_bytes), (1u64 << 60, profile.shared_bytes)]
+            .iter()
+            .any(|(base, size)| {
+                range.min() >= *base
+                    && range.max() as u128 + bytes as u128 <= *base as u128 + *size as u128
+            })
+}
+fn all_linear_dma_addresses(
+    i: &Instruction,
+    s: &BankFacts,
+    p: &crate::v1::profile::MachineProfile,
+) -> bool {
+    let bytes = s.r(i.rb).range.max();
+    if bytes > p.max_dma_bytes {
+        return false;
+    }
+    if bytes == 0 {
+        return true;
+    }
+    let local = |r| s.r(r).range.max() as u128 + bytes as u128 <= p.local_bytes as u128;
+    let global = |r| all_global_addresses(s.r(r).range, bytes, 1, p);
+    match i.opcode {
+        Opcode::DmaGet => local(i.rd) && global(i.ra),
+        Opcode::DmaPut => local(i.ra) && global(i.rd),
+        Opcode::DmaCopy => global(i.rd) && global(i.ra),
+        _ => false,
+    }
+}
 /// Possible causes are an overapproximation when operands are abstract. A known
 /// first fault stops later candidates; no inactive operation contributes a fault.
 pub(crate) fn issue(
@@ -162,17 +202,42 @@ pub(crate) fn issue(
         }
         match p {
             Policy::Local => {
-                causes.push(Cause::Data);
+                let mut possible = true;
                 if matches!(i.opcode.spec().format, Format::Mem | Format::Vmem)
                     && let Descriptor::Memory(m) = i.descriptor
                 {
+                    let range = s.r(i.ra).range;
+                    let width = i.opcode.spec().width as u64;
+                    let lo = range.min() as i128 + m.offset as i128;
+                    let hi = range.max() as i128 + m.offset as i128;
+                    // A proven valid/aligned address cannot fault Data. Retain
+                    // the ordinary issue check in evidence, and all poison and
+                    // mandatory resource checks. Avoiding impossible traps is
+                    // particularly important when checking every host retry.
+                    possible = !(width != 0
+                        && lo >= 0
+                        && hi + width as i128 <= input.profile().local_bytes as i128
+                        && (lo as u128).is_multiple_of(width as u128)
+                        && (range.singleton().is_some() || range.stride().is_multiple_of(width)));
                     must = env
                         .local(s.r(i.ra), m.offset, i.opcode.spec().width as u64, false)
                         .is_none();
+                    if range.singleton().is_some()
+                        && width != 0
+                        && lo >= 0
+                        && !(lo as u128).is_multiple_of(width as u128)
+                    {
+                        must = true;
+                    }
+                }
+                if possible {
+                    causes.push(Cause::Data);
                 }
             }
             Policy::Global => {
-                causes.push(Cause::Data);
+                if !all_global_addresses(s.r(i.ra).range, 8, 8, input.profile()) {
+                    causes.push(Cause::Data);
+                }
             }
             Policy::Mail => {
                 let route = s.r(i.ra).range;
@@ -183,7 +248,7 @@ pub(crate) fn issue(
                 must = route.min() >= limit;
             }
             Policy::Dma => {
-                if !zero_dma(i, s) {
+                if !zero_dma(i, s) && !all_linear_dma_addresses(i, s, input.profile()) {
                     causes.push(Cause::Data);
                 }
             }
@@ -252,5 +317,97 @@ pub(crate) fn check_kind(cause: Cause, op: Opcode) -> DynamicCheckKind {
         Cause::Fetch => DynamicCheckKind::ReturnMembership,
         Cause::Privilege => DynamicCheckKind::SupervisorAccess,
         _ => DynamicCheckKind::IssueValueConstraints,
+    }
+}
+
+#[cfg(test)]
+mod address_oracle {
+    use super::super::{domain::WordRange, state::AnalysisState, tests::fixture};
+    use super::*;
+    use crate::v1::{deployment::ContextId, profile::MachineProfile};
+    #[test]
+    fn exact_addresses_challenge_removed_impossible_fault_paths() {
+        let p = MachineProfile::reference();
+        let mut cases = 0;
+        for name in ["ld.lsb.u", "ld.lsh.u", "ld.lsw.u", "ld.lsd", "vld"] {
+            for offset in [-9i64, 0, 9] {
+                let source = format!(
+                    "{{{name} 8,1,0 [0,{}]}}\n{{halt 0,0,0}}",
+                    (offset as u64) & 0xfffffff
+                );
+                let image = fixture::state_model_image(&source, 0, false, 5);
+                let input = AnalysisInputs::new(&image, &p).unwrap();
+                let bundle = &input.program().bundles()[&0];
+                let width = bundle.instructions[0].opcode.spec().width as i128;
+                let id = ContextId { core: 0, thread: 0 };
+                let mut state = AnalysisState::bootstrap(&input).unwrap();
+                let env = Environment {
+                    context: id,
+                    deployment: input.deployment(),
+                    profile: &p,
+                    proofs: input.proofs(),
+                    ownership: None,
+                    control_reads: None,
+                };
+                for base in [
+                    0,
+                    1,
+                    7,
+                    8,
+                    p.local_bytes - 40,
+                    p.local_bytes - 1,
+                    u64::MAX - 20,
+                ] {
+                    for stride in [1, 2, 8] {
+                        let range = WordRange::new(base, base + 15, stride).unwrap();
+                        state.contexts.get_mut(&id).unwrap().bank.registers.scalar[1].range = range;
+                        let result = issue(bundle, &state.contexts[&id], &input, &env);
+                        let mut bad = false;
+                        let mut good = false;
+                        for x in (range.min()..=range.max()).step_by(stride as usize) {
+                            let address = x as i128 + offset as i128;
+                            let valid = address >= 0
+                                && address + width <= p.local_bytes as i128
+                                && address % width == 0;
+                            good |= valid;
+                            bad |= !valid;
+                        }
+                        assert_eq!(
+                            result.candidates.iter().any(|(_, c)| *c == Cause::Data),
+                            bad,
+                            "{name} {range:?} offset {offset}"
+                        );
+                        assert!(!result.definite || !good);
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        for base in [
+            0,
+            7,
+            p.dram_bytes - 8,
+            1u64 << 60,
+            (1u64 << 60) + p.shared_bytes - 8,
+            2u64 << 60,
+            u64::MAX - 20,
+        ] {
+            let r = WordRange::new(base, base + 15, 1).unwrap();
+            for bytes in [0, 1, 8, 64] {
+                for alignment in [1, 8] {
+                    let exact = (r.min()..=r.max()).all(|a| {
+                        bytes == 0
+                            || a % alignment == 0
+                                && ((a as u128 + bytes as u128 <= p.dram_bytes as u128)
+                                    || (a >= 1u64 << 60
+                                        && a as u128 + bytes as u128
+                                            <= (1u128 << 60) + p.shared_bytes as u128))
+                    });
+                    assert_eq!(all_global_addresses(r, bytes, alignment, &p), exact);
+                    cases += 1;
+                }
+            }
+        }
+        println!("V1_ADDRESS_FAULT_ORACLE cases={cases}");
     }
 }
