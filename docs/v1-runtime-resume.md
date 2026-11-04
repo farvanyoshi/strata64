@@ -1,0 +1,66 @@
+# Concrete resume validation
+
+This implements the verification-layer resume interface before either V1 engine.
+It does not execute a return, install code or construct `VerifiedImage` approval.
+The complete Area D gate also requires recovery/interrupt authorization and its
+all-family acceptance evidence.
+
+## Capture and trust boundary
+
+`ResumeStateView` is a read-only view of one immutable, whole-deployment runtime
+capture. Concrete register banks contain scalar bits, complete 256-bit vectors,
+predicate bits, branch values, counters, mapping and poison. Resource/control
+metadata comes from an opaque, private-constructor `ResumeCapture`, not caller
+assertions, parsed certificates or public `EntryFacts`.
+
+A trusted backend adapter must capture physical banks and bound pending-result
+payloads, exact relative timers, actual request status/progress/operands, leases,
+ACT/cache/epochs, suspended state, scheduler/calendars, ownership and retained
+execution provenance atomically. It must retain wire allocation identities and
+the original suspension anchor. No model inference or host elapsed time supplies
+runtime facts. Backend capture adapters belong to the later engine/installer
+work; the implemented matcher is tested with internal concrete captures.
+
+Capture rejects abstract status unions, nonsingleton numeric/timing fields,
+missing banks, inconsistent physical constants, identity aliases or impossible
+resource states. Numerically unknown vector facts require all four concrete
+words; unknown vector arithmetic is not implemented by this verifier. Any
+unrepresentable concrete-to-contract mapping rejects explicitly.
+
+Trusted provenance remains opaque. The host can propose replacement concrete
+values only for the suspended bank being resumed. Repairs invalidate dependent
+ACT identities, predicate facts and branch preparation tokens and cannot change
+pending payloads or another context. A captured preparation may age in modeled
+cycles; a repair cannot manufacture preparation readiness.
+
+## Matching and recovery
+
+`validate_resume` requires the exact inspected inputs, matching persisted handler
+metadata and capture binding. It matches one complete checked pre-`eret` joint
+alternative, including the handler bank, saved user bank, other contexts and
+shared services. It never builds a valid deployment by independently selecting
+one alternative per context. The matcher uses checked typed facts retained with
+the canonical contract; it accepts no serialized fact imports.
+
+Wire owner/tag/generation identities correspond consistently to nominal proof
+identities. The original wait identity/budget, immutable fault/handler origins,
+saved explicit delay and retired external-effect history survive repairs.
+Elapsed modeled cycles reduce deadlines; they never renew them. External effects
+and discarded allocations cannot be resurrected or silently replayed.
+
+Successful validation returns immutable match information tied to the capture,
+image epoch, handler contract, context and restart PC. It is not image approval
+or a transferable permission to resume a different later snapshot. A future
+engine must validate and consume the same atomic capture at its return boundary.
+Host-stopped and unsupported mappings remain explicit rejections until their
+dedicated checked contracts are implemented; they do not get an implicit fallback.
+
+## Required evidence
+
+Require valid conservative matches and rejection of forged bits, poison,
+mapping, preparation, tag generation/status, leases, errors, deadlines/delays,
+ownership, scheduler phase, stale binding/epoch and partial external history.
+Charge capture validation, matching, retained typed facts and identity mapping
+to the shared expansion and memory limits. No exhausted operation returns a
+partial validation result. Complete Step 3 and image-approval gates stay closed
+until their separately recorded acceptance obligations pass.
