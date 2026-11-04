@@ -33,6 +33,12 @@ Instruction issue/fault tie breaking within a bundle remains M/I/F/X/B order.
 
 ## E-003 — handler resume contracts
 
+The one-cycle return fetch supplies the interrupted wait's minimum retry cycle.
+At its completion, publish an already-latched result at that boundary; do not
+renew a one-cycle wait minimum after fetching. A later original deadline or
+unfinished publication still delays the result normally. This clarifies the
+`max(1, remaining)` rule in memory.md without extending the original deadline.
+
 A resume contract is the deterministic canonical serialization of the verifier's
 abstract entry facts at a bundle start, including register/mapping constraints,
 resource/tag/lease state and control provenance. Its digest is derived by the

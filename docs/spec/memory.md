@@ -108,7 +108,8 @@ response deadline. At that deadline latch response-success or Deadline even
 while suspended. A response that met it does not become late merely because
 the handler returns later. On resume, remaining wait duration is max(1,original
 completion boundary-current cycle); an already-latched error faults before
-result exposure. Handler instructions and this retry cycle add explicit overhead
+result exposure. The one-cycle return fetch supplies that minimum retry cycle;
+it does not renew another delay at fetch completion. Handler instructions and this retry cycle add explicit overhead
 to interrupted execution; the exact W-duration promise describes uninterrupted
 waits. Handler state is separate as specified in system.md. Early response data
 is not readable by user debug/control instructions.
