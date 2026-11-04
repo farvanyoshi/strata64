@@ -6,7 +6,7 @@ Execution logic and numerical algorithms remain independent between engines.
 
 | Phase | Required gate | Current state |
 |---|---|---|
-| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: decoder/field tools,unified checked range/resource analysis,metadata/deployment inputs and STRATA04 integrity; handler/resume and full approval remain |
+| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: decoder/field tools,unified checked range/resource analysis,metadata/deployment inputs and STRATA04 integrity; remote/deployment proofs and full approval remain |
 | 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Not started; blocked on phase 1 gate |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
@@ -39,8 +39,8 @@ sections does not complete the verifier,interfaces or either V1 execution engine
 
 ## Latest validation
 
-The current increment passes all 33 regression stages and 258 Rust tests
-(175 V1, 83 legacy), strict Clippy, specification/generated checks,
+The current increment passes all 33 regression stages and 280 Rust tests
+(197 V1, 83 legacy), strict Clippy, specification/generated checks,
 compiler/runtime/RTL comparisons and both RTL lints. The historical Step 2
 checkpoint records 203 tests. Source-bound current evidence is recorded in the
 acceptance and verifier reports. The reduced independent
@@ -145,7 +145,7 @@ See the [contract and limits](v1-state-model.md) and
 foundation, not the five Step 3 verification areas, repaired-state authorization,
 shared installation/replay interfaces or either V1 execution engine.
 
-Current Step 3 work uses revision 5/checker revision 5. It adds bounded interval
+Current Step 3 work uses revision 7/checker revision 8. It adds bounded interval
 DMA geometry, complete scalar command capture, variable-size publication facts,
 joint-state shared-resource checks, cross-bank ACT invalidation and additional
 annotation challenges. The [five-area record](v1-verification-areas.md) separates
@@ -156,4 +156,7 @@ Bounded discard histories also retain other terminal requests' effects, includin
 unreported errors. Uncertain readiness preserves both switch-owner alternatives.
 The [versioned content identity](v1-execution-binding.md) is implemented; complete
 canonical resume contracts and persisted digest validation are implemented.
-Concrete runtime matching and handler/recovery authorization remain open.
+Checked recovery/discard permissions and concrete whole-deployment resume
+matching are implemented. Host retries are checked production transitions with
+one explicit fetch cycle. Engine capture adapters, remote ownership, broader
+proofs and executable image approval remain open.

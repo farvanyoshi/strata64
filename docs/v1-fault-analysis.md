@@ -51,7 +51,8 @@ stops as DoubleFault rather than nesting another bank.
 External errors are reported by the original wait/fence, not replayed as a new
 command. F/T deadlines and already-latched outcomes survive suspension. Handler
 cycles age requests, preparations and deadlines while preserving remaining
-explicit nop/branch delay. Host service has no modeled-time transition.
+explicit nop/branch delay. Physical host service contributes no modeled time. A checked zero-time host
+return is followed by one explicit resume-fetch cycle.
 A cancelled/discarded request cannot be consumed by retrying its old suspended
 wait. Recovery must use an independently authorized quiet alternate, and the
 Step 3D resume contract remains required.
@@ -71,8 +72,9 @@ independent boundary and integer/DMA oracles remain part of acceptance.
 The helper-zero regression deliberately puts an early read on the zero-result
 path; acceptance must reject that schedule for both helper instructions.
 
-Step 3 still owns full memory/speculation/deployment policies, handler recovery
-authorization and runtime `validate_resume`. Canonical checked resume descriptors
-and static subset evidence are implemented; concrete repairs remain unauthorized.
+Step 3 still owns the remaining memory/speculation/deployment policies. Checked
+recovery permissions and [concrete `validate_resume`](v1-runtime-resume.md) are
+implemented with immutable whole-deployment captures. Engines do not yet enforce
+these interfaces. Full executable approval remains unavailable.
 Modeling a fault or a repair is never permission to execute a repaired context.
 The existing scalar engines, compiler defaults and RTL retain their prior scope.

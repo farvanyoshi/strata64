@@ -1,10 +1,11 @@
-# Remaining resume-contract design
+# Resume-contract design and implementation
 
-This records the remaining Step 3D implementation boundary. The versioned
+This records the Step 3D verification-layer implementation boundary. The versioned
 [execution-content identity](v1-execution-binding.md), [checked canonical
 contracts](v1-resume-contracts.md) and persisted digest validation are implemented.
 The [static handler admission policy](v1-handler-policy.md) is implemented.
-Concrete runtime matching and recovery/interrupt authorization below remain open.
+Concrete runtime matching and recovery/interrupt authorization are now
+implemented in [the verification-layer interface](v1-runtime-resume.md).
 Current contracts and recovery views do not authorize execution.
 
 ## Noncircular identity binding
@@ -93,19 +94,20 @@ convert into resume or image approval.
    Bind its header to the implemented execution-content format, checker/model
    revisions and solver/tool identity. Validate every persisted handler claim,
    including unused claims.
-3. **Partially implemented:** static handler subset/privilege/mapping admission
-   and trap-stack ownership checks now operate against the checked graph. Complete
-   repair/recovery and interrupt permissions remain open against entry alternatives. Distinguish ordinary retry, saved-delay retry,
+3. **Implemented:** static handler subset/privilege/mapping admission
+   and trap-stack ownership checks now operate against the checked graph. Checked
+   repair/recovery and interrupt permissions are derived against entry alternatives. Distinguish ordinary retry, saved-delay retry,
    original wait retry and quiet alternate; retained discard/error evidence must
    prohibit replay or invented rollback. A T deadline is never renewed.
-4. **Open:** add the read-only concrete runtime view and matcher against one entire checked
+4. **Implemented:** read-only concrete runtime view and matcher against one entire checked
    joint alternative. Test arbitrary repaired values, generations, leases,
    counters, scheduler phase and cross-context calendars. Return diagnostics for
    unsupported concrete mappings instead of defaulting to approval.
 
-Each increment needs positive acceptance and adversarial evidence. Keep Area D
-and full-verifier approval closed until all four parts and the full regression
-gate pass; completing identity derivation alone closes none of those gates.
+All four parts now pass the regression gate and recorded positive/adversarial
+evidence; see [the D checkpoint](../reports/v1-step3-d-gate.json). Engine adapters
+and full image approval remain separate. Identity derivation alone never grants
+permission to execute.
 
 The [format reference](v1-resume-contract-format.md) describes verifier facts,
 not concrete checkpoint bytes. The runtime interface must distinguish constraints

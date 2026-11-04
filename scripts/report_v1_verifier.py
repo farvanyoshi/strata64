@@ -57,6 +57,24 @@ control_snapshot=re.search(r'V1_CONTROL_SNAPSHOT guard_slot_cases=(\d+)',model_l
 assert control_snapshot and int(control_snapshot.group(1))==8
 resume_edges=re.search(r'V1_RESUME_EDGES mutations=(\d+)',model_log)
 assert resume_edges and int(resume_edges.group(1))==5
+recovery_policy=re.search(r'V1_RECOVERY_POLICY mutations=(\d+)',model_log)
+assert recovery_policy and int(recovery_policy.group(1))==12
+host_edges=re.search(r'V1_HOST_EDGES mutations=(\d+)',model_log)
+assert host_edges and int(host_edges.group(1))==13
+resumed_wait=re.search(r'V1_RESUMED_WAIT_ORACLE cases=(\d+)',model_log)
+assert resumed_wait and int(resumed_wait.group(1))==4
+repaired_bank=re.search(r'V1_REPAIRED_BANK mutations=(\d+)',model_log)
+assert repaired_bank and int(repaired_bank.group(1))==9
+address_faults=re.search(r'V1_ADDRESS_FAULT_ORACLE cases=(\d+)',model_log)
+assert address_faults and int(address_faults.group(1))==371
+cache_ways=re.search(r'V1_CACHE_WAY_ORACLE cases=(\d+)',model_log)
+assert cache_ways and int(cache_ways.group(1))==32
+cache_bounds=re.search(r'V1_CACHE_OCCUPANCY mutations=(\d+)',model_log)
+assert cache_bounds and int(cache_bounds.group(1))==3
+cache_outcomes=re.search(r'V1_CACHE_OUTCOMES cases=(\d+)',model_log)
+assert cache_outcomes and int(cache_outcomes.group(1))==4
+host_resume=re.search(r'V1_HOST_RESUME checked_contracts=(\d+)',model_log)
+assert host_resume and int(host_resume.group(1))>0
 handler_log=full_log if from_acceptance else subprocess.run(['cargo','test','--offline','--test','v1_handler_policy','--','--nocapture'],cwd=root,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT).stdout
 handler_admission=re.search(r'V1_HANDLER_ADMISSION forbidden_dispatch_cases=(\d+)',handler_log)
 assert handler_admission and int(handler_admission.group(1))==31
@@ -96,9 +114,12 @@ report={
  'execution_content_identity':{'format_version':1,'excludes_only_claimed_resume_digests_and_elf_layout':True,'exact_image_binding_remains_required':True,'is_resume_contract':False},
  'static_handler_policy':{'complete':acceptance['v1_static_handler_policy_complete'],'revision':acceptance['v1_static_handler_policy_revision'],'forbidden_dispatch_cases':31,'checked_graph_evidence':True,'guard_and_cancellation_challenges':True,'positive_trap_stack_arithmetic_native_control_and_repair_evidence':True,'grants_concrete_resume_authority':False},
  'control_read_snapshot':{'guard_slot_cases':8,'current_control_and_saved_window_values':True,'inactive_and_unknown_guards_preserved':True,'speculative_guard_dependencies_retained':True},
- 'canonical_resume_contracts':{'complete':acceptance['v1_canonical_resume_contracts_complete'],'format_version':1,'complete_joint_state_catalog':True,'derived_only_from_checked_invariants':True,'checked_eret_edges':True,'strict_persisted_digest_validation':True,'validates_unused_claims':True,'encoding_mutations':56,'eret_record_mutations':5,'consistent_identity_and_affine_renaming_tested':True,'cross_context_alternatives_tested':True,'runtime_validation_complete':False,'execution_approval':False},
+ 'canonical_resume_contracts':{'complete':acceptance['v1_canonical_resume_contracts_complete'],'format_version':acceptance['v1_resume_contract_format'],'complete_joint_state_catalog':True,'derived_only_from_checked_invariants':True,'checked_eret_edges':True,'strict_persisted_digest_validation':True,'validates_unused_claims':True,'encoding_mutations':56,'eret_record_mutations':5,'consistent_identity_and_affine_renaming_tested':True,'cross_context_alternatives_tested':True,'runtime_validation_complete':acceptance['v1_runtime_resume_validation_complete'],'execution_approval':False},
+ 'concrete_resume_validation':{'complete':acceptance['v1_runtime_resume_validation_complete'],'trusted_runtime_capture_adapters_implemented':False,'matches_one_complete_joint_alternative':True,'nominal_to_hardware_generation_bijection':True,'original_wait_deadline_and_explicit_delay_retained':True,'irreversible_effects_and_discard_history_retained':True,'proposed_state_digest_binds_complete_vectors':True,'recovery_policy_mutations':12,'host_edge_mutations':13,'repaired_bank_mutations':9,'resumed_wait_boundary_oracle_cases':4,'literal_independent_runtime_capture_tested':True,'host_retry_contracts_in_fixture':int(host_resume.group(1)),'opens_image_approval':False},
+ 'address_fault_oracle':{'cases':371,'uses_independent_exact_integer_addresses':True,'proves_removed_fault_paths_impossible':True,'mandatory_issue_checks_retained':True},
+ 'cache_residency_evidence':{'occupied_way_upper_bounds':True,'known_hit_and_miss_outcomes':True,'miss_retains_poison_and_ACT':True,'independent_physical_way_traces':32,'LRU_and_round_robin_challenged':True,'ways':[1,2,3,4],'forged_occupancy_certificates':3,'known_outcome_cases':4,'canonical_bounds_and_exact_concrete_counts_tested':True,'full_cache_progress_gate_complete':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
- 'remaining':['handler recovery/interrupt authorization and concrete validate_resume matching','remote-local/mailbox ownership handoff and staging permissions','broader symbolic geometry,bounds and loop proofs','complete remote ownership,interrupt/completion and multi-image deployment policies','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
+ 'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','remote-local/mailbox ownership handoff and staging permissions','broader symbolic geometry,bounds and loop proofs','complete remote ownership,interrupt/completion and multi-image deployment policies','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
  'regression_stages_passed':len(acceptance['checks']),
  'legacy_compiler_defaults_unchanged':True,'legacy_execution_semantics_unchanged':True,'rtl_unchanged':True,
  'oracle_log_sha256':hashlib.sha256(log.encode()).hexdigest(),

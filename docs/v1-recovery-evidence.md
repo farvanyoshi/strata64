@@ -1,8 +1,8 @@
 # Recovery evidence increment
 
 This adds retained error evidence to the checked analysis, not permission to
-resume a context. Handler authorization, canonical resume-contract digests and
-runtime `validate_resume` remain open Step 3D obligations.
+resume a context. This historical increment was followed by checked canonical
+contracts and [concrete recovery validation](v1-runtime-resume.md).
 Error CSRs are refined only for a currently reported external fault with retained
 evidence. Otherwise their contents remain unknown, including after return or
 during an interrupt. The verifier does not invent a zero that could erase a
@@ -61,7 +61,7 @@ outcome; its original timing remains retained and retry at that wait rejects.
 Only separately authorized alternate recovery can abandon it.
 
 Error evidence and discard history do not promise rollback or authorize repairs.
-Complete recovery policy, canonical contracts and runtime resumption remain open.
-The [remaining contract design](v1-resume-contract-design.md) records noncircular
-content/image bindings, complete checked-state serialization and concrete runtime
-matching. Those interfaces are not claimed to exist yet.
+Checked recovery policy, canonical contracts and concrete resume matching are
+now implemented; see [the interface](v1-runtime-resume.md). The evidence itself
+is not execution permission. Engine adapters, installation transitions and full
+image approval remain subsequent work.

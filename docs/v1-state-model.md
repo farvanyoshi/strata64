@@ -1,4 +1,4 @@
-# Unified verifier state model — revision 5
+# Unified verifier state model — revision 7
 
 This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
@@ -25,6 +25,20 @@ separate from writable EPC/TVEC and the pending restart PC. The checker compares
 these origins on every incoming edge and retains the complete checked graph for
 [canonical resume contracts](v1-resume-contracts.md). The historical Step 2 gate
 remains unchanged; revision 5 is a later Step 3 extension.
+
+Revision 6 adds checked zero-time host retry edges followed by one explicit
+fetch cycle. Recovery obligations now use typed checked edges, terminal histories
+and concrete contracts rather than history strings that duplicate partitions.
+An interrupted wait publishes at fetch completion when its original conditions
+are met; the minimum is not renewed. Effect-free undeployed-core issue substeps
+are folded while preserving stopped-context host boundaries. Numerically proven
+valid addresses no longer invent impossible Data traps; mandatory checks remain.
+
+Revision 7 adds per-set occupied-way upper bounds and guaranteed cache outcome
+reasoning. Invalid-way fills retain existing residents; proven misses preserve
+value/poison/ACT identity and do not dirty a line. Unknown outcomes still retain
+both possibilities. [Cache proof details](v1-cache-analysis.md) record the domain
+and conservative rejection boundary.
 
 ## Exact inputs and state
 
@@ -143,9 +157,10 @@ identity, and always remain unresolved ownership-authorization obligations.
 Messages do not implicitly transfer ownership. The strict adapter rejects
 unresolved policies; proposals are not assertions that bypass proof checks.
 
-Handler authorization, repair permission, concrete runtime `validate_resume`,
-remote-local handoff proofs, executable installation,
-full combined deployment approval and the five Step 3 proof areas remain separate.
+Checked handler/recovery permissions and the read-only concrete
+[`validate_resume` interface](v1-runtime-resume.md) are implemented. Remote-local
+handoffs, executable installation, full combined deployment approval and the
+remaining Step 3 areas still have separate gates.
 The full verifier gate stays closed. Legacy scalar verification, binaries,
 compiler defaults, RTL and both scalar simulators retain their existing behavior.
 

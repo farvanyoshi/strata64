@@ -1,4 +1,4 @@
-# Independent validation of inferred facts — checker revision 5
+# Independent validation of inferred facts — checker revision 8
 
 This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
@@ -17,7 +17,13 @@ and fetch facts. Canonical contract production requires that sealed evidence.
 Revision 5 explicitly audits handler admission before every issue dispatcher,
 including known cancellation and special-control paths. Static policy evidence
 requires the sealed graph and exact input binding.
-These revisions do not confer execution approval or complete the five Step 3 areas.
+Revision 6 exposes checker-owned inclusion to the concrete resume matcher.
+Revision 7 independently checks every host retry edge: one original drained
+retryable suspension, unchanged joint state/phase/resources, and one fetch cycle.
+Typed records retain both handler and host returns under the common budgets.
+Revision 8 checks occupied-way bounds, guaranteed-residency capacity, inclusion
+direction and concrete cache counts. Canonical contracts include the new field.
+These revisions do not confer executable image approval.
 
 ## Trust boundary
 
@@ -110,5 +116,5 @@ python3 scripts/package.py
 ```
 
 Evidence is published in `reports/v1-invariant-checker-tests.log` and
-`reports/v1-verifier-progress.json`. Full-verifier, Phase 1, runtime resume
-permission and both V1 engine completion flags remain false.
+`reports/v1-verifier-progress.json`. Full-verifier, Phase 1 and both V1 engine completion flags remain false. The
+concrete matcher is a checked verification-layer interface, not an execution API.

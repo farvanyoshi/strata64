@@ -7,7 +7,7 @@
 | Architecture contract | Complete normative [v1 design baseline](docs/spec/README.md),163 opcode entries,52 formats,FP/vector numerics,privilege/traps,rotation,threads,DMA/cache/atomics,staging and full bare-metal ABI; legacy scalar contract retained | Implementation conformance and eventual binary freeze; full-reference profile is explicitly unimplemented |
 | Software reference | Independent Rust interpreter and cycle/event model covering all 57 enabled scalar instructions; cross-checks of values, branch/counter state, tagged instruction buffers, local bytes, exact issue timing, waits, faults and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
-| Verifier | Existing scalar verification retained; V1 adds independently checked range/physical-provenance facts, supported annotation proofs, a production unified lifecycle/deployment state with independent checking, DMA/cache/store lifetime checks and independent oracles | Full handler/resume and remote-ownership proofs, broader builtin reasoning and deployment policies, immutable multi-image approval and all-family/system acceptance; V1 approval gate remains closed |
+| Verifier | Existing scalar verification retained; V1 adds independently checked range/physical-provenance facts, supported annotation proofs, a production unified lifecycle/deployment state with independent checking, DMA/cache/store lifetime checks and independent oracles | Remote-ownership proofs, broader builtin reasoning and deployment policies, immutable multi-image approval and all-family/system acceptance; V1 approval gate remains closed |
 | Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | Indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
 | Runtime | One-time globals, isolated checked call stack, native returns and continuation dispatcher, per-loop counter slots, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
 | RTL | Fetched 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
@@ -36,26 +36,30 @@ physical provenance,DMA/cache/store lifetimes and conservative deployment
 envelopes,with independent invariant checking and a reduced transition oracle.
 Step 2 is complete: one production state, independent invariant checking and
 architectural fault behavior, with [source-bound checkpoint evidence](reports/v1-step2-gate.json).
-Current Step 3 increments use state-model revision 5/checker revision 5, adding
+Current Step 3 increments use state-model revision 7/checker revision 8, adding
 bounded variable DMA/captured parameters, actual joint-state writeback/lease
 checks, cross-bank ACT invalidation, stronger alias/assertion evidence and
 retained external-failure/discard history through recovery. Uncertain wait
 readiness covers both switch-owner choices; the versioned execution-content
 identity avoids circular resume-digest binding. Checked canonical joint-state
-contracts and persisted digest validation are implemented; concrete authorization
-remains open. Static handler admission now covers all special and fault
+contracts, checked recovery/discard permissions and concrete resume matching are
+implemented. The matcher checks one whole joint alternative with actual
+generations, original deadlines and irreversible effects. Production host retries
+include an explicit fetch cycle; engines do not yet capture or enforce V1 state.
+Static handler admission now covers all special and fault
 dispatches, including speculation checks and loop-state aliases; read-only
 policy evidence is derived from the checked graph.
 See [the state-model contract](docs/v1-state-model.md) and
 [the five-area progress record](docs/v1-verification-areas.md).
 These analyses do not grant execution approval.
 
-The current increment passes all 33 regression stages and 258 Rust tests
-(175 V1, 83 legacy), strict linting, compiler/runtime/RTL comparisons and both
+The current increment passes all 33 regression stages and 280 Rust tests
+(197 V1, 83 legacy), strict linting, compiler/runtime/RTL comparisons and both
 RTL lints. The historical Step 2 checkpoint records 203 tests. Current
 source-bound evidence is recorded in the acceptance and verifier reports.
-Full-verifier approval is still unavailable: handler/resume,
-remote ownership,broader proofs and the immutable approval gate remain. V1
+Full-verifier approval is still unavailable: remote ownership, broader proofs
+and the immutable approval gate remain. Area D is complete at the verification
+layer, as recorded by the current acceptance report; A, B, C and E stay open. V1
 `verify-v1` returns a closed-gate diagnostic even when partial analysis passes.
 Phase 1 also retains its separate linking/installation/replay interfaces gate.
 Neither V1 engine is started; the two existing scalar engines retain their

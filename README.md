@@ -30,11 +30,12 @@ Current Step 3 work adds bounded variable DMA, captured parameters, joint-state
 deployment checks and stronger speculation/assertion evidence. The
 [five-area progress record](docs/v1-verification-areas.md) and
 [retained recovery evidence](docs/v1-recovery-evidence.md) distinguish these
-increments from unfinished remote ownership, handler/resume and approval work.
+increments from unfinished remote ownership, broader proofs and image approval.
 The versioned [execution-content identity](docs/v1-execution-binding.md) avoids
 circular resume-digest binding. [Canonical contracts](docs/v1-resume-contracts.md)
-now derive complete checked joint facts and validate persisted digests. Concrete
-resume authorization remains open. The [static handler policy](docs/v1-handler-policy.md)
+now derive complete checked joint facts and validate persisted digests. The [concrete resume matcher](docs/v1-runtime-resume.md) now checks one complete
+joint-state alternative and original generations, deadlines and external effects.
+Engine capture adapters and enforcement remain later work. The [static handler policy](docs/v1-handler-policy.md)
 checks the allowed subset before fault and special-control dispatch, with
 read-only checked issue-site evidence.
 

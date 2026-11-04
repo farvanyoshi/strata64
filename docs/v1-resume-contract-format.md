@@ -1,4 +1,4 @@
-# Resume-contract format 1
+# Resume-contract format 3
 
 This is the builtin verifier's evidence format, separate from instruction
 encoding and concrete checkpoint/replay formats. It uses the architecture's
@@ -16,17 +16,22 @@ Entries sort by context then hash; returns sort by context, issue PC, EPC,
 alternate (false first), source hash and target hash. Duplicates are removed.
 Handler PC is constant for one contract and contracts sort by handler PC.
 
+A derived host retry is `{header,kind,context,PC,source,target}`, with kind
+`host-retry` and the same complete fact hashes. It is not a persisted claim or
+an extra legal indirect target. Host contracts are derived from checked stopped
+retry edges and exposed read-only; no input can introduce a host restart.
+
 A fact is `{header,state}`; its SHA-256 hashes those complete canonical bytes.
 Both headers have exactly these fields:
 
 | Field | Value |
 |---|---|
 | `format` | `strata64-resume-contract` |
-| `version` | 1 |
+| `version` | 3 |
 | `execution_content_version` | 1 |
 | `execution_content_digest` | The derived execution-content identity |
-| `state_model_revision` | 5 |
-| `checker_revision` | 5 |
+| `state_model_revision` | 7 |
+| `checker_revision` | 8 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
 
@@ -99,7 +104,8 @@ vector, predicate bits, branch, LC, EC and RRB, in that order.
 Resources contains `tags`, `DMA`, `stores`, `commit`, `commit_remaining`, `cache`,
 `ACT`, `speculation`. Tags/DMA are arrays of sixteen/eight optional requests;
 stores and commit are ordered footprints. Cache is null or
-`{base,line,sets,ways,resident,pinned,dirty,busy}`: the three sets are sorted,
+`{base,line,sets,ways,resident,occupied,pinned,dirty,busy}`: the three sets are sorted,
+`occupied` is sorted `[set,upper_bound]` pairs with omitted zero entries,
 and busy is sorted `[set,remaining_or_tag_held_marker]` pairs. ACT is an ordered
 array of `{destination,footprint,valid}`. Speculation sorts by PC and contains
 `{pc,load,destination,footprint,checked,bounded,recovered}`.
@@ -157,5 +163,6 @@ All encoders destructure their records completely and match enum variants
 explicitly. Proposed states pass structural and inductiveness checking before
 encoding. The same shared budgets charge identity mapping, serialization,
 hashing, catalogs and retained edge records. A matching metadata digest validates
-that claim only. Handler/recovery authorization, concrete resume matching,
-installation epochs and full image approval remain separate gates.
+that claim only. Checked recovery permissions and concrete matching are described in
+[v1-runtime-resume.md](v1-runtime-resume.md). Runtime adapters, installation
+transitions and full image approval remain separate gates.

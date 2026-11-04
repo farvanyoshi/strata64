@@ -2,19 +2,19 @@
 
 This Step 3D increment derives immutable, versioned contract evidence only from
 the independently checked joint-state graph. Metadata validation does not grant
-image approval or permission to resume; handler authorization and the concrete
-runtime state matcher remain required before Area D closes.
+image approval. Checked recovery permissions and the
+[concrete state matcher](v1-runtime-resume.md) now consume this evidence.
 
 ## Binding and origins
 
 The suspension retains its original handler PC separately from writable TVEC,
 and its original fault/interrupt PC separately from the pending restart PC.
-Host-stopped suspensions have no handler PC. This changes the internal state
-environment to revision 5. Checker revision 5 also checks static handler
-admission; historical Step 2 evidence
-remains bound to its original source and versions.
+Host-stopped suspensions have no handler PC. Format 3 retains per-set occupied-way
+upper bounds added by model revision 7/checker revision 8. Immutable origins were introduced at state-model revision 5, followed by static
+handler admission at checker revision 5. Historical Step 2 evidence remains bound
+to its original source and versions.
 
-Contract format 1 binds execution-content format 1, its digest, model/checker
+Contract format 3 binds execution-content format 1, its digest, model/checker
 revisions and builtin solver/tool identity. It excludes the exact ELF identity
 from its canonical payload to avoid a digest fixed point. The owning evidence
 object separately retains the exact analysis identity. A changed persisted claim
@@ -68,8 +68,8 @@ Require positive metadata regeneration across re-inspected images, arbitrary
 consistent nominal/affine renaming, unused-handler claims, multiple contexts and
 TVEC changes. Challenge complete-state encoding with mutations of every component,
 and reject stale/tampered digests, changed input bindings, budget/memory exhaustion
-and unchecked or malformed graph facts. Concrete repaired-state matching remains
-a subsequent part of Step 3D; these contracts do not promise rollback, fresh wait
+and unchecked or malformed graph facts. Concrete repaired-state matching now uses one whole checked alternative.
+These contracts do not promise rollback, fresh wait
 budgets, exact native-call nesting or authorization to replay discarded work.
 
 ## API and metadata authoring

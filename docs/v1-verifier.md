@@ -139,9 +139,9 @@ reject early reads that would be hidden by assuming the maximum transfer delay.
 
 ## Still required for the full-verifier gate
 
-- Handler recovery/interrupt and repair authorization, plus concrete runtime
-  `validate_resume` matching. Checked canonical contracts and persisted digest
-  validation are implemented; they do not authorize repaired execution.
+- Engine/installer enforcement of the implemented recovery permissions and
+  concrete runtime `validate_resume` interface; this remains subsequent execution
+  work, outside Step 3D. A match never constructs image approval.
 - Remote-local grants/mailbox ownership handoff proofs and instruction-staging
   ownership; unsupported cases currently reject explicitly.
 - Broader relational DMA/address/loop proofs, complete cache outcomes/progress,
@@ -168,3 +168,17 @@ It validates active trap-bank privilege/mapping and produces exact-input-bound
 site/effect evidence from the sealed joint graph. It does not authorize concrete
 repairs, retired-request replay or runtime resumption. State-model revision 5,
 legacy engines, compiler defaults and the closed full-approval gate are retained.
+
+## Concrete recovery and cache increment
+
+[Concrete resume matching](v1-runtime-resume.md) now checks original retry, saved
+explicit delay, original wait and authorized quiet alternate returns against one
+complete checked deployment alternative. Host retries have typed checked edges
+and one explicit fetch cycle. Static recovery/discard permissions derive from
+sealed predecessors; every actual return requires its concrete contract check.
+The verifier-layer Area D gate is recorded separately from engine enforcement.
+
+[Cache proofs](v1-cache-analysis.md) add bounded occupied-way facts, multiway
+residency and known hit/miss effects. Unknown outcomes retain conservative
+alternatives. Remote ownership, complete cache progress, broader bounds/loop
+proofs and immutable image approval still keep the full-verifier gate closed.

@@ -2,8 +2,9 @@
 
 This implements the verification-layer resume interface before either V1 engine.
 It does not execute a return, install code or construct `VerifiedImage` approval.
-The complete Area D gate also requires recovery/interrupt authorization and its
-all-family acceptance evidence.
+Area D also derives recovery/interrupt and terminal-discard permissions from
+the sealed checked graph. Its completion gate is recorded by acceptance; engine
+adapters and enforcement remain later work.
 
 ## Capture and trust boundary
 
@@ -93,3 +94,19 @@ selection and instruction issue. Return matching proves that the selected return
 context is the one covered by a checked alternative at that same joint boundary.
 Both the original capture digest and the complete proposed-state digest are
 returned, so a successful match cannot be substituted for different repair bits.
+
+## Calling the verification-layer interface
+
+A later trusted backend supplies `ResumeCapture`; the public API deliberately
+cannot construct one from parsed facts or asserted metadata. Given that capture:
+
+```rust,ignore
+let view = ResumeStateView::new(&capture, context, Some(&repaired_registers))?;
+let matched = validate_resume(&inputs, &report.resume_contracts, &view, &options)?;
+```
+
+`matched` binds the original capture and complete proposed-state digest. A future
+engine must enforce that same atomic state and epoch when consuming the match.
+No API here installs an image, advances execution or grants arbitrary host PCs.
+`resume-contracts-v1` reports handler digests and derived host-retry digests without
+accepting persisted host targets. Format 3 invalidates earlier scheduled evidence.
