@@ -1,6 +1,7 @@
 //! Adversarial certificates and lifecycle coverage all use the production driver.
 use super::{analysis::*, checker::check, inputs::*, kernel, model::*, request::*, state::*, *};
 use crate::v1::{deployment::ContextId, image::InspectedImage, profile::MachineProfile};
+use std::collections::BTreeSet;
 #[path = "../../../tests/support/v1_image.rs"]
 pub(super) mod fixture;
 const ID: ContextId = ContextId { core: 0, thread: 0 };
@@ -26,6 +27,133 @@ fn recheck(c: &Certificate, image: &InspectedImage) -> VerificationResult<()> {
 }
 fn handler(body: &str, repair: &str) -> String {
     format!("{{movi 1,0,0 [0,0]}}\n{{mov.rs 16,1,0}}\n{body}\n{{halt 0,0,0}}\nhandler:\n{repair}")
+}
+
+#[test]
+fn guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change() {
+    // Four guard snapshots x two I-slot orders. Compare both the literal
+    // pre-issue decision and the checked graph, without using transfer helpers.
+    let mut cases = 0;
+    for initially_true in [false, true] {
+        for overwritten_true in [false, true] {
+            for read_first in [false, true] {
+                let setup = if initially_true {
+                    "{cmp.eq 2,0,0}"
+                } else {
+                    "{cmp.ne 2,0,0}"
+                };
+                let overwrite = if overwritten_true {
+                    "cmp.eq 2,0,0"
+                } else {
+                    "cmp.ne 2,0,0"
+                };
+                let read = "(p2) mov.sr 8,28,0";
+                let bundle = if read_first {
+                    format!("{{{read}; {overwrite}}}")
+                } else {
+                    format!("{{{overwrite}; {read}}}")
+                };
+                let body = format!(
+                    "{{movi 9,0,5}}\n{{mov.rs 28,9,0}}\n{{movi 8,0,7}}\n{setup}\n{bundle}\n{{halt 0,0,0}}"
+                );
+                let (_, cert) = graph(&handler("{trap 0,0,0}", &body), 0, true, 5);
+                let terminal: Vec<_> = cert
+                    .facts
+                    .values()
+                    .filter(|s| matches!(s.contexts[&ID].execution, Execution::Halted))
+                    .collect();
+                assert!(!terminal.is_empty());
+                for state in terminal {
+                    let bank = &state.contexts[&ID].bank;
+                    assert_eq!(
+                        bank.r(8).range.singleton(),
+                        Some(if initially_true { 5 } else { 7 })
+                    );
+                    assert_eq!(
+                        bank.registers.predicates[2].truth,
+                        if overwritten_true { 2 } else { 1 }
+                    );
+                }
+                cases += 1;
+            }
+        }
+    }
+    println!("V1_CONTROL_SNAPSHOT guard_slot_cases={cases}");
+}
+
+#[test]
+fn common_control_reads_use_current_budgets_and_pre_repair_saved_values_in_any_slot() {
+    let body = "{movi 8,0,9}\n{mov.rs 24,8,0}\n{mov.sr 9,24,0; mov.sr 10,18,0}\n{movi 8,0,8}\n{mov.rs 32,8,0}\n{movi 8,0,17}\n{mov.rs 33,8,0}\n{mov.sr 11,33,0; add 12,0,0}\n{halt 0,0,0}";
+    let (_, cert) = graph(&handler("{trap 0,0,0}", body), 0, true, 5);
+    let terminal: Vec<_> = cert
+        .facts
+        .values()
+        .filter(|s| matches!(s.contexts[&ID].execution, Execution::Halted))
+        .collect();
+    assert!(!terminal.is_empty());
+    for s in terminal {
+        let bank = &s.contexts[&ID].bank;
+        for (r, value) in [(9, 9), (10, 10), (11, 17)] {
+            assert_eq!(bank.r(r).range.singleton(), Some(value));
+            assert!(!bank.r(r).poison && bank.r(r).dependencies.is_empty());
+        }
+    }
+    // An inactive repair-window read does not require a selector or suspension.
+    graph(
+        "{movi 8,0,7}\n{(p1) mov.sr 8,33,0}\n{halt 0,0,0}",
+        0,
+        false,
+        5,
+    );
+}
+
+#[test]
+fn unknown_guards_preserve_both_special_read_results_and_actionable_hazard_paths() {
+    let body = "{movi 9,0,5}\n{mov.rs 28,9,0}\n{movi 8,0,7}\n{ld.lsd 10,4,0}\n{nop.n 0,0,3}\n{cmp.eq 2,10,0}\n{(p2) mov.sr 8,28,0}\n{halt 0,0,0}";
+    let (_, cert) = graph(&handler("{trap 0,0,0}", body), 0, true, 5);
+    let mut covered = BTreeSet::new();
+    for s in cert
+        .facts
+        .values()
+        .filter(|s| matches!(s.contexts[&ID].execution, Execution::Halted))
+    {
+        let range = s.contexts[&ID].bank.r(8).range;
+        for v in [5, 7] {
+            if range.contains(v) {
+                covered.insert(v);
+            }
+        }
+    }
+    assert_eq!(covered, BTreeSet::from([5, 7]));
+    // If a false read were spuriously published, comparing the old value would
+    // erase this reachable multiply/call quiet-point violation.
+    let invalid = handler(
+        "{trap 0,0,0}",
+        "{movi 8,0,7}\n{(p1) mov.sr 8,28,0}\n{movi 9,0,7}\n{cmp.eq 2,8,9}\n{(p3) br @safe}\n{mul 10,0,0}\n{br.call @helper}\nsafe:\n{halt 0,0,0}\nhelper:\n{br.ret 0,0,0}",
+    );
+    let i = fixture::state_model_image(&invalid, 0, true, 5);
+    assert_eq!(
+        analyze_state_model(
+            &AnalysisInputs::new(&i, &MachineProfile::reference()).unwrap(),
+            &Default::default()
+        )
+        .unwrap_err()
+        .obligation,
+        "quiet point"
+    );
+}
+
+#[test]
+fn a_control_read_cannot_erase_its_speculative_guard_dependency() {
+    let source = "{ld.s 8,0,0}\n{nop.n 0,0,3}\n{cmp.eq 2,8,0}\n{(p2) mov.sr 9,6,0}\n{movi 8,0,0}\n{cmp.eq 4,9,0}\n{(p4) br @done}\n{halt 0,0,0}\ndone:\n{halt 0,0,0}";
+    let image = fixture::state_model_image(source, 0, false, 5);
+    let p = MachineProfile::reference();
+    let e = analyze_state_model(
+        &AnalysisInputs::new(&image, &p).unwrap(),
+        &Default::default(),
+    )
+    .unwrap_err();
+    assert_eq!(e.obligation, "speculative control", "{e}");
 }
 #[test]
 fn independent_checker_rejects_forged_bootstrap_and_missing_predecessor_coverage() {

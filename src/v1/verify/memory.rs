@@ -4,7 +4,7 @@ use crate::v1::{
     deployment::{ContextId, Deployment},
     profile::MachineProfile,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DynamicCheckKind {
     LocalBoundsAlignment,
@@ -51,6 +51,9 @@ pub(crate) struct Environment<'a> {
     pub profile: &'a MachineProfile,
     pub proofs: &'a crate::v1::deployment::ProofInputs,
     pub ownership: Option<&'a [super::state::OwnedObject]>,
+    /// Common control values from before issue. Guarded scalar transfer owns
+    /// publication; the kernel must never overwrite a possibly inactive result.
+    pub control_reads: Option<&'a BTreeMap<u8, Value>>,
 }
 impl Environment<'_> {
     pub fn check(&self, e: &mut Evidence, pc: usize, kind: DynamicCheckKind) {

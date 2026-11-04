@@ -11,7 +11,7 @@ use super::{
     transfer,
 };
 use crate::v1::{Access, Bank, Bundle, Opcode, deployment::ContextId, diagnostic::Cause};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug)]
 pub(crate) struct Transition {
     pub label: String,
@@ -1402,6 +1402,42 @@ fn read_special(c: &ContextFacts, register: u8) -> Result<Option<Value>> {
     }
     Ok(None)
 }
+/// Snapshot only potentially active reads. Their conditional writes are applied
+/// inside the ordinary transfer relation using pre-issue guard alternatives.
+fn control_reads(
+    b: &Bundle,
+    c: &ContextFacts,
+    inputs: &AnalysisInputs<'_>,
+) -> Result<BTreeMap<u8, Value>> {
+    let mut reads = BTreeMap::new();
+    for i in &b.instructions {
+        if i.opcode != Opcode::MovSr
+            || c.bank.registers.predicates[c.bank.p(i.guard) as usize].truth & 2 == 0
+            || matches!(i.ra, 32..=34) && c.suspended.is_none()
+        {
+            continue;
+        }
+        // The absent-window case above remains an architectural issue fault,
+        // rather than a demand to prove that every read is dynamically valid.
+        if let Some(value) = read_special(c, i.ra)? {
+            reads.insert(i.ra, value);
+        }
+        let value = match i.ra {
+            1 => Some(inputs.deployment().mode() as u64),
+            16 => Some(c.special.tvec as u64),
+            17 => Some(c.special.epc as u64),
+            18 => c.suspended.as_ref().map(|s| s.cause as u64),
+            22 => Some(c.special.retry as u64 | ((c.special.alternate as u64) << 1)),
+            24..=27 => Some(c.special.budgets[(i.ra - 24) as usize]),
+            28 => Some(c.special.irq_mask as u64),
+            _ => None,
+        };
+        if let Some(value) = value {
+            reads.insert(i.ra, Value::constant(value));
+        }
+    }
+    Ok(reads)
+}
 fn special_write(
     s: &mut AnalysisState,
     id: ContextId,
@@ -1615,12 +1651,13 @@ fn issue(
         ));
     }
     let last = b.instructions.last().unwrap();
-    let env = Environment {
+    let mut env = Environment {
         context: id,
         deployment: inputs.deployment(),
         profile: inputs.profile(),
         proofs: inputs.proofs(),
         ownership: Some(&base.ownership),
+        control_reads: None,
     };
     if matches!(
         last.opcode,
@@ -1654,6 +1691,8 @@ fn issue(
             })
             .collect();
     }
+    let control_reads = control_reads(b, c, inputs)?;
+    env.control_reads = Some(&control_reads);
     let mut out = vec![];
     if last.opcode == Opcode::Eret {
         if !c.bank.handler || !c.bank.quiet() {
@@ -1803,33 +1842,6 @@ fn issue(
             c.bank = e.state;
             c.entry = EntryKind::ControlFlow;
             c.execution = Execution::Delay(e.duration);
-            // Special reads reflect current common control facts, not reset constants.
-            if last.opcode == Opcode::MovSr {
-                let c = next.contexts.get_mut(&id).unwrap();
-                let window = read_special(c, last.ra)?;
-                if let Some(value) = window {
-                    let dst = c.bank.physical(Bank::Scalar, last.rd);
-                    if !dst.constant() {
-                        c.bank.registers.scalar[dst.index as usize] = value;
-                    }
-                }
-                let value = match last.ra {
-                    1 => Some(inputs.deployment().mode() as u64),
-                    16 => Some(c.special.tvec as u64),
-                    17 => Some(c.special.epc as u64),
-                    18 => c.suspended.as_ref().map(|s| s.cause as u64),
-                    22 => Some(c.special.retry as u64 | ((c.special.alternate as u64) << 1)),
-                    24..=27 => Some(c.special.budgets[(last.ra - 24) as usize]),
-                    28 => Some(c.special.irq_mask as u64),
-                    _ => None,
-                };
-                if let Some(value) = value {
-                    let dst = c.bank.physical(Bank::Scalar, last.rd);
-                    if !dst.constant() {
-                        c.bank.registers.scalar[dst.index as usize] = Value::constant(value);
-                    }
-                }
-            }
             for (_, _, f) in &evidence.accesses {
                 if matches!(f.space, Space::Local(_)) && !f.empty() {
                     let owned = next.ownership.iter().any(|o| {

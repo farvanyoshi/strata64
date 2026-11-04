@@ -712,6 +712,11 @@ fn source_summary(i: &Instruction, before: &BankFacts) -> Value {
 }
 fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<'_>) -> Value {
     use Opcode::*;
+    if i.opcode == MovSr
+        && let Some(value) = env.control_reads.and_then(|reads| reads.get(&i.ra))
+    {
+        return value.clone();
+    }
     let a = b.r(i.ra);
     let c = b.r(i.rb);
     let imm = WordRange::constant(i.immediate().unwrap_or(0) as u64);

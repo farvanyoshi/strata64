@@ -220,6 +220,7 @@ pub(crate) fn analyze_model(
             profile: inputs.profile(),
             proofs: inputs.proofs(),
             ownership: None,
+            control_reads: None,
         };
         super::proofs::validate(&checked, c.context, inputs.program(), &env, &mut budget)?;
     }
