@@ -10,7 +10,7 @@ complete merely because its state is represented or its negative tests reject.
 | A: memory, DMA and cache | Local access envelopes, bounded interval DMA/list/2D geometry, complete captured scalar parameters, separate extent/publication facts, ownership exclusions, consuming waits versus fences, cache reservations/pinning/dirty summaries, fixed commit services | Remote-local grants, complete possible cache outcomes/progress and all-family positive evidence; broader relational endpoint proofs |
 | B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Broader bounds/dominance proofs, complete ACT/SSB challenges and all-family positive evidence |
 | C: deployment resources | Checked joint-state writeback/lease/access obligations, actual core-cycle phase and switch owner, separate service calendars, waits/wakeups and mailboxes | Validate ownership/handoff protocols and complete cross-core/completion/interrupt policies and evidence |
-| D: handlers and resume | Cancel/drain/separate banks, original waits/delays, selected external-error evidence and bounded histories for all discarded terminal requests, read-only fault views, checked canonical contracts and persisted digests, immutable fault/handler origins, retry/alternate transitions and repair invalidations | Handler authorization, authorized discard/recovery policy and runtime `validate_resume` |
+| D: handlers and resume | Cancel/drain/separate banks, original waits/delays, selected external-error evidence and bounded histories for all discarded terminal requests, read-only fault views, checked canonical contracts and persisted digests, immutable fault/handler origins, retry/alternate transitions, repair invalidations and static handler subset admission before every dispatcher | Recovery/interrupt authorization, authorized discard/recovery policy and runtime `validate_resume` |
 | E: asserted proof facts | All four parsed kinds checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every supported form |
 
 ## Variable-size memory proof boundary
@@ -106,3 +106,20 @@ lease; an asserted byte-disjointness claim about those overlapping reads must
 still reject. Moving the second source to an independently disjoint envelope
 accepts that claim. This is additional Area E evidence, not completion of its
 broader loop/arithmetic proof work.
+
+## Static handler admission
+
+The [handler policy](v1-handler-policy.md) now rejects forbidden commands before
+wait, trap, special-register, return and definite-fault dispatch. Speculation
+checks and loop-state aliases no longer bypass the subset. Positive checked
+evidence covers trap-stack memory, arithmetic, special repair and unprepared
+native control; invalid ordinary operations retain terminal DoubleFault behavior.
+A potential PRIV drop cannot leave a suspended bank inside user execution.
+Read-only policy evidence binds exact inputs and checked original handler paths.
+Concrete recovery and resume authorization remain open.
+
+Common special-register reads now enter ordinary predicated transfer semantics
+from a pre-issue snapshot. Both I-slot positions, simultaneous predicate writes,
+false/unknown guards, current wait budgets and saved physical-window values are
+covered. Removing the old post-issue overwrite also preserves speculative guard
+provenance; a dependent control transfer still requires validation.

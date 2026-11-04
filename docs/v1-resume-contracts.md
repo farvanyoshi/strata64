@@ -10,7 +10,8 @@ runtime state matcher remain required before Area D closes.
 The suspension retains its original handler PC separately from writable TVEC,
 and its original fault/interrupt PC separately from the pending restart PC.
 Host-stopped suspensions have no handler PC. This changes the internal state
-environment to revision 5 and checker revision 4; historical Step 2 evidence
+environment to revision 5. Checker revision 5 also checks static handler
+admission; historical Step 2 evidence
 remains bound to its original source and versions.
 
 Contract format 1 binds execution-content format 1, its digest, model/checker
@@ -54,7 +55,8 @@ expansion and memory budgets. Exhaustion returns no contract evidence. There is
 no public constructor, certificate parser or API that accepts supplied facts as
 authority. Read-only contract/fact bytes support review and metadata authoring.
 
-The production analysis derives these contracts after invariant and annotation
+The production analysis checks [static handler policy](v1-handler-policy.md) and
+derives these contracts after invariant and annotation
 checking. Strict analysis validates persisted claims before returning evidence;
 the non-authoritative state-model API exposes mismatches as unresolved obligations
 while making derived digests available for authoring. Neither API opens the

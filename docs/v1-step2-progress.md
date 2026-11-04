@@ -3,7 +3,7 @@
 **All three Step 2 subsections are complete.** The source-bound checkpoint uses
 state-model revision 2/checker revision 1, with 203 Rust tests and all 33
 regression stages passing. Subsequent Step 3 extensions use state-model revision
-5/checker revision 4. Current acceptance and verifier reports record that later
+5/checker revision 5. Current acceptance and verifier reports record that later
 evidence; the full-verifier and execution-approval gates remain closed.
 
 ## Replacement scope
@@ -51,7 +51,7 @@ Subsequent Step 3 extensions do not rewrite those historical source identities.
 
 Step 2 is not being used as a synonym for the full verifier. Remaining Step 3 work
 includes complete memory/cache/DMA proofs, speculation and bounds policies,
-whole-deployment handoff/interrupt policies, canonical resume contracts and runtime
+whole-deployment handoff/interrupt policies, handler recovery and runtime
 `validate_resume`, independently validated broader proof facts and immutable
 execution approval. Shared installation/replay interfaces and both V1 engines
 remain subsequent work.

@@ -63,3 +63,9 @@ Canonical metadata validation remains separate. The remaining Area D obligations
 include authorized discard/recovery and irreversible effects, complete interrupt
 policy, concrete resume-state matching and a runtime `validate_resume` interface.
 The full-verifier gate and all five Step 3 completion flags remain closed.
+
+Acceptance includes 31 forbidden-dispatch fixtures, eight independent pre-issue
+guard/slot decisions, updated control-budget and saved-window reads, unknown
+guards, and a speculative-guard laundering regression. A false control read
+cannot erase a reachable call quiet-point violation. Static evidence also tests
+exact binding and common budget exhaustion.

@@ -32,6 +32,8 @@ with tarfile.open(archive) as tar:
     for path in source+sorted(p for p in reports.iterdir() if p.is_file()):
         member=tar.extractfile(str(Path('strata64')/path.relative_to(root)))
         assert member is not None and hashlib.sha256(member.read()).digest()==hashlib.sha256(path.read_bytes()).digest(),path
+    for required in ['src/v1/verify/handler.rs','tests/v1_handler_policy.rs','docs/v1-handler-policy.md']:
+        assert 'strata64/'+required in names
     assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)
 print(f'Packaged and verified {len(names)} files: {archive}')
 

@@ -11,6 +11,9 @@ leases and store epochs remain static obligations. Every active instruction is
 checked even when an earlier operation is known to fault. In particular, a bad
 address cannot hide a later early read, duplicate destination or reused tag.
 The audit path performs these checks without publishing architectural effects.
+[Static handler admission](v1-handler-policy.md) also precedes every dispatch and
+known-fault shortcut: forbidden handler commands cannot use cancellation as
+permission to execute. Ordinary dynamic faults still stop as DoubleFault.
 
 Ordinary invalid addresses/alignment and other explicitly permitted issue-time
 failures are dynamic outcomes. They are not turned into a requirement to prove
@@ -68,7 +71,8 @@ independent boundary and integer/DMA oracles remain part of acceptance.
 The helper-zero regression deliberately puts an early read on the zero-result
 path; acceptance must reject that schedule for both helper instructions.
 
-Step 3 still owns full memory/speculation/deployment policies, handler permission,
-repair contracts, external-error resume descriptors and runtime `validate_resume`.
+Step 3 still owns full memory/speculation/deployment policies, handler recovery
+authorization and runtime `validate_resume`. Canonical checked resume descriptors
+and static subset evidence are implemented; concrete repairs remain unauthorized.
 Modeling a fault or a repair is never permission to execute a repaired context.
 The existing scalar engines, compiler defaults and RTL retain their prior scope.

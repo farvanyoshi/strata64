@@ -1,4 +1,4 @@
-# Independent validation of inferred facts — checker revision 4
+# Independent validation of inferred facts — checker revision 5
 
 This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
@@ -14,6 +14,9 @@ the retired allocation must have actual checked history.
 Revision 4 preserves immutable original fault/handler origins, retains the complete
 checked joint graph and checks typed return provenance against decoded predecessor
 and fetch facts. Canonical contract production requires that sealed evidence.
+Revision 5 explicitly audits handler admission before every issue dispatcher,
+including known cancellation and special-control paths. Static policy evidence
+requires the sealed graph and exact input binding.
 These revisions do not confer execution approval or complete the five Step 3 areas.
 
 ## Trust boundary

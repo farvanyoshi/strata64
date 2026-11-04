@@ -34,7 +34,9 @@ increments from unfinished remote ownership, handler/resume and approval work.
 The versioned [execution-content identity](docs/v1-execution-binding.md) avoids
 circular resume-digest binding. [Canonical contracts](docs/v1-resume-contracts.md)
 now derive complete checked joint facts and validate persisted digests. Concrete
-resume authorization remains open.
+resume authorization remains open. The [static handler policy](docs/v1-handler-policy.md)
+checks the allowed subset before fault and special-control dispatch, with
+read-only checked issue-site evidence.
 
 ## What works
 

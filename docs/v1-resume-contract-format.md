@@ -26,7 +26,7 @@ Both headers have exactly these fields:
 | `execution_content_version` | 1 |
 | `execution_content_digest` | The derived execution-content identity |
 | `state_model_revision` | 5 |
-| `checker_revision` | 4 |
+| `checker_revision` | 5 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
 

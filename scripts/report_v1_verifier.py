@@ -53,8 +53,13 @@ history=re.search(r'V1_RECOVERY_HISTORY mutations=(\d+)',model_log)
 assert history and int(history.group(1))==8
 resume_encoding=re.search(r'V1_RESUME_ENCODING mutations=(\d+)',model_log)
 assert resume_encoding and int(resume_encoding.group(1))==56
+control_snapshot=re.search(r'V1_CONTROL_SNAPSHOT guard_slot_cases=(\d+)',model_log)
+assert control_snapshot and int(control_snapshot.group(1))==8
 resume_edges=re.search(r'V1_RESUME_EDGES mutations=(\d+)',model_log)
 assert resume_edges and int(resume_edges.group(1))==5
+handler_log=full_log if from_acceptance else subprocess.run(['cargo','test','--offline','--test','v1_handler_policy','--','--nocapture'],cwd=root,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT).stdout
+handler_admission=re.search(r'V1_HANDLER_ADMISSION forbidden_dispatch_cases=(\d+)',handler_log)
+assert handler_admission and int(handler_admission.group(1))==31
 deployment_log=full_log if from_acceptance else subprocess.run(['cargo','test','--offline','--test','v1_verifier','independent_reduced_deployment_oracle','--','--nocapture'],cwd=root,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT).stdout
 deployment=re.search(r'V1_DEPLOYMENT_ORACLE cases=(\d+) accepted=(\d+) rejected=(\d+)',deployment_log)
 assert deployment and tuple(map(int,deployment.groups()))==(48,44,4)
@@ -89,9 +94,11 @@ report={
  'one_cycle_wait_owner':{'wait_modes':['F','T_W1'],'first_boundary_response_schedules':4,'invented_early_readiness':False},
  'congruence_mask_oracle':{'ranges':576,'masks_per_range':128,'concrete_results':663552},
  'execution_content_identity':{'format_version':1,'excludes_only_claimed_resume_digests_and_elf_layout':True,'exact_image_binding_remains_required':True,'is_resume_contract':False},
+ 'static_handler_policy':{'complete':acceptance['v1_static_handler_policy_complete'],'revision':acceptance['v1_static_handler_policy_revision'],'forbidden_dispatch_cases':31,'checked_graph_evidence':True,'guard_and_cancellation_challenges':True,'positive_trap_stack_arithmetic_native_control_and_repair_evidence':True,'grants_concrete_resume_authority':False},
+ 'control_read_snapshot':{'guard_slot_cases':8,'current_control_and_saved_window_values':True,'inactive_and_unknown_guards_preserved':True,'speculative_guard_dependencies_retained':True},
  'canonical_resume_contracts':{'complete':acceptance['v1_canonical_resume_contracts_complete'],'format_version':1,'complete_joint_state_catalog':True,'derived_only_from_checked_invariants':True,'checked_eret_edges':True,'strict_persisted_digest_validation':True,'validates_unused_claims':True,'encoding_mutations':56,'eret_record_mutations':5,'consistent_identity_and_affine_renaming_tested':True,'cross_context_alternatives_tested':True,'runtime_validation_complete':False,'execution_approval':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
- 'remaining':['handler/interrupt/repair authorization and concrete validate_resume matching','remote-local/mailbox ownership handoff and staging permissions','broader symbolic geometry,bounds and loop proofs','complete remote ownership,interrupt/completion and multi-image deployment policies','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
+ 'remaining':['handler recovery/interrupt authorization and concrete validate_resume matching','remote-local/mailbox ownership handoff and staging permissions','broader symbolic geometry,bounds and loop proofs','complete remote ownership,interrupt/completion and multi-image deployment policies','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
  'regression_stages_passed':len(acceptance['checks']),
  'legacy_compiler_defaults_unchanged':True,'legacy_execution_semantics_unchanged':True,'rtl_unchanged':True,
  'oracle_log_sha256':hashlib.sha256(log.encode()).hexdigest(),

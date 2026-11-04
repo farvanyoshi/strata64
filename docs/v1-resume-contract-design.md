@@ -3,7 +3,8 @@
 This records the remaining Step 3D implementation boundary. The versioned
 [execution-content identity](v1-execution-binding.md), [checked canonical
 contracts](v1-resume-contracts.md) and persisted digest validation are implemented.
-Concrete runtime matching and handler/recovery authorization below remain open.
+The [static handler admission policy](v1-handler-policy.md) is implemented.
+Concrete runtime matching and recovery/interrupt authorization below remain open.
 Current contracts and recovery views do not authorize execution.
 
 ## Noncircular identity binding
@@ -68,8 +69,8 @@ handler cycles, retained original deadlines, latched outcomes and saved delays.
 No repair grants fresh time or replays a command whose external effects may
 already have occurred.
 
-Handler code must first satisfy its privilege/subset/stack/repair authorization
-rules. Retrying the original wait and abandoning it for a quiet alternate remain
+Handler code now passes the static subset/privilege/stack checks; complete
+repair and recovery authorization remains required. Retrying the original wait and abandoning it for a quiet alternate remain
 different cases. Cancellation before an error is latched, deadline recovery,
 partial irreversible effects and terminal DoubleFault require complete policy.
 Retained discard history now records unreported terminal errors too; it does not
@@ -92,8 +93,9 @@ convert into resume or image approval.
    Bind its header to the implemented execution-content format, checker/model
    revisions and solver/tool identity. Validate every persisted handler claim,
    including unused claims.
-3. **Open:** establish handler privilege/subset/trap-stack and repair permissions against
-   complete entry alternatives. Distinguish ordinary retry, saved-delay retry,
+3. **Partially implemented:** static handler subset/privilege/mapping admission
+   and trap-stack ownership checks now operate against the checked graph. Complete
+   repair/recovery and interrupt permissions remain open against entry alternatives. Distinguish ordinary retry, saved-delay retry,
    original wait retry and quiet alternate; retained discard/error evidence must
    prohibit replay or invented rollback. A T deadline is never renewed.
 4. **Open:** add the read-only concrete runtime view and matcher against one entire checked

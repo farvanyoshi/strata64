@@ -139,7 +139,7 @@ reject early reads that would be hidden by assuming the maximum transfer delay.
 
 ## Still required for the full-verifier gate
 
-- Handler/interrupt and repair authorization, plus concrete runtime
+- Handler recovery/interrupt and repair authorization, plus concrete runtime
   `validate_resume` matching. Checked canonical contracts and persisted digest
   validation are implemented; they do not authorize repaired execution.
 - Remote-local grants/mailbox ownership handoff proofs and instruction-staging
@@ -159,3 +159,12 @@ from these completion gates. Neither a modeled retry nor an external ownership
 intention grants permission to resume or transfer ownership.
 The [five-area record](v1-verification-areas.md) keeps these remaining obligations
 separate from the completed [Step 2 checkpoint](../reports/v1-step2-gate.json).
+
+## Static handler admission increment
+
+[Policy revision 1](v1-handler-policy.md), checked by checker revision 5, audits
+the handler subset before every special dispatcher and definite-fault shortcut.
+It validates active trap-bank privilege/mapping and produces exact-input-bound
+site/effect evidence from the sealed joint graph. It does not authorize concrete
+repairs, retired-request replay or runtime resumption. State-model revision 5,
+legacy engines, compiler defaults and the closed full-approval gate are retained.

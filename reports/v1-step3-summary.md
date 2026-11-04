@@ -5,10 +5,10 @@ tested commit, source hashes and full regression log: 203 Rust tests and 33
 stages, including strict Clippy, specification/generated checks and both RTL
 lints. Independent invariant checking is recorded in its own earlier checkpoint.
 
-Current code uses state-model revision 5/checker revision 4. The
+Current code uses state-model revision 5/checker revision 5. The
 [current verifier evidence](v1-verifier-progress.json) binds the later source
 bytes and acceptance output. It still records no execution approval.
-Final acceptance passes 244 Rust tests (161 V1, 83 legacy) and all 33 stages,
+Final acceptance passes 258 Rust tests (175 V1, 83 legacy) and all 33 stages,
 including strict linting, generated/specification checks and both RTL lints.
 
 The final checker audit removes key construction from raw memory accounting and
@@ -22,7 +22,7 @@ uses bounded per-component allowances and does not normalize untrusted names.
 | A: memory/DMA/cache | Bounded nonwrapping interval products, signed-stride/list envelopes, all decoded scalar parameters captured, separate actual extents and maximum leases, zero-factor/no-op handling, size-dependent publication | Remote grants, fuller cache-progress/outcome analysis, broader endpoint proofs and all-family evidence |
 | B: speculation/bounds | Annotated `ld.a` and `ld.sa` checked consistently; `chk.s` cannot validate aliasing; local/commit/DMA publication invalidates ACT across banks | Broader bounds/recovery/ACT/SSB proofs and comprehensive positive/system evidence |
 | C: deployment resources | Actual joint-state calendars, simultaneous leases and accesses replace sums of thread maxima; report peaks retain actual phase | Ownership protocols, complete interrupt/completion policies and combined multi-image deployment |
-| D: handler/resume | Checked cancellation/drain/banks/deadlines, selected error evidence and all terminal-discard histories, read-only fault views and canonical checked joint-state contracts/digests | Handler authorization, authorized recovery policy and runtime `validate_resume` |
+| D: handler/resume | Checked cancellation/drain/banks/deadlines, selected error evidence and all terminal-discard histories, read-only fault views, canonical checked joint-state contracts/digests and static handler admission/evidence | Recovery/interrupt authorization, authorized recovery policy and runtime `validate_resume` |
 | E: proof assertions | Unnecessary variable-DMA disjointness claims are checked and cannot bypass the proof relation | Broader arithmetic/loop/bounds techniques and final all-kind adversarial gate |
 
 The new reduced oracles cover 144 geometry cases/745 concrete exact products,
@@ -66,3 +66,16 @@ mutations, five forged return records, consistent nominal/affine renaming,
 regeneration without a digest fixed point, two-context contracts, TVEC changes,
 quiet alternates and explicit budget/storage exhaustion. All five Step 3 area
 gates remain open.
+
+Static handler policy revision 1 now applies before every dispatcher and known
+fault shortcut, with exhaustive opcode classification, protected trap privilege
+and mapping, and checked original-handler/context/site evidence. Thirty-one
+forbidden-dispatch fixtures reject, including loop aliases and speculation checks.
+Positive fixtures cover trap-stack memory, arithmetic, saved-window access and
+unprepared native calls/returns. Dynamic handler faults still stop as DoubleFault.
+
+Common-control reads now participate in ordinary predicated bundle transfer
+from the pre-issue snapshot, rather than a last-instruction overwrite. Eight
+guard/slot decisions, unknown guards, simultaneous predicate writes, changed
+budgets and saved-window reads pass. Inactive destinations and speculative guard
+dependencies remain intact; reachable timing violations cannot be erased.
