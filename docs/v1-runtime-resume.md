@@ -52,8 +52,14 @@ Successful validation returns immutable match information tied to the capture,
 image epoch, handler contract, context and restart PC. It is not image approval
 or a transferable permission to resume a different later snapshot. A future
 engine must validate and consume the same atomic capture at its return boundary.
-Host-stopped and unsupported mappings remain explicit rejections until their
-dedicated checked contracts are implemented; they do not get an implicit fallback.
+Host-stopped retry uses a dedicated checked return transition, not an ordinary
+entry or fabricated handler. The production relation explores a zero-time host
+return followed by the existing one-cycle resume fetch, alongside the stopped
+outcome and other contexts' execution. Earlier fixed effects must have drained.
+Only the original retryable PC/wait/delay is eligible; arbitrary host alternate
+PCs remain unsupported. A return retains the original resources, wait budget and
+all trap control state. Derived host contracts are bound to exact inspected inputs
+and canonical fact hashes; no persisted input can add a host entry.
 
 ## Required evidence
 
