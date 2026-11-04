@@ -10,7 +10,7 @@ complete merely because its state is represented or its negative tests reject.
 | A: memory, DMA and cache | Local access envelopes, bounded interval DMA/list/2D geometry, complete captured scalar parameters, separate extent/publication facts, ownership exclusions, consuming waits versus fences, cache reservations/pinning/dirty summaries, fixed commit services | Remote-local grants, complete possible cache outcomes/progress and all-family positive evidence; broader relational endpoint proofs |
 | B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Broader bounds/dominance proofs, complete ACT/SSB challenges and all-family positive evidence |
 | C: deployment resources | Checked joint-state writeback/lease/access obligations, actual core-cycle phase and switch owner, separate service calendars, waits/wakeups and mailboxes | Validate ownership/handoff protocols and complete cross-core/completion/interrupt policies and evidence |
-| D: handlers and resume | Cancel/drain/separate banks, original waits/delays, selected external-error evidence and bounded histories for all discarded terminal requests, read-only fault views, versioned noncircular execution identity, retry/alternate transitions and repair invalidations | Handler authorization, complete canonical resume contracts/digests, authorized discard/recovery policy and runtime `validate_resume` |
+| D: handlers and resume | Cancel/drain/separate banks, original waits/delays, selected external-error evidence and bounded histories for all discarded terminal requests, read-only fault views, checked canonical contracts and persisted digests, immutable fault/handler origins, retry/alternate transitions and repair invalidations | Handler authorization, authorized discard/recovery policy and runtime `validate_resume` |
 | E: asserted proof facts | All four parsed kinds checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every supported form |
 
 ## Variable-size memory proof boundary
@@ -86,8 +86,8 @@ The implemented [execution-content identity](v1-execution-binding.md) resolves
 the circular binding between a claimed handler digest and its exact image hash.
 It binds materialized content/deployment/control without the digest claim. Exact
 image binding remains mandatory. The [remaining design](v1-resume-contract-design.md)
-still requires complete canonical checked-state alternatives, handler authorization
-and concrete runtime resume matching before Area D can close.
+now records canonical checked-state derivation as complete. Handler authorization
+and concrete runtime resume matching remain required before Area D can close.
 
 ## Speculation and assertion refinements
 

@@ -34,9 +34,9 @@ code, data, BSS contents/length, addresses, flags, entry declarations, control s
 handler PCs, overlay sources/entries, deployment, proofs or environment change it.
 
 The API returns a read-only identity with a format version and digest. There is
-no parser accepting a purported identity as authority. Future persisted contracts
-must explicitly name this version and reject unknown/stale versions; their full
-checked-state payload and final exact-image approval remain separate work.
+no parser accepting a purported identity as authority. The [format-1 resume producer](v1-resume-contracts.md) binds this version and
+a complete checked-state payload; fresh derivation rejects stale digest claims.
+Final exact-image approval and concrete resume authorization remain open.
 
 Tests vary resume claims, handler entries, materialized bytes, code, addresses,
 read-only flags, file/zero-fill boundaries, deployment, annotations, overlay

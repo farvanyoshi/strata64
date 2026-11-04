@@ -1,4 +1,4 @@
-# Unified verifier state model — revision 4
+# Unified verifier state model — revision 5
 
 This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
@@ -19,6 +19,12 @@ than using analysis labels as hardware generations. See
 Revision 4 also retains bounded histories for every handler-discarded terminal
 request, including unreported errors. Their progress/status/effects remain
 checked facts after the tag/leases are released; they cannot replay a request.
+
+Revision 5 retains immutable original fault/interrupt and handler-entry PCs,
+separate from writable EPC/TVEC and the pending restart PC. The checker compares
+these origins on every incoming edge and retains the complete checked graph for
+[canonical resume contracts](v1-resume-contracts.md). The historical Step 2 gate
+remains unchanged; revision 5 is a later Step 3 extension.
 
 ## Exact inputs and state
 
@@ -137,8 +143,8 @@ identity, and always remain unresolved ownership-authorization obligations.
 Messages do not implicitly transfer ownership. The strict adapter rejects
 unresolved policies; proposals are not assertions that bypass proof checks.
 
-Handler authorization, repair permission, canonical persisted resume contracts,
-runtime `validate_resume`, remote-local handoff proofs, executable installation,
+Handler authorization, repair permission, concrete runtime `validate_resume`,
+remote-local handoff proofs, executable installation,
 full combined deployment approval and the five Step 3 proof areas remain separate.
 The full verifier gate stays closed. Legacy scalar verification, binaries,
 compiler defaults, RTL and both scalar simulators retain their existing behavior.

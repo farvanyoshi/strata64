@@ -20,7 +20,7 @@ and anchored congruences, safely restricted signed interpretations, affine
 same-origin offsets, poison and speculative dependencies, actual predicate
 exclusion, finite preparation provenance/age, LC/EC/RRB, pending writebacks,
 requests and leases, cache summaries, ACT order and store/commit state.
-The production invariant map now holds one [revision 4 unified deployment
+The production invariant map now holds one [revision 5 unified deployment
 state](v1-state-model.md), including separate handler/suspended banks, immutable
 original waits, explicit remaining delays, nominal allocation lifecycle/progress,
 scheduler state and ownership intentions. Every entry is derived through the same
@@ -107,6 +107,16 @@ cover both ready and blocking alternatives, including zero-size publication.
 The [execution-content identity](v1-execution-binding.md) is available for future
 noncircular contract binding; it is not a resume contract or execution approval.
 
+## Canonical resume contracts
+
+The [format-1 producer](v1-resume-contracts.md) retains complete checked joint
+facts and independently checked return edges. It binds immutable original fault/
+handler origins, preserves alias relationships without inference normalization,
+and validates every persisted digest, including unused handlers. Metadata
+authoring uses `resume-contracts-v1`; strict `verify-v1` rejects stale claims.
+A matching claim does not discharge concrete runtime/authorization obligations.
+The [format reference](v1-resume-contract-format.md) specifies every field.
+
 ## CLI and independent challenges
 
 `verify-v1 image.elf --proof-solver builtin --max-expansions 1000000` runs the
@@ -129,9 +139,9 @@ reject early reads that would be hidden by assuming the maximum transfer delay.
 
 ## Still required for the full-verifier gate
 
-- Handler/interrupt authorization and repaired-state contracts, canonical resume
-  digests, and runtime `validate_resume`. Their state/lifecycle prerequisites are
-  represented and exercised through the unified driver.
+- Handler/interrupt and repair authorization, plus concrete runtime
+  `validate_resume` matching. Checked canonical contracts and persisted digest
+  validation are implemented; they do not authorize repaired execution.
 - Remote-local grants/mailbox ownership handoff proofs and instruction-staging
   ownership; unsupported cases currently reject explicitly.
 - Broader relational DMA/address/loop proofs, complete cache outcomes/progress,

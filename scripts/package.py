@@ -27,6 +27,8 @@ with tarfile.open(archive) as tar:
         assert 'strata64/'+required in names
     for required in ['src/v1/verify/binding.rs','tests/v1_binding.rs','docs/v1-execution-binding.md']:
         assert 'strata64/'+required in names
+    for required in ['src/v1/verify/contracts/mod.rs','src/v1/verify/contracts/encode.rs','src/v1/verify/contracts/tests.rs','tests/v1_resume_contracts.rs','docs/v1-resume-contracts.md','docs/v1-resume-contract-format.md']:
+        assert 'strata64/'+required in names
     for path in source+sorted(p for p in reports.iterdir() if p.is_file()):
         member=tar.extractfile(str(Path('strata64')/path.relative_to(root)))
         assert member is not None and hashlib.sha256(member.read()).digest()==hashlib.sha256(path.read_bytes()).digest(),path

@@ -32,7 +32,9 @@ deployment checks and stronger speculation/assertion evidence. The
 [retained recovery evidence](docs/v1-recovery-evidence.md) distinguish these
 increments from unfinished remote ownership, handler/resume and approval work.
 The versioned [execution-content identity](docs/v1-execution-binding.md) avoids
-circular resume-digest binding; canonical resume authorization remains open.
+circular resume-digest binding. [Canonical contracts](docs/v1-resume-contracts.md)
+now derive complete checked joint facts and validate persisted digests. Concrete
+resume authorization remains open.
 
 ## What works
 
