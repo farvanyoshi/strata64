@@ -102,3 +102,15 @@ Its global source is a bounded DRAM/shared-scratchpad byte range. Entry targets
 are only claims within the destination interval: actual bytes and bundle starts
 are verified at installation. Overlay declarations grant no executable or return
 permissions, and an inspected image never constitutes execution approval.
+
+## E-007 — atomic mailbox errors and staging offsets
+
+`ifetch` captures an instruction-store byte offset in rd, a global source byte
+address in ra and a byte count in rb. This removes an operand-unit ambiguity;
+control-flow PCs remain syllable offsets. Successful staging is never executable.
+
+Mailbox enqueue is an atomic fabric operation. Its terminal error may preserve
+a complete eight-byte enqueue, as specified in memory.md B1. Delivery cannot be
+rolled back when the sender later consumes an error. Zero progress establishes
+no enqueue; an eight-byte confirmed prefix establishes enqueue, not reception.
+This makes the general irreversible-external-progress rule explicit for sends.

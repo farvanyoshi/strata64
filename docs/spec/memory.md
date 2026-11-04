@@ -301,6 +301,12 @@ per-sender FIFO. A receive is a wait that pops the oldest delivered payload and
 returns it unpoisoned at the defined F/T boundary (acquire). Interrupt/retry never
 pops twice. Empty T receive at deadline raises Deadline and leaves the FIFO alone.
 A send ACK means enqueued, not consumed; wait on its tag returns zero.
+Enqueue and its terminal tag status are recorded by one fabric event. Enqueue
+is atomic: external-error progress is either zero bytes (no enqueue) or eight
+bytes (the payload was enqueued despite the reported error). An enqueued message
+survives that error and may already have been consumed when the sender waits.
+An error never retracts delivery; software must not blindly replay a send whose
+confirmed prefix is eight bytes.
 
 For ownership transfer: producer completes dma.put/get-to-remote as appropriate,
 waits its tag, sends the object identity, consumer receives, invalidates any
