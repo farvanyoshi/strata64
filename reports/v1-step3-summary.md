@@ -1,81 +1,78 @@
-# Verifier foundation and Step 3 increment
+# Step 3 verifier progress
 
-Step 2 is complete. Its [historical checkpoint](v1-step2-gate.json) binds the
-tested commit, source hashes and full regression log: 203 Rust tests and 33
-stages, including strict Clippy, specification/generated checks and both RTL
-lints. Independent invariant checking is recorded in its own earlier checkpoint.
+Step 2 remains complete at its historical source-bound checkpoint. The current
+increment uses state-model revision 7, checker revision 8 and resume-contract
+format 3. Full executable approval remains unavailable.
 
-Current code uses state-model revision 5/checker revision 5. The
-[current verifier evidence](v1-verifier-progress.json) binds the later source
-bytes and acceptance output. It still records no execution approval.
-Final acceptance passes 258 Rust tests (175 V1, 83 legacy) and all 33 stages,
-including strict linting, generated/specification checks and both RTL lints.
+The current acceptance report records **280 Rust tests (197 V1, 83 legacy)** and
+all **33 acceptance stages**, including strict Clippy, specification/generated
+checks, compiler/runtime/RTL comparisons and both RTL lints. The verifier report
+binds the exact source bytes and independent-oracle output. Historical Step 2
+reports remain unchanged.
 
-The final checker audit removes key construction from raw memory accounting and
-validates the entire certificate payload before inspecting proposed keys. An
-adversarial certificate containing both an early mismatching key and a later
-malformed state must diagnose the malformed payload first. Storage accounting
-uses bounded per-component allowances and does not normalize untrusted names.
-
-| Step 3 area | Delivered increment | Remaining gate |
+| Area | Current result | Remaining |
 |---|---|---|
-| A: memory/DMA/cache | Bounded nonwrapping interval products, signed-stride/list envelopes, all decoded scalar parameters captured, separate actual extents and maximum leases, zero-factor/no-op handling, size-dependent publication | Remote grants, fuller cache-progress/outcome analysis, broader endpoint proofs and all-family evidence |
-| B: speculation/bounds | Annotated `ld.a` and `ld.sa` checked consistently; `chk.s` cannot validate aliasing; local/commit/DMA publication invalidates ACT across banks | Broader bounds/recovery/ACT/SSB proofs and comprehensive positive/system evidence |
-| C: deployment resources | Actual joint-state calendars, simultaneous leases and accesses replace sums of thread maxima; report peaks retain actual phase | Ownership protocols, complete interrupt/completion policies and combined multi-image deployment |
-| D: handler/resume | Checked cancellation/drain/banks/deadlines, selected error evidence and all terminal-discard histories, read-only fault views, canonical checked joint-state contracts/digests and static handler admission/evidence | Recovery/interrupt authorization, authorized recovery policy and runtime `validate_resume` |
-| E: proof assertions | Unnecessary variable-DMA disjointness claims are checked and cannot bypass the proof relation | Broader arithmetic/loop/bounds techniques and final all-kind adversarial gate |
+| A: memory/DMA/cache | Bounded DMA geometry, leases and tag lifetimes; multiway occupied-way bounds; known hit/miss effects and conservative unknown outcomes | Remote receiver grants, fuller dirty-victim/progress outcomes, broader address relations and instruction-family evidence |
+| B: speculation/bounds | Physical dependencies, supported unsigned bounds, recovery, ACT invalidation and epochs | Broader joins/loops, ACT/SSB forwarding/commit proofs and comprehensive challenges |
+| C: deployment resources | Checked joint calendars, real phases/owners, waits/wakeups, leases and mailbox state | Independently checked handoff protocols, remote/cache synchronization, staging permissions and broader cross-core interrupt/completion evidence |
+| D: handler/resume | **Verification-layer gate complete**: checked recovery/discard policy, concrete whole-deployment matching, host retry transitions and original wait/delay preservation | Engine capture adapters/enforcement and installer transitions remain subsequent execution work |
+| E: asserted proofs | Four semantic annotation kinds checked after independent invariant validation | Broader arithmetic/alias/loop/speculation forms and complete adversarial evidence |
 
-The new reduced oracles cover 144 geometry cases/745 concrete exact products,
-252 variable-duration cases, and 48 joint schedules (44 accepted, four actual
-collisions rejected). They complement the existing 295,936 inclusion comparisons,
-48 boundary scenarios/108 observations, seeded integer/DMA schedules and encoded
-mutations. None is a complete V1 execution engine.
+## Recovery delivery
 
-A variable transfer cannot borrow the maximum-size transfer's longer latency to
-hide an early read. The regression puts a multiply before a variable-size wait
-and requires rejection of the shorter path. A boundary case that may succeed
-with fewer bytes rejects as an unsupported proof, rather than disappearing as
-an assumed dynamic fault. Overlapping read leases can be safe while an asserted
-byte-disjointness claim about them remains false and must reject.
+`ResumeStateView` borrows one immutable, trusted concrete deployment capture. A
+host may propose scalar, complete-vector, predicate, branch, LC/EC/RRB and poison
+repairs only for the selected suspended bank. The matcher checks one complete
+joint alternative, including the handler and other contexts, retained resources,
+calendars and ownership. There is no per-context alternative mixing.
 
-Compiler defaults, legacy scalar engines and RTL remain unchanged. Full-verifier
-approval, shared installation/replay interfaces and both V1 engines remain
-separate open work. The solver roadmap is present; external selection still
-fails explicitly and no external adapter or placeholder feature is claimed.
+Request and wait wire generations map consistently to nominal proof identities.
+Original wait budgets/deadlines, saved explicit delays, selected failures and
+all terminal discard histories survive repairs. Terminal external errors cannot
+be converted into automatic retry, discarded allocations cannot be consumed, and
+irreversible effects cannot be erased. Compatible repairs produce immutable
+match information bound to the capture, proposed state, epoch, context and PC;
+they do not produce `VerifiedImage` or execute a return.
 
-The recovery increment also fixes merged request-prefix completion coverage,
-checks 49 abstract status-mask pairs against concrete ordered states, and verifies
-that a successful fence cannot hide unconsumed tags. Hardware generation bits
-remain unknown; nominal proof labels are never exposed as wire generations.
+Static permissions derive from the sealed checked graph. Every handler return
+and host retry retains typed source evidence and a required concrete resume
+check. Host service itself contributes no modeled time; returning adds one
+explicit fetch cycle. That fetch supplies an interrupted wait's minimum retry
+cycle, so latched success/error is handled at fetch completion without a second
+minimum or renewed deadline. Saved nop/branch delay resumes afterward.
 
-Additional reduced evidence covers seven owner-decision status masks, four
-first-boundary completion scenarios across F/T-W1, 663,552 concrete mask results
-and eight forged discard histories. Positive recovery
-includes unreported earlier errors as well as the selected failing request.
-Three execution-binding tests vary content, permissions, addresses, metadata and
-ELF zero-fill boundaries; changing a claimed resume digest changes exact-image
-binding while leaving execution-content identity stable. These are tested
-foundations for Area D. Format-1 canonical contracts and persisted digest
-validation are now implemented; runtime authorization remains open.
+Positive evidence includes all four recovery kinds, a literal concrete snapshot
+constructed independently of inference, compatible range and full-vector repairs,
+partial external-error recovery, two-context contracts and host retry. Adversarial
+evidence includes 12 recovery-policy mutations, 13 host-edge mutations, nine
+repaired-bank mutations, stale generations, deadlines/delays, preparations,
+complete-joint mismatches, bindings/epochs and budget/memory exhaustion. Four
+independent resumed-wait cases challenge publication at fetch completion.
 
-The current contract increment retains immutable fault/dispatch origins, complete
-checked joint states and typed return edges. It independently validates return
-provenance, emits canonical fact catalogs and checks every persisted handler
-digest, including unused declarations. Evidence includes 56 state-encoding
-mutations, five forged return records, consistent nominal/affine renaming,
-regeneration without a digest fixed point, two-context contracts, TVEC changes,
-quiet alternates and explicit budget/storage exhaustion. All five Step 3 area
-gates remain open.
+## Cache and fault delivery
 
-Static handler policy revision 1 now applies before every dispatcher and known
-fault shortcut, with exhaustive opcode classification, protected trap privilege
-and mapping, and checked original-handler/context/site evidence. Thirty-one
-forbidden-dispatch fixtures reject, including loop aliases and speculation checks.
-Positive fixtures cover trap-stack memory, arithmetic, saved-window access and
-unprepared native calls/returns. Dynamic handler faults still stop as DoubleFault.
+A cache set's occupied-way upper bound is separate from its guaranteed resident
+identities. Invalid-way fills retain known residents; uncertain full-set victim
+choices forget unpinned guarantees. Known-present invalidation reduces occupancy;
+unknown invalidation cannot invent free ways. Pinning retains the normative
+one-pin-per-set limit. Canonical facts and independent inclusion retain the
+bounds; concrete captures require exact physical counts.
 
-Common-control reads now participate in ordinary predicated bundle transfer
-from the pre-issue snapshot, rather than a last-instruction overwrite. Eight
-guard/slot decisions, unknown guards, simultaneous predicate writes, changed
-budgets and saved-window reads pass. Inactive destinations and speculative guard
-dependencies remain intact; reachable timing violations cannot be erased.
+Proven cache misses preserve destination value, poison and ACT identity, and
+stores that miss do not dirty absent lines. Known hits and unknown outcomes keep
+their defined predicate and readiness effects. An independent physical-way oracle
+checks 32 traces over one through four ways and both LRU and round-robin ordering.
+Three forged-bound certificates, canonical-field mutations, concrete-cache
+mutations and four hit/miss programs add positive and adversarial evidence.
+Area A is still open for the remaining complete cache/resource obligations.
+
+An independent 371-case address oracle challenges removal of impossible Data
+fault paths. Proven bounds/alignment do not remove mandatory issue checks,
+ownership/lease checks, poison faults or permitted invalid-address outcomes.
+Effect-free undeployed-core issue substeps are folded without losing stopped
+host boundaries or modeled cycles. Existing partition and expansion limits stay.
+
+Compiler defaults, legacy scalar engines and RTL remain unchanged. A, B, C and E
+and Step 4's immutable approval API remain open; the full-verifier gate is closed.
+The external-solver roadmap remains future work, and external requests still
+fail explicitly without fallback.
