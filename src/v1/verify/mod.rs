@@ -13,6 +13,7 @@ mod kernel;
 mod partition;
 pub mod recovery;
 mod request;
+pub mod resume;
 mod state;
 mod time;
 pub mod wait;

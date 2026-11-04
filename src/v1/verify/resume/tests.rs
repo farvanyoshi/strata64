@@ -1,0 +1,1143 @@
+use super::super::tests::fixture;
+use super::super::{
+    analysis::{Certificate, infer},
+    checker::check,
+    contracts,
+    model::*,
+    request::{Names, RequestId},
+    state::*,
+};
+use super::capture::{ResumeAnchor, WireIdentity};
+use super::*;
+use crate::v1::{image::InspectedImage, profile::MachineProfile};
+use std::collections::BTreeMap;
+const ID: ContextId = ContextId { core: 0, thread: 0 };
+const SOURCE: &str =
+    "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{trap 0,0,0}\n{halt 0,0,0}\nhandler:\n{eret 0,0,0}";
+fn graph(image: &InspectedImage) -> Certificate {
+    let p = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(image, &p).unwrap();
+    infer(
+        &inputs,
+        &mut Budget::new(&Default::default()).unwrap(),
+        &mut Names::default(),
+    )
+    .unwrap()
+}
+fn checked_contracts(image: &InspectedImage, cert: &Certificate) -> DerivedResumeContracts {
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(image, &p).unwrap();
+    let mut budget = Budget::new(&Default::default()).unwrap();
+    let checked = check(cert, &input, &mut budget, &mut Names::default()).unwrap();
+    contracts::derive(&checked, &input, &mut budget).unwrap()
+}
+fn image(source: &str) -> InspectedImage {
+    image_mode(source, 0)
+}
+fn image_mode(source: &str, mode: u64) -> InspectedImage {
+    let p = MachineProfile::reference();
+    let original =
+        fixture::state_model_image(source, mode, true, if mode & 4 != 0 { 8 } else { 5 });
+    let cert = graph(&original);
+    let metadata = checked_contracts(&original, &cert).metadata();
+    let mut words = crate::v1::assembly::assemble(source, Default::default()).unwrap();
+    let hp = crate::v1::assembly::assemble(
+        source.split("handler:\n").next().unwrap(),
+        Default::default(),
+    )
+    .unwrap()
+    .len();
+    let i = crate::v1::Instruction::new(
+        crate::v1::Opcode::Movi,
+        0,
+        1,
+        0,
+        (hp & 63) as u8,
+        vec![
+            ((hp >> 6) & 0xfffffff) as u32,
+            ((hp >> 34) & 0xfffffff) as u32,
+        ],
+    )
+    .unwrap();
+    words[..3].copy_from_slice(&i.encode(true).unwrap());
+    let file = fixture::build(
+        &words,
+        None,
+        b"[]",
+        Some(original.deployment().bytes()),
+        |m| {
+            m.insert("handlers".into(), metadata);
+            let control = original.structure().control();
+            for (name, set) in [
+                ("calls", &control.calls),
+                ("returns", &control.returns),
+                ("preparations", &control.preparations),
+                ("indirect_targets", &control.indirect),
+            ] {
+                m.insert(
+                    name.into(),
+                    fixture::a(set.iter().map(|pc| fixture::n(*pc as u64)).collect()),
+                );
+            }
+            let bitmap: Vec<_> = control
+                .return_bitmap(p.code_bytes() as usize / 4)
+                .unwrap()
+                .iter()
+                .flat_map(|word| word.to_le_bytes())
+                .collect();
+            m.insert(
+                "return_bitmap_digest".into(),
+                fixture::s(&crate::v1::metadata::hex(&crate::v1::metadata::sha256(
+                    &bitmap,
+                ))),
+            );
+            if let crate::v1::metadata::Json::Array(r) = m.get_mut("regions").unwrap()
+                && let crate::v1::metadata::Json::Object(r) = &mut r[0]
+            {
+                r.insert("privilege".into(), fixture::n(1));
+            }
+        },
+    );
+    InspectedImage::parse(&file, &p).unwrap()
+}
+fn wire(s: &AnalysisState) -> BTreeMap<RequestId, WireIdentity> {
+    let mut out = BTreeMap::new();
+    for (id, c) in &s.contexts {
+        for bank in std::iter::once(&c.bank).chain(c.suspended.iter().map(|u| &u.bank)) {
+            for (dma, tag, q) in bank
+                .resources
+                .tags
+                .iter()
+                .enumerate()
+                .map(|(tag, q)| (false, tag, q))
+                .chain(
+                    bank.resources
+                        .dma
+                        .iter()
+                        .enumerate()
+                        .map(|(tag, q)| (true, tag, q)),
+                )
+            {
+                if let Some(q) = q {
+                    let key = q.identity.unwrap();
+                    out.insert(
+                        key,
+                        WireIdentity::Request {
+                            owner: *id,
+                            dma,
+                            tag: tag as u8,
+                            generation: key.0 + 1000,
+                        },
+                    );
+                }
+            }
+        }
+        if let Some(u) = &c.suspended {
+            if let Some(q) = &u.failure {
+                out.insert(
+                    q.identity,
+                    WireIdentity::Request {
+                        owner: *id,
+                        dma: q.dma,
+                        tag: q.tag,
+                        generation: q.identity.0 + 1000,
+                    },
+                );
+            }
+            for q in &u.discarded {
+                out.insert(
+                    q.identity,
+                    WireIdentity::Request {
+                        owner: *id,
+                        dma: q.dma,
+                        tag: q.tag,
+                        generation: q.identity.0 + 1000,
+                    },
+                );
+            }
+        }
+        for w in c
+            .wait
+            .iter()
+            .chain(c.suspended.iter().filter_map(|u| u.wait.as_ref()))
+        {
+            out.insert(
+                w.identity,
+                WireIdentity::Wait {
+                    owner: *id,
+                    sequence: w.identity.0 + 5000,
+                },
+            );
+        }
+    }
+    out
+}
+fn registers(b: &BankFacts) -> ResumeRegisters {
+    ResumeRegisters {
+        scalar: std::array::from_fn(|n| b.registers.scalar[n].range.singleton().unwrap()),
+        vector: [[0; 4]; 32],
+        predicate: std::array::from_fn(|n| b.registers.predicates[n].truth == 2),
+        branch: std::array::from_fn(|n| b.registers.branch[n].range.singleton().unwrap()),
+        lc: b.registers.lc.range.singleton().unwrap(),
+        ec: b.registers.ec.range.singleton().unwrap(),
+        rrb: b.registers.rrb,
+        scalar_poison: std::array::from_fn(|n| b.registers.scalar[n].poison),
+        vector_poison: std::array::from_fn(|n| b.registers.vector[n].poison),
+    }
+}
+fn banks(s: &AnalysisState) -> BTreeMap<ResumeBankId, ResumeRegisters> {
+    s.contexts
+        .iter()
+        .flat_map(|(id, c)| {
+            std::iter::once((
+                ResumeBankId {
+                    context: *id,
+                    suspended: false,
+                },
+                registers(&c.bank),
+            ))
+            .chain(c.suspended.iter().map(|u| {
+                (
+                    ResumeBankId {
+                        context: *id,
+                        suspended: true,
+                    },
+                    registers(&u.bank),
+                )
+            }))
+        })
+        .collect()
+}
+fn first_source(contracts: &DerivedResumeContracts) -> AnalysisState {
+    contracts.runtime[0].source.clone()
+}
+fn capture(inputs: &AnalysisInputs<'_>, s: AnalysisState) -> ResumeCapture {
+    let banks = banks(&s);
+    let wire = wire(&s);
+    let anchor = ResumeAnchor::from_backend(
+        inputs,
+        s.clone(),
+        &banks,
+        wire.clone(),
+        0,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    ResumeCapture::from_backend(inputs, s, banks, wire, &anchor, 0, 7, &Default::default()).unwrap()
+}
+#[test]
+fn complete_checked_return_matches_concrete_bits_and_rejects_wrong_repairs() {
+    let image = image(SOURCE);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let capture = capture(&input, first_source(&contracts));
+    let view = ResumeStateView::new(&capture, ID, None).unwrap();
+    let result = validate_resume(&input, &contracts, &view, &Default::default()).unwrap();
+    assert_eq!(result.kind(), ResumeKind::InstructionRetry);
+    assert_eq!(result.pc(), 4);
+    assert_eq!(result.image_epoch(), 7);
+    assert_eq!(result.capture_digest(), capture.digest());
+    let mut repair = view
+        .bank(ResumeBankId {
+            context: ID,
+            suspended: true,
+        })
+        .unwrap()
+        .clone();
+    repair.scalar[8] = 123;
+    let bad = ResumeStateView::new(&capture, ID, Some(&repair)).unwrap();
+    assert_eq!(
+        validate_resume(&input, &contracts, &bad, &Default::default())
+            .unwrap_err()
+            .obligation,
+        "resume contract"
+    );
+    repair.scalar[8] = 0;
+    repair.scalar[0] = 1;
+    assert_eq!(
+        validate_resume(
+            &input,
+            &contracts,
+            &ResumeStateView::new(&capture, ID, Some(&repair)).unwrap(),
+            &Default::default()
+        )
+        .unwrap_err()
+        .obligation,
+        "resume registers"
+    );
+}
+#[test]
+fn wrong_epoch_phase_origin_and_saved_delay_do_not_survive_capture() {
+    let image = image(SOURCE);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let s = first_source(&contracts);
+    let b = banks(&s);
+    let wire = BTreeMap::new();
+    let anchor = ResumeAnchor::from_backend(
+        &input,
+        s.clone(),
+        &b,
+        wire.clone(),
+        0,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    for kind in 0..4 {
+        let mut changed = s.clone();
+        let epoch = if kind == 0 { 8 } else { 7 };
+        if kind == 1 {
+            changed.phase = (changed.phase + 1) % 4;
+        }
+        if kind == 2 {
+            changed
+                .contexts
+                .get_mut(&ID)
+                .unwrap()
+                .suspended
+                .as_mut()
+                .unwrap()
+                .origin_pc = 5;
+        }
+        if kind == 3 {
+            changed
+                .contexts
+                .get_mut(&ID)
+                .unwrap()
+                .suspended
+                .as_mut()
+                .unwrap()
+                .execution = Execution::Delay(super::super::time::Countdown::exact(2));
+        }
+        assert!(
+            ResumeCapture::from_backend(
+                &input,
+                changed,
+                b.clone(),
+                wire.clone(),
+                &anchor,
+                0,
+                epoch,
+                &Default::default()
+            )
+            .is_err(),
+            "mutation {kind}"
+        );
+    }
+}
+#[test]
+fn matching_budgets_bindings_and_full_vector_bits_are_checked() {
+    let image = image(SOURCE);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let c = capture(&input, first_source(&contracts));
+    for options in [
+        VerificationOptions {
+            max_expansions: 1,
+            ..Default::default()
+        },
+        VerificationOptions {
+            max_retained_bytes: 1,
+            ..Default::default()
+        },
+        VerificationOptions {
+            max_transition_bytes: 1,
+            ..Default::default()
+        },
+    ] {
+        assert!(
+            validate_resume(
+                &input,
+                &contracts,
+                &ResumeStateView::new(&c, ID, None).unwrap(),
+                &options
+            )
+            .is_err()
+        );
+    }
+    let mut r = c
+        .bank(ResumeBankId {
+            context: ID,
+            suspended: true,
+        })
+        .unwrap()
+        .clone();
+    r.vector[1][3] = 1;
+    assert!(
+        validate_resume(
+            &input,
+            &contracts,
+            &ResumeStateView::new(&c, ID, Some(&r)).unwrap(),
+            &Default::default()
+        )
+        .is_err()
+    );
+    let other =
+        fixture::state_model_image(&SOURCE.replace("{eret 0,0,0}", "{halt 0,0,0}"), 0, true, 5);
+    assert!(
+        validate_resume(
+            &AnalysisInputs::new(&other, &p).unwrap(),
+            &contracts,
+            &ResumeStateView::new(&c, ID, None).unwrap(),
+            &Default::default()
+        )
+        .is_err()
+    );
+}
+#[test]
+fn capture_rejects_abstract_values_and_forged_hardware_identity_maps() {
+    let image = image(SOURCE);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let s = first_source(&contracts);
+    let b = banks(&s);
+    let anchor = ResumeAnchor::from_backend(
+        &input,
+        s.clone(),
+        &b,
+        BTreeMap::new(),
+        0,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    let mut bad = s.clone();
+    bad.contexts.get_mut(&ID).unwrap().bank.registers.scalar[8].range =
+        super::super::domain::WordRange::TOP;
+    assert!(
+        ResumeCapture::from_backend(
+            &input,
+            bad,
+            b.clone(),
+            BTreeMap::new(),
+            &anchor,
+            0,
+            7,
+            &Default::default()
+        )
+        .is_err()
+    );
+    let bogus = BTreeMap::from([(
+        RequestId(1),
+        WireIdentity::Wait {
+            owner: ID,
+            sequence: 1,
+        },
+    )]);
+    assert!(
+        ResumeCapture::from_backend(&input, s, b, bogus, &anchor, 0, 7, &Default::default())
+            .is_err()
+    );
+}
+
+#[test]
+fn literal_concrete_trap_snapshot_matches_without_using_inferred_runtime_values() {
+    let image = image(SOURCE);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    // A separate literal trace: startup at 0, movi at 1, mov.rs at 2, trap at
+    // 3, drained handler fetch at 4. No verifier transfer constructs this point.
+    let mut user = BankFacts::reset(true);
+    user.registers.scalar[1] = Value::constant(6);
+    let mut trap = BankFacts::reset(true);
+    trap.handler = true;
+    trap.registers.scalar[4] = Value::constant(520192);
+    trap.registers.scalar[7] = Value::constant(524288);
+    let c = ContextFacts {
+        pc: 6,
+        entry: EntryKind::HandlerAfterDrain,
+        bank: trap,
+        execution: Execution::Running,
+        wait: None,
+        suspended: Some(Box::new(Suspended {
+            pc: 4,
+            origin_pc: 4,
+            handler_entry: Some(6),
+            bank: user,
+            execution: Execution::Running,
+            wait: None,
+            cause: crate::v1::diagnostic::Cause::Trap,
+            failure: None,
+            discarded: vec![],
+            retryable: true,
+            resume_entry: EntryKind::Retry,
+            drain: 0,
+        })),
+        special: SpecialFacts {
+            tvec: 6,
+            epc: 4,
+            retry: true,
+            alternate: false,
+            irq_mask: 0,
+            irq_may: 0,
+            irq_must: 0,
+            budgets: [5; 4],
+            selector: None,
+        },
+    };
+    let core = |owner, cursor| CoreFacts {
+        owner,
+        cursor,
+        ports: [[0; 17]; 7],
+        dma_available: 32,
+        dma_cursor: 0,
+        commit_used: [false; 4],
+    };
+    let point = AnalysisState {
+        identity: input.identity(),
+        contexts: BTreeMap::from([(ID, c)]),
+        cores: vec![core(None, 1), core(None, 0)],
+        ownership: input
+            .deployment()
+            .ranges()
+            .iter()
+            .map(|r| OwnedObject {
+                core: r.context.core,
+                base: r.base,
+                bytes: r.bytes,
+                kind: r.kind,
+                state: Ownership::Owned(r.context),
+            })
+            .collect(),
+        mailboxes: (0..2)
+            .flat_map(|core| {
+                (0..4).map(move |thread| {
+                    (
+                        ContextId { core, thread },
+                        std::collections::VecDeque::new(),
+                    )
+                })
+            })
+            .collect(),
+        stage: Stage::Issue(0),
+        phase: 0,
+        policies: Default::default(),
+        control_applied: Default::default(),
+        ownership_receipts: Default::default(),
+    };
+    let concrete = capture(&input, point);
+    let r = validate_resume(
+        &input,
+        &contracts,
+        &ResumeStateView::new(&concrete, ID, None).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!((r.kind(), r.pc()), (ResumeKind::InstructionRetry, 4));
+}
+
+#[test]
+fn original_wait_deadlines_and_wire_generations_survive_modeled_handler_cycles() {
+    let source = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{movi 2,0,1}\n{mov.rs 28,2,0}\n{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}\nhandler:\n{mov.sr 8,18,0}\n{movi 9,0,12}\n{cmp.geu 2,8,9}\n{(p3) br @stop}\n{eret 0,0,0}\nstop:\n{halt 0,0,0}";
+    let image = image_mode(source, 5);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let mut s = contracts
+        .runtime
+        .iter()
+        .map(|r| &r.source)
+        .find(|s| {
+            s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+                u.wait.as_ref().is_some_and(|w| {
+                    w.outcome == Outcome::Pending
+                        && w.failure.is_none()
+                        && w.deadline.is_some_and(|t| t.lo == t.hi)
+                        && w.minimum.lo == w.minimum.hi
+                }) && u.bank.resources.tags[0]
+                    .as_ref()
+                    .is_some_and(|r| r.status.may_pending())
+            })
+        })
+        .unwrap()
+        .clone();
+    let request = s
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .bank
+        .resources
+        .tags[0]
+        .as_mut()
+        .unwrap();
+    request.status = super::super::request::RequestStatus::PENDING;
+    request.progress.confirmed = super::super::domain::WordRange::constant(0);
+    let b = banks(&s);
+    let keys = wire(&s);
+    let anchor = ResumeAnchor::from_backend(
+        &input,
+        s.clone(),
+        &b,
+        keys.clone(),
+        10,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    let valid = ResumeCapture::from_backend(
+        &input,
+        s.clone(),
+        b.clone(),
+        keys.clone(),
+        &anchor,
+        10,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        validate_resume(
+            &input,
+            &contracts,
+            &ResumeStateView::new(&valid, ID, None).unwrap(),
+            &Default::default()
+        )
+        .unwrap()
+        .kind(),
+        ResumeKind::OriginalWait
+    );
+    let mut aged = s.clone();
+    aged.phase = (aged.phase + 1) % 4;
+    let w = aged
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .wait
+        .as_mut()
+        .unwrap();
+    w.deadline = w
+        .deadline
+        .map(|t| super::super::time::Countdown::exact(t.lo.saturating_sub(1)));
+    w.minimum = super::super::time::Countdown::exact(w.minimum.lo.saturating_sub(1));
+    ResumeCapture::from_backend(
+        &input,
+        aged.clone(),
+        b.clone(),
+        keys.clone(),
+        &anchor,
+        11,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    let mut renewed = aged;
+    renewed
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .wait
+        .as_mut()
+        .unwrap()
+        .deadline = Some(super::super::time::Countdown::exact(50));
+    assert!(
+        ResumeCapture::from_backend(
+            &input,
+            renewed,
+            b.clone(),
+            keys.clone(),
+            &anchor,
+            11,
+            7,
+            &Default::default()
+        )
+        .is_err()
+    );
+    let request = s.contexts[&ID]
+        .suspended
+        .as_ref()
+        .unwrap()
+        .bank
+        .resources
+        .tags[0]
+        .as_ref()
+        .unwrap()
+        .identity
+        .unwrap();
+    let mut stale = keys;
+    if let WireIdentity::Request { generation, .. } = stale.get_mut(&request).unwrap() {
+        *generation += 1;
+    }
+    assert!(
+        ResumeCapture::from_backend(&input, s, b, stale, &anchor, 10, 7, &Default::default())
+            .is_err()
+    );
+}
+
+#[test]
+fn partial_external_error_recovery_matches_without_erasing_discard_history() {
+    let source = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{stg 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}\nhandler:\n{mov.sr 8,18,0}\n{movi 9,0,9}\n{cmp.eq 2,8,9}\n{(p3) br @stop}\n{tag.cancel 0,0,0}\n{movi 8,0,6}\n{mov.rs 17,8,0}\n{movi 8,0,2}\n{mov.rs 22,8,0}\n{eret 0,0,0}\nstop:\n{halt 0,0,0}";
+    let image = image(source);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let mut s = first_source(&contracts);
+    let u = s.contexts.get_mut(&ID).unwrap().suspended.as_mut().unwrap();
+    u.failure.as_mut().unwrap().progress.confirmed = super::super::domain::WordRange::constant(3);
+    u.discarded[0].progress.confirmed = super::super::domain::WordRange::constant(3);
+    let b = banks(&s);
+    let keys = wire(&s);
+    let anchor = ResumeAnchor::from_backend(
+        &input,
+        s.clone(),
+        &b,
+        keys.clone(),
+        10,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    let captured = ResumeCapture::from_backend(
+        &input,
+        s.clone(),
+        b.clone(),
+        keys.clone(),
+        &anchor,
+        10,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        validate_resume(
+            &input,
+            &contracts,
+            &ResumeStateView::new(&captured, ID, None).unwrap(),
+            &Default::default()
+        )
+        .unwrap()
+        .kind(),
+        ResumeKind::QuietAlternate
+    );
+    let mut changed = s;
+    changed
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .discarded[0]
+        .progress
+        .confirmed = super::super::domain::WordRange::constant(0);
+    assert!(
+        ResumeCapture::from_backend(
+            &input,
+            changed,
+            b,
+            keys,
+            &anchor,
+            10,
+            7,
+            &Default::default()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn saved_explicit_delay_is_frozen_while_capture_time_advances() {
+    let src = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{movi 2,0,1}\n{mov.rs 28,2,0}\n{nop.n 0,0,8}\n{halt 0,0,0}\nhandler:\n{eret 0,0,0}";
+    let image = image_mode(src, 4);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let s = contracts
+        .runtime
+        .iter()
+        .map(|a| &a.source)
+        .find(|s| {
+            s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| matches!(u.execution,Execution::Delay(t) if t.lo==t.hi&&t.lo>0))
+        })
+        .unwrap()
+        .clone();
+    let b = banks(&s);
+    let keys = wire(&s);
+    let anchor = ResumeAnchor::from_backend(
+        &input,
+        s.clone(),
+        &b,
+        keys.clone(),
+        10,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    let cap = ResumeCapture::from_backend(
+        &input,
+        s.clone(),
+        b.clone(),
+        keys.clone(),
+        &anchor,
+        10,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        validate_resume(
+            &input,
+            &contracts,
+            &ResumeStateView::new(&cap, ID, None).unwrap(),
+            &Default::default()
+        )
+        .unwrap()
+        .kind(),
+        ResumeKind::ExplicitDelay
+    );
+    let mut later = s;
+    later.phase = (later.phase + 1) % 4;
+    ResumeCapture::from_backend(
+        &input,
+        later.clone(),
+        b.clone(),
+        keys.clone(),
+        &anchor,
+        11,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    if let Execution::Delay(t) = &mut later
+        .contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .execution
+    {
+        *t = super::super::time::Countdown::exact(t.lo - 1);
+    }
+    assert!(
+        ResumeCapture::from_backend(&input, later, b, keys, &anchor, 11, 7, &Default::default())
+            .is_err()
+    );
+}
+
+#[test]
+fn saved_preparation_age_cannot_be_forged_or_restored_by_a_branch_repair() {
+    let src = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{bprep 1,@target}\n{trap 0,0,0}\ntarget:\n{halt 0,0,0}\nhandler:\n{eret 0,0,0}";
+    let image = image(src);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let s = first_source(&contracts);
+    let b = banks(&s);
+    let keys = wire(&s);
+    let anchor = ResumeAnchor::from_backend(
+        &input,
+        s.clone(),
+        &b,
+        keys.clone(),
+        0,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    let cap = ResumeCapture::from_backend(
+        &input,
+        s.clone(),
+        b.clone(),
+        keys.clone(),
+        &anchor,
+        0,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    validate_resume(
+        &input,
+        &contracts,
+        &ResumeStateView::new(&cap, ID, None).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    let mut repair = b[&ResumeBankId {
+        context: ID,
+        suspended: true,
+    }]
+        .clone();
+    repair.branch[1] = 4;
+    assert!(
+        validate_resume(
+            &input,
+            &contracts,
+            &ResumeStateView::new(&cap, ID, Some(&repair)).unwrap(),
+            &Default::default()
+        )
+        .is_err()
+    );
+    let mut bad = s;
+    bad.contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .bank
+        .registers
+        .preparations[1]
+        .as_mut()
+        .unwrap()
+        .age = 4;
+    assert!(
+        ResumeCapture::from_backend(&input, bad, b, keys, &anchor, 0, 7, &Default::default())
+            .is_err()
+    );
+}
+
+#[test]
+fn one_joint_alternative_must_cover_other_contexts_and_ownership_too() {
+    let p = MachineProfile::reference();
+    let base = image(SOURCE);
+    let words: Vec<_> = base
+        .regions()
+        .iter()
+        .find(|r| r.executable)
+        .unwrap()
+        .bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect();
+    let deployment=crate::v1::metadata::parse_json(br#"{"contexts":[{"core":0,"entry":0,"thread":0},{"core":0,"entry":0,"thread":1}],"mode":2,"ranges":[{"base":32768,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0},{"base":65536,"bytes":32768,"core":0,"kind":"stack","thread":1},{"base":516096,"bytes":4096,"core":0,"kind":"trap","thread":1}],"wait_budgets":[5,5,5,5]}"#).unwrap().canonical();
+    let file = |claims| {
+        fixture::build(&words, None, b"[]", Some(&deployment), |m| {
+            m.insert("handlers".into(), claims);
+            if let crate::v1::metadata::Json::Array(r) = m.get_mut("regions").unwrap()
+                && let crate::v1::metadata::Json::Object(r) = &mut r[0]
+            {
+                r.insert("privilege".into(), fixture::n(1));
+            }
+        })
+    };
+    let claims = fixture::a(
+        base.handlers()
+            .iter()
+            .map(|h| {
+                fixture::o(vec![
+                    ("pc", fixture::n(h.pc as u64)),
+                    ("resume_contract_digest", fixture::s(&"00".repeat(32))),
+                ])
+            })
+            .collect(),
+    );
+    let draft = InspectedImage::parse(&file(claims), &p).unwrap();
+    let cert = graph(&draft);
+    let metadata = checked_contracts(&draft, &cert).metadata();
+    let image = InspectedImage::parse(&file(metadata), &p).unwrap();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let s = contracts
+        .runtime
+        .iter()
+        .find(|a| a.transition.context == ID)
+        .unwrap()
+        .source
+        .clone();
+    let b = banks(&s);
+    let keys = wire(&s);
+    let anchor = ResumeAnchor::from_backend(
+        &input,
+        s.clone(),
+        &b,
+        keys.clone(),
+        0,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    let cap = ResumeCapture::from_backend(
+        &input,
+        s.clone(),
+        b,
+        keys.clone(),
+        &anchor,
+        0,
+        7,
+        &Default::default(),
+    )
+    .unwrap();
+    validate_resume(
+        &input,
+        &contracts,
+        &ResumeStateView::new(&cap, ID, None).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    for mutation in 0..2 {
+        let mut bad = s.clone();
+        if mutation == 0 {
+            bad.contexts
+                .get_mut(&ContextId { core: 0, thread: 1 })
+                .unwrap()
+                .bank
+                .registers
+                .scalar[8] = Value::constant(7);
+        } else {
+            bad.ownership[0].state = Ownership::Unknown;
+        }
+        let cap = ResumeCapture::from_backend(
+            &input,
+            bad.clone(),
+            banks(&bad),
+            keys.clone(),
+            &anchor,
+            0,
+            7,
+            &Default::default(),
+        )
+        .unwrap();
+        assert!(
+            validate_resume(
+                &input,
+                &contracts,
+                &ResumeStateView::new(&cap, ID, None).unwrap(),
+                &Default::default()
+            )
+            .is_err(),
+            "joint mutation {mutation}"
+        );
+    }
+}
+
+#[test]
+fn compatible_repairs_match_ranges_and_each_result_binds_its_proposed_bits() {
+    let src = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{movi 2,0,63 [0]}\n{and 8,8,2}\n{ld.lsd 9,8,0}\n{nop.n 0,0,3}\n{halt 0,0,0}\nhandler:\n{mov.sr 8,18,0}\n{movi 9,0,1}\n{cmp.eq 2,8,9}\n{(p3) br @stop}\n{eret 0,0,0}\nstop:\n{halt 0,0,0}";
+    let image = image(src);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let mut s = contracts
+        .runtime
+        .iter()
+        .map(|a| &a.source)
+        .find(|s| {
+            s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| u.bank.registers.scalar[8].range.max() == 63)
+        })
+        .unwrap()
+        .clone();
+    s.contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .bank
+        .registers
+        .scalar[8]
+        .range = super::super::domain::WordRange::constant(3);
+    let cap = capture(&input, s);
+    let mut repair = cap
+        .bank(ResumeBankId {
+            context: ID,
+            suspended: true,
+        })
+        .unwrap()
+        .clone();
+    let mut digests = Vec::new();
+    for value in [8, 16] {
+        repair.scalar[8] = value;
+        let result = validate_resume(
+            &input,
+            &contracts,
+            &ResumeStateView::new(&cap, ID, Some(&repair)).unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        assert_eq!(result.capture_digest(), cap.digest());
+        digests.push(result.state_digest());
+    }
+    assert_ne!(digests[0], digests[1]);
+}
+
+#[test]
+fn independent_recovery_policy_rejects_forged_causes_flags_drains_and_sites() {
+    let image = image(SOURCE);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let alt = &contracts.runtime[0];
+    assert_eq!(contracts.recovery_policy().identity(), input.identity());
+    assert!(!contracts.recovery_policy().returns().is_empty());
+    for mutation in 0..12 {
+        let mut s = alt.source.clone();
+        let mut t = alt.transition;
+        let c = s.contexts.get_mut(&ID).unwrap();
+        match mutation {
+            0 => c.special.retry = false,
+            1 => c.suspended.as_mut().unwrap().retryable = false,
+            2 => c.suspended.as_mut().unwrap().cause = crate::v1::diagnostic::Cause::External,
+            3 => c.bank.supervisor = false,
+            4 => c.suspended.as_mut().unwrap().origin_pc = 9999,
+            5 => {
+                c.bank
+                    .registers
+                    .ready
+                    .insert(crate::v1::Register::new(crate::v1::Bank::Scalar, 8), 1);
+            }
+            6 => t.issue_pc += 1,
+            7 => t.handler_entry += 1,
+            8 => {
+                t.epc = 9999;
+                t.alternate = true;
+                c.special.epc = 9999;
+                c.special.alternate = true;
+            }
+            9 => {
+                c.suspended
+                    .as_mut()
+                    .unwrap()
+                    .bank
+                    .resources
+                    .commit_remaining = 1
+            }
+            10 => c.execution = Execution::DoubleFault,
+            11 => {
+                c.pc = 5;
+                t.issue_pc = 5;
+            }
+            _ => unreachable!(),
+        }
+        assert!(
+            policy::classify(&s, t, &input).is_err(),
+            "recovery mutation {mutation}"
+        );
+    }
+    println!("V1_RECOVERY_POLICY mutations=12");
+}

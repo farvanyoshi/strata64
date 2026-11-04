@@ -16,7 +16,26 @@ mod bootstrap;
 mod include;
 mod resources;
 mod validate;
-pub(crate) const REVISION: u32 = 5;
+pub(crate) const REVISION: u32 = 6;
+
+/// Runtime capture uses the same small, checker-owned inclusion relation. It
+/// never invokes inference normalization, joins, widening or instruction issue.
+pub(super) fn validate_runtime_state(
+    s: &AnalysisState,
+    inputs: &AnalysisInputs<'_>,
+    budget: &mut Budget,
+) -> Result<()> {
+    validate::state(s, inputs, budget)?;
+    let mut peaks = vec![[[0; 4]; 7]; inputs.profile().cores() as usize];
+    resources::state(s, inputs, budget, &mut peaks)
+}
+pub(super) fn runtime_included(
+    point: &AnalysisState,
+    contract: &AnalysisState,
+    budget: &mut Budget,
+) -> Result<()> {
+    include::included(point, contract, budget)
+}
 /// Only this module constructs this token, after checking the complete graph.
 /// It is checked analysis evidence, never executable approval.
 pub(super) struct CheckedInvariants<'a> {

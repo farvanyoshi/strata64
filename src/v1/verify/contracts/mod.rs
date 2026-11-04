@@ -17,7 +17,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
-mod encode;
+pub(super) mod encode;
 pub const FORMAT_VERSION: u32 = 1;
 fn o<const N: usize>(fields: [(&str, Json); N]) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
@@ -75,6 +75,14 @@ pub struct DerivedResumeContracts {
     binding: ExecutionContentIdentity,
     contracts: Vec<ResumeContract>,
     facts: Arc<BTreeMap<[u8; 32], Vec<u8>>>,
+    pub(super) runtime: Arc<Vec<RuntimeAlternative>>,
+    recovery: super::resume::RecoveryPolicyEvidence,
+}
+#[derive(Clone)]
+pub(super) struct RuntimeAlternative {
+    pub transition: kernel::ResumeTransition,
+    pub source: AnalysisState,
+    pub kind: super::resume::ResumeKind,
 }
 impl std::fmt::Debug for DerivedResumeContracts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -86,6 +94,9 @@ impl std::fmt::Debug for DerivedResumeContracts {
     }
 }
 impl DerivedResumeContracts {
+    pub fn recovery_policy(&self) -> &super::resume::RecoveryPolicyEvidence {
+        &self.recovery
+    }
     pub fn identity(&self) -> AnalysisIdentity {
         self.identity
     }
@@ -288,6 +299,8 @@ pub(super) fn derive(
         memo: BTreeMap::new(),
         binding,
     };
+    let mut runtime = Vec::new();
+    let recovery = super::resume::policy::derive(checked, inputs, budget)?;
     if !builders.is_empty() {
         for state in checked.joint() {
             budget.charge(1 + state.contexts.len())?;
@@ -321,6 +334,19 @@ pub(super) fn derive(
         }
         for edge in checked.resumes() {
             budget.charge(1)?;
+            if edge.source.estimated_bytes().saturating_mul(4) > budget.working_limit {
+                return Err(error(
+                    "resume matching memory",
+                    "retained typed return fact exceeds the working limit",
+                    "reduce the joint fact size or increase the explicit limit",
+                ));
+            }
+            budget.replace_memory(0, edge.source.estimated_bytes().saturating_add(256))?;
+            runtime.push(RuntimeAlternative {
+                transition: edge.transition,
+                source: edge.source.clone(),
+                kind: super::resume::policy::classify(edge.source, edge.transition, inputs)?,
+            });
             let source = catalog.intern(edge.source, budget)?;
             let target = catalog.intern(edge.target, budget)?;
             let builder = builders
@@ -393,6 +419,8 @@ pub(super) fn derive(
         binding,
         contracts,
         facts: Arc::new(catalog.facts),
+        runtime: Arc::new(runtime),
+        recovery,
     })
 }
 #[cfg(test)]

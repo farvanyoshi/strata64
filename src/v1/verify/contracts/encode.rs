@@ -765,7 +765,7 @@ impl Encoder {
         ]))
     }
 }
-pub(super) fn state(s: &AnalysisState) -> Result<Json> {
+pub(in crate::v1::verify) fn state(s: &AnalysisState) -> Result<Json> {
     let mut e = Encoder::default();
     e.definitions(s);
     e.state(s)
