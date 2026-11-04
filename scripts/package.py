@@ -34,7 +34,7 @@ with tarfile.open(archive) as tar:
         assert member is not None and hashlib.sha256(member.read()).digest()==hashlib.sha256(path.read_bytes()).digest(),path
     for required in ['src/v1/verify/handler.rs','tests/v1_handler_policy.rs','docs/v1-handler-policy.md']:
         assert 'strata64/'+required in names
-    for required in ['src/v1/verify/resume/mod.rs','src/v1/verify/resume/capture.rs','src/v1/verify/resume/policy.rs','src/v1/verify/resume/tests.rs','docs/v1-runtime-resume.md','docs/v1-cache-analysis.md','src/v1/verify/cache_tests.rs']:
+    for required in ['src/v1/verify/resume/mod.rs','src/v1/verify/resume/capture.rs','src/v1/verify/resume/policy.rs','src/v1/verify/resume/tests.rs','docs/v1-runtime-resume.md','docs/v1-cache-analysis.md','src/v1/verify/cache_tests.rs','src/v1/verify/ownership.rs','docs/v1-handoff-proofs.md']:
         assert 'strata64/'+required in names
     assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)
 print(f'Packaged and verified {len(names)} files: {archive}')

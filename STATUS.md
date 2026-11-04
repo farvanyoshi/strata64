@@ -36,7 +36,7 @@ physical provenance,DMA/cache/store lifetimes and conservative deployment
 envelopes,with independent invariant checking and a reduced transition oracle.
 Step 2 is complete: one production state, independent invariant checking and
 architectural fault behavior, with [source-bound checkpoint evidence](reports/v1-step2-gate.json).
-Current Step 3 increments use state-model revision 7/checker revision 8, adding
+Current Step 3 increments use state-model revision 7/checker revision 9, adding
 bounded variable DMA/captured parameters, actual joint-state writeback/lease
 checks, cross-bank ACT invalidation, stronger alias/assertion evidence and
 retained external-failure/discard history through recovery. Uncertain wait
@@ -53,8 +53,8 @@ See [the state-model contract](docs/v1-state-model.md) and
 [the five-area progress record](docs/v1-verification-areas.md).
 These analyses do not grant execution approval.
 
-The current increment passes all 33 regression stages and 280 Rust tests
-(197 V1, 83 legacy), strict linting, compiler/runtime/RTL comparisons and both
+The current increment passes all 33 regression stages and 283 Rust tests
+(200 V1, 83 legacy), strict linting, compiler/runtime/RTL comparisons and both
 RTL lints. The historical Step 2 checkpoint records 203 tests. Current
 source-bound evidence is recorded in the acceptance and verifier reports.
 Full-verifier approval is still unavailable: remote ownership, broader proofs

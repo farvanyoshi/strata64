@@ -29,3 +29,31 @@ fixed-interleave opportunity, or age a request. Positive programs overwrite live
 count registers after command issue to ensure the proof uses captured operands.
 Receiver publication remains dependent on separately checked completion receipts
 and a future generation-bound mailbox relation.
+
+Current control proposals are one-shot model events. Producer evidence covers
+every checked source where that declared begin is still unapplied; a static
+site record cannot be reused as permission for a later allocation or generation.
+
+## Remaining receiver relation
+
+The next implementation must retain the consumed producer allocation's nominal
+identity through its release message and the receiver's consuming publication.
+Bind the message to the object, sender, destination and allocation; an older
+queued message with the same numeric payload cannot acquire a new generation.
+A send acknowledgement proves enqueue, not consumption. An interrupted receive
+must retain the same latched message and acquire only once on publication.
+
+Ownership cannot become executable receiver permission merely because a
+`PublishOwnership` proposal appears at a PC. The current model's proposed owner
+change remains unresolved until the checked release/acquire relation replaces
+that shortcut. Check consumer cache freshness at access, using explicit clean
+invalidation or proved absence of stale copies. Dirty/pinned lines and partially
+failed writeback cannot be silently discarded to establish freshness.
+
+New release/acquire identities and receipts must participate in the unified
+state's canonicalization, joins, independent inclusion, complete contract
+encoding and concrete resume generation mappings. Bound their retained history
+by live objects/protocol resources, not growing absolute cycles. Prove remote
+address permissions and receiver leases against the resulting complete joint
+state on both cores. Instruction staging needs its own inactive-region contract;
+neither these messages nor DMA writes may grant executable permission.

@@ -1,4 +1,4 @@
-# Independent validation of inferred facts — checker revision 8
+# Independent validation of inferred facts — checker revision 9
 
 This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
@@ -23,6 +23,9 @@ retryable suspension, unchanged joint state/phase/resources, and one fetch cycle
 Typed records retain both handler and host returns under the common budgets.
 Revision 8 checks occupied-way bounds, guaranteed-residency capacity, inclusion
 direction and concrete cache counts. Canonical contracts include the new field.
+Revision 9 independently validates producer-side ownership proposals against
+checked allocation/wait bytes, current ownership and minimum actual extents.
+Producer evidence does not authorize a receiver or discharge the handoff gate.
 These revisions do not confer executable image approval.
 
 ## Trust boundary

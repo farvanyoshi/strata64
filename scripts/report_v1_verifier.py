@@ -73,6 +73,12 @@ cache_bounds=re.search(r'V1_CACHE_OCCUPANCY mutations=(\d+)',model_log)
 assert cache_bounds and int(cache_bounds.group(1))==3
 cache_outcomes=re.search(r'V1_CACHE_OUTCOMES cases=(\d+)',model_log)
 assert cache_outcomes and int(cache_outcomes.group(1))==4
+producer=re.search(r'V1_HANDOFF_PRODUCER positives=(\d+) fence_rejections=(\d+)',model_log)
+assert producer and tuple(map(int,producer.groups()))==(4,1)
+producer_mutations=re.search(r'V1_HANDOFF_PRODUCER_MUTATIONS cases=(\d+)',model_log)
+assert producer_mutations and int(producer_mutations.group(1))==8
+producer_boundaries=re.search(r'V1_HANDOFF_BOUNDARIES short_transfer_rejections=(\d+) unreachable_rejections=(\d+)',model_log)
+assert producer_boundaries and tuple(map(int,producer_boundaries.groups()))==(1,1)
 host_resume=re.search(r'V1_HOST_RESUME checked_contracts=(\d+)',model_log)
 assert host_resume and int(host_resume.group(1))>0
 handler_log=full_log if from_acceptance else subprocess.run(['cargo','test','--offline','--test','v1_handler_policy','--','--nocapture'],cwd=root,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT).stdout
@@ -118,6 +124,7 @@ report={
  'concrete_resume_validation':{'complete':acceptance['v1_runtime_resume_validation_complete'],'trusted_runtime_capture_adapters_implemented':False,'matches_one_complete_joint_alternative':True,'nominal_to_hardware_generation_bijection':True,'original_wait_deadline_and_explicit_delay_retained':True,'irreversible_effects_and_discard_history_retained':True,'proposed_state_digest_binds_complete_vectors':True,'recovery_policy_mutations':12,'host_edge_mutations':13,'repaired_bank_mutations':9,'resumed_wait_boundary_oracle_cases':4,'literal_independent_runtime_capture_tested':True,'host_retry_contracts_in_fixture':int(host_resume.group(1)),'opens_image_approval':False},
  'address_fault_oracle':{'cases':371,'uses_independent_exact_integer_addresses':True,'proves_removed_fault_paths_impossible':True,'mandatory_issue_checks_retained':True},
  'cache_residency_evidence':{'occupied_way_upper_bounds':True,'known_hit_and_miss_outcomes':True,'miss_retains_poison_and_ACT':True,'independent_physical_way_traces':32,'LRU_and_round_robin_challenged':True,'ways':[1,2,3,4],'forged_occupancy_certificates':3,'known_outcome_cases':4,'canonical_bounds_and_exact_concrete_counts_tested':True,'full_cache_progress_gate_complete':False},
+ 'handoff_producer_evidence':{'decoded_allocation_and_consuming_wait_checked':True,'minimum_actual_extent_covers_complete_owned_object':True,'positive_direction_mode_cases':4,'fence_rejections':1,'forged_producer_cases':8,'inferred_short_transfer_rejections':1,'unreachable_claim_rejections':1,'identity_and_budget_limits_tested':True,'grants_receiver_ownership':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
  'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','remote-local/mailbox ownership handoff and staging permissions','broader symbolic geometry,bounds and loop proofs','complete remote ownership,interrupt/completion and multi-image deployment policies','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
  'regression_stages_passed':len(acceptance['checks']),

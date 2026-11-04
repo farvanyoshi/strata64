@@ -11,7 +11,7 @@ or rejection tests alone never close an area.
 |---|---|---|
 | A: memory, DMA and cache | Local access envelopes, bounded interval DMA/list/2D geometry, complete captured scalar parameters, separate extent/publication facts, ownership exclusions, consuming waits versus fences, cache reservations/pinning/dirty summaries, checked multiway occupancy/residency and known hit/miss outcomes, fixed commit services | Remote-local grants, complete possible cache outcomes/progress and all-family positive evidence; broader relational endpoint proofs |
 | B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Broader bounds/dominance proofs, complete ACT/SSB challenges and all-family positive evidence |
-| C: deployment resources | Checked joint-state writeback/lease/access obligations, actual core-cycle phase and switch owner, separate service calendars, waits/wakeups and mailboxes | Validate ownership/handoff protocols and complete cross-core/completion/interrupt policies and evidence |
+| C: deployment resources | Checked joint-state writeback/lease/access obligations, actual core-cycle phase and switch owner, separate service calendars, waits/wakeups, mailboxes and checked producer-side handoff evidence | Validate ownership/handoff protocols and complete cross-core/completion/interrupt policies and evidence |
 | D: handlers and resume | Checked recovery/discard permissions, original retry/wait/delay and quiet-alternate classification, concrete `ResumeStateView`/`validate_resume`, complete joint alternatives, generation bijections, immutable origins/deadlines and irreversible histories; production host-return edges and explicit fetch timing | Verification-layer gate recorded by acceptance; engine capture adapters/enforcement and installation transitions remain subsequent work |
 | E: asserted proof facts | All four parsed kinds checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every supported form |
 
@@ -163,3 +163,14 @@ outcomes keep both paths. Thirty-two independent physical-way traces cover
 one through four ways and LRU/RR ordering; forged occupancy bounds, canonical
 encoding and concrete capture counts have separate challenges. This improves
 Area A without closing its remote, progress or all-family gates.
+
+## Producer-side handoff evidence
+
+[Producer proofs](v1-handoff-proofs.md) now decode the allocation and consuming
+wait independently against the sealed graph. Four positive direction/thread-mode
+cases, eight forged-source mutations, a fence claim, an inferred zero/short
+transfer and an unreachable claim are tested. Checked minimum actual extent is
+required; maximum lease size is insufficient. Input binding and work/storage
+limits apply. `CheckedReport.producer_evidence` is read-only and confers no
+receiver rights. Release-message generation, acquire receipts, cache freshness,
+remote grants and staging permissions still keep Area C open.

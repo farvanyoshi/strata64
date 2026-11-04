@@ -37,7 +37,8 @@ now derive complete checked joint facts and validate persisted digests. The [con
 joint-state alternative and original generations, deadlines and external effects.
 Engine capture adapters and enforcement remain later work. The [static handler policy](docs/v1-handler-policy.md)
 checks the allowed subset before fault and special-control dispatch, with
-read-only checked issue-site evidence.
+read-only checked issue-site evidence. [Producer-side handoff proofs](docs/v1-handoff-proofs.md)
+now validate captured allocation/wait claims; receiver authorization remains open.
 
 ## What works
 
