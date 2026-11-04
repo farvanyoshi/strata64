@@ -119,15 +119,14 @@ fn scalar_predicates_and_asserted_ranges_are_independently_checked() {
     if let Json::Object(m) = &mut d {
         m.insert("mode".into(), Json::Number(4));
     }
+    // Every interrupt source remains masked, so no handler assumption is needed.
     assert!(
         analyze_v1(
             &inspect(source, b"[]", Some(&d.canonical())),
             &p,
             &Default::default()
         )
-        .unwrap_err()
-        .to_string()
-        .contains("handler")
+        .is_ok()
     );
 }
 fn annotated(source: &str, proof: &[u8]) -> Result<strata64::v1::verify::CheckedReport, String> {

@@ -206,6 +206,27 @@ fn go() -> Result<()> {
                     ),
                     ("handlers".into(), contracts.metadata()),
                     (
+                        "host_retry_contracts".into(),
+                        Json::Array(
+                            contracts
+                                .host_contracts()
+                                .map(|(context, pc, digest, _)| {
+                                    Json::Object(std::collections::BTreeMap::from([
+                                        (
+                                            "context".into(),
+                                            Json::Array(vec![
+                                                Json::Number(context.core as u64),
+                                                Json::Number(context.thread as u64),
+                                            ]),
+                                        ),
+                                        ("PC".into(), Json::Number(pc as u64)),
+                                        ("digest".into(), Json::String(hex(&digest))),
+                                    ]))
+                                })
+                                .collect(),
+                        ),
+                    ),
+                    (
                         "fact_count".into(),
                         Json::Number(contracts.fact_count() as u64),
                     ),
@@ -235,7 +256,7 @@ fn go() -> Result<()> {
             let report = strata64::v1::verify::analyze_v1(&image, &p, &options)
                 .map_err(|e| e.to_string())?;
             return Err(format!(
-                "V1 full-verifier completion gate remains closed: state-model revision {}, checker revision {}, static handler policy revision {}, {} unified states; checked {} entry facts / {} edges / {} expansions; no execution approval generated. Handler recovery/resume, ownership-transfer and complete acceptance gates remain unfinished; see docs/v1-verifier.md",
+                "V1 full-verifier completion gate remains closed: state-model revision {}, checker revision {}, static handler policy revision {}, {} unified states; checked {} entry facts / {} edges / {} expansions; no execution approval generated. Remote ownership, complete memory/cache/speculation/annotation coverage and immutable approval remain unfinished; see docs/v1-verifier.md",
                 report.state_model_revision,
                 report.checker_revision,
                 report.handler_policy.revision(),

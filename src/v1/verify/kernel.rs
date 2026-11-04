@@ -20,6 +20,12 @@ pub(crate) struct Transition {
     pub issue_pc: Option<usize>,
     pub evidence: Evidence,
     pub resume: Option<ResumeTransition>,
+    pub host_resume: Option<HostResumeTransition>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct HostResumeTransition {
+    pub context: ContextId,
+    pub epc: usize,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct ResumeTransition {
@@ -40,6 +46,7 @@ fn edge(label: impl Into<String>, state: AnalysisState) -> Transition {
         issue_pc: None,
         evidence: Evidence::default(),
         resume: None,
+        host_resume: None,
     }
 }
 fn next_stage(s: &mut AnalysisState, inputs: &AnalysisInputs<'_>) {
@@ -193,8 +200,10 @@ fn finish_resume(c: &mut ContextFacts) -> Result<()> {
     c.bank = saved.bank;
     c.wait = saved.wait;
     c.execution = saved.execution;
-    if let Some(w) = &mut c.wait {
-        w.minimum = Countdown::exact(1);
+    if c.wait.is_some() {
+        // ResumeFetch has already supplied the mandatory retry cycle. The
+        // original minimum/deadline aged during it; renewing a minimum here
+        // would add a second cycle and hide an earliest legal continuation.
         c.execution = Execution::Waiting;
     }
     c.entry = saved.resume_entry;
@@ -398,8 +407,6 @@ fn suspend(
                 "use inspected supervisor handler metadata",
             ));
         }
-        s.policies
-            .insert("handler recovery/interrupt authorization and runtime resume validation require Step 3D".into());
         let c = s.contexts.get_mut(&id).unwrap();
         c.execution = if drain == 0 {
             Execution::HandlerFetch(Countdown::exact(1))
@@ -1303,7 +1310,6 @@ fn repair_write(s: &mut AnalysisState, id: ContextId, i: &crate::v1::Instruction
             _ => {}
         }
     }
-    s.unsupported("saved-state repairs require concrete Step 3D resume validation");
     Ok(())
 }
 fn read_special(c: &ContextFacts, register: u8) -> Result<Option<Value>> {
@@ -1756,12 +1762,8 @@ fn issue(
             saved.resume_entry = EntryKind::AlternateQuiet;
             saved.execution = Execution::Running;
             saved.wait = None;
-            next.unsupported(
-                "quiet alternate requires concrete resume matching and recovery authorization",
-            );
         }
         next.contexts.get_mut(&id).unwrap().execution = Execution::ResumeFetch(Countdown::exact(1));
-        next.unsupported("handler recovery/interrupt authorization and runtime resume validation require Step 3D");
         next_stage(&mut next, inputs);
         let mut transition = edge(format!("eret:{id:?}"), next);
         transition.resume = Some(resume);
@@ -1803,7 +1805,6 @@ fn issue(
         });
         memory::discard_request(&mut saved.bank, dma, last.rd)?;
         saved.discarded.push(record.unwrap());
-        next.unsupported("tag discard and recovery authorization require Step 3D contracts");
         let c = next.contexts.get_mut(&id).unwrap();
         c.pc = b.end;
         c.execution = Execution::Delay(Countdown::exact(1));
@@ -2062,6 +2063,20 @@ fn skip_empty(state: &mut AnalysisState, inputs: &AnalysisInputs<'_>) {
     // without retaining redundant copies of every register bank.
     loop {
         let noop = match state.stage {
+            Stage::Issue(core) => {
+                // A physically present but undeployed core has no issue or
+                // owner-selection effects. Keep stopped-context host boundaries
+                // (including zero-time returns) rather than folding those away.
+                !inputs
+                    .deployment()
+                    .entries()
+                    .iter()
+                    .any(|e| e.context.core == core)
+                    && !state
+                        .contexts
+                        .values()
+                        .any(|c| matches!(c.execution, Execution::Faulted))
+            }
             Stage::External(n) => {
                 n >= state.contexts.len()
                     || !request_slots(state, ids(state)[n])
@@ -2103,6 +2118,65 @@ fn skip_empty(state: &mut AnalysisState, inputs: &AnalysisInputs<'_>) {
         next_stage(state, inputs);
     }
 }
+fn host_returns(
+    s: &AnalysisState,
+    inputs: &AnalysisInputs<'_>,
+    limit: usize,
+) -> Result<(bool, Vec<Transition>)> {
+    let eligible: Vec<_> = s
+        .contexts
+        .iter()
+        .filter_map(|(id, c)| {
+            let u = c.suspended.as_ref()?;
+            if !matches!(c.execution, Execution::Faulted)
+                || u.handler_entry.is_some()
+                || !u.retryable
+                || !c.special.retry
+                || c.special.epc != u.pc
+                || !u.bank.registers.ready.is_empty()
+                || u.bank.resources.commit_remaining != 0
+                || !inputs.program().bundles().contains_key(&u.pc)
+                || matches!(
+                    u.cause,
+                    Cause::Deadline | Cause::External | Cause::DoubleFault
+                )
+                || u.wait.as_ref().is_some_and(|w| {
+                    w.request.is_some_and(|r| s.request(*id, r).is_none())
+                        || w.fence.iter().any(|r| s.request(*id, *r).is_none())
+                })
+            {
+                None
+            } else {
+                Some((*id, u.pc))
+            }
+        })
+        .collect();
+    if eligible.is_empty() {
+        return Ok((false, vec![]));
+    }
+    if !matches!(s.stage, Stage::Issue(_)) {
+        return Ok((true, vec![]));
+    }
+    working(
+        eligible.len() + 2,
+        s.estimated_bytes().saturating_add(256),
+        limit,
+    )?;
+    Ok((
+        true,
+        eligible
+            .into_iter()
+            .map(|(id, epc)| {
+                let mut next = s.clone();
+                next.contexts.get_mut(&id).unwrap().execution =
+                    Execution::ResumeFetch(Countdown::exact(1));
+                let mut t = edge(format!("host-resume:{id:?}"), next);
+                t.host_resume = Some(HostResumeTransition { context: id, epc });
+                t
+            })
+            .collect(),
+    ))
+}
 pub(crate) fn successors(
     s: &AnalysisState,
     inputs: &AnalysisInputs<'_>,
@@ -2123,6 +2197,7 @@ pub(crate) fn successors(
             "derive fresh analysis inputs",
         ));
     }
+    let (host_ready, host) = host_returns(s, inputs, working_limit)?;
     if s.contexts.values().all(|c| {
         matches!(
             c.execution,
@@ -2132,8 +2207,9 @@ pub(crate) fn successors(
             && c.suspended.as_ref().is_none_or(|u| {
                 u.bank.registers.ready.is_empty() && u.bank.resources.commit_remaining == 0
             })
-    }) {
-        return Ok(vec![]);
+    }) && (matches!(s.stage, Stage::Issue(_)) || !host_ready)
+    {
+        return Ok(host);
     }
     if let Some(edge) = control(s, inputs)? {
         return Ok(vec![edge]);
@@ -2153,6 +2229,7 @@ pub(crate) fn successors(
         Stage::Interrupt(n) => interrupt(&state, n, inputs)?,
         Stage::Publish(n) => publish(&state, n, inputs)?,
     };
+    out.extend(host);
     let estimate = out.iter().map(|e| e.state.estimated_bytes()).sum::<usize>();
     if estimate > working_limit {
         return Err(error(

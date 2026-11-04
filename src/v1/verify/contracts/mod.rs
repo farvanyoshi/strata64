@@ -18,7 +18,7 @@ use std::{
     sync::Arc,
 };
 pub(super) mod encode;
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 fn o<const N: usize>(fields: [(&str, Json); N]) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
@@ -77,6 +77,15 @@ pub struct DerivedResumeContracts {
     facts: Arc<BTreeMap<[u8; 32], Vec<u8>>>,
     pub(super) runtime: Arc<Vec<RuntimeAlternative>>,
     recovery: super::resume::RecoveryPolicyEvidence,
+    pub(super) runtime_host: Arc<Vec<HostAlternative>>,
+}
+#[derive(Clone)]
+pub(super) struct HostAlternative {
+    pub transition: kernel::HostResumeTransition,
+    pub source: AnalysisState,
+    pub digest: [u8; 32],
+    pub kind: super::resume::ResumeKind,
+    pub bytes: Arc<[u8]>,
 }
 #[derive(Clone)]
 pub(super) struct RuntimeAlternative {
@@ -94,6 +103,19 @@ impl std::fmt::Debug for DerivedResumeContracts {
     }
 }
 impl DerivedResumeContracts {
+    pub fn host_contract_count(&self) -> usize {
+        self.runtime_host.len()
+    }
+    pub fn host_contracts(&self) -> impl Iterator<Item = (ContextId, usize, [u8; 32], &[u8])> {
+        self.runtime_host.iter().map(|a| {
+            (
+                a.transition.context,
+                a.transition.epc,
+                a.digest,
+                a.bytes.as_ref(),
+            )
+        })
+    }
     pub fn recovery_policy(&self) -> &super::resume::RecoveryPolicyEvidence {
         &self.recovery
     }
@@ -300,6 +322,7 @@ pub(super) fn derive(
         binding,
     };
     let mut runtime = Vec::new();
+    let mut runtime_host = Vec::new();
     let recovery = super::resume::policy::derive(checked, inputs, budget)?;
     if !builders.is_empty() {
         for state in checked.joint() {
@@ -364,6 +387,52 @@ pub(super) fn derive(
         }
     }
     let mut contracts = vec![];
+    for edge in checked.host_resumes() {
+        budget.charge(1)?;
+        if edge.source.estimated_bytes().saturating_mul(4) > budget.working_limit {
+            return Err(error(
+                "resume matching memory",
+                "typed host return fact exceeds working memory",
+                "reduce the joint state or increase the explicit limit",
+            ));
+        }
+        let source = catalog.intern(edge.source, budget)?;
+        let target = catalog.intern(edge.target, budget)?;
+        let t = edge.transition;
+        let c = &edge.source.contexts[&t.context];
+        let u = c.suspended.as_ref().unwrap();
+        let kind = if u.wait.is_some() {
+            super::resume::ResumeKind::OriginalWait
+        } else if matches!(u.execution, super::state::Execution::Delay(_)) {
+            super::resume::ResumeKind::ExplicitDelay
+        } else {
+            super::resume::ResumeKind::InstructionRetry
+        };
+        let bytes = o([
+            ("header", header(binding)),
+            ("kind", string("host-retry")),
+            ("context", ctx(t.context)),
+            ("PC", n(t.epc)),
+            ("source", digest(source)),
+            ("target", digest(target)),
+        ])
+        .canonical();
+        budget.charge(1 + bytes.len().div_ceil(64))?;
+        budget.replace_memory(
+            0,
+            edge.source
+                .estimated_bytes()
+                .saturating_add(bytes.len().saturating_mul(3))
+                .saturating_add(256),
+        )?;
+        runtime_host.push(HostAlternative {
+            transition: t,
+            source: edge.source.clone(),
+            digest: sha256(&bytes),
+            kind,
+            bytes: bytes.into(),
+        });
+    }
     for (handler_pc, builder) in builders {
         let records = builder.entries.len().saturating_add(builder.resumes.len());
         if records.saturating_mul(2048).saturating_add(4096) > budget.working_limit {
@@ -421,6 +490,7 @@ pub(super) fn derive(
         facts: Arc::new(catalog.facts),
         runtime: Arc::new(runtime),
         recovery,
+        runtime_host: Arc::new(runtime_host),
     })
 }
 #[cfg(test)]

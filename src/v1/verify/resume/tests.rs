@@ -240,6 +240,37 @@ fn complete_checked_return_matches_concrete_bits_and_rejects_wrong_repairs() {
     assert_eq!(result.pc(), 4);
     assert_eq!(result.image_epoch(), 7);
     assert_eq!(result.capture_digest(), capture.digest());
+    for mutation in 0..9 {
+        let mut r = view
+            .bank(ResumeBankId {
+                context: ID,
+                suspended: true,
+            })
+            .unwrap()
+            .clone();
+        match mutation {
+            0 => r.scalar_poison[8] = true,
+            1 => r.vector_poison[1] = true,
+            2 => r.predicate[0] = false,
+            3 => r.predicate[1] = true,
+            4 => r.branch[0] = 1,
+            5 => r.lc = 1,
+            6 => r.ec = 1,
+            7 => r.rrb = 64,
+            _ => r.vector[1][3] = 1,
+        }
+        assert!(
+            validate_resume(
+                &input,
+                &contracts,
+                &ResumeStateView::new(&capture, ID, Some(&r)).unwrap(),
+                &Default::default()
+            )
+            .is_err(),
+            "accepted repaired bank mutation {mutation}"
+        );
+    }
+    println!("V1_REPAIRED_BANK mutations=9");
     let mut repair = view
         .bank(ResumeBankId {
             context: ID,
@@ -341,6 +372,22 @@ fn matching_budgets_bindings_and_full_vector_bits_are_checked() {
     let c = capture(&input, first_source(&contracts));
     for options in [
         VerificationOptions {
+            max_retained_bytes: 1,
+            ..Default::default()
+        },
+        VerificationOptions {
+            max_transition_bytes: 1,
+            ..Default::default()
+        },
+    ] {
+        let s = first_source(&contracts);
+        assert!(
+            ResumeAnchor::from_backend(&input, s.clone(), &banks(&s), wire(&s), 0, 7, &options)
+                .is_err()
+        );
+    }
+    for options in [
+        VerificationOptions {
             max_expansions: 1,
             ..Default::default()
         },
@@ -411,6 +458,21 @@ fn capture_rejects_abstract_values_and_forged_hardware_identity_maps() {
         &Default::default(),
     )
     .unwrap();
+    let mut bad = s.clone();
+    bad.contexts.get_mut(&ID).unwrap().special.irq_may = 1;
+    assert!(
+        ResumeCapture::from_backend(
+            &input,
+            bad,
+            b.clone(),
+            BTreeMap::new(),
+            &anchor,
+            0,
+            7,
+            &Default::default()
+        )
+        .is_err()
+    );
     let mut bad = s.clone();
     bad.contexts.get_mut(&ID).unwrap().bank.registers.scalar[8].range =
         super::super::domain::WordRange::TOP;
@@ -1086,6 +1148,39 @@ fn compatible_repairs_match_ranges_and_each_result_binds_its_proposed_bits() {
 }
 
 #[test]
+fn complete_unknown_vector_words_are_bound_in_valid_repair_results() {
+    let source = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{vadd 2,0,0 [3]}\n{nop.n 0,0,16}\n{trap 0,0,0}\n{halt 0,0,0}\nhandler:\n{eret 0,0,0}";
+    let image = image(source);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let cap = capture(&input, first_source(&contracts));
+    let mut r = cap
+        .bank(ResumeBankId {
+            context: ID,
+            suspended: true,
+        })
+        .unwrap()
+        .clone();
+    let mut digests = Vec::new();
+    for high in [1, 2] {
+        r.vector[2] = [5, 6, 7, high];
+        digests.push(
+            validate_resume(
+                &input,
+                &contracts,
+                &ResumeStateView::new(&cap, ID, Some(&r)).unwrap(),
+                &Default::default(),
+            )
+            .unwrap()
+            .state_digest(),
+        );
+    }
+    assert_ne!(digests[0], digests[1]);
+}
+
+#[test]
 fn independent_recovery_policy_rejects_forged_causes_flags_drains_and_sites() {
     let image = image(SOURCE);
     let p = MachineProfile::reference();
@@ -1140,4 +1235,173 @@ fn independent_recovery_policy_rejects_forged_causes_flags_drains_and_sites() {
         );
     }
     println!("V1_RECOVERY_POLICY mutations=12");
+}
+
+#[test]
+fn host_retry_is_a_checked_fetch_transition_and_accepts_compatible_address_repair() {
+    let src = "{movi 3,0,3}\n{st.lsb 3,0,0}\n{ld.lsb.u 8,0,0}\n{movi 2,0,63 [0]}\n{nop.n 0,0,1}\n{and 8,8,2}\n{ld.lsd 9,8,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
+    let image = fixture::state_model_image(src, 0, false, 5);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    assert!(contracts.host_contract_count() > 0);
+    let mut s = contracts
+        .runtime_host
+        .iter()
+        .map(|a| &a.source)
+        .find(|s| {
+            s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| u.bank.registers.scalar[8].range.max() == 63)
+        })
+        .unwrap()
+        .clone();
+    s.contexts
+        .get_mut(&ID)
+        .unwrap()
+        .suspended
+        .as_mut()
+        .unwrap()
+        .bank
+        .registers
+        .scalar[8]
+        .range = super::super::domain::WordRange::constant(3);
+    let cap = capture(&input, s);
+    let mut repair = cap
+        .bank(ResumeBankId {
+            context: ID,
+            suspended: true,
+        })
+        .unwrap()
+        .clone();
+    repair.scalar[8] = 8;
+    let result = validate_resume(
+        &input,
+        &contracts,
+        &ResumeStateView::new(&cap, ID, Some(&repair)).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(result.kind(), ResumeKind::InstructionRetry);
+    let report = super::super::analyze_v1(&image, &p, &Default::default()).unwrap();
+    assert!(
+        report
+            .dynamic_checks
+            .iter()
+            .any(|c| c.kind == super::super::DynamicCheckKind::ResumeContract)
+    );
+    for (_, _, digest, bytes) in contracts.host_contracts() {
+        assert_eq!(crate::v1::metadata::sha256(bytes), digest);
+    }
+    // The host transition itself changes no clock/phase and the explicit fetch
+    // remains one cycle. No instruction or external command is replayed here.
+    let fact = &contracts.runtime_host[0].source;
+    let edge =
+        super::super::kernel::successors(fact, &input, &mut Names::default(), 32 * 1024 * 1024)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.host_resume.is_some())
+            .unwrap();
+    assert_eq!(edge.state.phase, fact.phase);
+    assert_eq!(edge.state.stage, fact.stage);
+    assert!(
+        matches!(edge.state.contexts[&ID].execution,Execution::ResumeFetch(t) if t==super::super::time::Countdown::exact(1))
+    );
+    println!(
+        "V1_HOST_RESUME checked_contracts={}",
+        contracts.host_contract_count()
+    );
+}
+
+#[test]
+fn returned_waits_publish_or_fault_at_the_fetch_completion_boundary() {
+    use super::super::{
+        kernel,
+        tests::boundary_oracle::{self, Latch},
+    };
+    let source = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{movi 2,0,1}\n{mov.rs 28,2,0}\n{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}\nhandler:\n{mov.sr 8,18,0}\n{movi 9,0,12}\n{cmp.geu 2,8,9}\n{(p3) br @stop}\n{mov.rs 28,0,0}\n{nop.n 0,0,8}\n{eret 0,0,0}\nstop:\n{halt 0,0,0}";
+    let image = image_mode(source, 5);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = graph(&image);
+    let contracts = checked_contracts(&image, &cert);
+    let mut cases = 0;
+    for (response_at, error) in [(0, false), (8, false), (4, true), (9, false)] {
+        let (at, latched) = boundary_oracle::resumed_wait(8, response_at, error, 12);
+        assert_eq!(at, 13); // Exactly one fetch, even after the original W.
+        let outcome = match latched {
+            Latch::Success => Outcome::Success,
+            Latch::Error => Outcome::External,
+            Latch::Deadline => Outcome::Deadline,
+            Latch::Pending => unreachable!(),
+        };
+        let fact = contracts
+            .runtime
+            .iter()
+            .map(|a| &a.source)
+            .find(|s| {
+                s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+                    u.wait
+                        .as_ref()
+                        .is_some_and(|w| w.outcome == outcome && w.publication.zero())
+                })
+            })
+            .unwrap_or_else(|| panic!("missing checked interrupted {outcome:?}"));
+        let wait = fact.contexts[&ID]
+            .suspended
+            .as_ref()
+            .unwrap()
+            .wait
+            .as_ref()
+            .unwrap();
+        let continuation = wait.continuation;
+        let original = wait.original_budget;
+        let eret = kernel::successors(fact, &input, &mut Names::default(), 32 * 1024 * 1024)
+            .unwrap()
+            .into_iter()
+            .find(|e| e.resume.is_some())
+            .unwrap();
+        let mut states = vec![eret.state];
+        let mut completed = vec![];
+        for _ in 0..32 {
+            let mut next = vec![];
+            for s in states {
+                for e in
+                    kernel::successors(&s, &input, &mut Names::default(), 32 * 1024 * 1024).unwrap()
+                {
+                    if e.state.stage == Stage::Issue(0) {
+                        completed.push(e.state);
+                    } else {
+                        next.push(e.state);
+                    }
+                }
+            }
+            states = next;
+            if states.is_empty() {
+                break;
+            }
+        }
+        assert!(states.is_empty() && !completed.is_empty());
+        for s in completed {
+            assert_eq!(s.phase, (fact.phase + 1) % 4);
+            let c = &s.contexts[&ID];
+            if outcome == Outcome::Success {
+                assert_eq!(c.pc, continuation);
+                assert!(c.wait.is_none() && c.suspended.is_none());
+                assert!(c.bank.resources.tags[0].is_none());
+            } else {
+                let u = c
+                    .suspended
+                    .as_ref()
+                    .expect("latched error must fault before exposure");
+                assert_eq!(u.wait.as_ref().unwrap().original_budget, original);
+                assert_eq!(u.wait.as_ref().unwrap().outcome, outcome);
+                assert!(u.bank.resources.tags[0].is_some());
+            }
+        }
+        cases += 1;
+    }
+    println!("V1_RESUMED_WAIT_ORACLE cases={cases}");
 }

@@ -16,7 +16,7 @@ mod bootstrap;
 mod include;
 mod resources;
 mod validate;
-pub(crate) const REVISION: u32 = 6;
+pub(crate) const REVISION: u32 = 7;
 
 /// Runtime capture uses the same small, checker-owned inclusion relation. It
 /// never invokes inference normalization, joins, widening or instruction issue.
@@ -47,6 +47,12 @@ pub(super) struct CheckedInvariants<'a> {
     core_peaks: Vec<[[u16; 4]; 7]>,
     joint: &'a Certificate,
     resumes: Vec<CheckedResumeEdge<'a>>,
+    host_resumes: Vec<CheckedHostEdge<'a>>,
+}
+pub(super) struct CheckedHostEdge<'a> {
+    pub source: &'a AnalysisState,
+    pub target: &'a AnalysisState,
+    pub transition: kernel::HostResumeTransition,
 }
 pub(super) struct CheckedResumeEdge<'a> {
     pub source: &'a AnalysisState,
@@ -62,6 +68,9 @@ impl CheckedInvariants<'_> {
     }
     pub fn resumes(&self) -> &[CheckedResumeEdge<'_>] {
         &self.resumes
+    }
+    pub fn host_resumes(&self) -> &[CheckedHostEdge<'_>] {
+        &self.host_resumes
     }
     pub fn contexts(&self) -> &[ContextCertificate] {
         &self.contexts
@@ -176,6 +185,7 @@ pub(super) fn check<'a>(
     let mut projections: BTreeMap<ContextId, BTreeMap<ProjectionKey, BankFacts>> = BTreeMap::new();
     let mut core_peaks = vec![[[0; 4]; 7]; input.profile().cores() as usize];
     let mut resumes = vec![];
+    let mut host_resumes = vec![];
     while let Some(key) = queue.pop_front() {
         budget.charge(1)?;
         visited.insert(key.clone());
@@ -213,7 +223,11 @@ pub(super) fn check<'a>(
                     .sum::<usize>(),
             )
             .saturating_add(discovered.len() * 1024 + predecessor.len() * 1024);
-        storage(bytes, scratch.saturating_add(resumes.len() * 256), budget)?;
+        storage(
+            bytes,
+            scratch.saturating_add((resumes.len() + host_resumes.len()) * 256),
+            budget,
+        )?;
         if let Some(id) = issuer {
             projections.entry(id).or_default().insert(
                 ProjectionKey {
@@ -226,6 +240,7 @@ pub(super) fn check<'a>(
         for edge in edges {
             validate::state(&edge.state, input, budget).map_err(|e| locate(e, fact, &path))?;
             check_resume_edge(fact, &edge, input).map_err(|e| locate(e, fact, &path))?;
+            check_host_edge(fact, &edge, input, budget).map_err(|e| locate(e, fact, &path))?;
             let next = edge.state.key();
             let target = c.facts.get(&next).ok_or_else(|| {
                 locate(
@@ -242,11 +257,24 @@ pub(super) fn check<'a>(
             if let Some(transition) = edge.resume {
                 storage(
                     bytes,
-                    scratch.saturating_add((resumes.len() + 1) * 256),
+                    scratch.saturating_add((resumes.len() + host_resumes.len() + 1) * 256),
                     budget,
                 )?;
                 budget.replace_memory(0, 256)?;
                 resumes.push(CheckedResumeEdge {
+                    source: fact,
+                    target,
+                    transition,
+                });
+            }
+            if let Some(transition) = edge.host_resume {
+                storage(
+                    bytes,
+                    scratch.saturating_add((resumes.len() + host_resumes.len() + 1) * 256),
+                    budget,
+                )?;
+                budget.replace_memory(0, 256)?;
+                host_resumes.push(CheckedHostEdge {
                     source: fact,
                     target,
                     transition,
@@ -322,6 +350,7 @@ pub(super) fn check<'a>(
         core_peaks,
         joint: c,
         resumes,
+        host_resumes,
     })
 }
 fn check_resume_edge(
@@ -385,6 +414,83 @@ fn check_resume_edge(
             ));
         }
     }
+    Ok(())
+}
+fn check_host_edge(
+    source: &AnalysisState,
+    edge: &kernel::Transition,
+    input: &AnalysisInputs<'_>,
+    budget: &mut Budget,
+) -> Result<()> {
+    let changed: Vec<_> = source
+        .contexts
+        .iter()
+        .filter(|(id, c)| {
+            matches!(c.execution, Execution::Faulted)
+                && matches!(edge.state.contexts[id].execution, Execution::ResumeFetch(_))
+        })
+        .collect();
+    if changed.is_empty() {
+        if edge.host_resume.is_some() {
+            return Err(error(
+                "checked host return",
+                "host record has no faulted-to-fetch transition",
+                "derive it from a checked stopped context",
+            ));
+        }
+        return Ok(());
+    }
+    if changed.len() != 1 {
+        return Err(error(
+            "checked host return",
+            "one host edge changes multiple suspended contexts",
+            "validate each host return atomically",
+        ));
+    }
+    let (id, c) = changed[0];
+    let u = c.suspended.as_ref().ok_or_else(|| {
+        error(
+            "checked host return",
+            "missing original bank",
+            "retain its suspension",
+        )
+    })?;
+    let expected = kernel::HostResumeTransition {
+        context: *id,
+        epc: u.pc,
+    };
+    if !matches!(source.stage, Stage::Issue(_))
+        || u.handler_entry.is_some()
+        || !u.retryable
+        || !c.special.retry
+        || c.special.epc != u.pc
+        || !input.program().bundles().contains_key(&u.pc)
+        || !u.bank.registers.ready.is_empty()
+        || u.bank.resources.commit_remaining != 0
+        || matches!(
+            u.cause,
+            crate::v1::diagnostic::Cause::Deadline
+                | crate::v1::diagnostic::Cause::External
+                | crate::v1::diagnostic::Cause::DoubleFault
+        )
+        || edge.host_resume != Some(expected)
+        || edge.resume.is_some()
+        || u.wait.as_ref().is_some_and(|w| {
+            w.request.is_some_and(|r| source.request(*id, r).is_none())
+                || w.fence.iter().any(|r| source.request(*id, *r).is_none())
+        })
+    {
+        return Err(error(
+            "checked host return",
+            "host retry lacks a drained retryable original allocation",
+            "retain original PC, wait identity and fixed drain; use a checked handler for alternate recovery",
+        ));
+    }
+    let mut transition = source.clone();
+    transition.contexts.get_mut(id).unwrap().execution =
+        Execution::ResumeFetch(crate::v1::verify::time::Countdown::exact(1));
+    include::included(&transition, &edge.state, budget)?;
+    include::included(&edge.state, &transition, budget)?;
     Ok(())
 }
 fn need_certificate_size(

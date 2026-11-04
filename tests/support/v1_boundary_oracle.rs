@@ -74,3 +74,24 @@ pub fn wait(
     }
     out
 }
+
+/// Literal bounded recovery protocol. The return fetch completes one cycle
+/// after eret; it supplies the minimum retry cycle rather than restarting W.
+pub fn resumed_wait(budget: u64, response_at: u64, error: bool, eret_at: u64) -> (u64, Latch) {
+    let mut latched = Latch::Pending;
+    for cycle in 1..=budget.max(eret_at + 1) {
+        if cycle == budget {
+            latched = if response_at > cycle {
+                Latch::Deadline
+            } else if error {
+                Latch::Error
+            } else {
+                Latch::Success
+            };
+        }
+        if cycle > eret_at && latched != Latch::Pending {
+            return (cycle, latched);
+        }
+    }
+    unreachable!("bounded response/return must reach a publication or fault")
+}

@@ -242,7 +242,7 @@ fn request_status_joins_preserve_errors_leases_and_irreversible_progress() {
 #[test]
 fn fault_cancellation_retains_user_bank_fixed_writes_commit_and_open_epoch() {
     let source = handler(
-        "{movi 8,0,7}\n{mul 9,8,8}\n{ld.lsd 11,0,0;movi 10,0,9;bprep 1,@tail}\ntail:\n{nop.n 0,0,4}",
+        "{movi 8,0,7}\n{mul 9,8,8}\n{ld.lsd 11,8,0;movi 10,0,9;bprep 1,@tail}\ntail:\n{nop.n 0,0,4}",
         "{halt 0,0,0}",
     );
     let (_, cert) = graph(&source, 0, true, 5);
@@ -418,7 +418,7 @@ fn forged_suspensions_cannot_establish_handler_or_retry_assumptions() {
     assert!(recheck(&forged, &image).is_err());
 }
 #[test]
-fn saved_physical_repairs_are_modelled_but_never_authorized() {
+fn saved_physical_repairs_invalidate_preparations_before_concrete_validation() {
     // CTXSEL b1=bank3,index1 (193); 193 = 1 + 3*64.
     let source = handler(
         "{bprep 1,@tail}\n{trap 0,0,0}\ntail:\n{nop.n 0,0,4}",
@@ -426,7 +426,7 @@ fn saved_physical_repairs_are_modelled_but_never_authorized() {
     );
     let (image, cert) = graph(&source, 0, true, 5);
     assert!(cert.facts.values().any(|s| {
-        s.policies.iter().any(|p| p.contains("saved-state repairs"))
+        s.contexts[&ID].bank.registers.scalar[2].range.singleton() == Some(193)
             && s.contexts[&ID]
                 .suspended
                 .as_ref()
@@ -565,7 +565,7 @@ fn tag_discard_releases_only_a_completed_or_error_allocation() {
     );
 }
 #[path = "../../../tests/support/v1_boundary_oracle.rs"]
-mod boundary_oracle;
+pub(super) mod boundary_oracle;
 #[test]
 fn independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order() {
     use boundary_oracle::{Latch, Response};
@@ -725,11 +725,12 @@ fn completed_error_discard_is_reached_through_checked_handler_control_flow() {
     );
     let (_, cert) = graph(&source, 0, true, 5);
     assert!(cert.facts.values().any(|s| {
-        s.policies.iter().any(|p| p.contains("tag discard"))
-            && s.contexts[&ID]
-                .suspended
-                .as_ref()
-                .is_some_and(|u| u.bank.resources.tags[0].is_none())
+        s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+            u.bank.resources.tags[0].is_none()
+                && u.discarded.iter().any(|d| {
+                    d.tag == 0 && d.operation == crate::v1::Opcode::Stg && d.status.may_error()
+                })
+        })
     }));
 }
 #[test]
@@ -1605,6 +1606,12 @@ fn joined_wait_readiness_covers_both_switch_owner_decisions() {
             s.stage == Stage::Issue(0)
                 && s.cores[0].owner == Some(0)
                 && s.contexts[&ID].pc == 1
+                && matches!(s.contexts[&ID].execution, Execution::Running)
+                && s.contexts[&ID].suspended.is_none()
+                && matches!(
+                    s.contexts[&ContextId { core: 0, thread: 1 }].execution,
+                    Execution::Running
+                )
                 && s.contexts[&ID].bank.resources.tags[0].is_some()
         })
         .unwrap();
@@ -1699,7 +1706,15 @@ fn pending_response_at_the_first_wait_boundary_can_keep_the_issuing_owner() {
             .facts
             .values()
             .find(|s| {
-                s.stage == Stage::Issue(0) && s.cores[0].owner == Some(0) && s.contexts[&ID].pc == 1
+                s.stage == Stage::Issue(0)
+                    && s.cores[0].owner == Some(0)
+                    && s.contexts[&ID].pc == 1
+                    && matches!(s.contexts[&ID].execution, Execution::Running)
+                    && s.contexts[&ID].suspended.is_none()
+                    && matches!(
+                        s.contexts[&ContextId { core: 0, thread: 1 }].execution,
+                        Execution::Running
+                    )
             })
             .unwrap()
             .clone();

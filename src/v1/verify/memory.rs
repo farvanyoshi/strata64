@@ -21,6 +21,7 @@ pub enum DynamicCheckKind {
     ParsingValidity,
     SupervisorAccess,
     IssueValueConstraints,
+    ResumeContract,
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DynamicCheck {

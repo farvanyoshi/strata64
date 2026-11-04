@@ -85,12 +85,14 @@ fn metadata_is_derived_then_rechecked_without_a_digest_fixed_point() {
         .resume_contracts
         .validate_persisted(&inputs)
         .unwrap();
-    // Correct digests do not discharge the remaining authorization policies.
-    assert_eq!(
-        analyze_v1(&inspected, &profile, &Default::default())
-            .unwrap_err()
-            .obligation,
-        "unsupported obligation"
+    // The recovery policy is now checked, but every return still requires the
+    // concrete contract and this report is never executable image approval.
+    let report = analyze_v1(&inspected, &profile, &Default::default()).unwrap();
+    assert!(
+        report
+            .dynamic_checks
+            .iter()
+            .any(|c| c.kind == strata64::v1::verify::DynamicCheckKind::ResumeContract)
     );
 }
 #[test]

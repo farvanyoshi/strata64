@@ -131,7 +131,7 @@ fn allowed_arithmetic_local_stack_and_special_access_have_checked_policy_evidenc
         assert!(effects.contains(&expected), "{expected:?}: {policy:?}");
     }
     assert!(
-        r.unresolved_obligations
+        !r.unresolved_obligations
             .iter()
             .any(|s| s.contains("runtime resume"))
     );
@@ -190,7 +190,7 @@ fn saved_loop_state_repairs_are_distinct_from_forbidden_trap_bank_aliases() {
     );
     let r = run(&i).unwrap();
     assert!(
-        r.unresolved_obligations
+        !r.unresolved_obligations
             .iter()
             .any(|s| s.contains("saved-state repairs"))
     );

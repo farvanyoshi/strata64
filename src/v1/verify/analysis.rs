@@ -150,9 +150,21 @@ pub(super) fn infer(
                 changed
             } else {
                 if facts.len() >= 4096 * inputs.deployment().entries().len() {
+                    let mut shapes = BTreeMap::new();
+                    for s in facts.values() {
+                        let c = s.contexts.values().next().unwrap();
+                        *shapes
+                            .entry((c.pc, c.execution.shape(), c.special.epc))
+                            .or_insert(0usize) += 1;
+                    }
+                    let mut shapes: Vec<_> = shapes.into_iter().collect();
+                    shapes.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
                     return Err(error(
                         "analysis memory",
-                        "unified partition bound exceeded",
+                        &format!(
+                            "unified partition bound exceeded; largest PC/execution/EPC groups: {:?}",
+                            &shapes[..shapes.len().min(8)]
+                        ),
                         "simplify independent execution shapes",
                     ));
                 }
@@ -227,6 +239,42 @@ pub(crate) fn analyze_model(
     super::proofs::coverage(&checked, inputs.proofs())?;
     let handler_policy = super::handler::derive(&checked, inputs, &mut budget)?;
     let resume_contracts = super::contracts::derive(&checked, inputs, &mut budget)?;
+    // Host retries are conditionally safe under the derived concrete contract.
+    // Retain that required dynamic check rather than treating it as an unchecked
+    // successful repair or rejecting every program with a permitted Data fault.
+    let mut contexts = contexts.to_vec();
+    budget.charge(1 + checked.host_resumes().len() + checked.resumes().len())?;
+    for (id, pc) in checked
+        .host_resumes()
+        .iter()
+        .map(|e| (e.transition.context, e.transition.epc))
+        .chain(
+            checked
+                .resumes()
+                .iter()
+                .map(|e| (e.transition.context, e.transition.issue_pc)),
+        )
+    {
+        if let Some(c) = contexts.iter_mut().find(|c| c.context == id) {
+            c.evidence.dynamic.insert(super::memory::DynamicCheck {
+                context: c.context,
+                pc,
+                kind: super::memory::DynamicCheckKind::ResumeContract,
+            });
+        }
+    }
+    if resume_contracts.host_contract_count() != checked.host_resumes().len()
+        || resume_contracts.runtime.len() != checked.resumes().len()
+    {
+        return Err(error(
+            "recovery coverage",
+            "a checked return lacks its complete concrete contract",
+            "derive every return before discharging its policy",
+        ));
+    }
+    // Recovery obligations are now typed checked edges and private policy
+    // evidence. They do not create history-string partitions in the worklist.
+    // Every actual return still requires the concrete runtime check above.
     let resume_metadata_validated = match resume_contracts.validate_persisted(inputs) {
         Ok(()) => true,
         Err(e) => {
@@ -235,17 +283,13 @@ pub(crate) fn analyze_model(
         }
     };
     let core_peaks = checked.core_peaks().to_vec();
-    if !inputs.image().handlers().is_empty() || inputs.deployment().mode() & 4 != 0 {
-        policies
-            .insert("handler recovery/interrupt authorization and runtime resume validation require Step 3D".into());
-    }
     if !inputs.image().overlays().is_empty() {
         policies.insert(
             "overlay installation ownership requires its checked installer contract".into(),
         );
     }
     Ok(CheckedAnalysis {
-        contexts: contexts.to_vec(),
+        contexts,
         expansions: budget.used,
         checked_edges,
         core_peaks,

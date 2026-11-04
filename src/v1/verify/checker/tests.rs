@@ -45,10 +45,9 @@ fn hand_constructed_certificate_checks_without_worklist_inference() {
     let image = inspect("{halt 0,0,0}");
     let p = MachineProfile::reference();
     let input = AnalysisInputs::new(&image, &p).unwrap();
-    // Literal six-state trace: startup idle, time boundary, then quiet halt.
+    // Literal five-state trace: startup idle, time boundary, then quiet halt.
+    // The undeployed second core's effect-free issue stage is folded.
     let root = AnalysisState::bootstrap(&input).unwrap();
-    let mut idle_core = root.clone();
-    idle_core.stage = Stage::Issue(1);
     let mut idle = root.clone();
     idle.stage = Stage::Advance;
     let mut boundary = idle.clone();
@@ -58,16 +57,16 @@ fn hand_constructed_certificate_checks_without_worklist_inference() {
     ready.stage = Stage::Issue(0);
     ready.contexts.get_mut(&ID).unwrap().execution = Execution::Running;
     let mut halted = ready.clone();
-    halted.stage = Stage::Issue(1);
+    halted.stage = Stage::Advance;
     halted.contexts.get_mut(&ID).unwrap().execution = Execution::Halted;
     halted.cores[0].owner = None;
     halted.cores[0].cursor = 1;
-    let states = [root, idle_core, idle, boundary, ready, halted];
+    let states = [root, idle, boundary, ready, halted];
     let c = Certificate {
         facts: states.into_iter().map(|s| (s.key(), s)).collect(),
     };
     let checked = run(&c, &image).unwrap();
-    assert_eq!(checked.edges(), 5);
+    assert_eq!(checked.edges(), 4);
     assert!(checked.entries().iter().any(|e| e.execution() == "halted"));
     // Forgetting ordinary register information is a valid conservative invariant.
     let mut weaker = c.clone();
@@ -126,6 +125,122 @@ fn return_provenance_is_checked_against_decoded_predecessors_and_fetch_state() {
         );
     }
     println!("V1_RESUME_EDGES mutations=5");
+}
+#[test]
+fn host_return_edges_preserve_the_entire_stopped_joint_state() {
+    let image = inspect(
+        "{ldg.async 0,0,0}\n{movi 1,0,3}\n{ld.lsd 8,1,0}\n{nop.n 0,0,3}\n{ldg.wait 9,0,0}\n{halt 0,0,0}",
+    );
+    let p = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &p).unwrap();
+    let c = inferred(&image);
+    let checked = run(&c, &image).unwrap();
+    let fact = checked
+        .host_resumes()
+        .iter()
+        .map(|e| e.source)
+        .find(|s| {
+            s.contexts[&ID]
+                .suspended
+                .as_ref()
+                .is_some_and(|u| u.bank.resources.tags[0].is_some())
+        })
+        .unwrap();
+    let edge = kernel::successors(fact, &inputs, &mut Names::default(), 32 * 1024 * 1024)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.host_resume.is_some())
+        .unwrap();
+    check_host_edge(
+        fact,
+        &edge,
+        &inputs,
+        &mut Budget::new(&Default::default()).unwrap(),
+    )
+    .unwrap();
+    for mutation in 0..10 {
+        let mut bad = edge.clone();
+        match mutation {
+            0 => bad.host_resume = None,
+            1 => bad.host_resume.as_mut().unwrap().epc += 1,
+            2 => bad.host_resume.as_mut().unwrap().context.thread = 1,
+            3 => bad.state.phase = (bad.state.phase + 1) % 4,
+            4 => bad.state.stage = Stage::Advance,
+            5 => {
+                bad.state.contexts.get_mut(&ID).unwrap().execution =
+                    Execution::ResumeFetch(Countdown::exact(0))
+            }
+            6 => {
+                bad.state
+                    .contexts
+                    .get_mut(&ID)
+                    .unwrap()
+                    .suspended
+                    .as_mut()
+                    .unwrap()
+                    .bank
+                    .resources
+                    .tags[0] = None
+            }
+            7 => {
+                bad.state
+                    .contexts
+                    .get_mut(&ID)
+                    .unwrap()
+                    .suspended
+                    .as_mut()
+                    .unwrap()
+                    .execution = Execution::Delay(Countdown::exact(4))
+            }
+            8 => bad.state.contexts.get_mut(&ID).unwrap().special.retry = false,
+            _ => {
+                bad.state
+                    .contexts
+                    .get_mut(&ID)
+                    .unwrap()
+                    .suspended
+                    .as_mut()
+                    .unwrap()
+                    .bank
+                    .registers
+                    .rrb = 1
+            }
+        }
+        let r = std::panic::catch_unwind(|| {
+            check_host_edge(
+                fact,
+                &bad,
+                &inputs,
+                &mut Budget::new(&Default::default()).unwrap(),
+            )
+        });
+        assert!(r.is_ok(), "host mutation {mutation} panicked");
+        assert!(r.unwrap().is_err(), "accepted host mutation {mutation}");
+    }
+    for cause in [
+        crate::v1::diagnostic::Cause::External,
+        crate::v1::diagnostic::Cause::Deadline,
+        crate::v1::diagnostic::Cause::DoubleFault,
+    ] {
+        let mut bad = fact.clone();
+        bad.contexts
+            .get_mut(&ID)
+            .unwrap()
+            .suspended
+            .as_mut()
+            .unwrap()
+            .cause = cause;
+        assert!(
+            check_host_edge(
+                &bad,
+                &edge,
+                &inputs,
+                &mut Budget::new(&Default::default()).unwrap()
+            )
+            .is_err()
+        );
+    }
+    println!("V1_HOST_EDGES mutations=13");
 }
 #[test]
 fn malformed_shapes_return_diagnostics_without_panics() {
@@ -528,7 +643,11 @@ fn original_waits_and_suspensions_are_checked_on_every_predecessor() {
         let s = bad
             .facts
             .values_mut()
-            .find(|s| s.contexts[&ID].waiting().is_some())
+            .find(|s| {
+                s.contexts[&ID].waiting().is_some_and(|w| {
+                    w.outcome == Outcome::Pending && w.deadline == Some(Countdown::exact(5))
+                })
+            })
             .unwrap();
         let w = s.contexts.get_mut(&ID).unwrap().waiting_mut().unwrap();
         match change {

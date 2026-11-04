@@ -567,7 +567,11 @@ pub(super) fn state(
                 u.handler_entry
                     .is_none_or(|pc| input.image().handlers().iter().any(|h| h.pc == pc))
                     && (u.handler_entry.is_some()
-                        || matches!(c.execution, Execution::Faulted | Execution::DoubleFault)),
+                        || matches!(c.execution, Execution::Faulted | Execution::DoubleFault)
+                        || matches!(c.execution, Execution::ResumeFetch(_))
+                            && u.retryable
+                            && c.special.retry
+                            && c.special.epc == u.pc),
                 "suspended handler origin",
             )?;
             execution(&u.execution)?;

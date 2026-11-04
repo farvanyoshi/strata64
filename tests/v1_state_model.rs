@@ -12,7 +12,7 @@ fn production_driver_visits_bootstrap_control_and_terminal_entries() {
     let p = MachineProfile::reference();
     let i = image("{movi 8,0,7}\n{halt 0,0,0}", 0, false, 5);
     let r = analyze_v1(&i, &p, &Default::default()).unwrap();
-    assert_eq!(r.state_model_revision, 5);
+    assert_eq!(r.state_model_revision, 6);
     assert!(r.entries.iter().any(|e| e.kind() == EntryKind::Bootstrap));
     assert!(r.entries.iter().any(|e| e.kind() == EntryKind::ControlFlow));
     assert!(r.entries.iter().any(|e| e.execution() == "halted"));
@@ -109,9 +109,12 @@ fn alternate_quiet_entry_is_a_modelled_obligation_not_approval() {
             .any(|e| e.kind() == EntryKind::AlternateQuiet)
     );
     assert!(
-        r.unresolved_obligations
+        r.checked
+            .resume_contracts
+            .recovery_policy()
+            .returns()
             .iter()
-            .any(|s| s.contains("alternate"))
+            .any(|s| s.kind() == strata64::v1::verify::resume::ResumeKind::QuietAlternate)
     );
     assert!(analyze_v1(&i, &p, &Default::default()).is_err());
 }

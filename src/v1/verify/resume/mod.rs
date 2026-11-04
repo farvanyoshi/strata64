@@ -88,11 +88,40 @@ pub fn validate_resume(
         )
     })?;
     if saved.handler_entry.is_none() {
-        return Err(error(
-            "unsupported resume mapping",
-            "host-stopped resumes do not yet have checked runtime alternatives",
-            "retain the suspension; use a separately verified restart rather than bypassing the contract",
-        ));
+        if !matches!(c.execution, Execution::Faulted)
+            || !matches!(point.stage, Stage::Issue(_))
+            || !saved.retryable
+            || !c.special.retry
+            || c.special.epc != saved.pc
+            || !saved.bank.registers.ready.is_empty()
+            || saved.bank.resources.commit_remaining != 0
+        {
+            return Err(error("host resume boundary", "host return is not a drained original retry", "retain the original suspension; arbitrary host EPC changes require a dedicated checked alternate contract").at(id,c.pc,None));
+        }
+        let mut last = None;
+        for alternative in contracts.runtime_host.iter() {
+            budget.charge(1)?;
+            if alternative.transition.context != id || alternative.transition.epc != c.special.epc {
+                continue;
+            }
+            match super::checker::runtime_included(&point, &alternative.source, &mut budget) {
+                Ok(()) => {
+                    return Ok(ValidatedResume {
+                        identity: inputs.identity(),
+                        capture: view.capture.digest(),
+                        state: view.state_digest(&point, &mut budget)?,
+                        image_epoch: view.capture.image_epoch(),
+                        contract: alternative.digest,
+                        context: id,
+                        pc: c.special.epc,
+                        kind: alternative.kind,
+                    });
+                }
+                Err(e) if e.obligation == "invariant preservation" => last = Some(e.detail),
+                Err(e) => return Err(e),
+            }
+        }
+        return Err(error("host resume contract",&format!("no checked whole-deployment host retry matches{}",last.map(|s|format!(": {s}")).unwrap_or_default()),"restore compatible values, original request identities, deadlines, delays and scheduler state").at(id,c.pc,None));
     }
     if !matches!(c.execution, Execution::Running) || point.stage != Stage::Issue(id.core) {
         return Err(error(

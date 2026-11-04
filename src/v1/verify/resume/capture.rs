@@ -103,20 +103,10 @@ impl ResumeCapture {
         options: &VerificationOptions,
     ) -> Result<Self> {
         let mut budget = Budget::new(options)?;
+        capture_size(&point, banks.len(), wire.len(), &mut budget)?;
         check_capture(&point, &banks, &wire, inputs, &mut budget)?;
+        budget.charge(1 + anchor.point.estimated_bytes() / 128 + anchor.wire.len())?;
         check_anchor(&point, &wire, anchor, cycle, epoch)?;
-        let estimate = point
-            .estimated_bytes()
-            .saturating_add(banks.len() * 4096)
-            .saturating_add(wire.len() * 256);
-        if estimate.saturating_mul(4) > budget.working_limit {
-            return Err(error(
-                "resume capture memory",
-                "capture exceeds the working limit",
-                "reduce captured state or increase the explicit limit",
-            ));
-        }
-        budget.replace_memory(0, estimate)?;
         let mut bytes = encode::state(&point)?.canonical();
         budget.charge(1 + bytes.len().div_ceil(64) + wire.len())?;
         bytes.extend(inputs.image().digest());
@@ -177,8 +167,8 @@ impl ResumeAnchor {
         options: &VerificationOptions,
     ) -> Result<Self> {
         let mut budget = Budget::new(options)?;
+        capture_size(&point, banks.len(), wire.len(), &mut budget)?;
         check_capture(&point, banks, &wire, inputs, &mut budget)?;
-        budget.replace_memory(0, point.estimated_bytes().saturating_add(wire.len() * 256))?;
         if epoch == 0 || !point.contexts.values().any(|c| c.suspended.is_some()) {
             return Err(error(
                 "resume anchor",
@@ -275,6 +265,7 @@ impl<'a> ResumeStateView<'a> {
     ) -> Result<[u8; 32]> {
         let mut bytes = encode::state(point)?.canonical();
         bytes.extend(self.capture.digest);
+        bytes.extend([self.context.core, self.context.thread]);
         for id in self.capture.banks.keys() {
             for word in self.bank(*id).unwrap().vector.iter().flatten() {
                 bytes.extend(word.to_le_bytes());
@@ -290,6 +281,27 @@ impl<'a> ResumeStateView<'a> {
         }
         Ok(sha256(&bytes))
     }
+}
+
+fn capture_size(
+    point: &AnalysisState,
+    banks: usize,
+    identities: usize,
+    budget: &mut Budget,
+) -> Result<()> {
+    let estimate = point
+        .estimated_bytes()
+        .saturating_add(banks.saturating_mul(4096))
+        .saturating_add(identities.saturating_mul(256));
+    if estimate.saturating_mul(4) > budget.working_limit {
+        return Err(error(
+            "resume capture memory",
+            "capture exceeds the working limit before traversal",
+            "reduce captured state or increase the explicit limit",
+        ));
+    }
+    budget.replace_memory(0, estimate)?;
+    budget.charge(1 + estimate / 128)
 }
 
 fn exact(range: WordRange) -> Result<u64> {
@@ -606,6 +618,13 @@ fn check_capture(
     }
     let mut count = 0;
     for (id, c) in &point.contexts {
+        if c.special.irq_may != c.special.irq_must {
+            return Err(error(
+                "resume capture",
+                "interrupt pending bits contain possible alternatives",
+                "capture actual pending interrupt bits atomically",
+            ));
+        }
         for (saved, bank) in
             std::iter::once((false, &c.bank)).chain(c.suspended.iter().map(|u| (true, &u.bank)))
         {
@@ -844,6 +863,7 @@ fn check_anchor(
             })?;
         if (a.origin_pc, a.handler_entry, a.cause, a.retryable)
             != (b.origin_pc, b.handler_entry, b.cause, b.retryable)
+            || (a.pc, a.resume_entry) != (b.pc, b.resume_entry)
             || a.execution != b.execution
         {
             return Err(error(
@@ -976,6 +996,7 @@ fn check_anchor(
                     ));
                 }
                 if aged(a.minimum, elapsed) != b.minimum
+                    || b.publication.lo > a.publication.lo
                     || a.outcome != Outcome::Pending && a.outcome != b.outcome
                     || a.failure.is_some()
                         && a.failure.map(|r| anchor.wire[&r]) != b.failure.map(|r| wire[&r])
