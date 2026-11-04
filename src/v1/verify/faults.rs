@@ -139,13 +139,20 @@ fn all_global_addresses(
     }
     let aligned = range.min().is_multiple_of(alignment)
         && (range.singleton().is_some() || range.stride().is_multiple_of(alignment));
+    let fits = |base: u64, size: u64| {
+        range.min() >= base && range.max() as u128 + bytes as u128 <= base as u128 + size as u128
+    };
     aligned
-        && [(0, profile.dram_bytes), (1u64 << 60, profile.shared_bytes)]
-            .iter()
-            .any(|(base, size)| {
-                range.min() >= *base
-                    && range.max() as u128 + bytes as u128 <= *base as u128 + *size as u128
-            })
+        && (fits(0, profile.dram_bytes)
+            || fits(1u64 << 60, profile.shared_bytes)
+            || (0..profile.cores()).any(|core| {
+                (0..4).any(|thread| {
+                    fits(
+                        (2u64 << 60) | ((core as u64) << 48) | ((thread as u64) << 46),
+                        profile.local_bytes,
+                    )
+                })
+            }))
 }
 fn all_linear_dma_addresses(
     i: &Instruction,
@@ -342,6 +349,8 @@ mod address_oracle {
                 let id = ContextId { core: 0, thread: 0 };
                 let mut state = AnalysisState::bootstrap(&input).unwrap();
                 let env = Environment {
+                    code_regions: None,
+                    local_words: None,
                     context: id,
                     deployment: input.deployment(),
                     profile: &p,
@@ -401,7 +410,12 @@ mod address_oracle {
                                 && ((a as u128 + bytes as u128 <= p.dram_bytes as u128)
                                     || (a >= 1u64 << 60
                                         && a as u128 + bytes as u128
-                                            <= (1u128 << 60) + p.shared_bytes as u128))
+                                            <= (1u128 << 60) + p.shared_bytes as u128)
+                                    || (a >> 60 == 2
+                                        && ((a >> 48) & 0xfff) < p.cores() as u64
+                                        && (a & 0x3fff_0000_0000) == 0
+                                        && (a & 0xffff_ffff) as u128 + bytes as u128
+                                            <= p.local_bytes as u128))
                     });
                     assert_eq!(all_global_addresses(r, bytes, alignment, &p), exact);
                     cases += 1;

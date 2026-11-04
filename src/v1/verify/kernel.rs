@@ -174,6 +174,12 @@ fn check_ports(s: &mut AnalysisState, inputs: &AnalysisInputs<'_>) -> Result<()>
     Ok(())
 }
 pub(crate) fn invalidate_memory(s: &mut AnalysisState, source: (ContextId, bool), f: &Footprint) {
+    if let Space::Local(core) = f.space {
+        s.cores[core as usize].words.retain(|address, _| {
+            *address as u128 + 8 <= f.starts.min() as u128
+                || *address as u128 >= f.starts.max() as u128 + f.bytes as u128
+        });
+    }
     for (id, c) in &mut s.contexts {
         for (saved, bank) in std::iter::once((false, &mut c.bank))
             .chain(c.suspended.iter_mut().map(|u| (true, &mut u.bank)))
@@ -603,6 +609,7 @@ fn external(
                         value.dependencies.clear();
                         q.push_back(Message {
                             identity: names.fresh()?,
+                            release: r.release,
                             sender: Some(id),
                             value,
                         });
@@ -958,6 +965,36 @@ fn publish(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<V
                             "preserve the latched receive",
                         ));
                     }
+                    if let Some(release) = m.release {
+                        let object=next.ownership.iter_mut().find(|o| matches!(o.state,Ownership::Released {from,to,request} if request==release && Some(from)==m.sender && to==id))
+                            .ok_or_else(|| error("ownership acquire","message does not match a live released allocation","consume the generation-bound release for this receiver"))?;
+                        if !next.ownership_receipts.remove(&release)
+                            || m.value.range.singleton()
+                                != Some(super::ownership::pointer(object, id))
+                        {
+                            return Err(error(
+                                "ownership acquire",
+                                "missing producer receipt or altered payload",
+                                "complete the producer consuming wait before release",
+                            ));
+                        }
+                        let (from, to, request) = object.state.transfer().unwrap();
+                        if let Some(cache) = next
+                            .contexts
+                            .get_mut(&id)
+                            .unwrap()
+                            .bank
+                            .resources
+                            .cache
+                            .as_mut()
+                        {
+                            let start = super::ownership::pointer(object, id) / cache.line;
+                            let end = (super::ownership::pointer(object, id) + object.bytes - 1)
+                                / cache.line;
+                            cache.fresh.retain(|l| *l < start || *l > end);
+                        }
+                        object.state = Ownership::Acquired { from, to, request };
+                    }
                     value = m.value;
                 }
                 WaitKind::Fence => {}
@@ -1082,12 +1119,9 @@ fn begin_wait(
         BTreeSet::new()
     };
     let extent = if kind == WaitKind::Dma {
-        let r = s.request(id, request.unwrap()).unwrap();
-        if r.leases.iter().any(|f| f.write) {
-            r.extent
-        } else {
-            super::domain::WordRange::constant(0)
-        }
+        s.request(id, request.unwrap())
+            .unwrap()
+            .publication_extent()
     } else {
         super::domain::WordRange::constant(0)
     };
@@ -1658,6 +1692,8 @@ fn issue(
     }
     let last = b.instructions.last().unwrap();
     let mut env = Environment {
+        code_regions: Some(inputs.image().regions()),
+        local_words: Some(&base.cores[id.core as usize].words),
         context: id,
         deployment: inputs.deployment(),
         profile: inputs.profile(),
@@ -1846,8 +1882,12 @@ fn issue(
             for (_, _, f) in &evidence.accesses {
                 if matches!(f.space, Space::Local(_)) && !f.empty() {
                     let owned = next.ownership.iter().any(|o| {
-                        o.core == id.core
-                            && matches!(o.state,Ownership::Owned(owner) if owner==id)
+                        Some(o.core)
+                            == match f.space {
+                                Space::Local(core) => Some(core),
+                                _ => None,
+                            }
+                            && o.state.holder() == Some(id)
                             && f.starts.min() >= o.base
                             && f.starts.max() as u128 + f.bytes as u128
                                 <= o.base as u128 + o.bytes as u128
@@ -1866,11 +1906,32 @@ fn issue(
                 release(&mut next, id);
             }
             next.bind_new_requests(names)?;
+            super::ownership::capture_release(&base, &mut next, id, b.pc)?;
             // Eager invalidation is conservative for delayed stores and cache
             // hits/misses; it never invents validation before visibility.
-            for (_, _, f) in &evidence.accesses {
+            for f in evidence
+                .accesses
+                .iter()
+                .map(|(_, _, f)| f)
+                .chain(evidence.leases.iter().map(|(_, f)| f))
+            {
                 if f.write {
                     invalidate_memory(&mut next, (id, false), f);
+                }
+            }
+            for i in &b.instructions {
+                if i.opcode == Opcode::StLsd
+                    && base.contexts[&id].bank.registers.predicates
+                        [base.contexts[&id].bank.p(i.guard) as usize]
+                        .truth
+                        == 2
+                    && let crate::v1::Descriptor::Memory(m) = i.descriptor
+                    && let Some(f) = env.local(base.contexts[&id].bank.r(i.ra), m.offset, 8, true)
+                    && let Some(address) = f.starts.singleton()
+                    && address.is_multiple_of(8)
+                    && let Some(value) = base.contexts[&id].bank.r(i.rd).range.singleton()
+                {
+                    next.cores[id.core as usize].words.insert(address, value);
                 }
             }
             check_ports(&mut next, inputs)?;
@@ -1972,18 +2033,22 @@ fn fixed(
                         .and_then(|r| s.request(*id, r))
                         .is_some_and(|r| r.status.may_success())
             });
-            let background = ids.iter().any(|id| {
-                s.contexts[id]
-                    .user_bank()
+            let background = s.contexts.iter().any(|(id, c)| {
+                c.user_bank()
                     .resources
-                    .dma
+                    .tags
                     .iter()
+                    .chain(&c.user_bank().resources.dma)
                     .flatten()
                     .any(|r| {
                         r.eligible
                             && r.status.may_pending()
-                            && r.bytes != 0
-                            && s.contexts[id].waiting().and_then(|w| w.request) != r.identity
+                            && r.work.max() != 0
+                            && c.waiting().and_then(|w| w.request) != r.identity
+                            && (id.core == core
+                                || r.leases
+                                    .iter()
+                                    .any(|f| f.space == Space::Local(core) && !f.empty()))
                     })
             });
             let budget = s.cores[core as usize].dma_available;
@@ -2242,7 +2307,9 @@ pub(crate) fn successors(
     let mut bytes = estimate;
     for transition in out.drain(..) {
         for mut state in split_timers(vec![transition.state.clone()], working_limit)? {
-            skip_empty(&mut state, inputs);
+            if transition.host_resume.is_none() {
+                skip_empty(&mut state, inputs);
+            }
             state.canonicalize();
             bytes = bytes.saturating_add(state.estimated_bytes());
             if bytes > working_limit {
@@ -2301,13 +2368,14 @@ fn control(s: &AnalysisState, inputs: &AnalysisInputs<'_>) -> Result<Option<Tran
             ControlIntent::BeginOwnership {
                 target, dma, tag, ..
             } => {
-                if s.ownership[object].state != Ownership::Owned(p.context) {
+                if s.ownership[object].state.holder() != Some(p.context) {
                     return Err(error(
                         "ownership transfer",
                         "requester does not own the object",
                         "establish ownership before proposing transfer",
                     ));
                 }
+                super::ownership::begin(s, p, inputs)?;
                 let bank = s.contexts[&p.context].user_bank();
                 let request = if dma {
                     bank.resources.dma[tag as usize].as_ref()
@@ -2356,12 +2424,17 @@ fn control(s: &AnalysisState, inputs: &AnalysisInputs<'_>) -> Result<Option<Tran
                         "wait for this allocation before publishing ownership",
                     ));
                 }
-                next.ownership[object].state = Ownership::Owned(to);
-                next.ownership_receipts.remove(&request);
+                if from == to {
+                    next.ownership[object].state = Ownership::Owned(to);
+                    next.ownership_receipts.remove(&request);
+                } else {
+                    super::ownership::release(s, p, inputs)?;
+                    next.ownership[object].state = Ownership::Released { from, to, request };
+                }
             }
         }
         next.control_applied.insert(index);
-        next.unsupported("external ownership proposals require Step 3C authorization");
+
         return Ok(Some(edge(format!("ownership-control:{index}"), next)));
     }
     Ok(None)

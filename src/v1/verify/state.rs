@@ -12,7 +12,7 @@ use crate::v1::{
     effects::Register,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-pub const MODEL_REVISION: u32 = 7;
+pub const MODEL_REVISION: u32 = 8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EntryKind {
     Bootstrap,
@@ -128,8 +128,13 @@ impl WaitFacts {
             || self.request != b.request
             || self.fence != b.fence
             || self.failure != b.failure
-            || self.message.as_ref().map(|m| (m.identity, m.sender))
-                != b.message.as_ref().map(|m| (m.identity, m.sender))
+            || self
+                .message
+                .as_ref()
+                .map(|m| (m.identity, m.sender, m.release))
+                != b.message
+                    .as_ref()
+                    .map(|m| (m.identity, m.sender, m.release))
         {
             return Err(error(
                 "wait join",
@@ -273,6 +278,8 @@ impl ContextFacts {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CoreFacts {
+    /// Guaranteed aligned words, derived from accepted stores; absent means unknown RAM.
+    pub words: BTreeMap<u64, u64>,
     pub owner: Option<u8>,
     pub cursor: u8,
     pub ports: [[u16; 17]; 7],
@@ -284,11 +291,46 @@ pub(crate) struct CoreFacts {
 pub(crate) enum Ownership {
     Owned(ContextId),
     Unknown,
+    Released {
+        from: ContextId,
+        to: ContextId,
+        request: RequestId,
+    },
+    Acquired {
+        from: ContextId,
+        to: ContextId,
+        request: RequestId,
+    },
     Transferring {
         from: ContextId,
         to: ContextId,
         request: RequestId,
     },
+}
+impl Ownership {
+    pub fn holder(&self) -> Option<ContextId> {
+        match self {
+            Self::Owned(id) => Some(*id),
+            Self::Acquired { to, .. } => Some(*to),
+            _ => None,
+        }
+    }
+    pub fn transfer(&self) -> Option<(ContextId, ContextId, RequestId)> {
+        match *self {
+            Self::Transferring { from, to, request }
+            | Self::Released { from, to, request }
+            | Self::Acquired { from, to, request } => Some((from, to, request)),
+            _ => None,
+        }
+    }
+    pub fn request_mut(&mut self) -> Option<&mut RequestId> {
+        match self {
+            Self::Transferring { request, .. }
+            | Self::Released { request, .. }
+            | Self::Acquired { request, .. } => Some(request),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OwnedObject {
@@ -302,6 +344,7 @@ pub(crate) struct OwnedObject {
 pub(crate) struct Message {
     pub identity: RequestId,
     pub sender: Option<ContextId>,
+    pub release: Option<RequestId>,
     pub value: Value,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -348,6 +391,7 @@ impl AnalysisState {
         }
         let cores = (0..p.cores())
             .map(|core| CoreFacts {
+                words: BTreeMap::new(),
                 owner: d
                     .entries()
                     .iter()
@@ -384,13 +428,7 @@ impl AnalysisState {
             mailboxes,
             stage: Stage::Issue(0),
             phase: 0,
-            policies: if inputs.proposals().is_empty() {
-                BTreeSet::new()
-            } else {
-                BTreeSet::from(
-                    ["external ownership proposals require Step 3C authorization".into()],
-                )
-            },
+            policies: BTreeSet::new(),
             control_applied: BTreeSet::new(),
             ownership_receipts: BTreeSet::new(),
         })
@@ -426,6 +464,9 @@ impl AnalysisState {
                     if let Some(id) = r.identity {
                         add(id)
                     }
+                    if let Some(id) = r.release {
+                        add(id);
+                    }
                 }
             }
             for w in c
@@ -444,17 +485,23 @@ impl AnalysisState {
                     add(*id)
                 }
                 if let Some(m) = &w.message {
-                    add(m.identity)
+                    add(m.identity);
+                    if let Some(id) = m.release {
+                        add(id);
+                    }
                 }
             }
         }
         for q in self.mailboxes.values() {
             for m in q {
-                add(m.identity)
+                add(m.identity);
+                if let Some(id) = m.release {
+                    add(id);
+                }
             }
         }
         for o in &self.ownership {
-            if let Ownership::Transferring { request, .. } = o.state {
+            if let Some((_, _, request)) = o.state.transfer() {
                 add(request)
             }
         }
@@ -476,7 +523,8 @@ impl AnalysisState {
             w.failure = w.failure.map(|id| map[&id]);
             w.fence = w.fence.iter().map(|id| map[id]).collect();
             if let Some(m) = &mut w.message {
-                m.identity = map[&m.identity]
+                m.identity = map[&m.identity];
+                m.release = m.release.map(|id| map[&id]);
             }
         };
         for c in self.contexts.values_mut() {
@@ -499,6 +547,7 @@ impl AnalysisState {
                     .flatten()
                 {
                     r.identity = r.identity.map(|id| map[&id]);
+                    r.release = r.release.map(|id| map[&id]);
                 }
             }
             for w in c
@@ -511,12 +560,13 @@ impl AnalysisState {
         }
         for q in self.mailboxes.values_mut() {
             for m in q {
-                m.identity = map[&m.identity]
+                m.identity = map[&m.identity];
+                m.release = m.release.map(|id| map[&id]);
             }
         }
         self.ownership_receipts = self.ownership_receipts.iter().map(|id| map[id]).collect();
         for o in &mut self.ownership {
-            if let Ownership::Transferring { request, .. } = &mut o.state {
+            if let Some(request) = o.state.request_mut() {
                 *request = map[request]
             }
         }
@@ -558,7 +608,7 @@ impl AnalysisState {
                         .iter()
                         .chain(&b.resources.dma)
                         .flatten()
-                        .filter_map(|r| r.identity),
+                        .flat_map(|r| r.identity.into_iter().chain(r.release)),
                 );
             }
             for w in c
@@ -572,14 +622,16 @@ impl AnalysisState {
                 ids.extend(&w.fence);
                 if let Some(m) = &w.message {
                     ids.insert(m.identity);
+                    ids.extend(m.release);
                 }
             }
         }
         for q in self.mailboxes.values() {
             ids.extend(q.iter().map(|m| m.identity));
+            ids.extend(q.iter().filter_map(|m| m.release));
         }
         for o in &self.ownership {
-            if let Ownership::Transferring { request, .. } = o.state {
+            if let Some((_, _, request)) = o.state.transfer() {
                 ids.insert(request);
             }
         }
@@ -618,6 +670,7 @@ impl AnalysisState {
             a.join(&b.contexts[id], widen)?;
         }
         for (a, b) in self.cores.iter_mut().zip(&b.cores) {
+            a.words.retain(|k, v| b.words.get(k) == Some(v));
             for (a, b) in a.ports.iter_mut().flatten().zip(b.ports.iter().flatten()) {
                 *a = (*a).max(*b)
             }
@@ -647,6 +700,11 @@ impl AnalysisState {
         // key: the checker also uses it before consuming untrusted facts.
         // Per-component allowances below include the corresponding key nodes.
         let mut n = 8192 + 2 * std::mem::size_of::<Self>();
+        n += self
+            .cores
+            .iter()
+            .map(|c| c.words.len() * 256)
+            .sum::<usize>();
         n += self.cores.len() * 2048 + self.ownership.len() * 256;
         n += 256 * (self.control_applied.len() + self.ownership_receipts.len());
         n += self.policies.iter().map(|p| 256 + p.len()).sum::<usize>();
@@ -699,6 +757,8 @@ impl AnalysisState {
                 if let Some(cache) = &b.resources.cache {
                     n += 256
                         * (cache.resident.len()
+                            + cache.absent.len()
+                            + cache.fresh.len()
                             + cache.pinned.len()
                             + cache.occupied.len()
                             + cache.dirty.len()

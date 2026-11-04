@@ -51,6 +51,8 @@ pub(crate) struct Environment<'a> {
     pub deployment: &'a Deployment,
     pub profile: &'a MachineProfile,
     pub proofs: &'a crate::v1::deployment::ProofInputs,
+    pub code_regions: Option<&'a [crate::v1::image::Region]>,
+    pub local_words: Option<&'a BTreeMap<u64, u64>>,
     pub ownership: Option<&'a [super::state::OwnedObject]>,
     /// Common control values from before issue. Guarded scalar transfer owns
     /// publication; the kernel must never overwrite a possibly inactive result.
@@ -125,17 +127,42 @@ impl Environment<'_> {
                 });
             }
         }
-        // Remote local access is a separate ownership obligation, never silently DRAM.
-        if value
-            .range
-            .intersect(2u64 << 60, (3u64 << 60) - 1)
-            .is_some()
-        {
-            return Err(error(
-                "remote ownership",
-                "remote-local address needs a checked ownership handoff contract",
-                "use DRAM/shared staging; remote grants are not yet representable by the builtin proof domain",
-            ));
+        for core in 0..self.profile.cores() {
+            for thread in 0..4 {
+                let base = (2u64 << 60) | ((core as u64) << 48) | ((thread as u64) << 46);
+                if bytes <= self.profile.local_bytes
+                    && let Some(r) = value
+                        .range
+                        .intersect(base, base + self.profile.local_bytes - bytes)
+                {
+                    let f = Footprint {
+                        space: Space::Local(core),
+                        starts: WordRange::new(r.min() - base, r.max() - base, r.stride()).unwrap(),
+                        bytes,
+                        write,
+                        affine: None,
+                    };
+                    if thread != self.context.thread
+                        || self.ownership.is_none_or(|objects| {
+                            !objects.iter().any(|o| {
+                                o.core == core
+                                    && o.kind == crate::v1::deployment::RangeKind::Owned
+                                    && o.state.holder() == Some(self.context)
+                                    && f.starts.min() >= o.base
+                                    && f.starts.max() as u128 + bytes as u128
+                                        <= o.base as u128 + o.bytes as u128
+                            })
+                        })
+                    {
+                        return Err(error(
+                            "remote ownership",
+                            "possible remote access does not name the checked current holder of a complete owned range",
+                            "receive the generation-bound release and encode the receiver thread in the pointer",
+                        ));
+                    }
+                    out.push(f);
+                }
+            }
         }
         Ok(out)
     }
@@ -168,7 +195,7 @@ impl Environment<'_> {
                 && !f.empty()
                 && !objects.iter().any(|o| {
                     o.core == core
-                        && o.state == super::state::Ownership::Owned(self.context)
+                        && o.state.holder() == Some(self.context)
                         && (s.handler == (o.kind == crate::v1::deployment::RangeKind::Trap))
                         && f.starts.min() >= o.base
                         && f.starts.max() as u128 + f.bytes as u128
@@ -180,6 +207,18 @@ impl Environment<'_> {
                     "possible successful access has unknown, transferring or another context's ownership",
                     "establish a checked ownership transition before access",
                 ));
+            }
+            if let Space::Local(core) = f.space
+                && let Some(c) = &s.resources.cache
+            {
+                for o in objects.iter().filter(|o|o.core==core && matches!(o.state,super::state::Ownership::Acquired {to,..} if to==self.context) && !f.empty() && f.starts.min()<o.base+o.bytes && (o.base as u128)<f.starts.max() as u128+f.bytes as u128) {
+                    let start=super::ownership::pointer(o,self.context);
+                    for line in start/c.line..=(start+o.bytes-1)/c.line {
+                        if !c.excludes(line) && !c.fresh.contains(&line) {
+                            return Err(error("cache ownership freshness","acquired object may have a stale cached copy","flush dirty copies, unpin and invalidate before accessing the received object"));
+                        }
+                    }
+                }
             }
             if raw
                 && !s.handler
@@ -219,6 +258,26 @@ fn amount(v: &Value) -> Result<u64> {
             "bound the transfer with a supported affine proof or use fixed-size chunks",
         )
     })
+}
+/// A command's internally ordered accesses reserve one conservative physical
+/// envelope. This does not weaken checks against other allocations or issue.
+fn coalesce(fs: &mut Vec<Footprint>) {
+    let mut joined: BTreeMap<Space, Footprint> = BTreeMap::new();
+    for f in fs.drain(..) {
+        joined
+            .entry(f.space)
+            .and_modify(|a| {
+                let lo = a.starts.min().min(f.starts.min());
+                let end = (a.starts.max() as u128 + a.bytes as u128)
+                    .max(f.starts.max() as u128 + f.bytes as u128);
+                a.starts = WordRange::constant(lo);
+                a.bytes = (end - lo as u128) as u64;
+                a.write |= f.write;
+                a.affine = None;
+            })
+            .or_insert(f);
+    }
+    fs.extend(joined.into_values());
 }
 /// The first two slots preserve route/source and data/count conventions. Extras
 /// are the remaining decoded scalar reads in register order, including rd and
@@ -454,6 +513,10 @@ pub(crate) fn memory_effects(
                 if fs.is_empty() {
                     return Ok(false);
                 }
+                for f in &fs {
+                    env.owned(f, before, true)?;
+                    env.lease_safe(f, before)?;
+                }
                 leases.extend(
                     fs.into_iter()
                         .filter(|f| matches!(f.space, Space::Local(_))),
@@ -467,10 +530,12 @@ pub(crate) fn memory_effects(
                     leases,
                     bytes: 8,
                     extent: WordRange::constant(8),
+                    work: WordRange::constant(8),
                     status: super::request::RequestStatus::PENDING,
                     eligible: false,
                     operands: capture(i, before),
                     identity: None,
+                    release: None,
                     site: pc,
                     operation: i.opcode,
                     progress: super::request::Progress::initial(matches!(
@@ -485,13 +550,6 @@ pub(crate) fn memory_effects(
             )?;
         }
         DmaGet | DmaPut | DmaCopy | DmaGet2d | DmaGather | DmaScatter | Ifetch => {
-            if i.opcode == Ifetch {
-                return Err(error(
-                    "executable staging",
-                    "inactive instruction-region ownership is not present in this image contract",
-                    "stage through a separately verified installer; ifetch cannot grant execution",
-                ));
-            }
             env.check(e, pc, DynamicCheckKind::OperandPoison);
             env.check(e, pc, DynamicCheckKind::TagGeneration);
             let Descriptor::Dma {
@@ -515,6 +573,46 @@ pub(crate) fn memory_effects(
             let count = count_range.max();
             let block = block_range.max();
             let mut leases = vec![];
+            if i.opcode == Ifetch {
+                let destination = amount(before.r(i.rd))?;
+                let bytes = amount(before.r(i.rb))?;
+                if bytes != 0
+                    && (!destination.is_multiple_of(4)
+                        || !bytes.is_multiple_of(4)
+                        || destination as u128 + bytes as u128 > env.profile.code_bytes() as u128)
+                {
+                    return Ok(false);
+                }
+                let regions = env.code_regions.ok_or_else(|| {
+                    error(
+                        "executable staging",
+                        "installed code regions are unavailable",
+                        "analyze exact inspected inputs through the unified driver",
+                    )
+                })?;
+                if bytes != 0
+                    && regions.iter().any(|r| {
+                        r.executable
+                            && (destination as u128) < r.base as u128 * 4 + r.bytes.len() as u128
+                            && r.base as u128 * 4 < destination as u128 + bytes as u128
+                    })
+                {
+                    return Err(error(
+                        "executable staging",
+                        "destination overlaps installed executable bytes or retained control targets",
+                        "stage only into an unused nonexecutable instruction-store interval; replacement needs the separate installer",
+                    ));
+                }
+                let f = Footprint {
+                    space: Space::Instruction(env.context.core),
+                    starts: WordRange::constant(destination),
+                    bytes,
+                    write: true,
+                    affine: None,
+                };
+                env.lease_safe(&f, before)?;
+                leases.push(f);
+            }
             if total != 0 {
                 env.check(e, pc, DynamicCheckKind::GlobalBoundsAlignment);
                 env.check(e, pc, DynamicCheckKind::LocalBoundsAlignment);
@@ -548,7 +646,46 @@ pub(crate) fn memory_effects(
                     env.owned(&f, before, true)?;
                     env.lease_safe(&f, before)?;
                     leases.push(f);
-                    // List contents are checked by the engine; they are not proof facts supplied by the host.
+                    let start = before.r(i.ra).range.singleton().ok_or_else(|| {
+                        error(
+                            "DMA list contents",
+                            "list base is not a checked constant",
+                            "materialize a bounded immutable address list",
+                        )
+                    })?;
+                    if count > 4096 {
+                        return Err(error(
+                            "DMA list contents",
+                            "list proof exceeds 4096 tracked words",
+                            "split the transfer into bounded lists",
+                        ));
+                    }
+                    let mut remote = vec![];
+                    for index in 0..count {
+                        let address=env.local_words.and_then(|w|w.get(&(start+index*8))).copied().ok_or_else(||error("DMA list contents","address-list word is not independently established","initialize every list entry with a known aligned 64-bit store and retain its read lease"))?;
+                        let fs =
+                            env.global(&Value::constant(address), block, i.opcode == DmaScatter)?;
+                        for f in fs
+                            .into_iter()
+                            .filter(|f| matches!(f.space, Space::Local(_)))
+                        {
+                            env.owned(&f, before, true)?;
+                            env.lease_safe(&f, before)?;
+                            remote.push(f);
+                        }
+                    }
+                    // Duplicate scatter destinations are ordered within the command.
+                    for f in &remote {
+                        if leases.iter().any(|l| f.conflicts(l)) {
+                            return Err(error(
+                                "DMA list/payload",
+                                "remote list entry aliases a writable local list or payload",
+                                "use disjoint list, payload and remote target objects",
+                            ));
+                        }
+                    }
+                    coalesce(&mut remote);
+                    leases.extend(remote);
                 } else if i.opcode == DmaGet2d {
                     let stride = amount(before.r(stride.unwrap()))? as i64;
                     let source = before.r(i.ra).range.singleton().ok_or_else(|| {
@@ -578,10 +715,8 @@ pub(crate) fn memory_effects(
                             "refine row count, bytes and stride",
                         ));
                     }
-                    if env
-                        .global(&Value::constant(low), end as u64, false)?
-                        .is_empty()
-                    {
+                    let remote = env.global(&Value::constant(low), end as u64, false)?;
+                    if remote.is_empty() {
                         if extent.singleton().is_none()
                             || count_range.singleton().is_none()
                             || block_range.singleton().is_none()
@@ -594,6 +729,14 @@ pub(crate) fn memory_effects(
                         }
                         return Ok(false);
                     }
+                    for f in remote
+                        .into_iter()
+                        .filter(|f| matches!(f.space, Space::Local(_)))
+                    {
+                        env.owned(&f, before, true)?;
+                        env.lease_safe(&f, before)?;
+                        leases.push(f);
+                    }
                     if low >> 60 != high >> 60 {
                         return Err(error(
                             "DMA 2D endpoints",
@@ -603,14 +746,29 @@ pub(crate) fn memory_effects(
                     }
                 } else {
                     let src = if i.opcode == DmaPut { i.rd } else { i.ra };
-                    if variable_global(env, before.r(src), extent, i.opcode == DmaPut)?.is_empty() {
+                    let mut remote =
+                        variable_global(env, before.r(src), extent, i.opcode == DmaPut)?;
+                    if remote.is_empty() {
                         return Ok(false);
                     }
-                    if i.opcode == DmaCopy
-                        && variable_global(env, before.r(i.rd), extent, true)?.is_empty()
+                    if i.opcode == DmaCopy {
+                        let dst = variable_global(env, before.r(i.rd), extent, true)?;
+                        if dst.is_empty() {
+                            return Ok(false);
+                        }
+                        remote.extend(dst);
+                    }
+                    for f in remote
+                        .into_iter()
+                        .filter(|f| matches!(f.space, Space::Local(_)))
                     {
-                        return Ok(false);
+                        env.owned(&f, before, true)?;
+                        env.lease_safe(&f, before)?;
+                        leases.push(f);
                     }
+                }
+                if i.opcode == DmaCopy {
+                    coalesce(&mut leases);
                 }
                 for (n, a) in leases.iter().enumerate() {
                     for b in &leases[n + 1..] {
@@ -632,10 +790,12 @@ pub(crate) fn memory_effects(
                     leases,
                     bytes: total,
                     extent,
+                    work: extent,
                     status: super::request::RequestStatus::PENDING,
                     eligible: false,
                     operands: capture(i, before),
                     identity: None,
+                    release: None,
                     site: pc,
                     operation: i.opcode,
                     progress: super::request::Progress::initial(matches!(
@@ -785,6 +945,8 @@ fn configure(
         sets,
         ways,
         resident: BTreeSet::new(),
+        absent: Default::default(),
+        fresh: Default::default(),
         occupied: Default::default(),
         pinned: BTreeSet::new(),
         dirty: BTreeSet::new(),
@@ -807,6 +969,9 @@ pub(crate) fn cache_hit(i: &Instruction, bank: &BankFacts) -> Option<bool> {
     let first = address.min() / c.line;
     let last = address.max() / c.line;
     if first == last {
+        if c.absent.contains(&first) {
+            return Some(false);
+        }
         if c.resident.contains(&first) {
             return Some(true);
         }
@@ -873,6 +1038,20 @@ fn cache_effects(
     let line = address.range.singleton().map(|a| a / c.line);
     let lookup = matches!(i.opcode, ScLdw | ScLdd | ScStw | ScStd);
     let write = matches!(i.opcode, ScStw | ScStd);
+    if lookup || i.opcode == ScFill {
+        for f in env.global(
+            address,
+            if lookup {
+                i.opcode.spec().width as u64
+            } else {
+                c.line
+            },
+            write,
+        )? {
+            env.owned(&f, before, false)?;
+            env.lease_safe(&f, before)?;
+        }
+    }
     if lookup {
         env.check(e, b.pc, DynamicCheckKind::CacheHitMiss);
         for set in &sets {
@@ -947,11 +1126,31 @@ fn cache_effects(
                 Request {
                     leases,
                     bytes,
-                    extent: WordRange::constant(bytes),
+                    extent: if all {
+                        WordRange::constant(0)
+                    } else {
+                        WordRange::constant(bytes)
+                    },
+                    work: WordRange::new(
+                        0,
+                        if all {
+                            bytes
+                        } else {
+                            bytes
+                                + if sets.iter().any(|s| c.dirty.contains(s)) {
+                                    c.line
+                                } else {
+                                    0
+                                }
+                        },
+                        1,
+                    )
+                    .unwrap(),
                     status: super::request::RequestStatus::PENDING,
                     eligible: false,
                     operands: capture(i, before),
                     identity: None,
+                    release: None,
                     site: b.pc,
                     operation: i.opcode,
                     progress: super::request::Progress::initial(matches!(
@@ -1015,6 +1214,8 @@ fn cache_effects(
             }
             let c = after.resources.cache.as_mut().unwrap();
             if let Some(line) = line {
+                c.absent.insert(line);
+                c.fresh.remove(&line);
                 if c.resident.remove(&line) {
                     let set = c.set(line);
                     if let Some(n) = c.occupied.get_mut(&set) {
@@ -1084,7 +1285,20 @@ pub(crate) fn consume_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<
                     c.occupied.insert(*set, count.saturating_add(1).min(c.ways));
                 }
                 if let Some(line) = line {
+                    c.absent.remove(&line);
+                    c.fresh.insert(line);
                     c.resident.insert(line);
+                }
+            }
+            if line.is_none() {
+                let sets_count = c.sets as u64;
+                c.absent
+                    .retain(|l| !sets.contains(&((*l % sets_count) as u16)));
+                c.fresh.clear();
+            }
+            if c.ways == 1 && line.is_some() && request.work.max() != 0 {
+                for set in &sets {
+                    c.dirty.remove(set);
                 }
             }
             // Retain possible dirty victims after uncertain replacement;

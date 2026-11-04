@@ -1,11 +1,11 @@
-//! Producer proofs are checked evidence, never consumer ownership permissions.
+//! Checked generation-bound producer/release/acquire proof protocol.
 use super::{
     VerificationResult as Result,
     analysis::Budget,
     checker::CheckedInvariants,
     inputs::{AnalysisIdentity, AnalysisInputs, ControlIntent, ControlProposal},
     model::{Space, TagAction, error},
-    state::{AnalysisState, Execution, Ownership},
+    state::{AnalysisState, Execution, OwnedObject, Ownership},
 };
 use crate::v1::{
     Descriptor, Opcode,
@@ -64,6 +64,127 @@ impl ProducerSite {
         self.tag
     }
 }
+pub(super) fn pointer(o: &OwnedObject, to: ContextId) -> u64 {
+    (2u64 << 60) | ((o.core as u64) << 48) | ((to.thread as u64) << 46) | o.base
+}
+pub(super) fn begin(
+    s: &AnalysisState,
+    p: &ControlProposal,
+    inputs: &AnalysisInputs<'_>,
+) -> Result<()> {
+    prove(s, p, inputs)?;
+    let ControlIntent::BeginOwnership { base, .. } = p.intent else {
+        unreachable!()
+    };
+    if let Some((_, _, old)) = s
+        .ownership
+        .iter()
+        .find(|o| o.core == p.context.core && o.base == base)
+        .and_then(|o| o.state.transfer())
+    {
+        let live = s.contexts.values().any(|c| {
+            std::iter::once(&c.bank)
+                .chain(c.suspended.iter().map(|u| &u.bank))
+                .any(|b| {
+                    b.resources
+                        .tags
+                        .iter()
+                        .chain(&b.resources.dma)
+                        .flatten()
+                        .any(|q| q.release == Some(old))
+                })
+        }) || s
+            .mailboxes
+            .values()
+            .flatten()
+            .any(|m| m.release == Some(old));
+        if live {
+            return Err(error(
+                "ownership retirement",
+                "prior release still has a live send or message",
+                "consume the send acknowledgement and release message before reusing the object",
+            ));
+        }
+    }
+    Ok(())
+}
+pub(super) fn release(
+    s: &AnalysisState,
+    p: &ControlProposal,
+    inputs: &AnalysisInputs<'_>,
+) -> Result<()> {
+    let ControlIntent::PublishOwnership { base } = p.intent else {
+        return Err(error(
+            "ownership release",
+            "not a release site",
+            "use a publish proposal",
+        ));
+    };
+    let o = s
+        .ownership
+        .iter()
+        .find(|o| o.core == p.context.core && o.base == base)
+        .ok_or_else(|| {
+            error(
+                "ownership release",
+                "missing object",
+                "declare the transferable range",
+            )
+        })?;
+    let Ownership::Transferring { from, to, request } = o.state else {
+        return Err(error(
+            "ownership release",
+            "not a pending producer transfer",
+            "begin and consume the producer allocation first",
+        ));
+    };
+    let c = &s.contexts[&p.context];
+    let b = &inputs.program().bundles()[&p.at_pc];
+    let i = &b.instructions[0];
+    if from != p.context
+        || !s.ownership_receipts.contains(&request)
+        || b.instructions.len() != 1
+        || i.opcode != Opcode::MboxSend
+        || i.guard != 0
+        || c.bank.r(i.ra).range.singleton() != Some((to.core as u64) * 4 + to.thread as u64)
+        || c.bank.r(i.rb).range.singleton() != Some(pointer(o, to))
+        || c.bank.r(i.ra).poison
+        || c.bank.r(i.rb).poison
+    {
+        return Err(error(
+            "ownership release",
+            "release lacks a matching consuming receipt and exact standalone mailbox send",
+            "send the canonical object pointer to its declared receiver after dma.wait",
+        )
+        .at(p.context, p.at_pc, None));
+    }
+    Ok(())
+}
+pub(super) fn capture_release(
+    before: &AnalysisState,
+    after: &mut AnalysisState,
+    id: ContextId,
+    pc: usize,
+) -> Result<()> {
+    let c = after.contexts.get_mut(&id).unwrap();
+    for q in c
+        .bank
+        .resources
+        .tags
+        .iter_mut()
+        .flatten()
+        .filter(|q| q.site == pc && q.operation == Opcode::MboxSend && q.release.is_none())
+    {
+        if let Some(o)=before.ownership.iter().find(|o|matches!(o.state,Ownership::Released {from,to,..} if from==id && q.operands[0].range.singleton()==Some(to.core as u64*4+to.thread as u64) && q.operands[1].range.singleton()==Some(pointer(o,to)))) {
+            let (_,_,request)=o.state.transfer().unwrap();
+            if before.contexts.values().any(|c|std::iter::once(&c.bank).chain(c.suspended.iter().map(|u|&u.bank)).any(|b|b.resources.tags.iter().chain(&b.resources.dma).flatten().any(|q|q.release==Some(request)))) || before.mailboxes.values().flatten().any(|m|m.release==Some(request)) {
+                return Err(error("ownership release","duplicate generation-bound release send","issue one release message per object transfer"));
+            }
+            q.release=Some(request);
+        }
+    }
+    Ok(())
+}
 fn prove(
     s: &AnalysisState,
     p: &ControlProposal,
@@ -95,7 +216,7 @@ fn prove(
         || c.pc != p.at_pc
         || c.bank.handler
         || c.suspended.is_some()
-        || object.state != Ownership::Owned(p.context)
+        || object.state.holder() != Some(p.context)
         || !dma
         || !s.contexts.contains_key(&target)
     {
@@ -197,7 +318,7 @@ pub(super) fn derive(
         .proposals()
         .iter()
         .enumerate()
-        .filter(|(_, p)| matches!(p.intent, ControlIntent::BeginOwnership { .. }))
+        .filter(|(_, p)| !matches!(p.intent, ControlIntent::ForgetOwnership { .. }))
         .collect();
     let mut sites = BTreeSet::new();
     let mut seen = BTreeSet::new();
@@ -213,11 +334,37 @@ pub(super) fn derive(
                 {
                     continue;
                 }
-                let site = prove(state, p, inputs)?;
-                seen.insert(*index);
-                if sites.insert(site) {
-                    budget.replace_memory(0, 512)?;
+                match p.intent {
+                    ControlIntent::BeginOwnership { .. } => {
+                        let site = prove(state, p, inputs)?;
+                        if sites.insert(site) {
+                            budget.replace_memory(0, 512)?;
+                        }
+                    }
+                    ControlIntent::PublishOwnership { base } => {
+                        let o = state
+                            .ownership
+                            .iter()
+                            .find(|o| o.core == p.context.core && o.base == base)
+                            .ok_or_else(|| {
+                                error(
+                                    "handoff release",
+                                    "missing object",
+                                    "retain the declared range",
+                                )
+                            })?;
+                        if !matches!(o.state,Ownership::Transferring {from,to,request} if from==p.context && state.ownership_receipts.contains(&request) && (from==to || release(state,p,inputs).is_ok()))
+                        {
+                            return Err(error(
+                                "handoff release",
+                                "unchecked publication proposal",
+                                "establish producer completion and a matching mailbox release",
+                            ));
+                        }
+                    }
+                    ControlIntent::ForgetOwnership { .. } => unreachable!(),
                 }
+                seen.insert(*index);
             }
         }
         for (index, p) in &proposals {
@@ -329,7 +476,7 @@ mod tests {
                     16
                 );
                 assert!(
-                    report
+                    !report
                         .unresolved_obligations
                         .iter()
                         .any(|p| p.contains("ownership"))

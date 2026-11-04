@@ -51,6 +51,7 @@ impl Value {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Space {
     Local(u8),
+    Instruction(u8),
     Dram,
     Shared,
 }
@@ -141,10 +142,13 @@ pub(crate) struct Request {
     /// Maximum reservation envelope; never used as an exact completion size.
     pub bytes: u64,
     pub extent: WordRange,
+    /// External progress includes possible victim writeback, independently of inbound bytes.
+    pub work: WordRange,
     pub status: super::request::RequestStatus,
     pub eligible: bool,
     pub operands: Vec<Value>,
     pub identity: Option<super::request::RequestId>,
+    pub release: Option<super::request::RequestId>,
     pub site: usize,
     pub operation: Opcode,
     pub progress: super::request::Progress,
@@ -156,7 +160,17 @@ impl Request {
         if self.progress.blocks {
             self.operands[1].range
         } else {
+            self.work
+        }
+    }
+    pub fn publication_extent(&self) -> WordRange {
+        if matches!(
+            self.operation,
+            Opcode::DmaGet | Opcode::DmaGet2d | Opcode::DmaGather | Opcode::ScFill | Opcode::Ifetch
+        ) {
             self.extent
+        } else {
+            WordRange::constant(0)
         }
     }
     pub fn progress_bound(&self) -> u64 {
@@ -189,6 +203,9 @@ pub(crate) struct Cache {
     pub sets: u16,
     pub ways: u8,
     pub resident: BTreeSet<u64>,
+    /// Guaranteed absent tags and copies fetched under current ownership.
+    pub absent: BTreeSet<u64>,
+    pub fresh: BTreeSet<u64>,
     /// Upper bound per set; absence means zero occupied ways.
     pub occupied: BTreeMap<u16, u8>,
     pub pinned: BTreeSet<u64>,
@@ -198,6 +215,16 @@ pub(crate) struct Cache {
 impl Cache {
     pub fn set(&self, line: u64) -> u16 {
         (line % self.sets as u64) as u16
+    }
+    pub fn excludes(&self, line: u64) -> bool {
+        self.absent.contains(&line)
+            || (!self.resident.contains(&line)
+                && self
+                    .resident
+                    .iter()
+                    .filter(|l| self.set(**l) == self.set(line))
+                    .count()
+                    == self.occupied.get(&self.set(line)).copied().unwrap_or(0) as usize)
     }
     pub fn end(&self) -> u64 {
         self.base + self.line * self.sets as u64 * self.ways as u64
@@ -659,7 +686,10 @@ impl BankFacts {
             match (a.as_mut(), b) {
                 (None, None) => {}
                 (Some(a), Some(b)) => {
-                    if a.action != b.action || a.leases.len() != b.leases.len() {
+                    if a.action != b.action
+                        || a.release != b.release
+                        || a.leases.len() != b.leases.len()
+                    {
                         return Err(error(
                             "request join",
                             "captured request actions disagree",
@@ -673,6 +703,7 @@ impl BankFacts {
                     // The immutable allocation's finite reservation already bounds
                     // the extent; widening it to TOP would invent oversized work.
                     a.extent = a.extent.join(b.extent);
+                    a.work = a.work.join(b.work);
                     if (a.identity, a.site, a.operation, a.order)
                         != (b.identity, b.site, b.operation, b.order)
                     {
@@ -743,6 +774,8 @@ impl BankFacts {
                     ));
                 }
                 a.resident = a.resident.intersection(&b.resident).copied().collect();
+                a.absent = a.absent.intersection(&b.absent).copied().collect();
+                a.fresh = a.fresh.intersection(&b.fresh).copied().collect();
                 for (set, n) in &b.occupied {
                     a.occupied
                         .entry(*set)

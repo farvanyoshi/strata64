@@ -79,6 +79,7 @@ pub(super) fn derive(input: &AnalysisInputs<'_>) -> AnalysisState {
             .collect(),
         cores: (0..p.cores())
             .map(|core| CoreFacts {
+                words: BTreeMap::new(),
                 owner: d
                     .entries()
                     .iter()
@@ -109,11 +110,7 @@ pub(super) fn derive(input: &AnalysisInputs<'_>) -> AnalysisState {
             .collect(),
         stage: Stage::Issue(0),
         phase: 0,
-        policies: if input.proposals().is_empty() {
-            BTreeSet::new()
-        } else {
-            BTreeSet::from(["external ownership proposals require Step 3C authorization".into()])
-        },
+        policies: BTreeSet::new(),
         control_applied: BTreeSet::new(),
         ownership_receipts: BTreeSet::new(),
     }

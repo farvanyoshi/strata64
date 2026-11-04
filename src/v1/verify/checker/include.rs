@@ -136,7 +136,13 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
             (Some(a), Some(b)) => {
                 if (a.site, a.operation, a.bytes, a.action.clone())
                     != (b.site, b.operation, b.bytes, b.action.clone())
+                    || !match (a.release, b.release) {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => ids.pair(a, b),
+                        _ => false,
+                    }
                     || !range(a.extent, b.extent)
+                    || !range(a.work, b.work)
                     || (!a.eligible && b.eligible)
                     || a.status.bits() & !b.status.bits() != 0
                     || !progress(&a.progress, &b.progress)
@@ -189,6 +195,8 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
         (Some(a), Some(b))
             if (a.base, a.line, a.sets, a.ways) == (b.base, b.line, b.sets, b.ways)
                 && b.resident.is_subset(&a.resident)
+                && b.absent.is_subset(&a.absent)
+                && b.fresh.is_subset(&a.fresh)
                 && a.occupied
                     .iter()
                     .all(|(set, n)| *n <= b.occupied.get(set).copied().unwrap_or(0))
@@ -306,6 +314,11 @@ fn wait(a: &Option<WaitFacts>, b: &Option<WaitFacts>, ids: &mut Ids) -> bool {
 }
 fn message(a: &Message, b: &Message, ids: &mut Ids) -> bool {
     ids.pair(a.identity, b.identity)
+        && match (a.release, b.release) {
+            (None, None) => true,
+            (Some(a), Some(b)) => ids.pair(a, b),
+            _ => false,
+        }
         && a.sender == b.sender
         && value(&a.value, &b.value, &mut Symbols::default())
 }
@@ -330,7 +343,18 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
         || !a.policies.is_subset(&b.policies)
         || a.control_applied != b.control_applied
     {
-        return Err(fail("execution, wait, scheduler or ownership facts"));
+        return Err(fail(&format!(
+            "joint shape/binding: identity={} stage={} phase={} contexts={} cores={} ownership={} queues={} policies={} controls={}",
+            a.identity == b.identity,
+            a.stage == b.stage,
+            a.phase == b.phase,
+            a.contexts.keys().eq(b.contexts.keys()),
+            a.cores.len() == b.cores.len(),
+            a.ownership.len() == b.ownership.len(),
+            a.mailboxes.keys().eq(b.mailboxes.keys()),
+            a.policies.is_subset(&b.policies),
+            a.control_applied == b.control_applied
+        )));
     }
     // First map every allocation, then references (which may be in another context).
     let mut component = "register/resource bank";
@@ -405,7 +429,7 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
                     return Err(fail(component).at(*id, ac.pc, None));
                 }
             }
-            _ => return Err(fail("execution, wait, scheduler or ownership facts")),
+            _ => return Err(fail("suspension presence")),
         }
     }
     for (id, ac) in &a.contexts {
@@ -416,21 +440,26 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
             || !execution(&ac.execution, &bc.execution)
             || !wait(&ac.wait, &bc.wait, &mut ids)
         {
-            return Err(fail("execution, wait, scheduler or ownership facts").at(*id, ac.pc, None));
+            return Err(
+                fail("active entry, special registers, execution or wait").at(*id, ac.pc, None)
+            );
         }
         if let (Some(a), Some(b)) = (&ac.suspended, &bc.suspended)
             && !wait(&a.wait, &b.wait, &mut ids)
         {
-            return Err(fail("execution, wait, scheduler or ownership facts"));
+            return Err(fail("suspended wait identity or publication"));
         }
     }
     for (id, q) in &a.mailboxes {
         let r = &b.mailboxes[id];
         if q.len() != r.len() || !q.iter().zip(r).all(|(a, b)| message(a, b, &mut ids)) {
-            return Err(fail("execution, wait, scheduler or ownership facts"));
+            return Err(fail("mailbox value or generation"));
         }
     }
     for (a, b) in a.cores.iter().zip(&b.cores) {
+        if !b.words.iter().all(|(k, v)| a.words.get(k) == Some(v)) {
+            return Err(fail("known local words"));
+        }
         if (
             a.owner,
             a.cursor,
@@ -450,12 +479,12 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
             .zip(b.ports.iter().flatten())
             .all(|(a, b)| a <= b)
         {
-            return Err(fail("execution, wait, scheduler or ownership facts"));
+            return Err(fail("shared scheduler calendars"));
         }
     }
     for (a, b) in a.ownership.iter().zip(&b.ownership) {
         if (a.core, a.base, a.bytes, a.kind) != (b.core, b.base, b.bytes, b.kind) {
-            return Err(fail("execution, wait, scheduler or ownership facts"));
+            return Err(fail("ownership provenance or receipts"));
         }
         match (&a.state, &b.state) {
             (Ownership::Owned(a), Ownership::Owned(b)) if a == b => {}
@@ -472,7 +501,31 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
                     request: s,
                 },
             ) if a == b && c == d && ids.pair(*r, *s) => {}
-            _ => return Err(fail("execution, wait, scheduler or ownership facts")),
+            (
+                Ownership::Released {
+                    from: a,
+                    to: c,
+                    request: r,
+                },
+                Ownership::Released {
+                    from: b,
+                    to: d,
+                    request: s,
+                },
+            )
+            | (
+                Ownership::Acquired {
+                    from: a,
+                    to: c,
+                    request: r,
+                },
+                Ownership::Acquired {
+                    from: b,
+                    to: d,
+                    request: s,
+                },
+            ) if a == b && c == d && ids.pair(*r, *s) => {}
+            _ => return Err(fail("ownership provenance or receipts")),
         }
     }
     // A consumed transfer receipt may outlive its allocation. Ownership above
@@ -484,7 +537,7 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
                 .is_some_and(|s| b.ownership_receipts.contains(s))
         })
     {
-        return Err(fail("execution, wait, scheduler or ownership facts"));
+        return Err(fail("ownership provenance or receipts"));
     }
     Ok(())
 }

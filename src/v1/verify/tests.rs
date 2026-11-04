@@ -1465,7 +1465,7 @@ fn fenced_errors_explore_each_tag_and_dma_errors_keep_progress_units() {
         ("{dma.scatter 1,0,2 [0x1b]}", true, 2),
     ] {
         let body = format!(
-            "{{movi 1,0,16}}\n{{movi 2,0,2}}\n{{movi 3,0,8}}\n{{movi 4,0,16}}\n{command}\n{{dma.wait 3,0,0}}"
+            "{{st.lsd 0,0,0}}\n{{st.lsd 0,0,0 [0,8]}}\n{{movi 1,0,16}}\n{{movi 2,0,2}}\n{{movi 3,0,8}}\n{{movi 4,0,16}}\n{command}\n{{dma.wait 3,0,0}}"
         );
         let (_, c) = graph(
             &handler(&body, "{mov.sr 10,38,0}\n{mov.sr 11,39,0}\n{halt 0,0,0}"),

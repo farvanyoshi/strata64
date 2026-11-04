@@ -7,7 +7,7 @@ use crate::v1::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 type CoreShape = (Option<u8>, u8, u32, usize, [bool; 4]);
-type QueueShape = (ContextId, Vec<(u128, Option<ContextId>)>);
+type QueueShape = (ContextId, Vec<(u128, Option<ContextId>, Option<u128>)>);
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PartitionKey {
     stage: Stage,
@@ -84,6 +84,7 @@ struct BankShape {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct RequestShape {
     identity: Option<u128>,
+    release: Option<u128>,
     site: usize,
     operation: Opcode,
     order: usize,
@@ -108,13 +109,15 @@ struct WaitShape {
     publication: u8,
     request: Option<u128>,
     fence: BTreeSet<u128>,
-    message: Option<(u128, Option<ContextId>)>,
+    message: Option<(u128, Option<ContextId>, Option<u128>)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum OwnerShape {
     Owned(ContextId),
     Unknown,
     Transferring(ContextId, ContextId, u128),
+    Released(ContextId, ContextId, u128),
+    Acquired(ContextId, ContextId, u128),
 }
 #[derive(Default)]
 struct Labels(BTreeMap<RequestId, u128>);
@@ -138,7 +141,10 @@ impl Labels {
             publication: u8::from(!w.publication.zero()),
             request: w.request.map(|r| self.id(r)),
             fence: w.fence.iter().map(|r| self.id(*r)).collect(),
-            message: w.message.as_ref().map(|m| (self.id(m.identity), m.sender)),
+            message: w
+                .message
+                .as_ref()
+                .map(|m| (self.id(m.identity), m.sender, m.release.map(|r| self.id(r)))),
         }
     }
     fn bank(&mut self, b: &BankFacts) -> BankShape {
@@ -158,6 +164,7 @@ impl Labels {
             .map(|r| {
                 r.as_ref().map(|r| RequestShape {
                     identity: r.identity.map(|id| self.id(id)),
+                    release: r.release.map(|id| self.id(id)),
                     site: r.site,
                     operation: r.operation,
                     order: orders.range(..r.order).count(),
@@ -262,7 +269,13 @@ pub(crate) fn key(s: &AnalysisState) -> PartitionKey {
             (
                 *id,
                 q.iter()
-                    .map(|m| (labels.id(m.identity), m.sender))
+                    .map(|m| {
+                        (
+                            labels.id(m.identity),
+                            m.sender,
+                            m.release.map(|r| labels.id(r)),
+                        )
+                    })
                     .collect(),
             )
         })
@@ -279,6 +292,12 @@ pub(crate) fn key(s: &AnalysisState) -> PartitionKey {
                 match o.state {
                     Ownership::Owned(id) => OwnerShape::Owned(id),
                     Ownership::Unknown => OwnerShape::Unknown,
+                    Ownership::Released { from, to, request } => {
+                        OwnerShape::Released(from, to, labels.id(request))
+                    }
+                    Ownership::Acquired { from, to, request } => {
+                        OwnerShape::Acquired(from, to, labels.id(request))
+                    }
                     Ownership::Transferring { from, to, request } => {
                         OwnerShape::Transferring(from, to, labels.id(request))
                     }

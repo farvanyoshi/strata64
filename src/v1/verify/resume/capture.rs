@@ -1080,6 +1080,8 @@ mod cache_capture_tests {
             sets: 1,
             ways: 2,
             resident: BTreeSet::from([0, 1]),
+            absent: Default::default(),
+            fresh: Default::default(),
             occupied: BTreeMap::from([(0, 2)]),
             pinned: BTreeSet::from([0]),
             dirty: BTreeSet::new(),

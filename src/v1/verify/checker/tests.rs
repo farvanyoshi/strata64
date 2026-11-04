@@ -390,6 +390,8 @@ fn field_mutations_cannot_strengthen_reachable_invariants() {
                 sets: 0,
                 ways: 0,
                 resident: BTreeSet::new(),
+                absent: Default::default(),
+                fresh: Default::default(),
                 occupied: BTreeMap::new(),
                 pinned: BTreeSet::new(),
                 dirty: BTreeSet::new(),

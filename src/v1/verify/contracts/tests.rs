@@ -145,6 +145,8 @@ fn complete_joint_fact_encoding_binds_every_component() {
                 sets: 1,
                 ways: 1,
                 resident: BTreeSet::from([1]),
+                absent: Default::default(),
+                fresh: Default::default(),
                 occupied: BTreeMap::from([(0, 1)]),
                 pinned: BTreeSet::from([1]),
                 dirty: BTreeSet::from([0]),
@@ -236,6 +238,7 @@ fn complete_joint_fact_encoding_binds_every_component() {
         ("mailbox", |s| {
             s.mailboxes.get_mut(&ID).unwrap().push_back(Message {
                 identity: RequestId(909),
+                release: None,
                 sender: Some(ID),
                 value: Value::constant(9),
             });

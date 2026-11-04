@@ -75,6 +75,10 @@ fn footprint(f: &Footprint, input: &AnalysisInputs<'_>) -> Result<()> {
             need(core < input.profile().cores(), "local footprint core")?;
             input.profile().local_bytes
         }
+        Space::Instruction(core) => {
+            need(core < input.profile().cores(), "instruction footprint core")?;
+            input.profile().code_bytes()
+        }
         Space::Dram => input.profile().dram_bytes,
         Space::Shared => input.profile().shared_bytes,
     };
@@ -248,6 +252,11 @@ fn bank(
             for v in &q.operands {
                 value(v, input, &mut atoms)?;
             }
+            range(q.work)?;
+            need(
+                q.work.max() <= p.max_dma_bytes.max(q.bytes).saturating_mul(2),
+                "external work bound",
+            )?;
             range(q.progress.confirmed)?;
             need(
                 q.progress.blocks == matches!(q.operation, Opcode::DmaGather | Opcode::DmaScatter)
@@ -282,7 +291,11 @@ fn bank(
         footprint(f, input)?;
     }
     if let Some(c) = &x.cache {
-        budget.charge(1 + c.resident.len() + c.occupied.len())?;
+        budget.charge(1 + c.resident.len() + c.occupied.len() + c.absent.len() + c.fresh.len())?;
+        need(
+            c.resident.is_disjoint(&c.absent) && c.absent.len() <= 4096 && c.fresh.len() <= 4096,
+            "cache absence/freshness facts",
+        )?;
         need(
             c.line.is_power_of_two()
                 && (64..=1024).contains(&c.line)
@@ -828,6 +841,14 @@ pub(super) fn state(
         let _ = id;
     }
     for (core, c) in s.cores.iter().enumerate() {
+        budget.charge(1 + c.words.len())?;
+        need(
+            c.words.len() <= 4096
+                && c.words
+                    .keys()
+                    .all(|a| a.is_multiple_of(8) && *a as u128 + 8 <= p.local_bytes as u128),
+            "known local word shape",
+        )?;
         let threads = s
             .contexts
             .keys()
@@ -858,16 +879,47 @@ pub(super) fn state(
         match o.state {
             Ownership::Owned(id) => need(enabled.contains(&id), "ownership holder")?,
             Ownership::Unknown => {}
-            Ownership::Transferring { from, to, request } => {
+            Ownership::Transferring { from, to, request }
+            | Ownership::Released { from, to, request }
+            | Ownership::Acquired { from, to, request } => {
                 need(
                     enabled.contains(&from)
                         && enabled.contains(&to)
-                        && from.core == o.core
                         && (allocations.contains(&request)
-                            || s.ownership_receipts.contains(&request)),
+                            || s.ownership_receipts.contains(&request)
+                            || matches!(o.state, Ownership::Acquired { .. })),
                     "pending ownership reference",
                 )?;
                 transferred.insert(request);
+            }
+        }
+    }
+    for (id, c) in &s.contexts {
+        for b in std::iter::once(&c.bank).chain(c.suspended.iter().map(|u| &u.bank)) {
+            for q in b.resources.tags.iter().chain(&b.resources.dma).flatten() {
+                if let Some(release) = q.release {
+                    need(
+                        q.operation == crate::v1::Opcode::MboxSend
+                            && s.ownership.iter().any(|o| {
+                                o.state.transfer().is_some_and(|(from, to, r)| {
+                                    r == release
+                                        && from == *id
+                                        && q.operands[0].range.singleton()
+                                            == Some((to.core as u64) * 4 + to.thread as u64)
+                                        && q.operands[1].range.singleton()
+                                            == Some(super::super::ownership::pointer(o, to))
+                                })
+                            }),
+                        "send release provenance",
+                    )?;
+                }
+            }
+        }
+    }
+    for (dst, queue) in &s.mailboxes {
+        for m in queue {
+            if let Some(release) = m.release {
+                need(s.ownership.iter().any(|o| matches!(o.state,Ownership::Released {from,to,request} if request==release && Some(from)==m.sender && to==*dst && m.value.range.singleton()==Some(super::super::ownership::pointer(o,to)))), "message release provenance")?;
             }
         }
     }

@@ -492,7 +492,7 @@ fn dma_2d_negative_stride_list_leases_and_zero_rows_are_checked() {
         check(&(underflow + "{dma.get2d 1,2,3 [0xa20]}\n{dma.wait 0,0,0}\n{halt 0,0,0}")).is_err()
     );
     // List=[0,16), payload=[16,32), two eight-byte blocks.
-    let prefix = "{movi 1,0,16}\n{movi 2,0,2}\n{movi 3,0,8}\n{dma.gather 1,0,2 [0x18]}\n";
+    let prefix = "{st.lsd 0,0,0}\n{st.lsd 0,0,0 [0,8]}\n{movi 1,0,16}\n{movi 2,0,2}\n{movi 3,0,8}\n{dma.gather 1,0,2 [0x18]}\n";
     assert!(check(&(prefix.to_owned() + "{dma.wait 0,0,0}\n{halt 0,0,0}")).is_ok());
     assert!(
         check(&(prefix.to_owned() + "{st.lsd 0,0,0}\n{dma.wait 0,0,0}\n{halt 0,0,0}"))

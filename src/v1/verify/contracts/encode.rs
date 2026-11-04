@@ -135,6 +135,7 @@ impl Symbols {
         } = f;
         let space = match space {
             Space::Local(core) => o([("kind", text("local")), ("core", number(*core))]),
+            Space::Instruction(core) => o([("kind", text("instruction")), ("core", number(*core))]),
             Space::Dram => text("DRAM"),
             Space::Shared => text("shared"),
         };
@@ -196,7 +197,7 @@ impl Encoder {
             }
         }
         for object in &s.ownership {
-            if let Ownership::Transferring { request, .. } = object.state {
+            if let Some((_, _, request)) = object.state.transfer() {
                 self.define(request);
             }
         }
@@ -266,11 +267,13 @@ impl Encoder {
         let Message {
             identity,
             sender,
+            release,
             value,
         } = m;
         Ok(o([
             ("identity", self.id(*identity)?),
             ("sender", sender.map(context).unwrap_or(Json::Null)),
+            ("release", maybe(*release, |r| self.id(r))?),
             ("value", Symbols::default().value(value)?),
         ]))
     }
@@ -279,10 +282,12 @@ impl Encoder {
             leases,
             bytes,
             extent,
+            work,
             status,
             eligible,
             operands,
             identity,
+            release,
             site,
             operation,
             progress: p,
@@ -302,10 +307,12 @@ impl Encoder {
             ("leases", tries(leases, |f| symbols.footprint(f))?),
             ("bytes", number(*bytes)),
             ("extent", range(*extent)),
+            ("work", range(*work)),
             ("status", number(status.bits())),
             ("eligible", boolean(*eligible)),
             ("operands", tries(operands, |v| symbols.value(v))?),
             ("identity", maybe(*identity, |r| self.id(r))?),
+            ("release", maybe(*release, |r| self.id(r))?),
             ("site", count(*site)),
             ("operation", text(operation.spec().name)),
             ("progress", progress(p)),
@@ -435,6 +442,8 @@ impl Encoder {
                      sets,
                      ways,
                      resident,
+                     absent,
+                     fresh,
                      occupied,
                      pinned,
                      dirty,
@@ -446,6 +455,8 @@ impl Encoder {
                         ("sets", number(*sets)),
                         ("ways", number(*ways)),
                         ("resident", list(resident.iter().copied(), number)),
+                        ("absent", list(absent.iter().copied(), number)),
+                        ("fresh", list(fresh.iter().copied(), number)),
                         (
                             "occupied",
                             list(occupied, |(set, n)| list([*set as u64, *n as u64], number)),
@@ -675,6 +686,7 @@ impl Encoder {
         let cores = list(
             cores,
             |CoreFacts {
+                 words,
                  owner,
                  cursor,
                  ports,
@@ -684,6 +696,7 @@ impl Encoder {
              }| {
                 o([
                     ("owner", owner.map(number).unwrap_or(Json::Null)),
+                    ("known_words", list(words, |(a, v)| list([*a, *v], number))),
                     ("cursor", number(*cursor)),
                     (
                         "ports",
@@ -707,6 +720,22 @@ impl Encoder {
                 let state = match state {
                     Ownership::Unknown => text("unknown"),
                     Ownership::Owned(id) => o([("owned", context(*id))]),
+                    Ownership::Released { from, to, request } => o([(
+                        "released",
+                        o([
+                            ("from", context(*from)),
+                            ("to", context(*to)),
+                            ("request", self.id(*request)?),
+                        ]),
+                    )]),
+                    Ownership::Acquired { from, to, request } => o([(
+                        "acquired",
+                        o([
+                            ("from", context(*from)),
+                            ("to", context(*to)),
+                            ("request", self.id(*request)?),
+                        ]),
+                    )]),
                     Ownership::Transferring { from, to, request } => o([
                         ("from", context(*from)),
                         ("to", context(*to)),

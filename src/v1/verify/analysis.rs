@@ -228,6 +228,8 @@ pub(crate) fn analyze_model(
     let mut policies = checked.policies().clone();
     for c in contexts {
         let env = super::memory::Environment {
+            code_regions: None,
+            local_words: None,
             context: c.context,
             deployment: inputs.deployment(),
             profile: inputs.profile(),

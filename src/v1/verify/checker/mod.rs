@@ -16,7 +16,7 @@ mod bootstrap;
 mod include;
 mod resources;
 mod validate;
-pub(crate) const REVISION: u32 = 9;
+pub(crate) const REVISION: u32 = 10;
 
 /// Runtime capture uses the same small, checker-owned inclusion relation. It
 /// never invokes inference normalization, joins, widening or instruction issue.
@@ -514,3 +514,8 @@ pub(super) fn inclusion(a: &AnalysisState, b: &AnalysisState, budget: &mut Budge
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(super) fn test_inclusion(a: &AnalysisState, b: &AnalysisState) -> Result<()> {
+    include::included(a, b, &mut Budget::new(&Default::default())?)
+}
