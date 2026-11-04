@@ -4,7 +4,7 @@
   "partial_state_model_replaced": true,
   "state_model_revision": 5,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 4,
+  "checker_revision": 5,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
@@ -14,6 +14,8 @@
     "handler_resume": false,
     "proof_annotations": false
   },
+  "static_handler_policy_complete": true,
+  "static_handler_policy_revision": 1,
   "canonical_resume_contracts_complete": true,
   "runtime_resume_validation_complete": false,
   "phase_1_complete": false,
@@ -25,9 +27,9 @@
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 161,
+  "new_rust_tests": 175,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 244,
+  "total_rust_tests": 258,
   "acceptance_stages_passed": 33,
   "negative_evidence": {
     "decoder_arbitrary_inputs": 20000,
@@ -48,12 +50,13 @@
     "structured architectural cause and host-stop identities",
     "unified deployment state in production inference, lifecycle transitions, entry derivation, joins and independent subset checking",
     "reduced independent timing/DMA oracle and encoded-operand mutation challenges",
-    "checked canonical joint-state resume contracts and persisted metadata validation"
+    "checked canonical joint-state resume contracts and persisted metadata validation",
+    "static handler admission before all special and fault dispatches, with checked exact-input policy evidence"
   ],
   "remaining_phase_1": [
     "finish full memory/cache/speculation proofs beyond the tested builtin subset",
     "remote ownership and complete deployment proof policies",
-    "handler/repair authorization and concrete resume validation",
+    "handler recovery/interrupt authorization and concrete resume validation",
     "immutable full-verifier approval API and combined multi-image analysis",
     "verified executable emission,linking and installation",
     "complete scenario,checkpoint,snapshot and trace interfaces"
