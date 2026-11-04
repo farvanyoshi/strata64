@@ -64,3 +64,26 @@ Charge capture validation, matching, retained typed facts and identity mapping
 to the shared expansion and memory limits. No exhausted operation returns a
 partial validation result. Complete Step 3 and image-approval gates stay closed
 until their separately recorded acceptance obligations pass.
+
+## Static recovery policy
+
+Derive return permissions and terminal-discard evidence from sealed checked
+predecessors. A persisted digest or TSTATUS value alone is not authorization.
+Require the original declared supervisor handler, completed fixed drain, a quiet
+trap bank and a final decoded `eret`. Original retry requires the architectural
+retryable cause and every original wait allocation to remain present. Saved
+explicit delays and original waits are distinct return kinds. A quiet alternate
+requires an explicit checked EPC/skip update and a resource-quiet saved bank.
+The selected external failure must retain matching terminal discard history.
+
+Discards require the decoded handler-only operation and a proven terminal
+allocation. Preserve possible errors, partial effects and the original request
+identity; no effect is rolled back. A later explicit user command creates a new
+allocation under ordinary tag proofs; it does not replay the retired generation.
+Missing interrupt/host-restart authorization remains an unresolved gate.
+
+The concrete capture boundary is the core issue substep before scheduler
+selection and instruction issue. Return matching proves that the selected return
+context is the one covered by a checked alternative at that same joint boundary.
+Both the original capture digest and the complete proposed-state digest are
+returned, so a successful match cannot be substituted for different repair bits.
