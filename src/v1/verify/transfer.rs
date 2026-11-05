@@ -1065,12 +1065,16 @@ fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<
             }
         }
         Bget => {
-            v.poison = false;
-            v.dependencies = b.registers.branch[i.ra as usize].dependencies.clone();
+            return Value {
+                poison: false,
+                ..b.registers.branch[i.ra as usize].clone()
+            };
         }
         LcGet => {
-            v.poison = false;
-            v.dependencies = b.registers.lc.dependencies.clone();
+            return Value {
+                poison: false,
+                ..b.registers.lc.clone()
+            };
         }
         MovSr => {
             v.poison = false;

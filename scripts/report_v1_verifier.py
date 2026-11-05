@@ -115,7 +115,7 @@ be_markers={
  'scalar_loops':(r'V1_BE_SCALAR_LOOPS positives=(\d+) rejections=(\d+)',(5,6)),
  'nested_loops':(r'V1_BE_NESTED_LOOPS positives=(\d+) rejections=(\d+)',(1,2)),
  'call_loops':(r'V1_BE_CALL_LOOPS positives=(\d+) forged_rejections=(\d+)',(1,1)),
- 'bounds':(r'V1_BE_SCALED_BOUNDS positives=(\d+) forged_rejections=(\d+)',(3,2)),
+ 'bounds':(r'V1_BE_SCALED_BOUNDS positives=(\d+) forged_rejections=(\d+)',(5,2)),
  'certificates':(r'V1_BE_CERTIFICATES forged_rejections=(\d+)',(9,)),
  'literal':(r'V1_BE_LITERAL_PROOFS positives=(\d+) forged_rejections=(\d+)',(1,1)),
  'ACT_oracle':(r'V1_BE_ACT_ORACLE histories=(\d+) insertions_per_history=(\d+)',(8,40)),

@@ -356,7 +356,13 @@ fn scaled_hoists_keep_captured_addresses_when_pointer_registers_change() {
         )
         .is_err()
     );
-    println!("V1_BE_SCALED_BOUNDS positives=3 forged_rejections=2");
+    for copy in [
+        "{bset 1,1,0}\n{bget 6,1,0}",
+        "{lc.set 0,1,0}\n{lc.get 6,0,0}",
+    ] {
+        result(&source.replace("{mul 3,1,4}", &format!("{copy}\n{{mul 3,6,4}}"))).unwrap();
+    }
+    println!("V1_BE_SCALED_BOUNDS positives=5 forged_rejections=2");
 }
 #[test]
 fn every_added_origin_fact_is_checked_against_predecessors() {
