@@ -1309,6 +1309,7 @@ fn shared_act_invalidation_scopes_affine_names_to_their_register_bank() {
             .resources
             .act
             .push(Act {
+                origin: None,
                 destination: 8,
                 footprint: record.clone(),
                 valid: true,

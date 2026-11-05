@@ -580,6 +580,15 @@ fn apply_bank(bank: &mut BankFacts, old: &ResumeRegisters, data: &ResumeRegister
     {
         normalize(f)?;
     }
+    for v in bank
+        .resources
+        .store_values
+        .iter_mut()
+        .chain(&mut bank.resources.commit_values)
+    {
+        let x = exact(v.range)?;
+        affine(v, x);
+    }
     for a in &mut bank.resources.act {
         normalize(&mut a.footprint)?;
     }
@@ -692,6 +701,14 @@ fn check_capture(
                         exact(v.range)?;
                     }
                 }
+            }
+            for v in bank
+                .resources
+                .store_values
+                .iter()
+                .chain(&bank.resources.commit_values)
+            {
+                exact(v.range)?;
             }
             for f in bank
                 .resources

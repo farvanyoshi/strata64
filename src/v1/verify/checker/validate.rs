@@ -48,20 +48,11 @@ fn affine(a: Option<Affine>) -> Result<()> {
     }
     Ok(())
 }
-fn dependency_origin(pc: usize, input: &AnalysisInputs<'_>) -> bool {
-    input.program().bundles().get(&pc).is_some_and(|b|b.instructions.iter().any(|i|
-        matches!(i.opcode,Opcode::LdS|Opcode::LdSa)
-        || i.opcode==Opcode::LdA && input.proofs().inputs().iter().any(|proof|matches!(proof,crate::v1::deployment::ProofInput::Speculation{load_pc,..} if *load_pc==pc))
-    ))
-}
-fn value(v: &Value, input: &AnalysisInputs<'_>, atoms: &mut usize) -> Result<()> {
+fn value(v: &Value, _input: &AnalysisInputs<'_>, atoms: &mut usize) -> Result<()> {
     range(v.range)?;
     affine(v.affine)?;
     need(
-        v.dependencies.len() <= 64
-            && v.dependencies
-                .iter()
-                .all(|pc| dependency_origin(*pc, input)),
+        v.dependencies.len() <= 64 && !v.dependencies.contains(&0),
         "speculative dependency reference",
     )?;
     *atoms += v.dependencies.len();
@@ -111,6 +102,7 @@ fn bank(
         r.scalar[0] == Value::constant(0)
             && r.predicates[0].truth == 2
             && r.predicates[0].condition.is_none()
+            && r.predicates[0].requirements.iter().all(Vec::is_empty)
             && r.predicates[0].dependencies.is_empty(),
         "constant r0/p0",
     )?;
@@ -122,6 +114,26 @@ fn bank(
         .chain([&r.lc, &r.ec])
     {
         value(v, input, &mut atoms)?;
+        need(
+            v.dependencies
+                .iter()
+                .all(|id| x.speculation.contains_key(id)),
+            "dangling speculative value identity",
+        )?;
+    }
+    need(
+        x.stores.len() == x.store_values.len() && x.commit.len() == x.commit_values.len(),
+        "ordered store data shape",
+    )?;
+    for v in x.store_values.iter().chain(&x.commit_values) {
+        value(v, input, &mut atoms)?;
+        need(
+            !v.poison
+                && v.dependencies
+                    .iter()
+                    .all(|id| x.speculation.contains_key(id)),
+            "store data poison/origin",
+        )?;
     }
     for v in &r.predicates {
         need(
@@ -129,10 +141,22 @@ fn bank(
             "predicate truth/dependency capacity",
         )?;
         for pc in &v.dependencies {
-            need(dependency_origin(*pc, input), "predicate dependency origin")?;
+            need(
+                x.speculation.contains_key(pc),
+                "predicate dependency origin",
+            )?;
         }
         atoms += v.dependencies.len();
-        if let Some(c) = v.condition {
+        need(
+            v.requirements.iter().all(|cs| cs.len() <= 16),
+            "predicate condition capacity",
+        )?;
+        for c in v
+            .condition
+            .iter()
+            .chain(v.requirements.iter().flatten())
+            .copied()
+        {
             need(
                 c.left < 64
                     && c.right < 64
@@ -251,6 +275,12 @@ fn bank(
             need((n >= 16) == is_dma, "request tag bank")?;
             for v in &q.operands {
                 value(v, input, &mut atoms)?;
+                need(
+                    v.dependencies
+                        .iter()
+                        .all(|id| x.speculation.contains_key(id)),
+                    "dangling captured dependency",
+                )?;
             }
             range(q.work)?;
             need(
@@ -378,13 +408,44 @@ fn bank(
             "ACT destination identity",
         )?;
         footprint(&a.footprint, input)?;
+        need(
+            a.origin.is_none_or(|id| {
+                x.speculation
+                    .get(&id)
+                    .is_some_and(|s| s.alias && s.destination == a.destination)
+            }),
+            "ACT origin reference",
+        )?;
     }
+    let mut orders = BTreeSet::new();
     for (pc, s) in &x.speculation {
         need(
-            *pc == s.load
+            *pc != 0
                 && s.destination > 0
                 && s.destination < 64
-                && dependency_origin(*pc, input),
+                && s.order > 0
+                && orders.insert(s.order)
+                && input
+                    .program()
+                    .bundles()
+                    .get(&s.load)
+                    .and_then(|b| b.instructions.get(s.slot as usize))
+                    .is_some_and(|i| {
+                        matches!(
+                            i.opcode,
+                            Opcode::LdS | Opcode::LdSa | Opcode::LdA | Opcode::LdC
+                        ) && s.alias == (i.opcode != Opcode::LdS)
+                    })
+                && s.bounds
+                    .iter()
+                    .all(|pc| input.program().bundles().contains_key(pc))
+                && s.checks.iter().all(|pc| {
+                    input.program().bundles().get(pc).is_some_and(|b| {
+                        b.instructions
+                            .iter()
+                            .any(|i| matches!(i.opcode, Opcode::ChkS | Opcode::ChkA))
+                    })
+                }),
             "speculation identity",
         )?;
         footprint(&s.footprint, input)?;

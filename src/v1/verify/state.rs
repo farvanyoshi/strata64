@@ -12,7 +12,7 @@ use crate::v1::{
     effects::Register,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-pub const MODEL_REVISION: u32 = 8;
+pub const MODEL_REVISION: u32 = 9;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EntryKind {
     Bootstrap,
@@ -745,8 +745,20 @@ impl AnalysisState {
                 {
                     n += value(v);
                 }
+                for origin in b.resources.speculation.values() {
+                    n += 256 * (origin.bounds.len() + origin.checks.len());
+                }
+                n += b
+                    .resources
+                    .store_values
+                    .iter()
+                    .chain(&b.resources.commit_values)
+                    .map(value)
+                    .sum::<usize>();
                 for p in &b.registers.predicates {
-                    n += 256 * p.dependencies.len();
+                    n += 256
+                        * (p.dependencies.len()
+                            + p.requirements.iter().map(Vec::len).sum::<usize>());
                 }
                 for p in b.registers.preparations.iter().flatten() {
                     n += 256 * p.targets.len();

@@ -19,6 +19,7 @@ fn bank() -> BankFacts {
             predicates: std::array::from_fn(|p| Predicate {
                 truth: if p == 0 { 2 } else { 1 },
                 condition: None,
+                requirements: std::array::from_fn(|_| vec![]),
                 dependencies: BTreeSet::new(),
             }),
             exclusive: BTreeSet::new(),
@@ -35,6 +36,8 @@ fn bank() -> BankFacts {
             dma: std::array::from_fn(|_| None),
             stores: vec![],
             commit: vec![],
+            store_values: vec![],
+            commit_values: vec![],
             commit_remaining: 0,
             cache: None,
             act: vec![],

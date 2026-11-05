@@ -6,7 +6,7 @@ use super::super::{
 };
 use super::*;
 #[derive(Default)]
-struct Symbols(BTreeMap<u32, (u32, i128)>);
+struct Symbols(BTreeMap<u32, (u32, i128)>, BTreeMap<usize, usize>);
 #[derive(Default)]
 struct Ids {
     forward: BTreeMap<RequestId, RequestId>,
@@ -54,7 +54,10 @@ fn affine(a: Option<Affine>, b: Option<Affine>, symbols: &mut Symbols) -> bool {
 fn value(a: &Value, b: &Value, s: &mut Symbols) -> bool {
     range(a.range, b.range)
         && (!a.poison || b.poison)
-        && a.dependencies.is_subset(&b.dependencies)
+        && a.dependencies.iter().all(|id| {
+            s.1.get(id)
+                .is_some_and(|other| b.dependencies.contains(other))
+        })
         && affine(a.affine, b.affine, s)
 }
 fn footprint(a: &Footprint, b: &Footprint, s: &mut Symbols) -> bool {
@@ -74,6 +77,21 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
     let br = &b.registers;
     let ax = &a.resources;
     let bx = &b.resources;
+    let mut origins_a: Vec<_> = ax.speculation.iter().collect();
+    origins_a.sort_by_key(|(_, s)| s.order);
+    let mut origins_b: Vec<_> = bx.speculation.iter().collect();
+    origins_b.sort_by_key(|(_, s)| s.order);
+    *path = "speculation generation definitions";
+    if origins_a.len() != origins_b.len() {
+        return false;
+    }
+    for ((a_id, a), (b_id, b)) in origins_a.iter().zip(&origins_b) {
+        if (a.load, a.slot, a.destination, a.alias) != (b.load, b.slot, b.destination, b.alias) {
+            return false;
+        }
+        symbols.1.insert(**a_id, **b_id);
+    }
+
     if a.supervisor != b.supervisor || a.handler != b.handler || ar.rrb != br.rrb {
         return false;
     }
@@ -99,7 +117,17 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
     if !ar.predicates.iter().zip(&br.predicates).all(|(a, b)| {
         a.truth & !b.truth == 0
             && (b.condition.is_none() || a.condition == b.condition)
-            && a.dependencies.is_subset(&b.dependencies)
+            && (0..2).all(|n| {
+                b.requirements[n]
+                    .iter()
+                    .all(|c| a.requirements[n].contains(c))
+            })
+            && a.dependencies.iter().all(|id| {
+                symbols
+                    .1
+                    .get(id)
+                    .is_some_and(|other| b.dependencies.contains(other))
+            })
     }) {
         return false;
     }
@@ -189,6 +217,17 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
     {
         return false;
     }
+    if ax.store_values.len() != bx.store_values.len()
+        || ax.commit_values.len() != bx.commit_values.len()
+        || !ax
+            .store_values
+            .iter()
+            .chain(&ax.commit_values)
+            .zip(bx.store_values.iter().chain(&bx.commit_values))
+            .all(|(a, b)| value(a, b, &mut symbols))
+    {
+        return false;
+    }
     *path = "cache configuration, residency, pins, dirty lines or busy sets";
     match (&ax.cache, &bx.cache) {
         (None, None) => {}
@@ -220,7 +259,11 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
             return false;
         }
         for (a, b) in ax.act.iter().zip(&bx.act) {
-            if a.destination != b.destination
+            if match (a.origin, b.origin) {
+                (None, None) => false,
+                (Some(a), Some(b)) => symbols.1.get(&a) != Some(&b),
+                _ => true,
+            } || a.destination != b.destination
                 || (!a.valid && b.valid)
                 || !footprint(&a.footprint, &b.footprint, &mut symbols)
             {
@@ -229,16 +272,15 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
         }
     }
     *path = "speculation dependencies and established checks";
-    if ax.speculation.keys().ne(bx.speculation.keys()) {
-        return false;
-    }
     for (key, a) in &ax.speculation {
-        let b = &bx.speculation[key];
+        let b = &bx.speculation[&symbols.1[key]];
         if a.load != b.load
             || a.destination != b.destination
             || (!a.checked && b.checked)
             || (!a.bounded && b.bounded)
             || (!a.recovered && b.recovered)
+            || !b.bounds.is_subset(&a.bounds)
+            || !b.checks.is_subset(&a.checks)
             || !footprint(&a.footprint, &b.footprint, &mut symbols)
         {
             return false;

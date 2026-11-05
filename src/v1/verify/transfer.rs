@@ -122,19 +122,6 @@ fn checked_issue(
                 "prove their guards mutually exclusive",
             ));
         }
-        if b.instructions
-            .iter()
-            .zip(&active)
-            .filter(|(i, a)| **a && i.rd != 0 && matches!(i.opcode, Opcode::LdS | Opcode::LdSa))
-            .count()
-            > 1
-        {
-            return Err(error(
-                "speculation identity",
-                "two hoisted loads share one bundle-PC proof identity",
-                "split the hoisted loads into distinct bundles",
-            ));
-        }
         let boundary = b.instructions.iter().any(|i| {
             matches!(
                 i.opcode,
@@ -440,6 +427,69 @@ fn checked_issue(
             }) {
                 predicate.condition = None;
             }
+            for cs in &mut predicate.requirements {
+                cs.retain(|c| {
+                    !writes.keys().any(|r| {
+                        r.bank == Bank::Scalar && (r.index == c.left || r.index == c.right)
+                    })
+                });
+            }
+        }
+        for (slot, i) in b.instructions.iter().enumerate() {
+            if !active[slot]
+                || i.rd == 0
+                || !matches!(
+                    i.opcode,
+                    Opcode::LdS | Opcode::LdSa | Opcode::LdA | Opcode::LdC
+                )
+            {
+                continue;
+            }
+            let dst = before.physical(Bank::Scalar, i.rd).index;
+            let footprint = footprints(i, &before, env, &mut evidence, b.pc)?
+                .and_then(|fs| fs.into_iter().next())
+                .unwrap_or(Footprint {
+                    space: Space::Local(env.context.core),
+                    starts: WordRange::constant(0),
+                    bytes: 0,
+                    write: false,
+                    affine: None,
+                });
+            if i.opcode == Opcode::LdC
+                && before
+                    .resources
+                    .act
+                    .iter()
+                    .any(|a| a.destination == dst && a.valid && a.footprint == footprint)
+            {
+                continue;
+            }
+            let id = after.fresh_origin()?;
+            let order = after
+                .resources
+                .speculation
+                .values()
+                .map(|s| s.order)
+                .max()
+                .unwrap_or(0)
+                + 1;
+            after.registers.scalar[dst as usize].dependencies.insert(id);
+            after.resources.speculation.insert(
+                id,
+                Speculation {
+                    load: b.pc,
+                    slot: slot as u8,
+                    order,
+                    alias: i.opcode != Opcode::LdS,
+                    footprint,
+                    destination: dst,
+                    checked: false,
+                    bounded: false,
+                    recovered: false,
+                    bounds: BTreeSet::new(),
+                    checks: BTreeSet::new(),
+                },
+            );
         }
         // ACT insertion is after all destination invalidations and all reads, in slot order.
         for (slot, i) in b.instructions.iter().enumerate() {
@@ -460,13 +510,27 @@ fn checked_issue(
                         .any(|a| a.destination == dst && a.valid && a.footprint == f)
                 {
                     after.resources.act.retain(|a| a.destination != dst);
+                    let origin = after
+                        .resources
+                        .speculation
+                        .iter()
+                        .filter(|(_, s)| s.load == b.pc && s.slot == slot as u8)
+                        .max_by_key(|(_, s)| s.order)
+                        .map(|(id, _)| *id);
                     after.resources.act.push(Act {
+                        origin,
                         destination: dst,
                         footprint: f,
                         valid: true,
                     });
                     while after.resources.act.len() > env.profile.act_entries as usize {
-                        after.resources.act.remove(0);
+                        let evicted = after.resources.act.remove(0);
+                        if let Some(s) = evicted
+                            .origin
+                            .and_then(|id| after.resources.speculation.get_mut(&id))
+                        {
+                            s.checked = false;
+                        }
                     }
                 }
                 env.check(
@@ -474,15 +538,6 @@ fn checked_issue(
                     b.pc,
                     DynamicCheckKind::ActIdentityAddressWidth,
                 );
-            }
-        }
-        for (slot, i) in b.instructions.iter().enumerate() {
-            if active[slot] && i.rd!=0 && (matches!(i.opcode,Opcode::LdS|Opcode::LdSa) || i.opcode==Opcode::LdA && env.proofs.inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::Speculation{load_pc,..} if *load_pc==b.pc))) {
-                let dst=before.physical(Bank::Scalar,i.rd).index;
-                if before.resources.speculation.contains_key(&b.pc) && (source_summary(i,&before).dependencies.contains(&b.pc) || after.registers.scalar.iter().enumerate().any(|(n,v)|n!=dst as usize&&v.dependencies.contains(&b.pc)) || after.registers.vector.iter().chain(&after.registers.branch).chain([&after.registers.lc,&after.registers.ec]).any(|v|v.dependencies.contains(&b.pc)) || after.registers.predicates.iter().any(|p|p.dependencies.contains(&b.pc))) {return Err(error("speculation identity","reissued static load identity still has live older dependencies","retire the old dependency chain before reusing this load site"));}
-                let footprint=footprints(i,&before,env,&mut evidence,b.pc)?.unwrap().into_iter().next().unwrap_or(Footprint{space:Space::Local(env.context.core),starts:WordRange::constant(0),bytes:0,write:false,affine:None});
-                after.registers.scalar[dst as usize].dependencies.insert(b.pc);
-                after.resources.speculation.insert(b.pc,Speculation{load:b.pc,destination:dst,footprint,checked:false,bounded:false,recovered:false});
             }
         }
         let used: BTreeSet<_> = after
@@ -500,6 +555,28 @@ fn checked_issue(
                     .iter()
                     .flat_map(|p| p.dependencies.iter().copied()),
             )
+            .chain(
+                after
+                    .resources
+                    .tags
+                    .iter()
+                    .chain(&after.resources.dma)
+                    .flatten()
+                    .flat_map(|q| {
+                        q.operands
+                            .iter()
+                            .flat_map(|v| v.dependencies.iter().copied())
+                    }),
+            )
+            .chain(
+                after
+                    .resources
+                    .store_values
+                    .iter()
+                    .chain(&after.resources.commit_values)
+                    .flat_map(|v| v.dependencies.iter().copied()),
+            )
+            .chain(after.resources.act.iter().filter_map(|a| a.origin))
             .collect();
         after
             .resources
@@ -661,42 +738,88 @@ fn negate(op: Opcode) -> Opcode {
         _ => op,
     }
 }
-fn refine_guard(s: &mut BankFacts, p: u8, truth: bool) -> bool {
-    let mut condition = s.registers.predicates[p as usize].condition;
-    if !truth {
-        let complement = s
-            .registers
-            .exhaustive
-            .iter()
-            .any(|(a, b)| *a == p || *b == p);
-        if !complement {
-            condition = None;
-        }
-        if let Some(c) = &mut condition {
+fn predicate_facts(s: &BankFacts, p: u8, truth: bool) -> Vec<Condition> {
+    let pred = &s.registers.predicates[p as usize];
+    let mut facts = pred.requirements[truth as usize].clone();
+    if let Some(mut c) = pred.condition
+        && (truth
+            || s.registers
+                .exhaustive
+                .iter()
+                .any(|(a, b)| *a == p || *b == p))
+    {
+        if !truth {
             c.positive = !c.positive;
         }
+        if !facts.contains(&c) {
+            facts.push(c);
+        }
     }
+    facts
+}
+fn logic_facts(
+    a: [Vec<Condition>; 2],
+    at: u8,
+    b: [Vec<Condition>; 2],
+    bt: u8,
+    and: bool,
+) -> [Vec<Condition>; 2] {
+    std::array::from_fn(|result| {
+        let mut common: Option<Vec<Condition>> = None;
+        for (x, a_facts) in a.iter().enumerate() {
+            for (y, b_facts) in b.iter().enumerate() {
+                if at & (1 << x) == 0
+                    || bt & (1 << y) == 0
+                    || ((if and {
+                        x == 1 && y == 1
+                    } else {
+                        x == 1 || y == 1
+                    }) as usize)
+                        != result
+                {
+                    continue;
+                }
+                let mut facts = a_facts.clone();
+                for c in b_facts {
+                    if !facts.contains(c) {
+                        facts.push(*c);
+                    }
+                }
+                common = Some(match common {
+                    None => facts,
+                    Some(mut old) => {
+                        old.retain(|c| facts.contains(c));
+                        old
+                    }
+                });
+            }
+        }
+        common.unwrap_or_default()
+    })
+}
+fn refine_guard(s: &mut BankFacts, p: u8, truth: bool) -> bool {
+    let conditions = predicate_facts(s, p, truth);
     s.registers.predicates[p as usize].truth = if truth { 2 } else { 1 };
     for (a, b) in s.registers.exclusive.clone() {
         if truth && a == p {
-            s.registers.predicates[b as usize].truth &= 1
+            s.registers.predicates[b as usize].truth &= 1;
         }
         if truth && b == p {
-            s.registers.predicates[a as usize].truth &= 1
+            s.registers.predicates[a as usize].truth &= 1;
         }
     }
     for (a, b) in s.registers.exhaustive.clone() {
         if !truth && a == p {
-            s.registers.predicates[b as usize].truth &= 2
+            s.registers.predicates[b as usize].truth &= 2;
         }
         if !truth && b == p {
-            s.registers.predicates[a as usize].truth &= 2
+            s.registers.predicates[a as usize].truth &= 2;
         }
     }
     if s.registers.predicates.iter().any(|p| p.truth == 0) {
         return false;
     }
-    if let Some(c) = condition {
+    for c in conditions {
         let a = s.registers.scalar[c.left as usize].range;
         let b = s.registers.scalar[c.right as usize].range;
         let op = if c.positive {
@@ -704,35 +827,7 @@ fn refine_guard(s: &mut BankFacts, p: u8, truth: bool) -> bool {
         } else {
             negate(c.opcode)
         };
-        if truth_compare(op, a, b) == 1 {
-            return false;
-        }
-        use Opcode::*;
-        let (left, right) = match op {
-            CmpLtu => {
-                if b.max() == 0 || a.min() == u64::MAX {
-                    return false;
-                }
-                (
-                    a.intersect(0, b.max() - 1),
-                    b.intersect(a.min() + 1, u64::MAX),
-                )
-            }
-            CmpLeu => (a.intersect(0, b.max()), b.intersect(a.min(), u64::MAX)),
-            CmpGtu => {
-                if a.max() == 0 || b.min() == u64::MAX {
-                    return false;
-                }
-                (
-                    a.intersect(b.min() + 1, u64::MAX),
-                    b.intersect(0, a.max() - 1),
-                )
-            }
-            CmpGeu => (a.intersect(b.min(), u64::MAX), b.intersect(0, a.max())),
-            CmpEq => (a.intersect(b.min(), b.max()), b.intersect(a.min(), a.max())),
-            _ => (Some(a), Some(b)),
-        };
-        let (Some(a), Some(b)) = (left, right) else {
+        let Some((a, b)) = super::relations::refine(op, a, b) else {
             return false;
         };
         s.registers.scalar[c.left as usize].range = a;
@@ -1016,12 +1111,48 @@ fn value_effects(
         after.registers.predicates[p].truth = truth;
         after.registers.predicates[p].dependencies =
             a.dependencies.union(&b.dependencies).copied().collect();
+        let a_facts = std::array::from_fn(|n| predicate_facts(before, before.p(i.ra), n == 1));
+        let b_facts = std::array::from_fn(|n| predicate_facts(before, before.p(i.rb), n == 1));
+        after.registers.predicates[p].requirements = if i.opcode == Pnot {
+            [a_facts[1].clone(), a_facts[0].clone()]
+        } else {
+            logic_facts(a_facts, a.truth, b_facts, b.truth, i.opcode == Pand)
+        };
         return Ok(());
     }
     let mut scalar = scalar_result(i, before, b.end, env);
-    if matches!(i.opcode, LdS | LdSa) {
-        scalar.dependencies.insert(b.pc);
+    if matches!(
+        i.opcode,
+        LdLsd | LdLsb | LdLsh | LdLsw | LdLsbU | LdLshU | LdLswU | LdS | LdA | LdSa | LdC
+    ) && let Some(fs) = footprints(i, before, env, e, b.pc)?
+    {
+        let matched = i.opcode == LdC
+            && fs.first().is_some_and(|f| {
+                before.resources.act.iter().any(|a| {
+                    a.valid
+                        && a.destination == before.physical(Bank::Scalar, i.rd).index
+                        && a.footprint == *f
+                })
+            });
+        if matched {
+            scalar = before.r(i.rd).clone();
+        } else {
+            scalar = super::forwarding::load(&fs, before, env.local_words);
+            scalar
+                .dependencies
+                .extend(before.r(i.ra).dependencies.iter().copied());
+            scalar.poison = matches!(i.opcode, LdS | LdSa);
+            if let Some(n) = scalar.range.singleton() {
+                scalar.range = WordRange::constant(match i.opcode {
+                    LdLsb => (n as i8 as i64) as u64,
+                    LdLsh => (n as i16 as i64) as u64,
+                    LdLsw => (n as i32 as i64) as u64,
+                    _ => n,
+                });
+            }
+        }
     }
+
     if i.opcode == ChkS || i.opcode == ChkA {
         return Ok(());
     }
@@ -1064,6 +1195,11 @@ fn value_effects(
                 Bank::Vector => {
                     let mut v = source_summary(i, before);
                     if matches!(i.opcode, Vld | Vgather) {
+                        if let Some(fs) = footprints(i, before, env, e, b.pc)? {
+                            v.dependencies.extend(
+                                super::forwarding::load(&fs, before, env.local_words).dependencies,
+                            );
+                        }
                         v.poison = false;
                     }
                     if i.opcode == Vbcast {
@@ -1192,6 +1328,30 @@ fn compare(
             if poisoned { combined | 1 } else { combined };
         after.registers.predicates[dst as usize].dependencies =
             a.dependencies.union(&c.dependencies).copied().collect();
+        if mode >= 2 && active && i.opcode != Opcode::Tbit {
+            let c = Condition {
+                opcode: i.opcode,
+                left: before.physical(Bank::Scalar, i.ra).index,
+                right: before.physical(Bank::Scalar, i.rb).index,
+                positive: dst == p,
+                pc: b.pc,
+            };
+            let newer = std::array::from_fn(|n| {
+                if n == 1 {
+                    vec![c]
+                } else if !poisoned {
+                    vec![Condition {
+                        positive: !c.positive,
+                        ..c
+                    }]
+                } else {
+                    vec![]
+                }
+            });
+            let older = std::array::from_fn(|n| predicate_facts(before, dst, n == 1));
+            after.registers.predicates[dst as usize].requirements =
+                logic_facts(older, old, newer, t, mode == 2);
+        }
         if mode < 2 && active && i.opcode != Opcode::Tbit {
             after.registers.predicates[dst as usize].condition = Some(Condition {
                 opcode: i.opcode,
@@ -1356,7 +1516,7 @@ fn speculation_effects(
             .resources
             .speculation
             .values()
-            .any(|s| !s.recovered && (!s.checked || !s.bounded))
+            .any(|s| !s.checked || !s.bounded)
     {
         return Err(error(
             "speculation publication",
@@ -1452,17 +1612,24 @@ fn successors(
                         .iter()
                         .any(|a| a.destination == dst && a.valid);
             if may_fail {
-                let mut failure = after.clone();
-                for d in &value.dependencies {
-                    if let Some(s) = failure.resources.speculation.get_mut(d) {
-                        s.recovered = true;
-                    }
-                }
+                let failure = after.clone();
                 raw.push((direct()?, failure, vec![3]));
             }
             after.registers.scalar[dst as usize].poison = false;
             for d in &value.dependencies {
-                if let Some(s)=after.resources.speculation.get_mut(d) && env.proofs.inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::Speculation{load_pc,check_pc,..} if load_pc==d&&*check_pc==b.pc)) {s.checked=true;}
+                if let Some(s) = after.resources.speculation.get_mut(d) {
+                    let alias_valid = last.opcode == ChkA
+                        && before.resources.act.iter().any(|a| {
+                            a.destination == dst
+                                && a.origin == Some(*d)
+                                && a.valid
+                                && a.footprint == s.footprint
+                        });
+                    if !s.alias || alias_valid {
+                        s.checked = true;
+                        s.checks.insert(b.pc);
+                    }
+                }
             }
             raw.push((b.end, after, vec![1]));
         }
@@ -1534,76 +1701,61 @@ fn rotate(s: &mut BankFacts, before: &BankFacts, inject: bool) {
     s.registers.predicates[p as usize].truth = if inject { 2 } else { 1 };
 }
 
-fn establish_bounds(s: &mut BankFacts, p: &ProgramStructure, env: &Environment<'_>) -> Result<()> {
-    use crate::v1::deployment::ProofInput;
-    for proof in env.proofs.inputs() {
-        let ProofInput::Speculation {
-            load_pc, bounds_pc, ..
-        } = *proof
-        else {
-            continue;
-        };
-        let Some(spec) = s.resources.speculation.get(&load_pc).cloned() else {
-            continue;
-        };
-        let Some(load) = p.bundles()[&load_pc]
-            .instructions
-            .iter()
-            .find(|i| matches!(i.opcode, Opcode::LdS | Opcode::LdSa | Opcode::LdA))
-        else {
-            continue;
-        };
-        let reg = s.physical(Bank::Scalar, load.ra).index;
-        let controlled = s.registers.predicates.iter().any(|pred| {
-            pred.truth == 2
-                && pred.condition.is_some_and(|c| {
-                    if c.pc != bounds_pc {
-                        return false;
-                    }
-                    use Opcode::*;
-                    let upper = if c.left == reg {
-                        (c.positive && matches!(c.opcode, CmpLtu | CmpLeu))
-                            || (!c.positive && matches!(c.opcode, CmpGtu | CmpGeu))
-                    } else if c.right == reg {
-                        (c.positive && matches!(c.opcode, CmpGtu | CmpGeu))
-                            || (!c.positive && matches!(c.opcode, CmpLtu | CmpLeu))
-                    } else {
-                        false
-                    };
-                    let limit = if c.left == reg {
-                        s.registers.scalar[c.right as usize].range.min()
-                    } else {
-                        s.registers.scalar[c.left as usize].range.min()
-                    };
-                    upper
-                        && if let Descriptor::Memory(m) = load.descriptor {
-                            (s.r(load.ra).range.max() as i128 + m.offset as i128 + 8)
-                                <= limit as i128
-                        } else {
-                            false
-                        }
-                })
-        });
-        if !controlled {
+fn establish_bounds(s: &mut BankFacts, _p: &ProgramStructure, env: &Environment<'_>) -> Result<()> {
+    for origin in s.resources.speculation.values_mut() {
+        let f = &origin.footprint;
+        if f.bytes == 0
+            || f.space != Space::Local(env.context.core)
+            || f.starts.max() as u128 + f.bytes as u128 > env.profile.local_bytes as u128
+        {
             continue;
         }
-        let Descriptor::Memory(m) = load.descriptor else {
-            continue;
-        };
-        let source = s.r(load.ra);
-        let low = source.range.min() as i128 + m.offset as i128;
-        let end = source.range.max() as i128 + m.offset as i128 + 8;
-        let same = match (source.affine, spec.footprint.affine) {
-            (Some(a), Some(b)) => a.symbol == b.symbol && a.offset + m.offset as i128 == b.offset,
-            _ => source.range.singleton().is_some_and(|a| {
-                a as i128 + m.offset as i128 == spec.footprint.starts.min() as i128
-                    && spec.footprint.starts.singleton().is_some()
-            }),
-        };
-        if low >= 0 && end <= env.profile.local_bytes as i128 && same {
-            let f = env.local(source, m.offset, 8, false).unwrap();
-            env.owned(&f, s, true)?;
-            s.resources.speculation.get_mut(&load_pc).unwrap().bounded = true;
+        for pred in &s.registers.predicates {
+            if pred.truth != 2 {
+                continue;
+            }
+            for c in pred
+                .condition
+                .iter()
+                .chain(pred.requirements[1].iter())
+                .copied()
+            {
+                let (a, b) = (
+                    &s.registers.scalar[c.left as usize],
+                    &s.registers.scalar[c.right as usize],
+                );
+                let op = if c.positive {
+                    c.opcode
+                } else {
+                    negate(c.opcode)
+                };
+                let candidates = match op {
+                    Opcode::CmpLtu | Opcode::CmpLeu | Opcode::CmpLt | Opcode::CmpLe => Some((a, b)),
+                    Opcode::CmpGtu | Opcode::CmpGeu | Opcode::CmpGt | Opcode::CmpGe => Some((b, a)),
+                    _ => None,
+                };
+                let Some((source, limit)) = candidates else {
+                    continue;
+                };
+                if source.poison || limit.poison {
+                    continue;
+                }
+                let offset = match (source.affine, f.affine) {
+                    (Some(a), Some(b)) if a.symbol == b.symbol => Some(b.offset - a.offset),
+                    _ => source
+                        .range
+                        .singleton()
+                        .and_then(|n| f.starts.singleton().map(|m| m as i128 - n as i128)),
+                };
+                if offset.is_some_and(|off| {
+                    source.range.min() as i128 + off >= 0
+                        && source.range.max() as i128 + off + f.bytes as i128
+                            <= limit.range.min() as i128
+                }) {
+                    origin.bounded = true;
+                    origin.bounds.insert(c.pc);
+                }
+            }
         }
     }
     Ok(())

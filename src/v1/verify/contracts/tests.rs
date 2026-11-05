@@ -156,6 +156,7 @@ fn complete_joint_fact_encoding_binds_every_component() {
         }),
         ("ACT", |s| {
             user(s).resources.act.push(Act {
+                origin: None,
                 destination: 8,
                 footprint: footprint(),
                 valid: true,
@@ -165,6 +166,11 @@ fn complete_joint_fact_encoding_binds_every_component() {
             user(s).resources.speculation.insert(
                 0,
                 Speculation {
+                    slot: 0,
+                    order: 1,
+                    alias: false,
+                    bounds: BTreeSet::new(),
+                    checks: BTreeSet::new(),
                     load: 0,
                     destination: 8,
                     footprint: footprint(),

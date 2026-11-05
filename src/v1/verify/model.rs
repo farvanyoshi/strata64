@@ -188,6 +188,7 @@ pub(crate) struct Preparation {
 pub(crate) struct Predicate {
     pub truth: u8, // bit0: false possible, bit1: true possible
     pub condition: Option<Condition>,
+    pub requirements: [Vec<Condition>; 2],
     pub dependencies: BTreeSet<usize>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -236,12 +237,18 @@ impl Cache {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Act {
+    pub origin: Option<usize>,
     pub destination: u8,
     pub footprint: Footprint,
     pub valid: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Speculation {
+    pub slot: u8,
+    pub order: u8,
+    pub alias: bool,
+    pub bounds: BTreeSet<usize>,
+    pub checks: BTreeSet<usize>,
     pub load: usize,
     pub destination: u8,
     pub footprint: Footprint,
@@ -270,6 +277,8 @@ pub(crate) struct ResourceFacts {
     pub dma: [Option<Request>; 8],
     pub stores: Vec<Footprint>,
     pub commit: Vec<Footprint>,
+    pub store_values: Vec<Value>,
+    pub commit_values: Vec<Value>,
     pub commit_remaining: u8,
     pub cache: Option<Cache>,
     pub act: Vec<Act>,
@@ -309,7 +318,9 @@ impl BankFacts {
             .iter()
             .chain(&self.registers.vector)
             .chain(&self.registers.branch)
-            .chain([&self.registers.lc, &self.registers.ec]);
+            .chain([&self.registers.lc, &self.registers.ec])
+            .chain(&self.resources.store_values)
+            .chain(&self.resources.commit_values);
         let mut atoms = 0usize;
         for v in values {
             if v.dependencies.len() > 64 {
@@ -327,7 +338,26 @@ impl BankFacts {
             .iter()
             .map(|p| p.dependencies.len())
             .sum::<usize>();
-        if atoms > 4096 || self.resources.speculation.len() > 64 {
+        if self
+            .registers
+            .predicates
+            .iter()
+            .any(|p| p.requirements.iter().any(|cs| cs.len() > 16))
+        {
+            return Err(error(
+                "predicate growth",
+                "more than 16 condition facts per outcome",
+                "split the predicate expression",
+            ));
+        }
+        if atoms > 4096
+            || self.resources.speculation.len() > 64
+            || self
+                .resources
+                .speculation
+                .values()
+                .any(|s| s.bounds.len() > 64 || s.checks.len() > 64)
+        {
             return Err(error(
                 "analysis growth",
                 "speculative fact payload exceeds the deterministic memory bound",
@@ -345,6 +375,7 @@ impl BankFacts {
                 predicates: std::array::from_fn(|p| Predicate {
                     truth: if p == 0 { 2 } else { 1 },
                     condition: None,
+                    requirements: std::array::from_fn(|_| vec![]),
                     dependencies: BTreeSet::new(),
                 }),
                 exclusive: BTreeSet::new(),
@@ -361,6 +392,8 @@ impl BankFacts {
                 dma: std::array::from_fn(|_| None),
                 stores: vec![],
                 commit: vec![],
+                store_values: vec![],
+                commit_values: vec![],
                 commit_remaining: 0,
                 cache: None,
                 act: vec![],
@@ -421,6 +454,8 @@ impl BankFacts {
             .chain(&self.registers.vector)
             .chain(&self.registers.branch)
             .chain([&self.registers.lc, &self.registers.ec])
+            .chain(&self.resources.store_values)
+            .chain(&self.resources.commit_values)
             .filter_map(|v| v.affine)
             .chain(
                 self.resources
@@ -454,6 +489,21 @@ impl BankFacts {
             )
     }
     pub fn normalize(&mut self) {
+        // Nominal origin labels are ranked by live issue order, not static PC.
+        let mut origins: Vec<_> = self
+            .resources
+            .speculation
+            .iter()
+            .map(|(id, s)| (*id, s.order))
+            .collect();
+        origins.sort_by_key(|(_, order)| *order);
+        let ids: BTreeMap<_, _> = origins
+            .iter()
+            .enumerate()
+            .map(|(n, (id, _))| (*id, n + 1))
+            .collect();
+        self.rename_origins(&ids);
+
         let mut order: Vec<_> = self
             .resources
             .tags
@@ -491,6 +541,8 @@ impl BankFacts {
             .chain(&mut self.registers.vector)
             .chain(&mut self.registers.branch)
             .chain([&mut self.registers.lc, &mut self.registers.ec])
+            .chain(&mut self.resources.store_values)
+            .chain(&mut self.resources.commit_values)
         {
             fix(&mut v.affine);
         }
@@ -524,6 +576,64 @@ impl BankFacts {
             fix(&mut a.footprint.affine);
         }
     }
+    pub fn rename_origins(&mut self, ids: &BTreeMap<usize, usize>) {
+        let rename = |ds: &mut BTreeSet<usize>| {
+            *ds = ds
+                .iter()
+                .map(|d| ids.get(d).copied().unwrap_or(*d))
+                .collect();
+        };
+        for v in self
+            .registers
+            .scalar
+            .iter_mut()
+            .chain(&mut self.registers.vector)
+            .chain(&mut self.registers.branch)
+            .chain([&mut self.registers.lc, &mut self.registers.ec])
+            .chain(&mut self.resources.store_values)
+            .chain(&mut self.resources.commit_values)
+        {
+            rename(&mut v.dependencies);
+        }
+        for p in &mut self.registers.predicates {
+            rename(&mut p.dependencies);
+        }
+        for q in self
+            .resources
+            .tags
+            .iter_mut()
+            .chain(&mut self.resources.dma)
+            .flatten()
+        {
+            for v in &mut q.operands {
+                rename(&mut v.dependencies);
+            }
+        }
+        for a in &mut self.resources.act {
+            a.origin = a.origin.map(|id| ids.get(&id).copied().unwrap_or(id));
+        }
+        let mut origins: Vec<_> = std::mem::take(&mut self.resources.speculation)
+            .into_iter()
+            .collect();
+        origins.sort_by_key(|(_, s)| s.order);
+        for (n, (id, mut origin)) in origins.into_iter().enumerate() {
+            origin.order = (n + 1) as u8;
+            self.resources
+                .speculation
+                .insert(ids.get(&id).copied().unwrap_or(id), origin);
+        }
+    }
+    pub fn fresh_origin(&self) -> Result<usize> {
+        (1..=66)
+            .find(|id| !self.resources.speculation.contains_key(id))
+            .ok_or_else(|| {
+                error(
+                    "speculation growth",
+                    "64 live speculative generations",
+                    "retire old dependency chains before another hoist",
+                )
+            })
+    }
     pub fn forget_predicate(&mut self, p: u8) {
         self.registers.exclusive.retain(|(a, b)| *a != p && *b != p);
         self.registers
@@ -532,6 +642,7 @@ impl BankFacts {
         self.registers.predicates[p as usize] = Predicate {
             truth: 3,
             condition: None,
+            requirements: std::array::from_fn(|_| vec![]),
             dependencies: BTreeSet::new(),
         };
     }
@@ -539,6 +650,23 @@ impl BankFacts {
         for p in &mut self.registers.predicates {
             if p.condition.is_some_and(|c| c.left == r || c.right == r) {
                 p.condition = None;
+            }
+            for facts in &mut p.requirements {
+                facts.retain(|c| c.left != r && c.right != r);
+            }
+        }
+        let origins: Vec<_> = self
+            .resources
+            .act
+            .iter()
+            .filter(|a| a.destination == r)
+            .filter_map(|a| a.origin)
+            .collect();
+        for id in origins {
+            if let Some(s) = self.resources.speculation.get_mut(&id)
+                && s.alias
+            {
+                s.checked = false;
             }
         }
         self.resources.act.retain(|a| a.destination != r);
@@ -582,6 +710,7 @@ impl BankFacts {
             self.resources.commit_remaining =
                 self.resources.commit_remaining.saturating_sub(small as u8);
             if self.resources.commit_remaining == 0 {
+                self.resources.commit_values.clear();
                 let writes = std::mem::take(&mut self.resources.commit);
                 for w in writes {
                     self.invalidate(&w)
@@ -590,6 +719,11 @@ impl BankFacts {
         }
     }
     pub fn invalidate(&mut self, f: &Footprint) {
+        for s in self.resources.speculation.values_mut() {
+            if s.alias && !s.footprint.disjoint(f) {
+                s.checked = false;
+            }
+        }
         for a in &mut self.resources.act {
             if !a.footprint.disjoint(f) {
                 a.valid = false
@@ -634,7 +768,10 @@ impl BankFacts {
         {
             a.truth |= b.truth;
             if a.condition != b.condition {
-                a.condition = None
+                a.condition = None;
+            }
+            for n in 0..2 {
+                a.requirements[n].retain(|c| b.requirements[n].contains(c));
             }
             a.dependencies.extend(&b.dependencies);
         }
@@ -763,6 +900,29 @@ impl BankFacts {
         {
             *a = a.join(b, widen)?;
         }
+        if self.resources.store_values.len() != b.resources.store_values.len()
+            || self.resources.commit_values.len() != b.resources.commit_values.len()
+        {
+            return Err(error(
+                "store data join",
+                "different ordered store values",
+                "partition epoch structures",
+            ));
+        }
+        for (a, b) in self
+            .resources
+            .store_values
+            .iter_mut()
+            .chain(&mut self.resources.commit_values)
+            .zip(
+                b.resources
+                    .store_values
+                    .iter()
+                    .chain(&b.resources.commit_values),
+            )
+        {
+            *a = a.join(b, widen);
+        }
         self.resources.commit_remaining = self
             .resources
             .commit_remaining
@@ -813,6 +973,11 @@ impl BankFacts {
         // Intersect validation identities. Eviction/overlap loses a validation; never invent it.
         if self.resources.act != b.resources.act {
             self.resources.act.clear();
+            for origin in self.resources.speculation.values_mut() {
+                if origin.alias {
+                    origin.checked = false;
+                }
+            }
         }
         if self
             .resources
@@ -828,9 +993,20 @@ impl BankFacts {
         }
         for (pc, a) in &mut self.resources.speculation {
             let b = &b.resources.speculation[pc];
+            if (a.load, a.slot, a.order, a.alias, a.destination)
+                != (b.load, b.slot, b.order, b.alias, b.destination)
+            {
+                return Err(error(
+                    "speculation join",
+                    "incompatible origin generations",
+                    "partition live issue identities",
+                ));
+            }
             a.checked &= b.checked;
             a.bounded &= b.bounded;
             a.recovered &= b.recovered;
+            a.bounds = a.bounds.intersection(&b.bounds).copied().collect();
+            a.checks = a.checks.intersection(&b.checks).copied().collect();
             a.footprint = a.footprint.join(&b.footprint, widen)?;
         }
         self.normalize();

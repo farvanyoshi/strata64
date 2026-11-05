@@ -39,6 +39,15 @@ fn timer(x: Countdown) -> Json {
 fn context(x: ContextId) -> Json {
     list([x.core, x.thread], number)
 }
+fn condition(c: Condition) -> Json {
+    o([
+        ("opcode", text(c.opcode.spec().name)),
+        ("left", number(c.left)),
+        ("right", number(c.right)),
+        ("positive", boolean(c.positive)),
+        ("pc", count(c.pc)),
+    ])
+}
 fn register(x: Register) -> Json {
     let Register { bank, index } = x;
     Json::Array(vec![text(bank_name(bank)), number(index)])
@@ -92,7 +101,7 @@ fn progress(p: &Progress) -> Json {
     ])
 }
 #[derive(Default)]
-struct Symbols(BTreeMap<u32, (u64, i128)>);
+struct Symbols(BTreeMap<u32, (u64, i128)>, BTreeMap<usize, usize>);
 impl Symbols {
     fn affine(&mut self, a: Option<Affine>) -> Result<Json> {
         maybe(a, |Affine { symbol, offset }| {
@@ -121,7 +130,15 @@ impl Symbols {
         Ok(o([
             ("range", range(*r)),
             ("poison", boolean(*poison)),
-            ("dependencies", list(dependencies.iter().copied(), count)),
+            (
+                "dependencies",
+                list(
+                    dependencies
+                        .iter()
+                        .map(|id| self.1.get(id).copied().unwrap_or(*id)),
+                    count,
+                ),
+            ),
             ("affine", self.affine(*affine)?),
         ]))
     }
@@ -342,6 +359,12 @@ impl Encoder {
             preparations,
         } = registers;
         let mut symbols = Symbols::default();
+        let mut origin_defs: Vec<_> = resources.speculation.iter().collect();
+        origin_defs.sort_by_key(|(_, s)| s.order);
+        for (rank, (id, _)) in origin_defs.iter().enumerate() {
+            symbols.1.insert(**id, rank + 1);
+        }
+
         let registers = o([
             ("scalar", tries(scalar, |v| symbols.value(v))?),
             ("vector", tries(vector, |v| symbols.value(v))?),
@@ -351,6 +374,7 @@ impl Encoder {
                     let Predicate {
                         truth,
                         condition,
+                        requirements,
                         dependencies,
                     } = p;
                     let condition = condition
@@ -375,7 +399,19 @@ impl Encoder {
                     o([
                         ("truth", number(*truth)),
                         ("condition", condition),
-                        ("dependencies", list(dependencies.iter().copied(), count)),
+                        (
+                            "requirements",
+                            list(requirements, |cs| list(cs, |c| self::condition(*c))),
+                        ),
+                        (
+                            "dependencies",
+                            list(
+                                dependencies
+                                    .iter()
+                                    .map(|id| symbols.1.get(id).copied().unwrap_or(*id)),
+                                count,
+                            ),
+                        ),
                     ])
                 }),
             ),
@@ -418,6 +454,8 @@ impl Encoder {
             dma,
             stores,
             commit,
+            store_values,
+            commit_values,
             commit_remaining,
             cache,
             act,
@@ -487,6 +525,8 @@ impl Encoder {
             ("DMA", dma),
             ("stores", tries(stores, |f| symbols.footprint(f))?),
             ("commit", tries(commit, |f| symbols.footprint(f))?),
+            ("store_values", tries(store_values, |v| symbols.value(v))?),
+            ("commit_values", tries(commit_values, |v| symbols.value(v))?),
             ("commit_remaining", number(*commit_remaining)),
             ("cache", cache),
             (
@@ -494,11 +534,16 @@ impl Encoder {
                 tries(
                     act,
                     |Act {
+                         origin,
                          destination,
                          footprint,
                          valid,
                      }| {
                         Ok(o([
+                            (
+                                "origin",
+                                origin.map(|id| count(symbols.1[&id])).unwrap_or(Json::Null),
+                            ),
                             ("destination", number(*destination)),
                             ("footprint", symbols.footprint(footprint)?),
                             ("valid", boolean(*valid)),
@@ -514,6 +559,11 @@ impl Encoder {
                         pc,
                         Speculation {
                             load,
+                            slot,
+                            order: _,
+                            alias,
+                            bounds,
+                            checks,
                             destination,
                             footprint,
                             checked,
@@ -522,8 +572,12 @@ impl Encoder {
                         },
                     )| {
                         Ok(o([
-                            ("pc", count(*pc)),
+                            ("identity", count(symbols.1[pc])),
                             ("load", count(*load)),
+                            ("slot", number(*slot)),
+                            ("alias", boolean(*alias)),
+                            ("bounds", list(bounds.iter().copied(), count)),
+                            ("checks", list(checks.iter().copied(), count)),
                             ("destination", number(*destination)),
                             ("footprint", symbols.footprint(footprint)?),
                             ("checked", boolean(*checked)),

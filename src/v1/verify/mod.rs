@@ -141,7 +141,9 @@ mod transfer;
 pub use memory::{DynamicCheck, DynamicCheckKind};
 
 mod analysis;
+mod forwarding;
 mod proofs;
+mod relations;
 /// Checked analysis evidence. This is deliberately not executable approval:
 /// handler/resume and external ownership contracts still have completion gates.
 #[derive(Clone, Debug)]
@@ -213,3 +215,6 @@ mod tests;
 
 #[cfg(test)]
 mod ac_tests;
+
+#[cfg(test)]
+mod be_tests;

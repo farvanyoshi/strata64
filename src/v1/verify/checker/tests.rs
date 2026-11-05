@@ -369,6 +369,7 @@ fn field_mutations_cannot_strengthen_reachable_invariants() {
         }),
         ("forge validation", |b| {
             b.resources.act.push(Act {
+                origin: None,
                 destination: 8,
                 valid: true,
                 footprint: Footprint {

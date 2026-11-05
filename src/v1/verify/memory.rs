@@ -493,6 +493,7 @@ pub(crate) fn memory_effects(
         if f.write {
             if i.opcode == StS {
                 after.resources.stores.push(f.clone());
+                after.resources.store_values.push(before.r(i.rd).clone());
                 if after.resources.stores.len() > env.profile.ssb_entries as usize {
                     return Err(error(
                         "SSB capacity",
@@ -843,12 +844,16 @@ pub(crate) fn memory_effects(
         MboxRecv => env.check(e, pc, DynamicCheckKind::WaitDeadlineAndExternalError),
         Scommit => {
             after.resources.commit = std::mem::take(&mut after.resources.stores);
+            after.resources.commit_values = std::mem::take(&mut after.resources.store_values);
             after.resources.commit_remaining = env.profile.commit_cycles;
             for f in &after.resources.commit {
                 e.leases.push((pc, f.clone()));
             }
         }
-        Sabort => after.resources.stores.clear(),
+        Sabort => {
+            after.resources.stores.clear();
+            after.resources.store_values.clear();
+        }
         ScCfg => configure(i, before, after, env)?,
         ScLdw | ScLdd | ScStw | ScStd | ScFill | ScFlush | ScPin | ScUnpin | ScInv => {
             cache_effects(i, b, before, after, env, e)?

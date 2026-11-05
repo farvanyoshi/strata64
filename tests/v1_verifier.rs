@@ -211,7 +211,8 @@ fn speculative_annotations_validate_bounds_and_matching_checks() {
         "{:?}",
         annotated(source, proof)
     );
-    assert!(check(source).unwrap_err().contains("speculat"));
+    // The annotation checks code-derived facts; its absence grants no extra permission.
+    check(source).unwrap();
     assert!(annotated(&source.replace("chk.s 8,", "chk.s 9,"), proof).is_err());
     assert!(annotated(&source.replace("ld.s 8,", "ld.sa 8,"), proof).is_err());
     assert!(annotated(&source.replace("cmp.ltu", "cmp.gtu"), proof).is_err());

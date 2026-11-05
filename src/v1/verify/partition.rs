@@ -79,7 +79,7 @@ struct BankShape {
     stores: Vec<(Space, u64, bool)>,
     commit: Vec<(Space, u64, bool)>,
     cache: Option<(u64, u64, u16, u8)>,
-    speculation: Vec<usize>,
+    speculation: Vec<(usize, u8, u8)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct RequestShape {
@@ -204,7 +204,13 @@ impl Labels {
                 .cache
                 .as_ref()
                 .map(|c| (c.base, c.line, c.sets, c.ways)),
-            speculation: b.resources.speculation.keys().copied().collect(),
+            speculation: {
+                let mut xs: Vec<_> = b.resources.speculation.values().collect();
+                xs.sort_by_key(|s| s.order);
+                xs.into_iter()
+                    .map(|s| (s.load, s.slot, s.destination))
+                    .collect()
+            },
         }
     }
     fn context(&mut self, c: &ContextFacts) -> ContextShape {

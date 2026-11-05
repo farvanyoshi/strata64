@@ -157,7 +157,14 @@ pub(crate) fn validate(
                     || !program.bundles()[&bounds_pc].instructions.iter().any(|i| {
                         matches!(
                             i.opcode,
-                            Opcode::CmpLtu | Opcode::CmpLeu | Opcode::CmpGtu | Opcode::CmpGeu
+                            Opcode::CmpLtu
+                                | Opcode::CmpLeu
+                                | Opcode::CmpGtu
+                                | Opcode::CmpGeu
+                                | Opcode::CmpLt
+                                | Opcode::CmpLe
+                                | Opcode::CmpGt
+                                | Opcode::CmpGe
                         )
                     })
                 {
@@ -169,9 +176,14 @@ pub(crate) fn validate(
                 }
                 let checks: Vec<_> = c.facts.iter().filter(|(k, _)| k.pc == check_pc).collect();
                 if checks.is_empty()
-                    || checks
-                        .iter()
-                        .any(|(_, s)| !s.r(check.rd).dependencies.contains(&load_pc))
+                    || checks.iter().any(|(_, s)| {
+                        !s.r(check.rd).dependencies.iter().any(|id| {
+                            s.resources
+                                .speculation
+                                .get(id)
+                                .is_some_and(|o| o.load == load_pc)
+                        })
+                    })
                 {
                     return Err(error(
                         "speculation annotation",
@@ -180,10 +192,12 @@ pub(crate) fn validate(
                     ));
                 }
                 if checks.iter().any(|(_, s)| {
-                    s.resources
-                        .speculation
-                        .get(&load_pc)
-                        .is_none_or(|s| !s.bounded)
+                    !s.r(check.rd)
+                        .dependencies
+                        .iter()
+                        .filter_map(|id| s.resources.speculation.get(id))
+                        .filter(|o| o.load == load_pc)
+                        .any(|o| o.bounded && o.bounds.contains(&bounds_pc))
                 }) {
                     return Err(error(
                         "bounds annotation",
