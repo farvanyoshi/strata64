@@ -1,59 +1,77 @@
-# Ownership handoff proof boundary
+# Checked ownership handoffs
 
-An external control proposal is a proof input, not an ownership permission.
-Producer-side evidence is derived from the sealed checked joint graph and final
-decoded bytes. The first supported producer form begins at an unguarded,
-standalone consuming `dma.wait` for a live linear `dma.get` or `dma.put`.
+A control proposal is a proof input, never an ownership permission. The builtin
+protocol is checked against final decoded bytes and the independently checked
+joint graph. `checker/handoff.rs` separately validates every permission increase.
+Neither these proofs nor `ProducerEvidence` constructs an approved image.
 
-Require the current producer to own the complete declared transferable object.
-The captured command must protect that object with its correctly oriented local
-lease. Its minimum actual extent must cover the object; a maximum reservation
-envelope cannot establish that a short or zero transfer published all bytes.
-Decode and validate the allocation and wait sites independently. A fence,
-different tag, unproved command capture or unreachable proof site cannot supply
-this evidence.
+## Producer, release and acquire
 
-This evidence establishes only the producer half of a handoff. The consuming
-wait's successful completion is separately represented by the checked receipt.
-Consumer permission still requires a generation-bound release message, matching
-mailbox acquire and cache invalidation or proven absence of stale copies.
-Remote receiver leases and instruction-staging permissions remain separate.
+A begin site is a standalone, unguarded consuming `dma.wait` for a captured
+linear `dma.get` or `dma.put`. The producer must currently own the complete
+transferable object. The correctly oriented local lease and **minimum actual
+extent** must cover it. Maximum reservation size, a fence, a different generation,
+poisoned parameters, an unreachable site and a partial/zero transfer cannot
+establish publication. Captured parameters survive later register rewrites.
+Possible dirty cached aliases must be flushed before transfer.
 
-Until those relations are implemented and independently checked, proposals stay
-unresolved in production analysis. Neither producer evidence nor a mailbox
-payload can turn a proposed transfer into executable ownership approval.
+The successful consuming wait creates a receipt for that allocation. A publish
+site must be a standalone, unguarded `mbox.send` with a proved route and the
+object's canonical remote-local pointer. It changes the object from transferring
+to released, without granting receiver access. The accepted send captures a
+linear delivery token tied to the object, producer, receiver and DMA identity.
+An unrelated or older equal numeric payload has no such token.
 
-The evidence concerns captured command parameters at the declared pre-wait
-control states. It does not assert the wait has issued or completed, advance a
-fixed-interleave opportunity, or age a request. Positive programs overwrite live
-count registers after command issue to ensure the proof uses captured operands.
-Receiver publication remains dependent on separately checked completion receipts
-and a future generation-bound mailbox relation.
+Only consuming publication of that exact delivered message acquires the object.
+Its latched identity, sender, payload, FIFO position and receipt must match.
+Acknowledgement means enqueue, not consumption. A suspended receive keeps the
+same message and original wait; a return cannot pop twice or renew its budget.
+At acquire, the token on any remaining **terminal** sender tag is retired. Its
+allocation, captured operands, status and irreversible progress remain intact.
+This permits subsequent checked transfers even if an acknowledged or errored
+sender tag still awaits consumption. A pending sender cannot lose its token.
 
-Current control proposals are one-shot model events. Producer evidence covers
-every checked source where that declared begin is still unapplied; a static
-site record cannot be reused as permission for a later allocation or generation.
+Mailbox error progress is atomic: zero means no enqueue, eight means an enqueue
+survived the error. The receiver may acquire an eight-byte delivery even when the
+sender subsequently faults. Error handling never retracts messages or invents
+rollback. Recovery/discard authorization remains governed by Area D.
 
-## Remaining receiver relation
+## Addresses, leases and freshness
 
-The next implementation must retain the consumed producer allocation's nominal
-identity through its release message and the receiver's consuming publication.
-Bind the message to the object, sender, destination and allocation; an older
-queued message with the same numeric payload cannot acquire a new generation.
-A send acknowledgement proves enqueue, not consumption. An interrupted receive
-must retain the same latched message and acquire only once on publication.
+The pointer is region 2, physical object core in bits 59..48, receiving owner
+thread in 47..46, reserved bits 45..32 zero and byte offset in 31..0. Logical
+ownership can belong to a context on another core; the checked holder and the
+pointer's owner selector must both match. This is a supported proof protocol,
+not an extra hardware message format. Unsynchronized races promise no values.
 
-Ownership cannot become executable receiver permission merely because a
-`PublishOwnership` proposal appears at a PC. The current model's proposed owner
-change remains unresolved until the checked release/acquire relation replaces
-that shortcut. Check consumer cache freshness at access, using explicit clean
-invalidation or proved absence of stale copies. Dirty/pinned lines and partially
-failed writeback cannot be silently discarded to establish freshness.
+Remote reads and writes reserve footprints in the physical receiver's local
+space. Linear, snapshot/memmove copy, negative-stride 2D and known-list DMA retain
+those leases through consuming wait/discard. Ordinary accesses, commit ranges
+and every other active or suspended context are checked against them. Source
+stability and destination publication cannot be replaced by a send acknowledgement.
 
-New release/acquire identities and receipts must participate in the unified
-state's canonicalization, joins, independent inclusion, complete contract
-encoding and concrete resume generation mappings. Bound their retained history
-by live objects/protocol resources, not growing absolute cycles. Prove remote
-address permissions and receiver leases against the resulting complete joint
-state on both cores. Instruction staging needs its own inactive-region contract;
-neither these messages nor DMA writes may grant executable permission.
+Acquisition invalidates freshness guarantees, not physical cache contents.
+Access requires a disabled cache, independently proved absence of stale aliases,
+or completed clean invalidation. A subsequent successful fill establishes a new
+fresh copy. Dirty/pinned copies cannot be silently discarded. Remote cached
+backing lines retain permission/lease obligations during fill, dirty eviction
+and flush. The return-to-owner fixture exercises invalidate, refill, dirty store
+and flush after two transfers.
+
+## Bounds and evidence
+
+Proposals are bounded one-shot proof sites. A new transfer requires a new checked
+producer allocation; an old numeric payload cannot authorize a new generation.
+The builtin currently begins transfers on objects physically local to that
+producer. A remote holder can stage into its own owned object or use a supported
+local relay. Unknown routing, list data, alias relationships and unsupported
+recurrent protocols reject explicitly. These are proof limits, not extra ISA
+faults or permission supplied by annotations.
+
+Nominal references participate in typed partition keys, consistent renaming,
+joins, independent inclusion, canonical contracts and concrete resume mappings.
+The reduced acquire oracle constructs 128 combinations without verifier transfer
+functions; only the complete protocol authorizes acquisition. Positive tests
+cover both threading modes, both cores, stale equal payloads, terminal send
+errors, remote DMA families and interruption of a latched release. Persisted
+handler digests are regenerated and checked in the interrupt fixture.

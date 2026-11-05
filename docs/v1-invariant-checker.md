@@ -1,4 +1,4 @@
-# Independent validation of inferred facts — checker revision 9
+# Independent validation of inferred facts — checker revision 10
 
 This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
@@ -121,3 +121,10 @@ python3 scripts/package.py
 Evidence is published in `reports/v1-invariant-checker-tests.log` and
 `reports/v1-verifier-progress.json`. Full-verifier, Phase 1 and both V1 engine completion flags remain false. The
 concrete matcher is a checked verification-layer interface, not an execution API.
+
+Revision 10 includes checker-owned comparisons for payload/external-work ranges,
+linear delivery tokens, local/pending word guarantees, cache absence/freshness
+and possible remote backing. A separate handoff policy checks producer bounds,
+release, consuming acquire and terminal-token retirement. It does not call
+inference's ownership helper to authorize a permission increase. The 128-case
+reduced acquire oracle and forged message/receipt certificates challenge it.

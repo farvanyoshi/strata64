@@ -1,4 +1,4 @@
-# Unified verifier state model — revision 7
+# Unified verifier state model — revision 8
 
 This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
@@ -184,3 +184,20 @@ The state-model log records supplemental mailbox/branch-delay cases as well as
 Acceptance binds the exact analysis/test/catalog/profile/Cargo source hashes and
 rejects source changes during the run. Report generation may reuse that bound
 run's oracle output; it does not repeat the long randomized tests unnecessarily.
+
+## Memory and handoff facts in revision 8
+
+The authoritative state now includes generation-bound released/acquired ownership,
+linear mailbox delivery tokens, guaranteed local words and latency-one pending
+word publication. Pending words become committed facts at Fixed, never at issue.
+Ordinary/DMA/commit writes invalidate overlapping guarantees. Unknown RAM is never
+assumed zero. Known-list DMA uses these checked words and retains the list lease;
+unknown list contents reject instead of delegating mandatory proofs to an engine.
+
+Cache facts add guaranteed absence/freshness and possible remote backing lines.
+Requests distinguish actual payload extent from external progress, including
+victim writeback. Outbound remote writes cannot manufacture inbound wait delay.
+Terminal mailbox errors preserve zero/eight-byte enqueue outcomes. Receiver
+publication consumes the linear delivery authorization while retaining the
+sender allocation and irreversible history. Every new component is joined,
+checked independently, budgeted and included in complete format-4 contracts.

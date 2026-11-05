@@ -1,19 +1,17 @@
 # Step 3 verification areas
 
-Step 2 supplies checked state transitions and inference validation. These five
-areas add the policies needed for full execution approval. Area D now has its
-verification-layer implementation and positive/adversarial evidence;
-[the source-bound D checkpoint](../reports/v1-step3-d-gate.json) records completion. A, B, C and E remain open. State representation
-or rejection tests alone never close an area.
-`CheckedReport` remains non-authoritative; the full-verifier gate stays closed.
+Step 2 is complete. A, C and D have passed their verification-layer gates:
+[A/C source-bound evidence](../reports/v1-step3-ac-gate.json) and the historical
+[D checkpoint](../reports/v1-step3-d-gate.json). B and E remain open.
+`CheckedReport` is non-authoritative and full image approval remains closed.
 
-| Area | Existing checked foundation | Remaining completion obligations |
+| Area | Checked implementation | Remaining completion obligations |
 |---|---|---|
-| A: memory, DMA and cache | Local access envelopes, bounded interval DMA/list/2D geometry, complete captured scalar parameters, separate extent/publication facts, ownership exclusions, consuming waits versus fences, cache reservations/pinning/dirty summaries, checked multiway occupancy/residency and known hit/miss outcomes, fixed commit services | Remote-local grants, complete possible cache outcomes/progress and all-family positive evidence; broader relational endpoint proofs |
-| B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Broader bounds/dominance proofs, complete ACT/SSB challenges and all-family positive evidence |
-| C: deployment resources | Checked joint-state writeback/lease/access obligations, actual core-cycle phase and switch owner, separate service calendars, waits/wakeups, mailboxes and checked producer-side handoff evidence | Validate ownership/handoff protocols and complete cross-core/completion/interrupt policies and evidence |
-| D: handlers and resume | Checked recovery/discard permissions, original retry/wait/delay and quiet-alternate classification, concrete `ResumeStateView`/`validate_resume`, complete joint alternatives, generation bijections, immutable origins/deadlines and irreversible histories; production host-return edges and explicit fetch timing | Verification-layer gate recorded by acceptance; engine capture adapters/enforcement and installation transitions remain subsequent work |
-| E: asserted proof facts | All four parsed kinds checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every supported form |
+| A: memory, DMA and cache | All-family footprints, nonwrapping linear/list/2D geometry, tracked list contents, physical remote leases, cache residency/outcomes/pins/dirty eviction/progress, fixed publication and commit services | Gate complete within documented builtin proof limits; numerical execution remains engine work |
+| B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Broader bounds/dominance proofs across joins/loops, complete ACT/SSB challenges and positive evidence |
+| C: deployment resources | Joint writeback/lease/access proofs, both threading modes, two cores/eight contexts, checked producer/release/acquire, terminal token consumption, cross-core interrupts and inactive instruction staging | Gate complete within documented builtin proof limits; combined multi-image approval and installation remain Step 4 |
+| D: handlers and resume | Checked cancellation/drain/repair/retry/discard, original waits/delays, canonical contracts and concrete joint-state matcher | Verification-layer gate complete; engine capture adapters/enforcement remain subsequent work |
+| E: asserted proof facts | All four parsed kinds semantically checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every required supported form |
 
 ## Variable-size memory proof boundary
 
@@ -32,8 +30,10 @@ guaranteed dynamic fault that removes a possible successful short transfer.
 
 Rows use a checked constant signed stride and known initial source; their extreme
 starts bound every intermediate row. Lists hold a maximum-size read lease along
-with the payload's read/write lease. List entries remain external engine checks.
-Local/global variable endpoints currently require the entire maximum envelope to
+with the payload's read/write lease. List entries require independently derived
+aligned word facts; unknown entries reject. Word publication occurs at Fixed,
+and every possible overlapping writer invalidates the guarantees.
+Local/global variable endpoints require the entire maximum envelope to
 fit its region and declared ownership. Fixed-size invalid accesses retain dynamic
 fault behavior. The builtin proof can conservatively reject a safe shorter case
 at a boundary; it cannot discard it as an assumed failure.
@@ -62,8 +62,8 @@ A reduced concrete scheduler challenges 48 fixed-interleave/switch-owner cases
 over two cores and multiple explicit nop durations, including startup and idle
 opportunities. It accepts 44 safe cases and rejects four actual shared-port
 collisions. It shares no verifier transitions, resource calendars or latency
-tables. Remote grants, authorization, broad interrupt/completion protocols and
-multi-image deployments remain required before Area C can close.
+tables. Remote grants, checked release/acquire and cross-core interruption are now
+covered by the A/C gate. Combined multi-image analysis remains Step 4.
 
 Switch-on-wait treats a joined success/pending response as two possible owner
 decisions. A successful zero-publication path may retain the issuer; a blocking
@@ -149,7 +149,7 @@ An already-latched result publishes at fetch completion; a latched error faults
 before exposure. No second minimum or fresh deadline is introduced. Saved nop
 and branch delays remain frozen until restoration. Host wall time remains absent.
 
-A, B, C and E still require their tabled completion evidence. The Step 4 immutable
+B and E still require their tabled completion evidence. The Step 4 immutable
 `VerifiedImage` API and final approval gate remain closed.
 
 ## Cache residency and outcomes
@@ -161,8 +161,7 @@ unpinned guarantees. Pinning remains limited to one way per set. Proven misses
 preserve data, poison and ACT identity and do not dirty an absent line. Unknown
 outcomes keep both paths. Thirty-two independent physical-way traces cover
 one through four ways and LRU/RR ordering; forged occupancy bounds, canonical
-encoding and concrete capture counts have separate challenges. This improves
-Area A without closing its remote, progress or all-family gates.
+encoding and concrete capture counts have separate challenges. The subsequent A/C gate adds remote, progress and all-family evidence.
 
 ## Producer-side handoff evidence
 
@@ -172,5 +171,26 @@ cases, eight forged-source mutations, a fence claim, an inferred zero/short
 transfer and an unreachable claim are tested. Checked minimum actual extent is
 required; maximum lease size is insufficient. Input binding and work/storage
 limits apply. `CheckedReport.producer_evidence` is read-only and confers no
-receiver rights. Release-message generation, acquire receipts, cache freshness,
-remote grants and staging permissions still keep Area C open.
+receiver rights. The completed A/C increment adds release-message generation, acquire receipts,
+cache freshness, remote grants and inactive staging permissions.
+
+## A/C completion and limits
+
+The [implementation contract](v1-ac-completion.md), [handoff protocol](v1-handoff-proofs.md)
+and [cache domain](v1-cache-analysis.md) document every supported transition and
+conservative limit. The gate covers final decoded bytes, checked proposal sites,
+static and dynamic fault distinctions, pending local-word publication, leases in
+physical receiver spaces, atomic mailbox errors and complete canonical facts.
+No annotation grants ownership, makes staged bytes executable or changes a wait
+budget. Unknown ownership never becomes access permission.
+
+Positive evidence includes 26 ordinary/global/DMA instruction-family cases,
+six remote DMA families including overlap-copy and negative strides, four
+handoff mode/core combinations, all eight contexts in F/T and both scheduling
+modes, full default cache geometry, dirty victim prefixes, stale copies and
+interrupted consuming receives. Reduced oracles and forged certificates challenge
+permissions and references. Large interrupt/cache-reacquire fixtures use explicit
+4,000,000 expansions and 2 GiB retained-state budgets; defaults remain unchanged.
+Exhaustion, unproved list/routing/alias facts and unsupported protocol recurrence
+reject. Inactive staging grants no executable permission. Installation and both
+full V1 engines remain subsequent work.

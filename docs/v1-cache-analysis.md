@@ -36,6 +36,36 @@ counts to agree exactly. Canonical contracts retain the abstract upper bounds.
 Independent concrete set traces and forged-bound certificates challenge the
 analysis through the production driver.
 
-This increment does not close Area A or C. Remote receiver grants and checked
-handoffs, fuller dirty-victim/progress outcomes and the remaining instruction
-families still require their own positive and adversarial evidence.
+
+## Completed memory/deployment policies
+
+The [A/C checkpoint](../reports/v1-step3-ac-gate.json) records the final gate.
+Guaranteed absent tags and fresh-under-current-ownership tags are separate from
+possible residency, dirty sets and pins. Joins intersect those guarantees; the
+independent checker cannot strengthen them. Geometry and line identities are
+validated before division, indexing or normalization. Remote backing maps are
+possible obligations and cannot be dropped by inclusion.
+
+A fill captures all possible remote victim-write and incoming-read leases.
+External work can include a dirty victim's writeback; inbound publication is a
+separate extent. Resident fills and clean flushes require zero external work.
+Unknown outcomes remain conservative, including the earliest possible completion.
+A failed fill retains its old valid data/tag; dirty may conservatively remain
+possible after confirmed writeback. Flush error retains possible dirty state and
+irreversible progress. Only successful consuming publication establishes the new
+line or complete cleanliness. One-way successful replacement proves its sole
+victim clean; multiway summaries retain other possible dirty ways.
+
+Twenty independently enumerated byte prefixes challenge dirty eviction in full
+one- through four-way sets. Existing physical-way traces independently challenge
+LRU/RR choices. A full 128 KiB, 512-set, four-way configuration, lookup, clean flush
+and disable also pass. Its adjacent private data reservations form one exact
+whole-cache lease; per-set busy reservations remain explicit.
+
+The analysis overapproximates victim choices instead of implementing numerical
+cache execution. It can reject a safe program when a possible old alias, dirty
+set or unknown victim prevents a proof. Explicit flush/invalidate/disable and
+bounded addresses provide supported alternatives. The two larger cache-reacquire
+and interrupt fixtures use explicit four-million-expansion / 2 GiB retained-state
+limits; the production defaults remain one million / 512 MiB. Exhaustion never
+returns checked approval.

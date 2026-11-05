@@ -1,4 +1,4 @@
-# Resume-contract format 3
+# Resume-contract format 4
 
 This is the builtin verifier's evidence format, separate from instruction
 encoding and concrete checkpoint/replay formats. It uses the architecture's
@@ -27,11 +27,11 @@ Both headers have exactly these fields:
 | Field | Value |
 |---|---|
 | `format` | `strata64-resume-contract` |
-| `version` | 3 |
+| `version` | 4 |
 | `execution_content_version` | 1 |
 | `execution_content_digest` | The derived execution-content identity |
-| `state_model_revision` | 7 |
-| `checker_revision` | 9 |
+| `state_model_revision` | 8 |
+| `checker_revision` | 10 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
 
@@ -60,7 +60,7 @@ physical registers; RRB records the logical mapping separately.
   signed decimal strings: `0` or optional minus plus digits, without leading
   zeroes. A consistent symbol rename/translation leaves the bytes unchanged.
 - A footprint is `{space,starts,bytes,write,affine}`. Space is `DRAM`, `shared`,
-  or `{kind:"local",core}`. Starts is an interval/congruence of byte addresses;
+  or `{kind:"local",core}` / `{kind:"instruction",core}`. Starts is an interval/congruence of byte addresses;
   bytes is width/envelope length. Affine follows the value encoding.
 - Progress is `{confirmed,blocks,irreversible}`. Confirmed is an interval;
   blocks selects list-block units instead of bytes. Irreversible records possible
@@ -104,15 +104,17 @@ vector, predicate bits, branch, LC, EC and RRB, in that order.
 Resources contains `tags`, `DMA`, `stores`, `commit`, `commit_remaining`, `cache`,
 `ACT`, `speculation`. Tags/DMA are arrays of sixteen/eight optional requests;
 stores and commit are ordered footprints. Cache is null or
-`{base,line,sets,ways,resident,occupied,pinned,dirty,busy}`: the three sets are sorted,
+`{base,line,sets,ways,resident,absent,fresh,remote,occupied,pinned,dirty,busy}`: line sets are sorted; `remote` is sorted `[line,footprint]` possible backing records,
 `occupied` is sorted `[set,upper_bound]` pairs with omitted zero entries,
 and busy is sorted `[set,remaining_or_tag_held_marker]` pairs. ACT is an ordered
 array of `{destination,footprint,valid}`. Speculation sorts by PC and contains
 `{pc,load,destination,footprint,checked,bounded,recovered}`.
 
-A request is `{leases,bytes,extent,status,eligible,operands,identity,site,operation,
+A request is `{leases,bytes,extent,work,status,eligible,operands,identity,release,site,operation,
 progress,action,order}`. Bytes is the maximum envelope; extent is the actual-size
-interval. Status bits are pending/success/error (1/2/4). Operands retain the
+interval. Work bounds external progress independently. Release is an optional
+linear delivery-token reference, consumed at receiver publication; it is not an
+operand rewrite or tag consumption. Status bits are pending/success/error (1/2/4). Operands retain the
 decoded command's captured scalar values. Action is `ordinary`, `flush`, or
 `{kind:"fill",line,sets}` with optional line and sorted sets. Order is a positive
 ordinal rank among live requests in that bank. Raw allocation sequence magnitudes
@@ -166,3 +168,10 @@ hashing, catalogs and retained edge records. A matching metadata digest validate
 that claim only. Checked recovery permissions and concrete matching are described in
 [v1-runtime-resume.md](v1-runtime-resume.md). Runtime adapters, installation
 transitions and full image approval remain separate gates.
+
+Format 4 also encodes `known_words` and `pending_words` on each core as sorted
+`[byte_address,value]` pairs. Pending values publish only at the fixed boundary.
+Messages include `{identity,sender,release,value}`. Ownership is unknown, owned,
+transferring, released or acquired, retaining producer/receiver/request identities.
+All of these fields participate in canonical nominal reference labeling. They
+cannot be omitted when matching a repaired joint state.

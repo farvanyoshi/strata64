@@ -6,7 +6,7 @@ Execution logic and numerical algorithms remain independent between engines.
 
 | Phase | Required gate | Current state |
 |---|---|---|
-| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: decoder/field tools,unified checked range/resource analysis,metadata/deployment inputs and STRATA04 integrity; remote/deployment proofs and full approval remain |
+| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: decoder/field tools,unified checked range/resource analysis,metadata/deployment inputs and STRATA04 integrity; broader speculation/assertion proofs, full approval and execution interfaces remain |
 | 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Not started; blocked on phase 1 gate |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
@@ -19,7 +19,7 @@ independently derived resume contracts before either engine is expanded.
 
 | Section | Status after the scoped closure audit |
 |---|---|
-| Resolve specification inconsistencies | Complete: E-001–E-006 have documented decisions; behavior needed by decoding is represented consistently |
+| Resolve specification inconsistencies | Complete: E-001–E-007 have documented decisions; behavior needed by decoding is represented consistently |
 | Remove scalar assumptions from decoder/ISA representations | Complete:163 opcode entries,52 formats,typed descriptors,exact extensions,implicit register/resource effects and destination timing |
 | Implement the full verifier | In progress; remaining proof/deployment checks still required |
 | Include shared execution interfaces | In progress; verified deployment,installation and replay/state interfaces still required |
@@ -39,11 +39,11 @@ sections does not complete the verifier,interfaces or either V1 execution engine
 
 ## Latest validation
 
-The current increment passes all 33 regression stages and 283 Rust tests
-(200 V1, 83 legacy), strict Clippy, specification/generated checks,
-compiler/runtime/RTL comparisons and both RTL lints. The historical Step 2
-checkpoint records 203 tests. Source-bound current evidence is recorded in the
-acceptance and verifier reports. The reduced independent
+The current [A/C checkpoint](../reports/v1-step3-ac-gate.json) records the exact
+Rust test count and all 33 regression stages, strict Clippy,
+specification/generated checks, compiler/runtime/RTL comparisons and both RTL
+lints. The historical Step 2 checkpoint records 203 tests. Source-bound current
+evidence is recorded in the acceptance and verifier reports. The reduced independent
 oracle checks 3,699 concrete schedules and 256 encoded-operand mutations.
 These results validate the implemented analysis increment, not the full verifier
 or either V1 engine. Full-verifier approval remains unavailable. See
@@ -145,7 +145,7 @@ See the [contract and limits](v1-state-model.md) and
 foundation, not the five Step 3 verification areas, repaired-state authorization,
 shared installation/replay interfaces or either V1 execution engine.
 
-Current Step 3 work uses revision 7/checker revision 9. It adds bounded interval
+Current Step 3 work uses revision 8/checker revision 10. It adds bounded interval
 DMA geometry, complete scalar command capture, variable-size publication facts,
 joint-state shared-resource checks, cross-bank ACT invalidation and additional
 annotation challenges. The [five-area record](v1-verification-areas.md) separates
@@ -158,5 +158,14 @@ The [versioned content identity](v1-execution-binding.md) is implemented; comple
 canonical resume contracts and persisted digest validation are implemented.
 Checked recovery/discard permissions and concrete whole-deployment resume
 matching are implemented. Host retries are checked production transitions with
-one explicit fetch cycle. Engine capture adapters, remote ownership, broader
+one explicit fetch cycle. Engine capture adapters, broader
 proofs and executable image approval remain open.
+
+## Memory and deployment policies completed
+
+A/C completion is recorded by the [source-bound acceptance gate](../reports/v1-step3-ac-gate.json).
+The unified production state and independent checker now cover physical remote
+leases, checked mailbox handoffs, cache progress/freshness and inactive staging,
+including two-core interrupts and an eight-context deployment. Large proofs use
+explicit budgets and all unsupported obligations reject. B/E, immutable image
+approval and shared installation/replay interfaces remain before either V1 engine.

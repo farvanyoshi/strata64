@@ -14,7 +14,7 @@ upper bounds added by model revision 7/checker revision 8. Immutable origins wer
 handler admission at checker revision 5. Historical Step 2 evidence remains bound
 to its original source and versions.
 
-Contract format 3 binds execution-content format 1, its digest, model/checker
+Contract format 4 binds execution-content format 1, its digest, model/checker
 revisions and builtin solver/tool identity. It excludes the exact ELF identity
 from its canonical payload to avoid a digest fixed point. The owning evidence
 object separately retains the exact analysis identity. A changed persisted claim
@@ -91,5 +91,9 @@ or emit an approval. Manifest/note digests must be rebuilt when claims are updat
 re-inspection and rechecking then validate the new exact image. The second command
 validates claims strictly and retains the full-verifier closed gate. Both commands
 support the profile/expansion-budget options; external solver selection fails
-explicitly without fallback. Host-stopped repair needs the remaining concrete
-runtime interface.
+explicitly without fallback. Host-stopped repairs use the concrete matcher;
+engine capture adapters and return-boundary enforcement remain subsequent work.
+
+The current A/C increment uses model 8/checker 10/format 4. It adds complete
+handoff/token, remote-cache, external-work and local-word publication facts.
+The historical D checkpoint retains its original format-3 source binding.

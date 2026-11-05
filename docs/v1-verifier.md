@@ -104,12 +104,12 @@ an independent 49-pair oracle guards against losing later-request completions.
 Discarding another completed/error request also retains a checked history record.
 Wait references cannot disappear behind a policy annotation. Owner decisions
 cover both ready and blocking alternatives, including zero-size publication.
-The [execution-content identity](v1-execution-binding.md) is available for future
-noncircular contract binding; it is not a resume contract or execution approval.
+The [execution-content identity](v1-execution-binding.md) supplies noncircular
+contract binding; the identity alone is not a resume contract or execution approval.
 
 ## Canonical resume contracts
 
-The [format-1 producer](v1-resume-contracts.md) retains complete checked joint
+The [format-4 producer](v1-resume-contracts.md) retains complete checked joint
 facts and independently checked return edges. It binds immutable original fault/
 handler origins, preserves alias relationships without inference normalization,
 and validates every persisted digest, including unused handlers. Metadata
@@ -142,10 +142,8 @@ reject early reads that would be hidden by assuming the maximum transfer delay.
 - Engine/installer enforcement of the implemented recovery permissions and
   concrete runtime `validate_resume` interface; this remains subsequent execution
   work, outside Step 3D. A match never constructs image approval.
-- Remote-local grants/mailbox ownership handoff proofs and instruction-staging
-  ownership; unsupported cases currently reject explicitly.
-- Broader relational DMA/address/loop proofs, complete cache outcomes/progress,
-  and whole-deployment interrupt/completion/ownership policies.
+- Broader speculation/bounds/dominance proofs and independently checked
+  arithmetic, alias, loop and speculation assertions in Areas B/E.
 - Immutable `VerifiedImage` approval bound to the complete checked inputs, with
   no conversion from the partial evidence types; multi-image combined analysis.
 - Broader transition-oracle and all-family/system positive evidence,
@@ -155,19 +153,20 @@ These are implementation limits, not alterations to the architectural contract.
 A passing checked report is not a substitute for the unfinished approval gate.
 
 The [Step 2 state-model replacement](v1-step2-progress.md) is scoped separately
-from these completion gates. Neither a modeled retry nor an external ownership
-intention grants permission to resume or transfer ownership.
+from these completion gates. A modeled retry or external ownership proposal alone
+grants no permission; the corresponding checked policy must establish it.
 The [five-area record](v1-verification-areas.md) keeps these remaining obligations
 separate from the completed [Step 2 checkpoint](../reports/v1-step2-gate.json).
 
 ## Static handler admission increment
 
-[Policy revision 1](v1-handler-policy.md), checked by checker revision 5, audits
+[Policy revision 1](v1-handler-policy.md), introduced at checker revision 5, audits
 the handler subset before every special dispatcher and definite-fault shortcut.
 It validates active trap-bank privilege/mapping and produces exact-input-bound
 site/effect evidence from the sealed joint graph. It does not authorize concrete
-repairs, retired-request replay or runtime resumption. State-model revision 5,
-legacy engines, compiler defaults and the closed full-approval gate are retained.
+repairs, retired-request replay or runtime resumption by itself. This historical
+increment used state-model revision 5. The subsequent recovery matcher and A/C
+increment retain legacy engines, compiler defaults and the closed approval gate.
 
 ## Concrete recovery and cache increment
 
@@ -180,5 +179,16 @@ The verifier-layer Area D gate is recorded separately from engine enforcement.
 
 [Cache proofs](v1-cache-analysis.md) add bounded occupied-way facts, multiway
 residency and known hit/miss effects. Unknown outcomes retain conservative
-alternatives. Remote ownership, complete cache progress, broader bounds/loop
-proofs and immutable image approval still keep the full-verifier gate closed.
+alternatives. The subsequent A/C gate completes remote ownership and cache
+progress; broader bounds/loop proofs and immutable image approval remain open.
+
+## Memory/deployment gate
+
+Areas A and C are completed at the verification layer; see the
+[source-bound checkpoint](../reports/v1-step3-ac-gate.json) and
+[documented conservative contract](v1-ac-completion.md). Generation-bound
+handoffs, physical receiver leases, cached backing/freshness, known-list words,
+fixed word publication and inactive instruction staging use the production
+analysis and checker. Terminal mailbox errors preserve committed enqueues.
+Fault shortcuts cannot bypass pending operand reads or quiet-point obligations.
+B/E proof coverage and Step 4 immutable approval remain unfinished.

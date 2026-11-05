@@ -14,7 +14,9 @@ The producer releases at a standalone unguarded mailbox send, naming the
 receiver and the object's canonical remote-local pointer. The accepted send
 captures the allocation identity, independently of the numeric payload. Only
 publication of that same message by the receiver acquires ownership. Enqueue
-acknowledgement, a fence, an old identical payload and a failed send cannot do so.
+acknowledgement, a fence and an old identical payload cannot do so. An errored
+send can still have delivered an atomic eight-byte message; only its actual
+consuming publication can acquire the object, and the error cannot retract it.
 
 The pointer is region 2, physical core in bits 59..48, receiver thread in 47..46,
 zero reserved bits 45..32, and object byte offset in 31..0. This is a supported
@@ -25,8 +27,11 @@ the physical receiver's local space. Unsynchronized races promise no values.
 
 Handoff identities survive waits, faults, drains and message latching. They
 participate in independent inclusion, nominal renaming, complete contracts and
-concrete resume capture. A later transfer cannot retire provenance still used
-by a send or queued message. The supported proposals are bounded one-shot
+concrete resume capture. Receiver publication retires the linear token on any
+remaining terminal send,
+while preserving its allocation, captured operands and irreversible progress.
+A pending sender cannot lose this authorization; queued messages cannot acquire
+a later generation. The supported proposals are bounded one-shot
 proof sites; unsupported recurrent protocols reject.
 
 Acquiring ownership does not make an old software-cache copy fresh. Access
@@ -54,8 +59,29 @@ remain subsequent work.
 
 ## Gate
 
-Both areas remain open until production-driver positive and adversarial cases,
-independent reduced oracles, the complete regression suite, lint and generated
-checks pass. Full image approval, broader speculation/assertion proofs and engine
+The source-bound [A/C gate](../reports/v1-step3-ac-gate.json) records passing
+production-driver positive/adversarial cases, independent reduced oracles, the
+complete regression suite, strict lint and generated checks. Full image approval,
+broader speculation/assertion proofs and engine
 implementation remain separate gates. Every supported restriction must produce
 an actionable conservative rejection rather than unchecked success.
+
+## Reproduce the evidence
+
+From the repository root, with the offline build prerequisites in the README:
+
+```sh
+mkdir -p build
+python3 scripts/check.py > build/check-v02.log 2>&1
+python3 scripts/report_v1_foundation.py
+python3 scripts/report_v1_verifier.py --from-acceptance-log
+python3 scripts/report_v1_ac.py
+python3 scripts/package.py
+```
+
+Run these sequentially. The report and package commands reject stale analysis
+bytes; the A/C gate also requires the complete passing acceptance log and its
+individual evidence markers. The package command verifies every archived file
+against its source bytes and emits the source archive and SHA-256 sidecar in
+the parent directory. Historical Step 2 and D checkpoints retain their original
+source bindings.

@@ -79,6 +79,30 @@ producer_mutations=re.search(r'V1_HANDOFF_PRODUCER_MUTATIONS cases=(\d+)',model_
 assert producer_mutations and int(producer_mutations.group(1))==8
 producer_boundaries=re.search(r'V1_HANDOFF_BOUNDARIES short_transfer_rejections=(\d+) unreachable_rejections=(\d+)',model_log)
 assert producer_boundaries and tuple(map(int,producer_boundaries.groups()))==(1,1)
+ac_markers={
+ 'acquire':(r'V1_HANDOFF_ACQUIRE cases=(\d+)',(4,)),
+ 'message_forgery':(r'V1_HANDOFF_IDENTITIES mutations=(\d+) renamings=(\d+)',(7,1)),
+ 'remote_conflict':(r'V1_REMOTE_REJECTIONS cases=(\d+)',(2,)),
+ 'staging':(r'V1_STAGING positives=(\d+) rejections=(\d+)',(3,2)),
+ 'families':(r'V1_MEMORY_FAMILY positives=(\d+)',(26,)),
+ 'lists':(r'V1_LIST_CONTENTS positives=(\d+) rejections=(\d+)',(1,3)),
+ 'acquire_oracle':(r'V1_ACQUIRE_ORACLE cases=(\d+) accepted=(\d+)',(128,1)),
+ 'reacquire':(r'V1_CACHE_REACQUIRE positives=(\d+) stale_rejections=(\d+)',(2,2)),
+ 'staging_privilege':(r'V1_STAGING_PRIVILEGE rejections=(\d+)',(1,)),
+ 'full_deployment':(r'V1_FULL_DEPLOYMENT modes=(\d+) contexts=(\d+) cores=(\d+)',(4,8,2)),
+ 'interrupt':(r'V1_CROSS_CORE_INTERRUPT modes=(\d+) persisted_contracts=(\d+)',(2,2)),
+ 'remote_families':(r'V1_REMOTE_DMA_FAMILY positives=(\d+) ordered_overlap_copies=(\d+) negative_stride_rows=(\d+)',(6,1,1)),
+ 'stale_messages':(r'V1_STALE_MAILBOX rejections=(\d+)',(2,)),
+ 'fault_inputs':(r'V1_FAULT_OPERAND_READY positives=(\d+) early_rejections=(\d+) quiet_rejections=(\d+)',(2,1,1)),
+ 'word_publication':(r'V1_MEMORY_PUBLICATION positives=(\d+) premature_fact_rejections=(\d+)',(2,1)),
+ 'atomic_send':(r'V1_MAILBOX_ERROR positives=(\d+) atomic_prefixes=(\d+)',(3,2)),
+ 'victim_prefix':(r'V1_CACHE_FAILURE_PREFIX cases=(\d+)',(20,)),
+ 'cache_shapes':(r'V1_CACHE_SHAPE rejections=(\d+) panics=(\d+)',(4,0)),
+ 'full_cache':(r'V1_FULL_CACHE bytes=(\d+) sets=(\d+) ways=(\d+) flush_data_leases=(\d+)',(131072,512,4,1)),
+}
+for name,(pattern,expected) in ac_markers.items():
+    found=re.search(pattern,model_log)
+    assert found and tuple(map(int,found.groups()))==expected, f'missing A/C evidence: {name}'
 host_resume=re.search(r'V1_HOST_RESUME checked_contracts=(\d+)',model_log)
 assert host_resume and int(host_resume.group(1))>0
 handler_log=full_log if from_acceptance else subprocess.run(['cargo','test','--offline','--test','v1_handler_policy','--','--nocapture'],cwd=root,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT).stdout
@@ -123,10 +147,11 @@ report={
  'canonical_resume_contracts':{'complete':acceptance['v1_canonical_resume_contracts_complete'],'format_version':acceptance['v1_resume_contract_format'],'complete_joint_state_catalog':True,'derived_only_from_checked_invariants':True,'checked_eret_edges':True,'strict_persisted_digest_validation':True,'validates_unused_claims':True,'encoding_mutations':56,'eret_record_mutations':5,'consistent_identity_and_affine_renaming_tested':True,'cross_context_alternatives_tested':True,'runtime_validation_complete':acceptance['v1_runtime_resume_validation_complete'],'execution_approval':False},
  'concrete_resume_validation':{'complete':acceptance['v1_runtime_resume_validation_complete'],'trusted_runtime_capture_adapters_implemented':False,'matches_one_complete_joint_alternative':True,'nominal_to_hardware_generation_bijection':True,'original_wait_deadline_and_explicit_delay_retained':True,'irreversible_effects_and_discard_history_retained':True,'proposed_state_digest_binds_complete_vectors':True,'recovery_policy_mutations':12,'host_edge_mutations':13,'repaired_bank_mutations':9,'resumed_wait_boundary_oracle_cases':4,'literal_independent_runtime_capture_tested':True,'host_retry_contracts_in_fixture':int(host_resume.group(1)),'opens_image_approval':False},
  'address_fault_oracle':{'cases':371,'uses_independent_exact_integer_addresses':True,'proves_removed_fault_paths_impossible':True,'mandatory_issue_checks_retained':True},
- 'cache_residency_evidence':{'occupied_way_upper_bounds':True,'known_hit_and_miss_outcomes':True,'miss_retains_poison_and_ACT':True,'independent_physical_way_traces':32,'LRU_and_round_robin_challenged':True,'ways':[1,2,3,4],'forged_occupancy_certificates':3,'known_outcome_cases':4,'canonical_bounds_and_exact_concrete_counts_tested':True,'full_cache_progress_gate_complete':False},
+ 'cache_residency_evidence':{'occupied_way_upper_bounds':True,'known_hit_and_miss_outcomes':True,'miss_retains_poison_and_ACT':True,'independent_physical_way_traces':32,'LRU_and_round_robin_challenged':True,'ways':[1,2,3,4],'forged_occupancy_certificates':3,'known_outcome_cases':4,'canonical_bounds_and_exact_concrete_counts_tested':True,'full_cache_progress_gate_complete':acceptance['v1_step_3_areas_complete']['memory_dma_cache']},
  'handoff_producer_evidence':{'decoded_allocation_and_consuming_wait_checked':True,'minimum_actual_extent_covers_complete_owned_object':True,'positive_direction_mode_cases':4,'fence_rejections':1,'forged_producer_cases':8,'inferred_short_transfer_rejections':1,'unreachable_claim_rejections':1,'identity_and_budget_limits_tested':True,'grants_receiver_ownership':False},
+ 'memory_deployment_gate':{'complete':acceptance['v1_step_3_areas_complete']['memory_dma_cache'] and acceptance['v1_step_3_areas_complete']['deployment_resources'],'checkpoint':'reports/v1-step3-ac-gate.json','evidence':{name:list(expected) for name,(_,expected) in ac_markers.items()},'complex_fixture_budgets':{'max_expansions':4000000,'max_retained_bytes':2147483648},'defaults_unchanged':True,'grants_image_approval':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
- 'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','remote-local/mailbox ownership handoff and staging permissions','broader symbolic geometry,bounds and loop proofs','complete remote ownership,interrupt/completion and multi-image deployment policies','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
+ 'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','broader speculation/bounds/dominance and asserted-proof coverage','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
  'regression_stages_passed':len(acceptance['checks']),
  'legacy_compiler_defaults_unchanged':True,'legacy_execution_semantics_unchanged':True,'rtl_unchanged':True,
  'oracle_log_sha256':hashlib.sha256(log.encode()).hexdigest(),
