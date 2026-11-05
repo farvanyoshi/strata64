@@ -204,10 +204,19 @@ fn ownership_unknown_is_an_explicit_state_and_cannot_grant_memory_access() {
         .with_control_proposals(&proposals)
         .unwrap();
     let report = analyze_state_model(&inputs, &Default::default()).unwrap();
+    // Conservative revocation is now checked rather than a blanket Step 3 gap.
+    // The rejected load above must still fail; revocation grants no access.
     assert!(
-        report
+        !report
             .unresolved_obligations
             .iter()
             .any(|s| s.contains("ownership"))
+    );
+    assert!(
+        report
+            .checked
+            .entries
+            .iter()
+            .any(|e| e.execution() == "halted")
     );
 }
