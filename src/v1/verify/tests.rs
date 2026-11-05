@@ -1290,6 +1290,7 @@ fn shared_act_invalidation_scopes_affine_names_to_their_register_bank() {
         bytes: 8,
         write: true,
         affine: Some(Affine {
+            scale: 1,
             symbol: 7,
             offset: 0,
         }),
@@ -1297,6 +1298,7 @@ fn shared_act_invalidation_scopes_affine_names_to_their_register_bank() {
     let mut record = write.clone();
     record.write = false;
     record.affine = Some(Affine {
+        scale: 1,
         symbol: 7,
         offset: 16,
     });

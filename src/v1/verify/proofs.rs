@@ -1,16 +1,13 @@
-use super::{
-    VerificationResult as Result, analysis::ContextCertificate, domain::WordRange, memory::*,
-    model::*,
-};
-use crate::v1::{Access, Bank, Opcode, deployment::ProofInput, structure::ProgramStructure};
-use std::collections::BTreeSet;
+use super::{VerificationResult as Result, domain::WordRange, memory::*, model::*};
+use crate::v1::{Bank, Opcode, deployment::ProofInput};
 pub(crate) fn validate(
     checked: &super::checker::CheckedInvariants,
     context: crate::v1::deployment::ContextId,
-    program: &ProgramStructure,
+    inputs: &super::inputs::AnalysisInputs<'_>,
     env: &Environment<'_>,
     budget: &mut super::analysis::Budget,
 ) -> Result<()> {
+    let program = inputs.program();
     let c = checked
         .contexts()
         .iter()
@@ -80,7 +77,19 @@ pub(crate) fn validate(
                         "reference two decoded local accesses, cache operations or DMA commands",
                     ));
                 }
-                for (_, s) in &entries {
+                for joint in checked.joint().filter(|joint| {
+                    super::kernel::issuing_context(joint, inputs) == Some(context)
+                        && joint.contexts[&context].pc == pc
+                }) {
+                    budget.charge(1)?;
+                    let s = &joint.contexts[&context].bank;
+                    let full_env = Environment {
+                        code_regions: Some(inputs.image().regions()),
+                        local_words: Some(&joint.cores[context.core as usize].words),
+                        ownership: Some(&joint.ownership),
+                        ..*env
+                    };
+                    let env = &full_env;
                     let p = s.p(a.guard);
                     let q = s.p(b.guard);
                     let excluded = s.registers.predicates[p as usize].truth == 1
@@ -88,10 +97,19 @@ pub(crate) fn validate(
                         || p != q && s.registers.exclusive.contains(&pair(p, q));
                     let mut ea = Evidence::default();
                     let mut eb = Evidence::default();
-                    let mut sa = (*s).clone();
-                    let mut sb = (*s).clone();
-                    memory_effects(a, &program.bundles()[&pc], s, &mut sa, env, &mut ea)?;
-                    memory_effects(b, &program.bundles()[&pc], s, &mut sb, env, &mut eb)?;
+                    let mut sa = s.clone();
+                    let mut sb = s.clone();
+                    let valid_a =
+                        memory_effects(a, &program.bundles()[&pc], s, &mut sa, env, &mut ea)?;
+                    let valid_b =
+                        memory_effects(b, &program.bundles()[&pc], s, &mut sb, env, &mut eb)?;
+                    if !excluded && (!valid_a || !valid_b) {
+                        return Err(error(
+                            "disjoint annotation",
+                            "no complete decoded successful-access footprint",
+                            "remove the claim or establish the address facts before asserting disjointness",
+                        ));
+                    }
                     let fs: Vec<_> = ea
                         .accesses
                         .iter()
@@ -104,6 +122,11 @@ pub(crate) fn validate(
                         .map(|(_, _, f)| f)
                         .chain(eb.leases.iter().map(|(_, f)| f))
                         .collect();
+                    budget.charge(
+                        fs.len()
+                            .saturating_mul(gs.len())
+                            .saturating_add(fs.len() + gs.len()),
+                    )?;
                     let footprint_kind = |i: &crate::v1::Instruction| {
                         matches!(
                             i.opcode.spec().format,
@@ -116,6 +139,10 @@ pub(crate) fn validate(
                                 | crate::v1::Format::Scload
                                 | crate::v1::Format::Scstore
                                 | crate::v1::Format::Scdma
+                                | crate::v1::Format::Async
+                                | crate::v1::Format::Tagwrite
+                                | crate::v1::Format::Cas
+                                | crate::v1::Format::Ifetch
                         )
                     };
                     if !footprint_kind(a) || !footprint_kind(b) {
@@ -139,7 +166,15 @@ pub(crate) fn validate(
                 header,
                 latch,
                 max_backedges,
-            } => loop_bound(c, program, header, latch, max_backedges, budget),
+            } => super::loop_proofs::validate(
+                checked,
+                c,
+                inputs,
+                header,
+                latch,
+                max_backedges,
+                budget,
+            ),
             ProofInput::Speculation {
                 load_pc,
                 check_pc,
@@ -171,7 +206,7 @@ pub(crate) fn validate(
                     return Err(error(
                         "speculation annotation",
                         "load/check/bounds instruction kinds do not establish the claimed relation",
-                        "use a matching speculative load and poison/alias check controlled by an unsigned bounds comparison",
+                        "use a matching speculative load and poison/alias check controlled by a checked signed/unsigned bounds comparison",
                     ));
                 }
                 let checks: Vec<_> = c.facts.iter().filter(|(k, _)| k.pc == check_pc).collect();
@@ -197,7 +232,7 @@ pub(crate) fn validate(
                         .iter()
                         .filter_map(|id| s.resources.speculation.get(id))
                         .filter(|o| o.load == load_pc)
-                        .any(|o| o.bounded && o.bounds.contains(&bounds_pc))
+                        .all(|o| o.bounded && o.bounds.contains(&bounds_pc))
                 }) {
                     return Err(error(
                         "bounds annotation",
@@ -205,95 +240,60 @@ pub(crate) fn validate(
                         "branch on a proved address bound before checking/using the hoisted chain",
                     ));
                 }
+                for (_, s) in &checks {
+                    if check.opcode == Opcode::ChkA
+                        && s.r(check.rd)
+                            .dependencies
+                            .iter()
+                            .filter_map(|id| s.resources.speculation.get(id).map(|o| (*id, o)))
+                            .filter(|(_, o)| o.load == load_pc)
+                            .any(|(id, o)| {
+                                !s.resources.act.iter().any(|a| {
+                                    a.destination == s.physical(Bank::Scalar, check.rd).index
+                                        && a.origin == Some(id)
+                                        && a.footprint.same_address(&o.footprint)
+                                }) || !s
+                                    .resources
+                                    .act_possible
+                                    .contains(&s.physical(Bank::Scalar, check.rd).index)
+                            })
+                    {
+                        return Err(error(
+                            "speculation annotation",
+                            "check cannot validate the referenced physical origin",
+                            "check the actual alias destination; moves do not transfer ACT identity",
+                        ));
+                    }
+                    if s.registers.predicates[s.p(check.guard) as usize].truth != 2 {
+                        return Err(error(
+                            "speculation annotation",
+                            "referenced check is not active on every claimed incoming path",
+                            "use a dominating active check or remove the unsupported claim",
+                        ));
+                    }
+                    for (id, o) in s
+                        .resources
+                        .speculation
+                        .iter()
+                        .filter(|(_, o)| o.load == load_pc)
+                    {
+                        if !o.bounded
+                            || !o.bounds.contains(&bounds_pc)
+                            || (!s.r(check.rd).dependencies.contains(id)
+                                && !o.checks.contains(&check_pc))
+                        {
+                            return Err(error(
+                                "speculation annotation",
+                                "a live generation is outside this bounds/check relation",
+                                "validate or retire the older generation before claiming this relation",
+                            ));
+                        }
+                    }
+                }
                 Ok(())
             }
         };
         result.map_err(|e| e.at(c.context, pc, None))?;
-    }
-    Ok(())
-}
-fn loop_bound(
-    c: &ContextCertificate,
-    p: &ProgramStructure,
-    header: usize,
-    latch: usize,
-    bound: u64,
-    budget: &mut super::analysis::Budget,
-) -> Result<()> {
-    let last = p.bundles()[&latch].instructions.last().unwrap();
-    if !matches!(last.opcode, Opcode::BrCloop | Opcode::BrCtop)
-        || last.target(p.bundles()[&latch].end).ok() != Some(header)
-    {
-        return Err(error(
-            "loop bound",
-            "latch is not a counted backedge to the asserted header",
-            "use a supported decreasing LC/EC loop or remove the unsupported annotation",
-        ));
-    }
-    let mut reaches_latch = BTreeSet::from([latch]);
-    loop {
-        budget.charge(p.bundles().len())?;
-        let old = reaches_latch.len();
-        for pc in p.bundles().keys() {
-            if *pc != latch
-                && p.successors(*pc)
-                    .is_some_and(|s| s.iter().any(|s| reaches_latch.contains(s)))
-            {
-                reaches_latch.insert(*pc);
-            }
-        }
-        if old == reaches_latch.len() {
-            break;
-        }
-    }
-    let mut region = BTreeSet::from([header]);
-    loop {
-        budget.charge(region.len())?;
-        let old = region.len();
-        for pc in region.clone() {
-            if pc != latch {
-                for next in p.successors(pc).into_iter().flatten() {
-                    if reaches_latch.contains(next) {
-                        region.insert(*next);
-                    }
-                }
-            }
-        }
-        if old == region.len() {
-            break;
-        }
-    }
-    if !region.contains(&latch) {
-        return Err(error(
-            "loop bound",
-            "header cannot reach latch",
-            "reference an actual loop",
-        ));
-    }
-    for pc in &region {
-        if *pc == latch {
-            continue;
-        }
-        for i in &p.bundles()[pc].instructions {
-            if i.accesses().iter().any(|a|matches!(a,Access::Write(d) if d.register.bank==Bank::Lc||last.opcode==Opcode::BrCtop&&d.register.bank==Bank::Ec)){return Err(error("loop invariant","counter can be reinitialized inside the counted region","move initialization outside the loop or prove a supported nested preservation pattern"));}
-        }
-    }
-    for (key, s) in &c.facts {
-        if key.pc == header {
-            let maximum = s.registers.lc.range.max() as u128
-                + if last.opcode == Opcode::BrCtop {
-                    s.registers.ec.range.max().saturating_sub(1) as u128
-                } else {
-                    0
-                };
-            if maximum > bound as u128 {
-                return Err(error(
-                    "loop invariant",
-                    "checked initial/decreasing counter exceeds the asserted backedge bound",
-                    "correct the bound or prove a tighter nonwrapping initialization",
-                ));
-            }
-        }
     }
     Ok(())
 }

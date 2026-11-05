@@ -142,10 +142,11 @@ pub use memory::{DynamicCheck, DynamicCheckKind};
 
 mod analysis;
 mod forwarding;
+mod loop_proofs;
 mod proofs;
 mod relations;
 /// Checked analysis evidence. This is deliberately not executable approval:
-/// handler/resume and external ownership contracts still have completion gates.
+/// immutable image approval and combined multi-image validation are separate gates.
 #[derive(Clone, Debug)]
 pub struct CheckedReport {
     pub state_model_revision: u32,

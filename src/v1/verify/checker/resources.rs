@@ -143,12 +143,14 @@ mod tests {
             bytes: 8,
             write: true,
             affine: Some(Affine {
+                scale: 1,
                 symbol: 7,
                 offset: 0,
             }),
         };
         let mut b = a.clone();
         b.affine = Some(Affine {
+            scale: 1,
             symbol: 7,
             offset: 16,
         });

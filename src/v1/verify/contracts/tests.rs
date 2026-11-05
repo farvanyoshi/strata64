@@ -353,7 +353,11 @@ fn canonical_facts_ignore_consistent_nominal_and_affine_renaming() {
         .unwrap();
     let mut first = base.clone();
     for (index, offset) in [(8, 10), (9, 18)] {
-        user(&mut first).registers.scalar[index].affine = Some(Affine { symbol: 7, offset });
+        user(&mut first).registers.scalar[index].affine = Some(Affine {
+            symbol: 7,
+            scale: 1,
+            offset,
+        });
     }
     let mut renamed = first.clone();
     let ids: Vec<_> = renamed.live_ids().into_iter().collect();
@@ -480,4 +484,60 @@ fn checked_contract_derivation_rejects_other_input_bindings_and_forged_origins()
             .is_err()
         );
     }
+}
+#[test]
+fn scaled_alias_encoding_is_translation_invariant_and_binds_coefficients() {
+    let (_, cert) = graph();
+    let mut a = cert.facts.values().next().unwrap().clone();
+    let mut b = a.clone();
+    for (r, scale) in [(8, 1), (9, 8)] {
+        user(&mut a).registers.scalar[r].affine = Some(Affine {
+            symbol: 7,
+            scale,
+            offset: 0,
+        });
+        user(&mut b).registers.scalar[r].affine = Some(Affine {
+            symbol: 900,
+            scale,
+            offset: 5 * scale as i128,
+        });
+    }
+    assert_eq!(bytes(&a), bytes(&b));
+    user(&mut b).registers.scalar[9]
+        .affine
+        .as_mut()
+        .unwrap()
+        .scale = 7;
+    assert_ne!(bytes(&a), bytes(&b));
+    println!("V1_BE_AFFINE_ENCODING positives=1 coefficient_mutations=1");
+}
+#[test]
+fn origin_encoding_is_invariant_under_a_nonmonotone_identity_renaming() {
+    let image = fixture::state_model_image(
+        "{ld.a 8,0,0;ld.a 9,0,0}\n{nop.n 0,0,2}\n{add 10,8,9}\n{halt 0,0,0}",
+        0,
+        false,
+        600,
+    );
+    let p = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &p).unwrap();
+    let mut budget = Budget::new(&Default::default()).unwrap();
+    let mut names = Names::default();
+    let cert = infer(&inputs, &mut budget, &mut names).unwrap();
+    check(&cert, &inputs, &mut budget, &mut names).unwrap();
+    let a = cert
+        .facts
+        .values()
+        .find(|s| s.contexts[&ID].bank.r(10).dependencies.len() == 2)
+        .unwrap();
+    let mut b = a.clone();
+    let ids = user(&mut b)
+        .resources
+        .speculation
+        .keys()
+        .map(|id| (*id, 1000 - *id))
+        .collect();
+    user(&mut b).rename_origins(&ids);
+    assert_eq!(bytes(a), bytes(&b));
+    println!("V1_BE_ORIGIN_ENCODING renamings=1");
 }

@@ -281,6 +281,8 @@ pub(crate) struct CoreFacts {
     /// Guaranteed aligned words, derived from accepted stores; absent means unknown RAM.
     pub words: BTreeMap<u64, u64>,
     pub pending_words: BTreeMap<u64, u64>,
+    /// Precision-only partitions for bounded concrete counter spill cells.
+    pub partition_words: BTreeSet<u64>,
     pub owner: Option<u8>,
     pub cursor: u8,
     pub ports: [[u16; 17]; 7],
@@ -394,6 +396,7 @@ impl AnalysisState {
             .map(|core| CoreFacts {
                 words: BTreeMap::new(),
                 pending_words: BTreeMap::new(),
+                partition_words: BTreeSet::new(),
                 owner: d
                     .entries()
                     .iter()
@@ -672,6 +675,13 @@ impl AnalysisState {
             a.join(&b.contexts[id], widen)?;
         }
         for (a, b) in self.cores.iter_mut().zip(&b.cores) {
+            if a.partition_words != b.partition_words {
+                return Err(error(
+                    "loop precision join",
+                    "different saved-counter partitions",
+                    "retain the distinct word lifetimes",
+                ));
+            }
             a.words.retain(|k, v| b.words.get(k) == Some(v));
             a.pending_words
                 .retain(|k, v| b.pending_words.get(k) == Some(v));
@@ -707,7 +717,7 @@ impl AnalysisState {
         n += self
             .cores
             .iter()
-            .map(|c| (c.words.len() + c.pending_words.len()) * 256)
+            .map(|c| (c.words.len() + c.pending_words.len() + c.partition_words.len()) * 256)
             .sum::<usize>();
         n += self.cores.len() * 2048 + self.ownership.len() * 256;
         n += 256 * (self.control_applied.len() + self.ownership_receipts.len());
@@ -732,6 +742,7 @@ impl AnalysisState {
                         + b.registers.exclusive.len()
                         + b.registers.exhaustive.len()
                         + b.resources.act.len()
+                        + b.resources.act_possible.len()
                         + b.resources.speculation.len()
                         + b.resources.stores.len()
                         + b.resources.commit.len());

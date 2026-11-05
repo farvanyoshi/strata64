@@ -42,7 +42,7 @@ fn timer(t: Countdown) -> Result<()> {
 fn affine(a: Option<Affine>) -> Result<()> {
     if let Some(a) = a {
         need(
-            a.symbol != 0 && a.offset.abs_diff(0) < (1u128 << 96),
+            a.symbol != 0 && a.scale > 0 && a.offset.abs_diff(0) < (1u128 << 96),
             "affine identity/offset bound",
         )?;
     }
@@ -400,11 +400,16 @@ fn bank(
             "cache guaranteed residency/occupied-way upper bound",
         )?;
     }
-    need(x.act.len() <= p.act_entries as usize, "ACT capacity")?;
+    need(
+        x.act.len() <= p.act_entries as usize && x.act_possible.iter().all(|r| *r > 0 && *r < 64),
+        "ACT capacity/possible destinations",
+    )?;
     let mut destinations = BTreeSet::new();
     for a in &x.act {
         need(
-            a.destination < 64 && destinations.insert(a.destination),
+            a.destination < 64
+                && destinations.insert(a.destination)
+                && (!a.valid || x.act_possible.contains(&a.destination)),
             "ACT destination identity",
         )?;
         footprint(&a.footprint, input)?;
@@ -443,7 +448,7 @@ fn bank(
                     input.program().bundles().get(pc).is_some_and(|b| {
                         b.instructions
                             .iter()
-                            .any(|i| matches!(i.opcode, Opcode::ChkS | Opcode::ChkA))
+                            .any(|i| matches!(i.opcode, Opcode::ChkS | Opcode::ChkA | Opcode::LdC))
                     })
                 }),
             "speculation identity",
@@ -959,6 +964,13 @@ pub(super) fn state(
                     .keys()
                     .all(|a| a.is_multiple_of(8) && *a as u128 + 8 <= p.local_bytes as u128),
             "known local word shape",
+        )?;
+        need(
+            c.partition_words.len() <= 32
+                && c.partition_words
+                    .iter()
+                    .all(|a| a.is_multiple_of(8) && *a as u128 + 8 <= p.local_bytes as u128),
+            "saved-counter precision cells",
         )?;
         let threads = s
             .contexts

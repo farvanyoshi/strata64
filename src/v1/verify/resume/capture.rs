@@ -327,6 +327,7 @@ fn timer(t: Countdown) -> Result<()> {
 fn affine(v: &mut Value, bits: u64) {
     v.range = WordRange::constant(bits);
     v.affine = Some(Affine {
+        scale: 1,
         symbol: 1,
         offset: bits as i128,
     });
@@ -567,6 +568,7 @@ fn apply_bank(bank: &mut BankFacts, old: &ResumeRegisters, data: &ResumeRegister
     let normalize = |f: &mut Footprint| -> Result<()> {
         let x = exact(f.starts)?;
         f.affine = Some(Affine {
+            scale: 1,
             symbol: 1,
             offset: x as i128,
         });
@@ -649,6 +651,21 @@ fn check_capture(
             std::iter::once((false, &c.bank)).chain(c.suspended.iter().map(|u| (true, &u.bank)))
         {
             budget.charge(1 + bank.estimated_capture_work())?;
+            if bank.resources.act_possible
+                != bank
+                    .resources
+                    .act
+                    .iter()
+                    .filter(|a| a.valid)
+                    .map(|a| a.destination)
+                    .collect()
+            {
+                return Err(error(
+                    "resume capture",
+                    "ACT validity contains possible alternatives",
+                    "capture actual ACT validity and insertion state before resuming",
+                ));
+            }
             count += 1;
             check_registers(
                 bank,

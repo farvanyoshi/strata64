@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Affine {
     pub symbol: u32,
+    pub scale: u64,
     pub offset: i128,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,6 +79,7 @@ impl Footprint {
         }
         if let (Some(a), Some(c)) = (self.affine, b.affine)
             && a.symbol == c.symbol
+            && a.scale == c.scale
         {
             return a.offset + self.bytes as i128 <= c.offset
                 || c.offset + b.bytes as i128 <= a.offset;
@@ -100,6 +102,24 @@ impl Footprint {
             return delta >= self.bytes && g - delta >= b.bytes;
         }
         false
+    }
+    pub fn same_address(&self, b: &Self) -> bool {
+        self.space == b.space
+            && self.bytes == b.bytes
+            && (self.starts.singleton().is_some()
+                && self.starts.singleton() == b.starts.singleton()
+                || self.affine.is_some() && self.affine == b.affine)
+    }
+    pub fn definitely_overlaps(&self, b: &Self) -> bool {
+        if self.space != b.space || self.empty() || b.empty() {
+            return false;
+        }
+        if (self.starts.max() as u128) < b.starts.min() as u128 + b.bytes as u128
+            && (b.starts.max() as u128) < self.starts.min() as u128 + self.bytes as u128
+        {
+            return true;
+        }
+        matches!((self.affine,b.affine),(Some(a),Some(c)) if a.symbol==c.symbol&&a.scale==c.scale&&a.offset<c.offset+b.bytes as i128&&c.offset<a.offset+self.bytes as i128)
     }
     pub fn conflicts(&self, b: &Self) -> bool {
         (self.write || b.write) && !self.disjoint(b)
@@ -282,6 +302,7 @@ pub(crate) struct ResourceFacts {
     pub commit_remaining: u8,
     pub cache: Option<Cache>,
     pub act: Vec<Act>,
+    pub act_possible: BTreeSet<u8>,
     pub speculation: BTreeMap<usize, Speculation>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -397,6 +418,7 @@ impl BankFacts {
                 commit_remaining: 0,
                 cache: None,
                 act: vec![],
+                act_possible: BTreeSet::new(),
                 speculation: BTreeMap::new(),
             },
             supervisor,
@@ -443,7 +465,11 @@ impl BankFacts {
             )
         })?;
         Ok(Value {
-            affine: Some(Affine { symbol, offset: 0 }),
+            affine: Some(Affine {
+                symbol,
+                scale: 1,
+                offset: 0,
+            }),
             ..Value::unknown()
         })
     }
@@ -576,6 +602,39 @@ impl BankFacts {
             fix(&mut a.footprint.affine);
         }
     }
+    pub fn retire_dead_origins(&mut self) {
+        let live: BTreeSet<_> = self
+            .registers
+            .scalar
+            .iter()
+            .chain(&self.registers.vector)
+            .chain(&self.registers.branch)
+            .chain([&self.registers.lc, &self.registers.ec])
+            .chain(&self.resources.store_values)
+            .chain(&self.resources.commit_values)
+            .flat_map(|v| v.dependencies.iter().copied())
+            .chain(
+                self.registers
+                    .predicates
+                    .iter()
+                    .flat_map(|p| p.dependencies.iter().copied()),
+            )
+            .chain(
+                self.resources
+                    .tags
+                    .iter()
+                    .chain(&self.resources.dma)
+                    .flatten()
+                    .flat_map(|q| {
+                        q.operands
+                            .iter()
+                            .flat_map(|v| v.dependencies.iter().copied())
+                    }),
+            )
+            .chain(self.resources.act.iter().filter_map(|a| a.origin))
+            .collect();
+        self.resources.speculation.retain(|id, _| live.contains(id));
+    }
     pub fn rename_origins(&mut self, ids: &BTreeMap<usize, usize>) {
         let rename = |ds: &mut BTreeSet<usize>| {
             *ds = ds
@@ -669,6 +728,7 @@ impl BankFacts {
                 s.checked = false;
             }
         }
+        self.resources.act_possible.remove(&r);
         self.resources.act.retain(|a| a.destination != r);
     }
     pub fn age(&mut self, n: u64) {
@@ -726,7 +786,10 @@ impl BankFacts {
         }
         for a in &mut self.resources.act {
             if !a.footprint.disjoint(f) {
-                a.valid = false
+                a.valid = false;
+                if a.footprint.definitely_overlaps(f) {
+                    self.resources.act_possible.remove(&a.destination);
+                }
             }
         }
     }
@@ -970,6 +1033,9 @@ impl BankFacts {
                 ));
             }
         }
+        self.resources
+            .act_possible
+            .extend(&b.resources.act_possible);
         // Intersect validation identities. Eviction/overlap loses a validation; never invent it.
         if self.resources.act != b.resources.act {
             self.resources.act.clear();

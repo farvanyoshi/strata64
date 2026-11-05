@@ -42,6 +42,7 @@ pub(super) fn runtime_included(
 pub(super) struct CheckedInvariants<'a> {
     identity: super::inputs::AnalysisIdentity,
     edges: usize,
+    flows: Vec<CheckedFlow<'a>>,
     contexts: Vec<ContextCertificate>,
     entries: Vec<super::entry::EntryFacts>,
     policies: BTreeSet<String>,
@@ -49,6 +50,12 @@ pub(super) struct CheckedInvariants<'a> {
     joint: &'a Certificate,
     resumes: Vec<CheckedResumeEdge<'a>>,
     host_resumes: Vec<CheckedHostEdge<'a>>,
+}
+pub(super) struct CheckedFlow<'a> {
+    pub source: &'a AnalysisState,
+    pub target: &'a AnalysisState,
+    pub issued: Option<(ContextId, usize)>,
+    pub post_scalars: Option<Box<[Value; 64]>>,
 }
 pub(super) struct CheckedHostEdge<'a> {
     pub source: &'a AnalysisState,
@@ -66,6 +73,9 @@ impl CheckedInvariants<'_> {
     }
     pub fn joint(&self) -> impl Iterator<Item = &AnalysisState> {
         self.joint.facts.values()
+    }
+    pub fn flows(&self) -> &[CheckedFlow<'_>] {
+        &self.flows
     }
     pub fn resumes(&self) -> &[CheckedResumeEdge<'_>] {
         &self.resumes
@@ -185,6 +195,12 @@ pub(super) fn check<'a>(
     let mut evidence: BTreeMap<ContextId, Evidence> = BTreeMap::new();
     let mut projections: BTreeMap<ContextId, BTreeMap<ProjectionKey, BankFacts>> = BTreeMap::new();
     let mut core_peaks = vec![[[0; 4]; 7]; input.profile().cores() as usize];
+    let keep_flows = input
+        .proofs()
+        .inputs()
+        .iter()
+        .any(|p| matches!(p, crate::v1::deployment::ProofInput::LoopBound { .. }));
+    let mut flows = vec![];
     let mut resumes = vec![];
     let mut host_resumes = vec![];
     while let Some(key) = queue.pop_front() {
@@ -226,7 +242,7 @@ pub(super) fn check<'a>(
             .saturating_add(discovered.len() * 1024 + predecessor.len() * 1024);
         storage(
             bytes,
-            scratch.saturating_add((resumes.len() + host_resumes.len()) * 256),
+            scratch.saturating_add((resumes.len() + host_resumes.len() + flows.len()) * 256),
             budget,
         )?;
         if let Some(id) = issuer {
@@ -256,6 +272,31 @@ pub(super) fn check<'a>(
                 )
             })?;
             include::included(&edge.state, target, budget).map_err(|e| locate(e, fact, &path))?;
+            if keep_flows {
+                budget.replace_memory(0, 256)?;
+                let post_scalars=edge.actor.zip(edge.issue_pc).and_then(|(id,from)|{
+                    if input.proofs().inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::LoopBound{header,latch,..} if edge.state.contexts[&id].pc==*header&&from!=*latch)) {Some(Box::new(edge.state.contexts[&id].bank.registers.scalar.clone()))}else{None}
+                });
+                if let Some(values) = &post_scalars {
+                    budget.replace_memory(
+                        0,
+                        values
+                            .iter()
+                            .map(|v| 256 + v.dependencies.len() * 256)
+                            .sum(),
+                    )?;
+                }
+                flows.push(CheckedFlow {
+                    post_scalars,
+                    source: fact,
+                    target,
+                    issued: if edge.label.starts_with("issue:") {
+                        edge.actor.zip(edge.issue_pc)
+                    } else {
+                        None
+                    },
+                });
+            }
             if let Some(transition) = edge.resume {
                 storage(
                     bytes,
@@ -346,6 +387,7 @@ pub(super) fn check<'a>(
     Ok(CheckedInvariants {
         identity: input.identity(),
         edges: count,
+        flows,
         contexts,
         entries,
         policies,

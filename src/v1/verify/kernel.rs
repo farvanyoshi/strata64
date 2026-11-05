@@ -1982,6 +1982,22 @@ fn issue(
                     && !base.contexts[&id].bank.r(i.ra).poison
                     && let Some(value) = base.contexts[&id].bank.r(i.rd).range.singleton()
                 {
+                    if inputs
+                        .proofs()
+                        .inputs()
+                        .iter()
+                        .any(|p| matches!(p, crate::v1::deployment::ProofInput::LoopBound { .. }))
+                        && base.contexts[&id].bank.registers.lc.range.singleton() == Some(value)
+                    {
+                        next.cores[id.core as usize].partition_words.insert(address);
+                        if next.cores[id.core as usize].partition_words.len() > 32 {
+                            return Err(error(
+                                "loop precision growth",
+                                "more than 32 concrete counter spill cells",
+                                "reuse checked preservation slots or simplify the loop proof",
+                            ));
+                        }
+                    }
                     next.cores[id.core as usize]
                         .pending_words
                         .insert(address, value);
@@ -2363,6 +2379,12 @@ pub(crate) fn successors(
         for mut state in split_timers(vec![transition.state.clone()], working_limit)? {
             if transition.host_resume.is_none() {
                 skip_empty(&mut state, inputs);
+            }
+            for c in state.contexts.values_mut() {
+                c.bank.retire_dead_origins();
+                if let Some(u) = &mut c.suspended {
+                    u.bank.retire_dead_origins();
+                }
             }
             state.canonicalize();
             bytes = bytes.saturating_add(state.estimated_bytes());

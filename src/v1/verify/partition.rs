@@ -6,7 +6,14 @@ use crate::v1::{
     effects::Register,
 };
 use std::collections::{BTreeMap, BTreeSet};
-type CoreShape = (Option<u8>, u8, u32, usize, [bool; 4]);
+type CoreShape = (
+    Option<u8>,
+    u8,
+    u32,
+    usize,
+    [bool; 4],
+    Vec<(u64, Option<u64>, Option<u64>)>,
+);
 type QueueShape = (ContextId, Vec<(u128, Option<ContextId>, Option<u128>)>);
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PartitionKey {
@@ -327,6 +334,10 @@ pub(crate) fn key(s: &AnalysisState) -> PartitionKey {
                     c.dma_available,
                     c.dma_cursor,
                     c.commit_used,
+                    c.partition_words
+                        .iter()
+                        .map(|a| (*a, c.words.get(a).copied(), c.pending_words.get(a).copied()))
+                        .collect(),
                 )
             })
             .collect(),

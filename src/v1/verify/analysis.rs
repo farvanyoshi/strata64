@@ -237,7 +237,7 @@ pub(crate) fn analyze_model(
             ownership: None,
             control_reads: None,
         };
-        super::proofs::validate(&checked, c.context, inputs.program(), &env, &mut budget)?;
+        super::proofs::validate(&checked, c.context, inputs, &env, &mut budget)?;
     }
     super::proofs::coverage(&checked, inputs.proofs())?;
     let handler_policy = super::handler::derive(&checked, inputs, &mut budget)?;

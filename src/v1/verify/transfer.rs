@@ -31,6 +31,14 @@ pub(crate) fn audit(
 ) -> Result<Evidence> {
     Ok(checked_issue(b, input, program, env, true)?.1)
 }
+fn ldc_match(i: &Instruction, b: &BankFacts, f: &Footprint) -> bool {
+    !b.r(i.rd).poison
+        && b.resources.act.iter().any(|a| {
+            a.destination == b.physical(Bank::Scalar, i.rd).index
+                && a.valid
+                && a.footprint.same_address(f)
+        })
+}
 fn checked_issue(
     b: &Bundle,
     input: &BankFacts,
@@ -343,7 +351,25 @@ fn checked_issue(
                         after.forget_scalar(r.index);
                     }
                     if group.len() == 1 && group[0].0.opcode == Opcode::LdC {
-                        after.resources.act = saved;
+                        let i = group[0].0;
+                        let matched = footprints(i, &before, env, &mut evidence, b.pc)?
+                            .and_then(|fs| fs.into_iter().next())
+                            .is_some_and(|f| ldc_match(i, &before, &f));
+                        if matched {
+                            after.resources.act = saved.clone();
+                            after.resources.act_possible = before.resources.act_possible.clone();
+                            for (id, o) in &before.resources.speculation {
+                                if let Some(next) = after.resources.speculation.get_mut(id) {
+                                    next.checked = o.checked;
+                                    if saved.iter().any(|a| {
+                                        a.origin == Some(*id) && a.valid && a.destination == r.index
+                                    }) {
+                                        next.checked = true;
+                                        next.checks.insert(b.pc);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Bank::Vector => {}
@@ -455,14 +481,22 @@ fn checked_issue(
                     write: false,
                     affine: None,
                 });
-            if i.opcode == Opcode::LdC
-                && before
+            if i.opcode == Opcode::LdC {
+                if ldc_match(i, &before, &footprint) {
+                    continue;
+                }
+                let different = before
                     .resources
                     .act
                     .iter()
-                    .any(|a| a.destination == dst && a.valid && a.footprint == footprint)
-            {
-                continue;
+                    .any(|a| a.destination == dst && a.footprint.disjoint(&footprint));
+                if before.resources.act_possible.contains(&dst) && !different {
+                    return Err(error(
+                        "ACT match/reload",
+                        "ld.c may retain an older insertion age or reload",
+                        "validate the exact identity with chk.a first, or overwrite the destination to force a fresh load",
+                    ));
+                }
             }
             let id = after.fresh_origin()?;
             let order = after
@@ -483,11 +517,15 @@ fn checked_issue(
                     alias: i.opcode != Opcode::LdS,
                     footprint,
                     destination: dst,
-                    checked: false,
+                    checked: i.opcode == Opcode::LdC,
                     bounded: false,
                     recovered: false,
                     bounds: BTreeSet::new(),
-                    checks: BTreeSet::new(),
+                    checks: if i.opcode == Opcode::LdC {
+                        BTreeSet::from([b.pc])
+                    } else {
+                        BTreeSet::new()
+                    },
                 },
             );
         }
@@ -502,13 +540,7 @@ fn checked_issue(
                 let Some(f) = fs.into_iter().next() else {
                     continue;
                 };
-                if i.opcode != Opcode::LdC
-                    || !before
-                        .resources
-                        .act
-                        .iter()
-                        .any(|a| a.destination == dst && a.valid && a.footprint == f)
-                {
+                if i.opcode != Opcode::LdC || !ldc_match(i, &before, &f) {
                     after.resources.act.retain(|a| a.destination != dst);
                     let origin = after
                         .resources
@@ -517,11 +549,12 @@ fn checked_issue(
                         .filter(|(_, s)| s.load == b.pc && s.slot == slot as u8)
                         .max_by_key(|(_, s)| s.order)
                         .map(|(id, _)| *id);
+                    after.resources.act_possible.insert(dst);
                     after.resources.act.push(Act {
                         origin,
                         destination: dst,
                         footprint: f,
-                        valid: true,
+                        valid: !after.registers.scalar[dst as usize].poison,
                     });
                     while after.resources.act.len() > env.profile.act_entries as usize {
                         let evicted = after.resources.act.remove(0);
@@ -996,6 +1029,39 @@ fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<
                 }
             }
         }
+        Mul | Shl | Shli => {
+            let (source, k) = if i.opcode == Mul {
+                if let Some(k) = c.range.singleton() {
+                    (a, Some(k))
+                } else {
+                    (c, a.range.singleton())
+                }
+            } else {
+                (
+                    a,
+                    if i.opcode == Shli {
+                        Some(1u64 << (i.immediate().unwrap() as u64 & 63))
+                    } else {
+                        c.range.singleton().map(|n| 1u64 << (n & 63))
+                    },
+                )
+            };
+            if let (Some(affine), Some(k)) = (source.affine, k)
+                && source.range.max().checked_mul(k).is_some()
+                && k > 0
+                && let (Some(scale), Some(offset)) = (
+                    affine.scale.checked_mul(k),
+                    affine.offset.checked_mul(k as i128),
+                )
+            {
+                v.affine = Some(Affine {
+                    scale,
+                    offset,
+                    ..affine
+                });
+                v.range = source.range.wrapping_mul(WordRange::constant(k));
+            }
+        }
         Bget => {
             v.poison = false;
             v.dependencies = b.registers.branch[i.ra as usize].dependencies.clone();
@@ -1126,14 +1192,7 @@ fn value_effects(
         LdLsd | LdLsb | LdLsh | LdLsw | LdLsbU | LdLshU | LdLswU | LdS | LdA | LdSa | LdC
     ) && let Some(fs) = footprints(i, before, env, e, b.pc)?
     {
-        let matched = i.opcode == LdC
-            && fs.first().is_some_and(|f| {
-                before.resources.act.iter().any(|a| {
-                    a.valid
-                        && a.destination == before.physical(Bank::Scalar, i.rd).index
-                        && a.footprint == *f
-                })
-            });
+        let matched = i.opcode == LdC && fs.first().is_some_and(|f| ldc_match(i, before, f));
         if matched {
             scalar = before.r(i.rd).clone();
         } else {
@@ -1142,6 +1201,20 @@ fn value_effects(
                 .dependencies
                 .extend(before.r(i.ra).dependencies.iter().copied());
             scalar.poison = matches!(i.opcode, LdS | LdSa);
+            if scalar.poison
+                && let Descriptor::Memory(m) = i.descriptor
+            {
+                let r = before.r(i.ra).range;
+                let low = r.min() as i128 + m.offset as i128;
+                let high = r.max() as i128 + m.offset as i128 + 8;
+                if low >= 0
+                    && high <= env.profile.local_bytes as i128
+                    && (low as u64).is_multiple_of(8)
+                    && (r.singleton().is_some() || r.stride().is_multiple_of(8))
+                {
+                    scalar.poison = false;
+                }
+            }
             if let Some(n) = scalar.range.singleton() {
                 scalar.range = WordRange::constant(match i.opcode {
                     LdLsb => (n as i8 as i64) as u64,
@@ -1447,7 +1520,16 @@ fn speculation_effects(
     env: &Environment<'_>,
     e: &mut Evidence,
 ) -> Result<()> {
-    let dependency = source_summary(i, before).dependencies;
+    let dependency = if i.opcode == Opcode::LdC {
+        before
+            .r(i.ra)
+            .dependencies
+            .union(&before.registers.predicates[before.p(i.guard) as usize].dependencies)
+            .copied()
+            .collect()
+    } else {
+        source_summary(i, before).dependencies
+    };
     let dependent_memory = i.opcode.spec().class == 0
         && !matches!(
             i.opcode,
@@ -1503,6 +1585,10 @@ fn speculation_effects(
                 | Opcode::AmoCas
                 | Opcode::AmoSwap
                 | Opcode::MboxSend
+                | Opcode::DmaGet
+                | Opcode::DmaGet2d
+                | Opcode::DmaGather
+                | Opcode::Ifetch
                 | Opcode::DmaPut
                 | Opcode::DmaCopy
                 | Opcode::DmaScatter
@@ -1615,23 +1701,33 @@ fn successors(
                 let failure = after.clone();
                 raw.push((direct()?, failure, vec![3]));
             }
-            after.registers.scalar[dst as usize].poison = false;
-            for d in &value.dependencies {
-                if let Some(s) = after.resources.speculation.get_mut(d) {
-                    let alias_valid = last.opcode == ChkA
-                        && before.resources.act.iter().any(|a| {
-                            a.destination == dst
-                                && a.origin == Some(*d)
-                                && a.valid
-                                && a.footprint == s.footprint
-                        });
-                    if !s.alias || alias_valid {
-                        s.checked = true;
-                        s.checks.insert(b.pc);
+            if last.opcode == ChkA && !before.resources.act_possible.contains(&dst) { // A definite missing identity has only its recovery edge.
+            } else {
+                after.registers.scalar[dst as usize].poison = false;
+                for d in &value.dependencies {
+                    if let Some(s) = after.resources.speculation.get_mut(d) {
+                        let alias_valid = last.opcode == ChkA
+                            && before.resources.act.iter().any(|a| {
+                                a.destination == dst
+                                    && a.origin == Some(*d)
+                                    && before.resources.act_possible.contains(&dst)
+                                    && a.footprint.same_address(&s.footprint)
+                            });
+                        if !s.alias || alias_valid {
+                            s.checked = true;
+                            s.checks.insert(b.pc);
+                        }
                     }
                 }
+                if last.opcode == ChkA {
+                    for a in &mut after.resources.act {
+                        if a.destination == dst {
+                            a.valid = true;
+                        }
+                    }
+                }
+                raw.push((b.end, after, vec![1]));
             }
-            raw.push((b.end, after, vec![1]));
         }
         BrCloop | BrCtop => {
             if let Some(nonzero) = before.registers.lc.range.intersect(1, u64::MAX) {
@@ -1702,12 +1798,10 @@ fn rotate(s: &mut BankFacts, before: &BankFacts, inject: bool) {
 }
 
 fn establish_bounds(s: &mut BankFacts, _p: &ProgramStructure, env: &Environment<'_>) -> Result<()> {
-    for origin in s.resources.speculation.values_mut() {
+    let mut witnesses = vec![];
+    for (id, origin) in &s.resources.speculation {
         let f = &origin.footprint;
-        if f.bytes == 0
-            || f.space != Space::Local(env.context.core)
-            || f.starts.max() as u128 + f.bytes as u128 > env.profile.local_bytes as u128
-        {
+        if f.bytes == 0 || f.space != Space::Local(env.context.core) {
             continue;
         }
         for pred in &s.registers.predicates {
@@ -1720,43 +1814,94 @@ fn establish_bounds(s: &mut BankFacts, _p: &ProgramStructure, env: &Environment<
                 .chain(pred.requirements[1].iter())
                 .copied()
             {
-                let (a, b) = (
-                    &s.registers.scalar[c.left as usize],
-                    &s.registers.scalar[c.right as usize],
-                );
+                let a = &s.registers.scalar[c.left as usize];
+                let b = &s.registers.scalar[c.right as usize];
                 let op = if c.positive {
                     c.opcode
                 } else {
                     negate(c.opcode)
                 };
-                let candidates = match op {
-                    Opcode::CmpLtu | Opcode::CmpLeu | Opcode::CmpLt | Opcode::CmpLe => Some((a, b)),
-                    Opcode::CmpGtu | Opcode::CmpGeu | Opcode::CmpGt | Opcode::CmpGe => Some((b, a)),
-                    _ => None,
-                };
-                let Some((source, limit)) = candidates else {
-                    continue;
+                let (source, limit, inclusive) = match op {
+                    Opcode::CmpLtu | Opcode::CmpLt => (a, b, false),
+                    Opcode::CmpLeu | Opcode::CmpLe => (a, b, true),
+                    Opcode::CmpGtu | Opcode::CmpGt => (b, a, false),
+                    Opcode::CmpGeu | Opcode::CmpGe => (b, a, true),
+                    _ => continue,
                 };
                 if source.poison || limit.poison {
                     continue;
                 }
-                let offset = match (source.affine, f.affine) {
-                    (Some(a), Some(b)) if a.symbol == b.symbol => Some(b.offset - a.offset),
+                let relation = match (source.affine, f.affine) {
+                    (Some(a), Some(b))
+                        if a.symbol == b.symbol && b.scale.is_multiple_of(a.scale) =>
+                    {
+                        let ratio = b.scale / a.scale;
+                        a.offset
+                            .checked_mul(ratio as i128)
+                            .and_then(|n| b.offset.checked_sub(n))
+                            .map(|off| (ratio, off))
+                    }
                     _ => source
                         .range
                         .singleton()
-                        .and_then(|n| f.starts.singleton().map(|m| m as i128 - n as i128)),
+                        .and_then(|n| f.starts.singleton().map(|m| (1, m as i128 - n as i128))),
                 };
-                if offset.is_some_and(|off| {
-                    source.range.min() as i128 + off >= 0
-                        && source.range.max() as i128 + off + f.bytes as i128
-                            <= limit.range.min() as i128
-                }) {
-                    origin.bounded = true;
-                    origin.bounds.insert(c.pc);
+                let Some((scale, offset)) = relation else {
+                    continue;
+                };
+                let lo = (source.range.min() as i128)
+                    .checked_mul(scale as i128)
+                    .and_then(|n| n.checked_add(offset));
+                let hi = (source.range.max() as i128)
+                    .checked_mul(scale as i128)
+                    .and_then(|n| n.checked_add(offset))
+                    .and_then(|n| n.checked_add(f.bytes as i128));
+                let (Some(lo), Some(hi)) = (lo, hi) else {
+                    continue;
+                };
+                if lo < 0 || hi > env.profile.local_bytes as i128 || hi < lo {
+                    continue;
+                }
+                let candidate = Footprint {
+                    starts: WordRange::new(lo as u64, (hi - f.bytes as i128) as u64, 1).unwrap(),
+                    ..f.clone()
+                };
+                if env.owned(&candidate, s, true).is_err() {
+                    continue;
+                }
+                let literal_end = scale == 1 && hi <= limit.range.min() as i128;
+                let array_end = (limit.range.max() as i128 + i128::from(inclusive))
+                    .checked_mul(scale as i128)
+                    .and_then(|n| n.checked_add(offset));
+                let array = scale >= f.bytes
+                    && offset >= 0
+                    && array_end.is_some_and(|end| {
+                        end >= offset
+                            && end <= env.profile.local_bytes as i128
+                            && env
+                                .owned(
+                                    &Footprint {
+                                        space: f.space,
+                                        starts: WordRange::constant(offset as u64),
+                                        bytes: (end - offset) as u64,
+                                        write: false,
+                                        affine: None,
+                                    },
+                                    s,
+                                    true,
+                                )
+                                .is_ok()
+                    });
+                if literal_end || array {
+                    witnesses.push((*id, c.pc));
                 }
             }
         }
+    }
+    for (id, pc) in witnesses {
+        let origin = s.resources.speculation.get_mut(&id).unwrap();
+        origin.bounded = true;
+        origin.bounds.insert(pc);
     }
     Ok(())
 }

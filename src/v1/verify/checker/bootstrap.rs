@@ -41,6 +41,7 @@ fn bank() -> BankFacts {
             commit_remaining: 0,
             cache: None,
             act: vec![],
+            act_possible: BTreeSet::new(),
             speculation: BTreeMap::new(),
         },
         supervisor: true,
@@ -84,6 +85,7 @@ pub(super) fn derive(input: &AnalysisInputs<'_>) -> AnalysisState {
             .map(|core| CoreFacts {
                 words: BTreeMap::new(),
                 pending_words: BTreeMap::new(),
+                partition_words: BTreeSet::new(),
                 owner: d
                     .entries()
                     .iter()

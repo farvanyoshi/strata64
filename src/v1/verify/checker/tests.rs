@@ -280,12 +280,14 @@ fn malformed_shapes_return_diagnostics_without_panics() {
         }),
         ("zero affine", |s| {
             bank(s).registers.scalar[8].affine = Some(Affine {
+                scale: 1,
                 symbol: 0,
                 offset: 0,
             })
         }),
         ("overflowing affine", |s| {
             bank(s).registers.scalar[8].affine = Some(Affine {
+                scale: 1,
                 symbol: 1,
                 offset: i128::MAX,
             })
@@ -443,6 +445,7 @@ fn nominal_and_affine_aliases_are_checked_without_normalization() {
     for (idx, off) in [(8, 0), (9, 8)] {
         bank(&mut a).registers.scalar[idx] = Value {
             affine: Some(Affine {
+                scale: 1,
                 symbol: 7,
                 offset: off,
             }),
@@ -450,6 +453,7 @@ fn nominal_and_affine_aliases_are_checked_without_normalization() {
         };
         bank(&mut b).registers.scalar[idx] = Value {
             affine: Some(Affine {
+                scale: 1,
                 symbol: 999,
                 offset: off + 100,
             }),
@@ -564,7 +568,7 @@ fn poison_dependencies_preparations_and_pending_writes_cannot_be_erased() {
     let fixtures: [Fixture; 5] = [
         (
             "poison",
-            "{ld.s 8,0,0}\n{nop.n 0,0,3}\n{movi 8,0,0}\n{halt 0,0,0}",
+            "{movi 1,0,1}\n{ld.s 8,1,0}\n{nop.n 0,0,3}\n{movi 8,0,0}\n{halt 0,0,0}",
             |b| b.registers.scalar[8].poison,
             |b| b.registers.scalar[8].poison = false,
         ),
@@ -777,4 +781,51 @@ fn cache_residency_pins_dirty_state_and_reservations_are_checked_independently()
         reindex(&mut bad);
         assert!(run(&bad, &image).is_err(), "accepted cache mutation {what}");
     }
+}
+#[test]
+fn scaled_affine_aliases_require_consistent_coefficients_and_translations() {
+    let image = inspect("{halt 0,0,0}");
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let mut a = bootstrap::derive(&input);
+    let mut b = a.clone();
+    for (register, scale) in [(8, 1), (9, 8)] {
+        bank(&mut a).registers.scalar[register] = Value {
+            range: WordRange::new(0, 120, 1).unwrap(),
+            affine: Some(Affine {
+                symbol: 7,
+                scale,
+                offset: 0,
+            }),
+            ..Value::unknown()
+        };
+        bank(&mut b).registers.scalar[register] = Value {
+            range: WordRange::new(0, 120, 1).unwrap(),
+            affine: Some(Affine {
+                symbol: 99,
+                scale,
+                offset: 5 * scale as i128,
+            }),
+            ..Value::unknown()
+        };
+    }
+    included(&a, &b, &mut Budget::new(&Default::default()).unwrap()).unwrap();
+    bank(&mut b).registers.scalar[9]
+        .affine
+        .as_mut()
+        .unwrap()
+        .scale = 7;
+    assert!(included(&a, &b, &mut Budget::new(&Default::default()).unwrap()).is_err());
+    bank(&mut b).registers.scalar[9]
+        .affine
+        .as_mut()
+        .unwrap()
+        .scale = 8;
+    bank(&mut b).registers.scalar[9]
+        .affine
+        .as_mut()
+        .unwrap()
+        .offset = 41;
+    assert!(included(&a, &b, &mut Budget::new(&Default::default()).unwrap()).is_err());
+    println!("V1_BE_AFFINE_CHECK positives=1 forged_rejections=2");
 }

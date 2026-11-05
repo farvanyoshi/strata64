@@ -135,7 +135,19 @@ impl WordRange {
             return Self::constant(a.wrapping_mul(b));
         }
         if let (Some(lo), Some(hi)) = (self.min.checked_mul(b.min), self.max.checked_mul(b.max)) {
-            return Self::new(lo, hi, 1).unwrap();
+            let sa = if self.singleton().is_some() {
+                0
+            } else {
+                self.stride
+            };
+            let sb = if b.singleton().is_some() { 0 } else { b.stride };
+            let stride = sa
+                .checked_mul(b.min)
+                .zip(sb.checked_mul(self.min))
+                .zip(sa.checked_mul(sb))
+                .map(|((a, b), c)| gcd(gcd(a, b), c).max(1))
+                .unwrap_or(1);
+            return Self::new(lo, hi, stride).unwrap();
         }
         Self::TOP
     }

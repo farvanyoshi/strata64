@@ -6,7 +6,48 @@ use super::super::{
 };
 use super::*;
 #[derive(Default)]
-struct Symbols(BTreeMap<u32, (u32, i128)>, BTreeMap<usize, usize>);
+struct Symbols(BTreeMap<u32, Binding>, BTreeMap<usize, usize>);
+#[derive(Clone, Copy)]
+enum Binding {
+    Nominal {
+        symbol: u32,
+        left: u64,
+        right: u64,
+        delta: i128,
+    },
+    Point {
+        numerator: i128,
+        denominator: u64,
+    },
+}
+fn point(n: u64, b: Option<Affine>, s: &mut Symbols) -> bool {
+    let Some(b) = b else {
+        return true;
+    };
+    let Some(numerator) = (n as i128).checked_sub(b.offset) else {
+        return false;
+    };
+    match s.0.get(&b.symbol) {
+        Some(Binding::Point {
+            numerator: old,
+            denominator,
+        }) => numerator
+            .checked_mul(*denominator as i128)
+            .zip(old.checked_mul(b.scale as i128))
+            .is_some_and(|(a, b)| a == b),
+        Some(_) => false,
+        None => {
+            s.0.insert(
+                b.symbol,
+                Binding::Point {
+                    numerator,
+                    denominator: b.scale,
+                },
+            );
+            true
+        }
+    }
+}
 #[derive(Default)]
 struct Ids {
     forward: BTreeMap<RequestId, RequestId>,
@@ -44,9 +85,30 @@ fn affine(a: Option<Affine>, b: Option<Affine>, symbols: &mut Symbols) -> bool {
         return false;
     };
     match symbols.0.get(&b.symbol) {
-        Some(pair) => *pair == (a.symbol, delta),
+        Some(Binding::Nominal {
+            symbol,
+            left,
+            right,
+            delta: old,
+        }) => {
+            *symbol == a.symbol
+                && (a.scale as u128) * (*right as u128) == (*left as u128) * (b.scale as u128)
+                && delta
+                    .checked_mul(*right as i128)
+                    .zip(old.checked_mul(b.scale as i128))
+                    .is_some_and(|(a, b)| a == b)
+        }
+        Some(_) => false,
         None => {
-            symbols.0.insert(b.symbol, (a.symbol, delta));
+            symbols.0.insert(
+                b.symbol,
+                Binding::Nominal {
+                    symbol: a.symbol,
+                    left: a.scale,
+                    right: b.scale,
+                    delta,
+                },
+            );
             true
         }
     }
@@ -58,14 +120,22 @@ fn value(a: &Value, b: &Value, s: &mut Symbols) -> bool {
             s.1.get(id)
                 .is_some_and(|other| b.dependencies.contains(other))
         })
-        && affine(a.affine, b.affine, s)
+        && if let Some(n) = a.range.singleton() {
+            point(n, b.affine, s)
+        } else {
+            affine(a.affine, b.affine, s)
+        }
 }
 fn footprint(a: &Footprint, b: &Footprint, s: &mut Symbols) -> bool {
     a.space == b.space
         && a.bytes == b.bytes
         && a.write == b.write
         && range(a.starts, b.starts)
-        && affine(a.affine, b.affine, s)
+        && if let Some(n) = a.starts.singleton() {
+            point(n, b.affine, s)
+        } else {
+            affine(a.affine, b.affine, s)
+        }
 }
 fn progress(a: &Progress, b: &Progress) -> bool {
     a.blocks == b.blocks && (!a.irreversible || b.irreversible) && range(a.confirmed, b.confirmed)
@@ -254,6 +324,9 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
     // ACT entries are guaranteed validation facts, unlike possible outstanding
     // requests. A target may forget validation, never invent it.
     *path = "ACT validation identities and replacement order";
+    if !ax.act_possible.is_subset(&bx.act_possible) {
+        return false;
+    }
     if !bx.act.is_empty() {
         if ax.act.len() != bx.act.len() {
             return false;
@@ -504,6 +577,9 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
         }
     }
     for (a, b) in a.cores.iter().zip(&b.cores) {
+        if a.partition_words != b.partition_words {
+            return Err(fail("saved-counter precision partition"));
+        }
         if !b.words.iter().all(|(k, v)| a.words.get(k) == Some(v))
             || !b
                 .pending_words

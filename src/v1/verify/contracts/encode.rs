@@ -101,24 +101,49 @@ fn progress(p: &Progress) -> Json {
     ])
 }
 #[derive(Default)]
-struct Symbols(BTreeMap<u32, (u64, i128)>, BTreeMap<usize, usize>);
+struct Symbols(BTreeMap<u32, (u64, i128, u64)>, BTreeMap<usize, usize>);
 impl Symbols {
     fn affine(&mut self, a: Option<Affine>) -> Result<Json> {
-        maybe(a, |Affine { symbol, offset }| {
-            let label = self.0.len() as u64 + 1;
-            let (label, anchor) = *self.0.entry(symbol).or_insert((label, offset));
-            let delta = offset.checked_sub(anchor).ok_or_else(|| {
-                error(
-                    "resume affine encoding",
-                    "relative affine offset overflow",
-                    "reject unrepresentable facts",
-                )
-            })?;
-            Ok(Json::Array(vec![
-                number(label),
-                Json::String(delta.to_string()),
-            ]))
-        })
+        maybe(
+            a,
+            |Affine {
+                 symbol,
+                 offset,
+                 scale,
+             }| {
+                let label = self.0.len() as u64 + 1;
+                let (label, anchor, anchor_scale) =
+                    *self.0.entry(symbol).or_insert((label, offset, scale));
+                let delta = offset
+                    .checked_mul(anchor_scale as i128)
+                    .and_then(|a| {
+                        anchor
+                            .checked_mul(scale as i128)
+                            .and_then(|b| a.checked_sub(b))
+                    })
+                    .ok_or_else(|| {
+                        error(
+                            "resume affine encoding",
+                            "relative affine offset overflow",
+                            "reject unrepresentable facts",
+                        )
+                    })?;
+                Ok(Json::Array(vec![
+                    number(label),
+                    number(scale),
+                    Json::String(delta.to_string()),
+                    number(anchor_scale),
+                ]))
+            },
+        )
+    }
+    fn dependencies(&self, ids: &BTreeSet<usize>) -> Json {
+        let mut labels: Vec<_> = ids
+            .iter()
+            .map(|id| self.1.get(id).copied().unwrap_or(*id))
+            .collect();
+        labels.sort_unstable();
+        list(labels, count)
     }
     fn value(&mut self, v: &Value) -> Result<Json> {
         let Value {
@@ -130,15 +155,7 @@ impl Symbols {
         Ok(o([
             ("range", range(*r)),
             ("poison", boolean(*poison)),
-            (
-                "dependencies",
-                list(
-                    dependencies
-                        .iter()
-                        .map(|id| self.1.get(id).copied().unwrap_or(*id)),
-                    count,
-                ),
-            ),
+            ("dependencies", self.dependencies(dependencies)),
             ("affine", self.affine(*affine)?),
         ]))
     }
@@ -403,15 +420,7 @@ impl Encoder {
                             "requirements",
                             list(requirements, |cs| list(cs, |c| self::condition(*c))),
                         ),
-                        (
-                            "dependencies",
-                            list(
-                                dependencies
-                                    .iter()
-                                    .map(|id| symbols.1.get(id).copied().unwrap_or(*id)),
-                                count,
-                            ),
-                        ),
+                        ("dependencies", symbols.dependencies(dependencies)),
                     ])
                 }),
             ),
@@ -459,6 +468,7 @@ impl Encoder {
             commit_remaining,
             cache,
             act,
+            act_possible,
             speculation,
         } = resources;
         let orders: BTreeSet<_> = tags.iter().chain(dma).flatten().map(|r| r.order).collect();
@@ -520,6 +530,8 @@ impl Encoder {
             )
             .transpose()?
             .unwrap_or(Json::Null);
+        let mut ordered_origins: Vec<_> = speculation.iter().collect();
+        ordered_origins.sort_by_key(|(_, o)| o.order);
         let resources = o([
             ("tags", tags),
             ("DMA", dma),
@@ -529,6 +541,7 @@ impl Encoder {
             ("commit_values", tries(commit_values, |v| symbols.value(v))?),
             ("commit_remaining", number(*commit_remaining)),
             ("cache", cache),
+            ("ACT_possible", list(act_possible.iter().copied(), number)),
             (
                 "ACT",
                 tries(
@@ -554,7 +567,7 @@ impl Encoder {
             (
                 "speculation",
                 tries(
-                    speculation,
+                    ordered_origins,
                     |(
                         pc,
                         Speculation {
@@ -751,6 +764,7 @@ impl Encoder {
             |CoreFacts {
                  words,
                  pending_words,
+                 partition_words,
                  owner,
                  cursor,
                  ports,
@@ -761,6 +775,10 @@ impl Encoder {
                 o([
                     ("owner", owner.map(number).unwrap_or(Json::Null)),
                     ("known_words", list(words, |(a, v)| list([*a, *v], number))),
+                    (
+                        "partition_words",
+                        list(partition_words.iter().copied(), number),
+                    ),
                     (
                         "pending_words",
                         list(pending_words, |(a, v)| list([*a, *v], number)),

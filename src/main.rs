@@ -256,7 +256,7 @@ fn go() -> Result<()> {
             let report = strata64::v1::verify::analyze_v1(&image, &p, &options)
                 .map_err(|e| e.to_string())?;
             return Err(format!(
-                "V1 full-verifier completion gate remains closed: state-model revision {}, checker revision {}, static handler policy revision {}, {} unified states; checked {} entry facts / {} edges / {} expansions; no execution approval generated. Remote ownership, complete memory/cache/speculation/annotation coverage and immutable approval remain unfinished; see docs/v1-verifier.md",
+                "V1 full-verifier completion gate remains closed: state-model revision {}, checker revision {}, static handler policy revision {}, {} unified states; checked {} entry facts / {} edges / {} expansions; no execution approval generated. Step 4 immutable approval and combined multi-image validation remain unfinished; checked Step 3 analyses alone do not approve execution; see docs/v1-verifier.md",
                 report.state_model_revision,
                 report.checker_revision,
                 report.handler_policy.revision(),
