@@ -1,4 +1,4 @@
-# Unified verifier state model — revision 9
+# Unified verifier state model — revision 10
 
 This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
@@ -210,3 +210,12 @@ provenance and possible ACT destinations. All are checked, budgeted and bound in
 format-5 resume facts. Concrete counter spill cells can retain distinct precision
 partitions for counted-loop preservation; their numeric contents still come from
 checked stores. They supply no permission or assumed counter value.
+
+## Core/image deployment extension
+
+Step 4 uses model 10, checker 12, execution-content format 2 and contract format 6.
+Program, annotations, physical-origin instruction references and handlers select
+the assigned core image. State identity, resources and contract alternatives bind
+the whole deployment. Joint handler records carry a core key; legacy shared-image
+records carry null. Old persisted contracts must be regenerated and all members
+rechecked. See [the Step 4 contract and evidence matrix](v1-approval-design.md).

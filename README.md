@@ -46,8 +46,12 @@ staging. Read the [proof limits](docs/v1-ac-completion.md) before interpreting
 this as general program acceptance. The [B/E gate](reports/v1-step3-be-gate.json)
 completes the five Step 3 areas with nominal speculation, scaled bounds, ACT/SSB
 provenance and independently checked assertions. Its [obligation matrix and
-limits](docs/v1-be-completion.md) distinguish this from Step 4 immutable image
-approval. Neither full V1 simulator is implemented yet.
+limits](docs/v1-be-completion.md) document Step 3's conservative proof techniques.
+The [Step 4 implementation](docs/v1-approval-design.md) adds core-specific images
+within one joint analysis, deployment-bound contracts and private immutable
+approval construction. Its [checkpoint](reports/v1-step4-gate.json) retains the
+closed production gate until final verifier acceptance. Neither full V1 simulator
+is implemented yet.
 
 ## What works
 

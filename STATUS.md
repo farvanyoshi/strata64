@@ -54,17 +54,20 @@ See [the state-model contract](docs/v1-state-model.md) and
 These analyses do not grant execution approval.
 
 The current source-bound acceptance report records the Rust test count and all
-33 regression stages, strict linting, compiler/runtime/RTL comparisons and both
+34 regression stages (the original 33 plus deployment CLI mutations), strict linting, compiler/runtime/RTL comparisons and both
 RTL lints. The A/C checkpoint records the completed memory/deployment gate.
 The historical Step 2 checkpoint records 203 tests. Current source-bound evidence
 is recorded in the acceptance and verifier reports.
-Full-verifier approval is still unavailable: Step 4 immutable approval and
-combined multi-image validation remain. All five Step 3 areas are complete at the
+Full-verifier approval is still unavailable pending the final verifier gate.
+[Step 4's implementation](docs/v1-approval-design.md) provides joint multi-image
+analysis and private immutable approval construction, with source-bound evidence
+in the [Step 4 checkpoint](reports/v1-step4-gate.json). Production approval remains
+explicitly disabled. All five Step 3 areas are complete at the
 verification layer, as recorded by the source-bound B/E gate. The
 [B/E checkpoint](reports/v1-step3-be-gate.json) and
 [obligation matrix](docs/v1-be-completion.md) document the conservative proof
 limits. Historical A/C and D checkpoints retain their original source bindings. V1
-`verify-v1` returns a closed-gate diagnostic even when partial analysis passes.
+`verify-v1` returns a closed-gate diagnostic even when the complete supported joint analysis passes.
 Phase 1 also retains its separate linking/installation/replay interfaces gate.
 Neither V1 engine is started; the two existing scalar engines retain their
 57-instruction behavior. See [verifier scope](docs/v1-verifier.md),

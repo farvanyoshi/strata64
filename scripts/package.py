@@ -36,6 +36,10 @@ with tarfile.open(archive) as tar:
         assert 'strata64/'+required in names
     for required in ['src/v1/verify/resume/mod.rs','src/v1/verify/resume/capture.rs','src/v1/verify/resume/policy.rs','src/v1/verify/resume/tests.rs','docs/v1-runtime-resume.md','docs/v1-cache-analysis.md','src/v1/verify/cache_tests.rs','src/v1/verify/ownership.rs','docs/v1-handoff-proofs.md','docs/v1-ac-completion.md','src/v1/verify/ac_tests.rs','src/v1/verify/checker/handoff.rs','reports/v1-step3-ac-gate.json','reports/v1-step3-ac-check.log','src/v1/verify/relations.rs','src/v1/verify/forwarding.rs','src/v1/verify/loop_proofs.rs','src/v1/verify/be_tests.rs','docs/v1-be-completion.md','reports/v1-step3-be-gate.json','reports/v1-step3-be-check.log']:
         assert 'strata64/'+required in names
+    for required in ['src/v1/deployment_image.rs','src/v1/verify/approval.rs','tests/v1_multi_image.rs','docs/v1-approval-design.md','scripts/test_v1_deployment_cli.py','reports/v1-step4-gate.json','reports/v1-step4-check.log']:
+        assert 'strata64/'+required in names
+    step4=json.loads((reports/'v1-step4-gate.json').read_text())
+    assert step4['source_sha256']==acceptance['source_sha256'] and step4['implementation_complete'] and not step4['production_approval_enabled']
     assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)
 print(f'Packaged and verified {len(names)} files: {archive}')
 

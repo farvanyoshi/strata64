@@ -1,4 +1,4 @@
-# Independent validation of inferred facts — checker revision 11
+# Independent validation of inferred facts — checker revision 12
 
 This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
@@ -136,3 +136,12 @@ proofs consume edges recomputed and checked by this module, including pre-wideni
 initialization facts; worklist predecessor annotations never establish a bound.
 The B/E checkpoint adds literal assertion certificates, 324,000 comparison pairs,
 37,440 byte-forwarding cases and independent ACT histories.
+
+## Core/image deployment extension
+
+Step 4 uses model 10, checker 12, execution-content format 2 and contract format 6.
+Program, annotations, physical-origin instruction references and handlers select
+the assigned core image. State identity, resources and contract alternatives bind
+the whole deployment. Joint handler records carry a core key; legacy shared-image
+records carry null. Old persisted contracts must be regenerated and all members
+rechecked. See [the Step 4 contract and evidence matrix](v1-approval-design.md).

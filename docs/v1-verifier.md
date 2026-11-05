@@ -20,7 +20,7 @@ and anchored congruences, safely restricted signed interpretations, affine
 same-origin offsets, poison and speculative dependencies, actual predicate
 exclusion, finite preparation provenance/age, LC/EC/RRB, pending writebacks,
 requests and leases, cache summaries, ACT order and store/commit state.
-The production invariant map now holds one [revision 5 unified deployment
+The production invariant map now holds one [revision 10 unified deployment
 state](v1-state-model.md), including separate handler/suspended banks, immutable
 original waits, explicit remaining delays, nominal allocation lifecycle/progress,
 scheduler state and ownership intentions. Every entry is derived through the same
@@ -87,7 +87,7 @@ and models the dedicated wait-result path independently from normal writebacks.
 The checker sums actual simultaneous reservations in each reachable joint state,
 checks shared capacity/leases/accesses and derives report peaks from those same
 states. Unrelated per-thread maxima are no longer added. Ownership grants,
-complete cross-core/interrupt policies and multi-image deployments remain
+complete cross-core/interrupt policies and multi-image deployments were subsequent milestones, now implemented; final acceptance remains
 separate Step 3 work.
 
 F waits retain possible pending/completed/error outcomes. T waits preserve original
@@ -142,8 +142,8 @@ reject early reads that would be hidden by assuming the maximum transfer delay.
 - Engine/installer enforcement of the implemented recovery permissions and
   concrete runtime `validate_resume` interface; this remains subsequent execution
   work, outside Step 3D. A match never constructs image approval.
-- Immutable `VerifiedImage` approval bound to the complete checked inputs, with
-  no conversion from the partial evidence types; multi-image combined analysis.
+- Final acceptance of the implemented immutable approval and joint multi-image
+  pipeline before enabling production approval.
 - Broader transition-oracle and all-family/system positive evidence,
   followed by the complete acceptance suite and refreshed reports/archive.
 
@@ -179,7 +179,7 @@ The verifier-layer Area D gate is recorded separately from engine enforcement.
 residency and known hit/miss effects. Unknown outcomes retain conservative
 alternatives. The subsequent A/C gate completes remote ownership and cache
 progress. The subsequent B/E gate completes the supported bounds/loop proofs;
-immutable image approval remains open.
+immutable image approval is implemented behind its final production gate.
 
 ## Memory/deployment gate
 
@@ -192,4 +192,13 @@ analysis and checker. Terminal mailbox errors preserve committed enqueues.
 Fault shortcuts cannot bypass pending operand reads or quiet-point obligations.
 The [B/E gate](../reports/v1-step3-be-gate.json) completes Step 3. Its
 [obligation matrix](v1-be-completion.md) records supported techniques and
-conservative rejection limits. Step 4 immutable approval remains unfinished.
+conservative rejection limits. Step 4 implementation is now recorded in its separate checkpoint; final production approval remains gated.
+
+## Step 4 implementation
+
+The current implementation uses state model 10/checker 12/contract format 6 and
+[immutable joint deployment admission](v1-approval-design.md). Its new checkpoint
+supersedes older status paragraphs above: multi-image analysis and private approval
+construction are implemented, while the separate final full-verifier gate remains
+closed. `verify-v1` accepts an ELF or canonical deployment manifest and prints
+non-authoritative checked evidence before reporting the closed gate.

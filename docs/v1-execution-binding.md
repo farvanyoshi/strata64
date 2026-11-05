@@ -1,8 +1,8 @@
-# Execution-content identity, format 1
+# Execution-content identity, format 2
 
 `AnalysisInputs::execution_content_identity()` deterministically derives a
 SHA-256 identity from inspected execution inputs. It excludes claimed resume
-digests, avoiding a cryptographic fixed point when a future derived resume
+digests, avoiding a cryptographic fixed point when a derived resume
 contract binds this identity. It does not check those claims, grant execution
 approval or authorize a repaired resume. The existing `AnalysisIdentity` still
 binds the complete exact ELF identity, including every claimed digest.
@@ -34,11 +34,21 @@ code, data, BSS contents/length, addresses, flags, entry declarations, control s
 handler PCs, overlay sources/entries, deployment, proofs or environment change it.
 
 The API returns a read-only identity with a format version and digest. There is
-no parser accepting a purported identity as authority. The [format-1 resume producer](v1-resume-contracts.md) binds this version and
+no parser accepting a purported identity as authority. The [format-6 resume producer](v1-resume-contracts.md) binds this version and
 a complete checked-state payload; fresh derivation rejects stale digest claims.
-Final exact-image approval and concrete resume authorization remain open.
+Concrete resume matching is implemented; private immutable approval construction
+is implemented behind the final production approval gate.
 
 Tests vary resume claims, handler entries, materialized bytes, code, addresses,
 read-only flags, file/zero-fill boundaries, deployment, annotations, overlay
 declarations and control intentions. Equal content never permits reusing inferred
 facts across unequal full `AnalysisIdentity` bindings.
+
+For a joint deployment, prepend a separate envelope: literal ASCII
+`STRATA64-JOINT-CONTENT-2` followed by zero, u64 member count, then for each
+ascending assigned core its u8 core number and the raw 32-byte digest of the
+format-2 projection above for that member. Embedded deployment and environment
+hashes bind the entire shared contract and control proposals in every projection.
+This envelope permits different code at the same PC without conflating identities.
+Paths are not part of the identity; exact member digests and core assignments
+remain separately bound in `AnalysisIdentity`. See [Step 4](v1-approval-design.md).

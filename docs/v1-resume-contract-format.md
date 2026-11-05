@@ -1,4 +1,4 @@
-# Resume-contract format 5
+# Resume-contract format 6
 
 This is the builtin verifier's evidence format, separate from instruction
 encoding and concrete checkpoint/replay formats. It uses the architecture's
@@ -8,13 +8,13 @@ supplied facts as authority. The producer and read-only APIs are described in
 
 ## Roots, binding and ordering
 
-A handler contract is `{header,handler_pc,entries,resumes}`. Its SHA-256 hashes
+A handler contract is `{header,core,handler_pc,entries,resumes}`. Its SHA-256 hashes
 the complete canonical bytes. Each entry is `{context,state}`. Each return is
 `{context,issue_pc,EPC,alternate,source,target}`. State/source/target are lowercase
 64-character SHA-256 hex strings referring to the immutable fact catalog.
 Entries sort by context then hash; returns sort by context, issue PC, EPC,
 alternate (false first), source hash and target hash. Duplicates are removed.
-Handler PC is constant for one contract and contracts sort by handler PC.
+Handler PC is constant for one contract and contracts sort by nullable core scope then handler PC.
 
 A derived host retry is `{header,kind,context,PC,source,target}`, with kind
 `host-retry` and the same complete fact hashes. It is not a persisted claim or
@@ -27,11 +27,11 @@ Both headers have exactly these fields:
 | Field | Value |
 |---|---|
 | `format` | `strata64-resume-contract` |
-| `version` | 5 |
-| `execution_content_version` | 1 |
+| `version` | 6 |
+| `execution_content_version` | 2 |
 | `execution_content_digest` | The derived execution-content identity |
-| `state_model_revision` | 9 |
-| `checker_revision` | 11 |
+| `state_model_revision` | 10 |
+| `checker_revision` | 12 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
 
@@ -212,3 +212,12 @@ separate and participate in partitioning.
 These additions invalidate earlier persisted digests without changing instruction
 encodings or annotation schemas. The [B/E contract](v1-be-completion.md) describes
 their transitions and conservative limits.
+
+## Core/image deployment extension
+
+Step 4 uses model 10, checker 12, execution-content format 2 and contract format 6.
+Program, annotations, physical-origin instruction references and handlers select
+the assigned core image. State identity, resources and contract alternatives bind
+the whole deployment. Joint handler records carry a core key; legacy shared-image
+records carry null. Old persisted contracts must be regenerated and all members
+rechecked. See [the Step 4 contract and evidence matrix](v1-approval-design.md).

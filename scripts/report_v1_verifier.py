@@ -8,7 +8,7 @@ assert all(item['passed'] for item in acceptance['checks'])
 assert acceptance['v1_phase_1_complete'] is False
 assert acceptance['v1_full_verifier_complete'] is False
 assert acceptance['v1_verifier_approval_available'] is False
-paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock'])
+paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
 source_hashes={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 assert sys.argv[1:] in ([],['--reuse-checked-oracle'],['--from-acceptance-log'])
 from_acceptance=sys.argv[1:]==['--from-acceptance-log']
@@ -155,7 +155,7 @@ report={
  'partial_state_model_replaced':acceptance['v1_partial_state_model_replaced'],'state_model_revision':acceptance['v1_state_model_revision'],
  'independent_inferred_facts_complete':acceptance['v1_independent_inferred_facts_complete'],'checker_revision':acceptance['v1_checker_revision'],
  'architectural_fault_behavior_complete':acceptance['v1_architectural_fault_behavior_complete'],'step_2_complete':acceptance['v1_step_2_complete'],'step_3_areas_complete':acceptance['v1_step_3_areas_complete'],
- 'step_3_complete':acceptance['v1_step_3_complete'],
+ 'step_3_complete':acceptance['v1_step_3_complete'],'step_4_implementation_complete':acceptance['v1_step_4_implementation_complete'],
  'full_verifier_complete':False,'phase_1_complete':False,'execution_approval_available':False,
  'functional_v1_engine_started':False,'cycle_v1_engine_started':False,
  'supported_solver':'builtin','external_solver_adapter_available':False,'reserved_cargo_feature_only_documented':'external-proof-solver',
@@ -173,7 +173,7 @@ report={
  'uncertain_wait_owner_oracle':{'status_masks':7,'covers_keep_and_yield':True},
  'one_cycle_wait_owner':{'wait_modes':['F','T_W1'],'first_boundary_response_schedules':4,'invented_early_readiness':False},
  'congruence_mask_oracle':{'ranges':576,'masks_per_range':128,'concrete_results':663552},
- 'execution_content_identity':{'format_version':1,'excludes_only_claimed_resume_digests_and_elf_layout':True,'exact_image_binding_remains_required':True,'is_resume_contract':False},
+ 'execution_content_identity':{'format_version':2,'excludes_only_claimed_resume_digests_and_elf_layout':True,'exact_image_binding_remains_required':True,'is_resume_contract':False},
  'static_handler_policy':{'complete':acceptance['v1_static_handler_policy_complete'],'revision':acceptance['v1_static_handler_policy_revision'],'forbidden_dispatch_cases':31,'checked_graph_evidence':True,'guard_and_cancellation_challenges':True,'positive_trap_stack_arithmetic_native_control_and_repair_evidence':True,'grants_concrete_resume_authority':False},
  'control_read_snapshot':{'guard_slot_cases':8,'current_control_and_saved_window_values':True,'inactive_and_unknown_guards_preserved':True,'speculative_guard_dependencies_retained':True},
  'canonical_resume_contracts':{'complete':acceptance['v1_canonical_resume_contracts_complete'],'format_version':acceptance['v1_resume_contract_format'],'complete_joint_state_catalog':True,'derived_only_from_checked_invariants':True,'checked_eret_edges':True,'strict_persisted_digest_validation':True,'validates_unused_claims':True,'encoding_mutations':56,'eret_record_mutations':5,'consistent_identity_and_affine_renaming_tested':True,'cross_context_alternatives_tested':True,'runtime_validation_complete':acceptance['v1_runtime_resume_validation_complete'],'execution_approval':False},
@@ -184,7 +184,7 @@ report={
  'memory_deployment_gate':{'complete':acceptance['v1_step_3_areas_complete']['memory_dma_cache'] and acceptance['v1_step_3_areas_complete']['deployment_resources'],'checkpoint':'reports/v1-step3-ac-gate.json','evidence':{name:list(expected) for name,(_,expected) in ac_markers.items()},'complex_fixture_budgets':{'max_expansions':4000000,'max_retained_bytes':2147483648},'defaults_unchanged':True,'grants_image_approval':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
  'speculation_assertion_gate':{'complete':acceptance['v1_step_3_complete'],'evidence':{name:list(expected) for name,(_,expected) in be_markers.items()},'checkpoint':'reports/v1-step3-be-gate.json','grants_image_approval':False},
- 'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
+ 'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','final full-verifier acceptance before enabling the implemented immutable approval API','all-family/system transition oracle and complete final gate'],
  'regression_stages_passed':len(acceptance['checks']),
  'legacy_compiler_defaults_unchanged':True,'legacy_execution_semantics_unchanged':True,'rtl_unchanged':True,
  'oracle_log_sha256':hashlib.sha256(log.encode()).hexdigest(),

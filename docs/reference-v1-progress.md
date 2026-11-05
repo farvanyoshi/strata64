@@ -21,7 +21,7 @@ independently derived resume contracts before either engine is expanded.
 |---|---|
 | Resolve specification inconsistencies | Complete: E-001–E-007 have documented decisions; behavior needed by decoding is represented consistently |
 | Remove scalar assumptions from decoder/ISA representations | Complete:163 opcode entries,52 formats,typed descriptors,exact extensions,implicit register/resource effects and destination timing |
-| Implement the full verifier | In progress; Step 3 policies complete, Step 4 approval and final gate remain |
+| Implement the full verifier | In progress; Step 3 policies and Step 4 implementation complete; final approval gate remains |
 | Include shared execution interfaces | In progress; verified deployment,installation and replay/state interfaces still required |
 
 The closure audit found one small bookkeeping omission: prepared register
@@ -169,3 +169,7 @@ including two-core interrupts and an eight-context deployment. Large proofs use
 explicit budgets and all unsupported obligations reject. Immutable image approval and shared installation/replay interfaces remain before
 either V1 engine. The [B/E gate](../reports/v1-step3-be-gate.json) closes the five
 Step 3 policies; its [obligation matrix](v1-be-completion.md) records proof limits.
+
+Step 4 adds inspected core/image deployments, immutable private approval objects
+and jointly bound contracts. See [its matrix](v1-approval-design.md) and current
+[checkpoint](../reports/v1-step4-gate.json). The public production gate stays closed.
