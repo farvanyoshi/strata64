@@ -162,7 +162,10 @@ pub fn validate_resume(
                 let contract = contracts
                     .contracts()
                     .iter()
-                    .find(|h| Some(h.handler_pc()) == saved.handler_entry)
+                    .find(|h| {
+                        h.core() == inputs.handler_scope(id.core)
+                            && Some(h.handler_pc()) == saved.handler_entry
+                    })
                     .ok_or_else(|| {
                         error(
                             "resume contract",

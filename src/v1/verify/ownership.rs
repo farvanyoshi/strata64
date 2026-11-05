@@ -113,6 +113,8 @@ pub(super) fn release(
     p: &ControlProposal,
     inputs: &AnalysisInputs<'_>,
 ) -> Result<()> {
+    let selected = inputs.for_core(p.context.core)?;
+    let inputs = &selected;
     let ControlIntent::PublishOwnership { base } = p.intent else {
         return Err(error(
             "ownership release",
@@ -190,6 +192,8 @@ fn prove(
     p: &ControlProposal,
     inputs: &AnalysisInputs<'_>,
 ) -> Result<ProducerSite> {
+    let selected = inputs.for_core(p.context.core)?;
+    let inputs = &selected;
     let fail = |detail| {
         error("handoff producer",detail,"use an owned full-size linear DMA allocation and its matching consuming dma.wait; producer evidence alone does not authorize the receiver").at(p.context,p.at_pc,None)
     };

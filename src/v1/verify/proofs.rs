@@ -300,6 +300,7 @@ pub(crate) fn validate(
 pub(crate) fn coverage(
     checked: &super::checker::CheckedInvariants,
     proofs: &crate::v1::deployment::ProofInputs,
+    core: Option<u8>,
 ) -> Result<()> {
     let contexts = checked.contexts();
     for input in proofs.inputs() {
@@ -308,10 +309,10 @@ pub(crate) fn coverage(
             ProofInput::LoopBound { header, .. } => header,
             ProofInput::Speculation { load_pc, .. } => load_pc,
         };
-        if !contexts
-            .iter()
-            .any(|c| c.facts.keys().any(|key| key.pc == *pc))
-        {
+        if !contexts.iter().any(|c| {
+            core.is_none_or(|core| c.context.core == core)
+                && c.facts.keys().any(|key| key.pc == *pc)
+        }) {
             return Err(error(
                 "annotation reachability",
                 "proof claim is misplaced in code with no checked entry",

@@ -92,6 +92,8 @@ pub(in crate::v1::verify) fn classify(
     t: kernel::ResumeTransition,
     inputs: &AnalysisInputs<'_>,
 ) -> Result<ResumeKind> {
+    let selected = inputs.for_core(t.context.core)?;
+    let inputs = &selected;
     let c = source.contexts.get(&t.context).ok_or_else(|| {
         error(
             "recovery authorization",
@@ -261,12 +263,18 @@ pub(in crate::v1::verify) fn derive(
             budget.replace_memory(0, 256)?;
         }
     }
-    if !inputs.image().handlers().is_empty() {
+    if inputs
+        .members()
+        .iter()
+        .any(|(_, i)| !i.handlers().is_empty())
+    {
         for point in checked.joint() {
             budget.charge(1)?;
             let Some(id) = kernel::issuing_context(point, inputs) else {
                 continue;
             };
+            let selected = inputs.for_core(id.core)?;
+            let inputs = &selected;
             let c = &point.contexts[&id];
             let b = &inputs.program().bundles()[&c.pc];
             if b.instructions.last().unwrap().opcode != Opcode::TagCancel {

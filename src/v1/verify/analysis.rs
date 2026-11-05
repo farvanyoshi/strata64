@@ -207,26 +207,49 @@ pub(crate) fn analyze_model(
     options: &VerificationOptions,
 ) -> Result<CheckedAnalysis> {
     let mut budget = Budget::new(options)?;
-    let mut names = Names::default();
-    if !inputs
-        .deployment()
-        .entries()
+    analyze_model_budget(inputs, &mut budget)
+}
+pub(super) fn analyze_model_budget(
+    inputs: &AnalysisInputs<'_>,
+    budget: &mut Budget,
+) -> Result<CheckedAnalysis> {
+    let input_bytes = inputs
+        .members()
         .iter()
-        .any(|e| e.pc == inputs.image().entry())
-    {
-        return Err(error(
-            "entry coverage",
-            "ELF entry is not an enabled deployment root",
-            "declare its bootstrap context",
-        ));
+        .map(|(_, i)| {
+            i.regions().iter().map(|r| r.bytes.len()).sum::<usize>()
+                + i.manifest().len()
+                + i.proof_inputs().bytes().len()
+        })
+        .sum::<usize>()
+        .saturating_add(inputs.profile().bytes().len())
+        .saturating_add(inputs.deployment().bytes().len());
+    budget.charge(1 + input_bytes.div_ceil(64))?;
+    budget.replace_memory(0, input_bytes.saturating_mul(2))?;
+    let mut names = Names::default();
+    for (core, image) in inputs.members() {
+        if !inputs
+            .deployment()
+            .entries()
+            .iter()
+            .any(|e| core.is_none_or(|core| e.context.core == core) && e.pc == image.entry())
+        {
+            return Err(error(
+                "entry coverage",
+                "ELF entry is not an assigned bootstrap root",
+                "declare its assigned bootstrap context",
+            ));
+        }
     }
-    let certificate = infer(inputs, &mut budget, &mut names)?;
-    let checked = super::checker::check(&certificate, inputs, &mut budget, &mut names)?;
+    let certificate = infer(inputs, budget, &mut names)?;
+    let checked = super::checker::check(&certificate, inputs, budget, &mut names)?;
     let contexts = checked.contexts();
     let checked_edges = checked.edges();
     let entries = checked.entries().to_vec();
     let mut policies = checked.policies().clone();
     for c in contexts {
+        let selected = inputs.for_core(c.context.core)?;
+        let inputs = &selected;
         let env = super::memory::Environment {
             code_regions: None,
             local_words: None,
@@ -237,12 +260,14 @@ pub(crate) fn analyze_model(
             ownership: None,
             control_reads: None,
         };
-        super::proofs::validate(&checked, c.context, inputs, &env, &mut budget)?;
+        super::proofs::validate(&checked, c.context, inputs, &env, budget)?;
     }
-    super::proofs::coverage(&checked, inputs.proofs())?;
-    let handler_policy = super::handler::derive(&checked, inputs, &mut budget)?;
-    let producer_evidence = super::ownership::derive(&checked, inputs, &mut budget)?;
-    let resume_contracts = super::contracts::derive(&checked, inputs, &mut budget)?;
+    for (core, image) in inputs.members() {
+        super::proofs::coverage(&checked, image.proof_inputs(), core)?;
+    }
+    let handler_policy = super::handler::derive(&checked, inputs, budget)?;
+    let producer_evidence = super::ownership::derive(&checked, inputs, budget)?;
+    let resume_contracts = super::contracts::derive(&checked, inputs, budget)?;
     // Host retries are conditionally safe under the derived concrete contract.
     // Retain that required dynamic check rather than treating it as an unchecked
     // successful repair or rejecting every program with a permitted Data fault.
@@ -287,7 +312,11 @@ pub(crate) fn analyze_model(
         }
     };
     let core_peaks = checked.core_peaks().to_vec();
-    if !inputs.image().overlays().is_empty() {
+    if inputs
+        .members()
+        .iter()
+        .any(|(_, i)| !i.overlays().is_empty())
+    {
         policies.insert(
             "overlay installation ownership requires its checked installer contract".into(),
         );

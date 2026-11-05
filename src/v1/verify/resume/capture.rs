@@ -109,7 +109,7 @@ impl ResumeCapture {
         check_anchor(&point, &wire, anchor, cycle, epoch)?;
         let mut bytes = encode::state(&point)?.canonical();
         budget.charge(1 + bytes.len().div_ceil(64) + wire.len())?;
-        bytes.extend(inputs.image().digest());
+        bytes.extend(inputs.identity().digest());
         bytes.extend(epoch.to_le_bytes());
         bytes.extend(cycle.to_le_bytes());
         bytes.extend(anchor.cycle.to_le_bytes());

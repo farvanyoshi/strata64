@@ -115,6 +115,12 @@ fn mark(areas: &mut Vec<(usize, usize)>, at: usize, size: usize, file: &[u8]) ->
 }
 impl InspectedImage {
     pub fn parse(file: &[u8], profile: &MachineProfile) -> Result<Self> {
+        Self::parse_scope(file, profile, None)
+    }
+    pub(crate) fn parse_for_core(file: &[u8], profile: &MachineProfile, core: u8) -> Result<Self> {
+        Self::parse_scope(file, profile, Some(core))
+    }
+    fn parse_scope(file: &[u8], profile: &MachineProfile, core: Option<u8>) -> Result<Self> {
         if file.len() > MAX_FILE || file.len() < 64 {
             return Err("V1 ELF file size limit".into());
         }
@@ -382,10 +388,25 @@ impl InspectedImage {
             });
         }
         let mut roots = vec![entry];
-        roots.extend(deployment.entries().iter().map(|e| e.pc));
+        roots.extend(
+            deployment
+                .entries()
+                .iter()
+                .filter(|e| core.is_none_or(|c| c == e.context.core))
+                .map(|e| e.pc),
+        );
         roots.extend(handlers.iter().map(|h| h.pc));
         let structure = ProgramStructure::analyze(&code, &roots, profile)?;
-        deployment.validate_entries(&structure)?;
+        if core.is_none() {
+            deployment.validate_entries(&structure)?;
+        } else if deployment
+            .entries()
+            .iter()
+            .filter(|e| core == Some(e.context.core))
+            .any(|e| !structure.bundles().contains_key(&e.pc))
+        {
+            return Err("assigned deployment entry is not a bundle start".into());
+        }
         proofs.validate_locations(&structure)?;
         let claimed = ControlFlowMetadata {
             calls: target_set(&m, "calls", profile)?,

@@ -32,6 +32,7 @@ pub struct HandlerPolicyEvidence {
 }
 #[derive(Clone, Debug)]
 pub struct HandlerPolicy {
+    core: Option<u8>,
     pc: usize,
     sites: Vec<HandlerPolicySite>,
 }
@@ -53,6 +54,9 @@ impl HandlerPolicyEvidence {
     }
 }
 impl HandlerPolicy {
+    pub fn core(&self) -> Option<u8> {
+        self.core
+    }
     pub fn handler_pc(&self) -> usize {
         self.pc
     }
@@ -168,13 +172,31 @@ pub(super) fn derive(
         ));
     }
     type Sites = BTreeMap<(ContextId, usize), BTreeSet<HandlerEffect>>;
-    budget.charge(inputs.image().handlers().len())?;
-    budget.replace_memory(0, inputs.image().handlers().len().saturating_mul(128))?;
-    let mut handlers: BTreeMap<usize, Sites> = inputs
-        .image()
-        .handlers()
+    budget.charge(
+        inputs
+            .members()
+            .iter()
+            .map(|(_, i)| i.handlers().len())
+            .sum(),
+    )?;
+    budget.replace_memory(
+        0,
+        inputs
+            .members()
+            .iter()
+            .map(|(_, i)| i.handlers().len())
+            .sum::<usize>()
+            .saturating_mul(128),
+    )?;
+    let mut handlers: BTreeMap<(Option<u8>, usize), Sites> = inputs
+        .members()
         .iter()
-        .map(|h| (h.pc, BTreeMap::new()))
+        .flat_map(|(scope, image)| {
+            image
+                .handlers()
+                .iter()
+                .map(move |h| ((*scope, h.pc), BTreeMap::new()))
+        })
         .collect();
     for fact in checked.joint() {
         budget.charge(1)?;
@@ -184,22 +206,26 @@ pub(super) fn derive(
         let Some(id) = super::kernel::issuing_context(fact, inputs) else {
             continue;
         };
+        let selected = inputs.for_core(id.core)?;
+        let local = &selected;
         let c = &fact.contexts[&id];
         if !c.bank.handler {
             continue;
         }
-        let b = &inputs.program().bundles()[&c.pc];
+        let b = &local.program().bundles()[&c.pc];
         budget.charge(1 + b.instructions.len())?;
         check_issue(b, c).map_err(|e| e.at(id, c.pc, None))?;
         let origin = c.suspended.as_ref().and_then(|u| u.handler_entry);
-        let sites = origin.and_then(|pc| handlers.get_mut(&pc)).ok_or_else(|| {
-            error(
-                "handler origin",
-                "issued trap operation has no declared original handler",
-                "derive a checked dispatch through declared supervisor metadata",
-            )
-            .at(id, c.pc, None)
-        })?;
+        let sites = origin
+            .and_then(|pc| handlers.get_mut(&(inputs.handler_scope(id.core), pc)))
+            .ok_or_else(|| {
+                error(
+                    "handler origin",
+                    "issued trap operation has no declared original handler",
+                    "derive a checked dispatch through declared supervisor metadata",
+                )
+                .at(id, c.pc, None)
+            })?;
         if !sites.contains_key(&(id, c.pc)) {
             budget.replace_memory(0, 256)?;
         }
@@ -217,7 +243,8 @@ pub(super) fn derive(
         identity: inputs.identity(),
         handlers: handlers
             .into_iter()
-            .map(|(pc, sites)| HandlerPolicy {
+            .map(|((core, pc), sites)| HandlerPolicy {
+                core,
                 pc,
                 sites: sites
                     .into_iter()

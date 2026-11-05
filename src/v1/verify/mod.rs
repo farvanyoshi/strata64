@@ -1,7 +1,9 @@
 //! Conservative final-byte deployment verification. Parsing and partial analyses
 //! cannot construct approval. The public approval path is introduced only with
 //! its independently checked resource, proof and resume obligations.
+pub mod approval;
 pub mod binding;
+pub use approval::{VerifiedDeployment, VerifiedImage, verify_v1};
 mod checker;
 pub mod contracts;
 pub mod domain;
@@ -194,7 +196,7 @@ pub fn analyze_state_model(
     inputs: &inputs::AnalysisInputs<'_>,
     options: &VerificationOptions,
 ) -> VerificationResult<StateModelReport> {
-    let checked = analysis::analyze_model(inputs, options)?;
+    let checked = analysis::analyze_model(inputs, options).map_err(|e| inputs.attribute(e))?;
     let unresolved_obligations = checked.policies.iter().cloned().collect();
     Ok(StateModelReport {
         checked: report(checked),

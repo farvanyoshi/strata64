@@ -641,6 +641,9 @@ pub(super) fn state(
     let mut defs = BTreeSet::new();
     let mut allocations = BTreeSet::new();
     for (id, c) in &s.contexts {
+        let selected = input.for_core(id.core)?;
+        let input = &selected;
+
         budget.charge(1)?;
         need(input.program().bundles().contains_key(&c.pc), "active PC")?;
         need(
@@ -738,6 +741,9 @@ pub(super) fn state(
     }
     let mut discarded = BTreeMap::new();
     for (id, c) in &s.contexts {
+        let selected = input.for_core(id.core)?;
+        let input = &selected;
+
         if let Some(u) = &c.suspended {
             need(
                 u.discarded.len() <= 24,
@@ -816,6 +822,9 @@ pub(super) fn state(
         }
     }
     for (id, c) in &s.contexts {
+        let selected = input.for_core(id.core)?;
+        let input = &selected;
+
         if let Some(w) = &c.wait {
             wait(w, &c.bank, s, *id, input, &mut defs, &[])?;
         }
@@ -827,6 +836,9 @@ pub(super) fn state(
     }
     let mut archived = BTreeSet::new();
     for (id, c) in &s.contexts {
+        let selected = input.for_core(id.core)?;
+        let input = &selected;
+
         if let Some(u) = &c.suspended {
             need(
                 u.cause != crate::v1::diagnostic::Cause::External || u.failure.is_some(),

@@ -178,22 +178,36 @@ fn go() -> Result<()> {
             } else {
                 strata64::v1::profile::MachineProfile::reference()
             };
-            let image = strata64::v1::image::InspectedImage::parse(
-                &read_bounded(&a[1], 16 * 1024 * 1024)?,
-                &p,
-            )?;
+            let source = read_bounded(&a[1], 16 * 1024 * 1024)?;
+            let image;
+            let joint;
+            let inputs = if source.starts_with(b"\x7fELF") {
+                image = strata64::v1::image::InspectedImage::parse(&source, &p)?;
+                strata64::v1::verify::inputs::AnalysisInputs::new(&image, &p)
+            } else {
+                let parent = std::path::Path::new(&a[1])
+                    .parent()
+                    .unwrap_or(std::path::Path::new("."));
+                joint = strata64::v1::deployment_image::InspectedDeployment::parse(
+                    &source,
+                    &p,
+                    |name| {
+                        let path = parent.join(name);
+                        read_bounded(
+                            path.to_str().ok_or("non-UTF8 deployment image path")?,
+                            16 * 1024 * 1024,
+                        )
+                    },
+                )?;
+                strata64::v1::verify::inputs::AnalysisInputs::deployment_inputs(&joint, &p)
+            }
+            .map_err(|e| e.to_string())?;
             if a[0] == "resume-contracts-v1" {
                 use strata64::v1::{
                     metadata::{Json, hex},
-                    verify::{
-                        analyze_state_model, contracts::FORMAT_VERSION, inputs::AnalysisInputs,
-                    },
+                    verify::{analyze_state_model, contracts::FORMAT_VERSION},
                 };
-                let report = analyze_state_model(
-                    &AnalysisInputs::new(&image, &p).map_err(|e| e.to_string())?,
-                    &options,
-                )
-                .map_err(|e| e.to_string())?;
+                let report = analyze_state_model(&inputs, &options).map_err(|e| e.to_string())?;
                 let contracts = &report.checked.resume_contracts;
                 let output = Json::Object(std::collections::BTreeMap::from([
                     (
@@ -205,6 +219,28 @@ fn go() -> Result<()> {
                         Json::String(hex(&contracts.execution_identity().digest())),
                     ),
                     ("handlers".into(), contracts.metadata()),
+                    (
+                        "images".into(),
+                        Json::Array(
+                            inputs
+                                .deployment()
+                                .entries()
+                                .iter()
+                                .map(|e| e.context.core)
+                                .collect::<std::collections::BTreeSet<_>>()
+                                .into_iter()
+                                .map(|core| {
+                                    Json::Object(std::collections::BTreeMap::from([
+                                        ("core".into(), Json::Number(core as u64)),
+                                        (
+                                            "handlers".into(),
+                                            contracts.metadata_for_core(Some(core)),
+                                        ),
+                                    ]))
+                                })
+                                .collect(),
+                        ),
+                    ),
                     (
                         "host_retry_contracts".into(),
                         Json::Array(
@@ -253,18 +289,11 @@ fn go() -> Result<()> {
                 println!("{}", std::str::from_utf8(&output.canonical()).unwrap());
                 return Ok(());
             }
-            let report = strata64::v1::verify::analyze_v1(&image, &p, &options)
+            let report = strata64::v1::verify::approval::check_v1(&inputs, &options)
                 .map_err(|e| e.to_string())?;
-            return Err(format!(
-                "V1 full-verifier completion gate remains closed: state-model revision {}, checker revision {}, static handler policy revision {}, {} unified states; checked {} entry facts / {} edges / {} expansions; no execution approval generated. Step 4 immutable approval and combined multi-image validation remain unfinished; checked Step 3 analyses alone do not approve execution; see docs/v1-verifier.md",
-                report.state_model_revision,
-                report.checker_revision,
-                report.handler_policy.revision(),
-                report.unified_states,
-                report.entry_facts,
-                report.checked_edges,
-                report.expansions
-            ));
+            let summary = strata64::v1::verify::approval::summary(&inputs, &report).canonical();
+            println!("{}", std::str::from_utf8(&summary).unwrap());
+            return Err("V1 full-verifier completion gate remains closed: checked deployment summary only; no execution approval generated. Final verifier acceptance remains; see docs/v1-approval-design.md".into());
         }
         "inspect-v1" => {
             if a.len() != 2 && !(a.len() == 4 && a[2] == "--profile") {

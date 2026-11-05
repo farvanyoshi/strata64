@@ -44,6 +44,7 @@ impl Opcode {
 }
 pub mod assembly;
 pub mod deployment;
+pub mod deployment_image;
 pub mod diagnostic;
 pub mod image;
 pub mod metadata;

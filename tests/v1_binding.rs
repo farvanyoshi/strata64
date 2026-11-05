@@ -43,7 +43,7 @@ fn resume_claims_change_exact_image_binding_without_a_content_hash_fixed_point()
         AnalysisInputs::new(&changed_claim, &p).unwrap().identity()
     );
     assert_eq!(identity(&before), identity(&changed_claim));
-    assert_eq!(identity(&before).format_version(), 1);
+    assert_eq!(identity(&before).format_version(), 2);
     assert_ne!(identity(&before), identity(&image(&"00".repeat(32), 0)));
 }
 #[test]

@@ -2,7 +2,7 @@
 //! an implemented resume contract. Exact image identity remains separately bound.
 use super::inputs::AnalysisInputs;
 use crate::v1::{catalog, metadata::sha256};
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ExecutionContentIdentity {
     digest: [u8; 32],
@@ -19,6 +19,23 @@ pub(super) fn derive(
     inputs: &AnalysisInputs<'_>,
     environment: [u8; 32],
 ) -> ExecutionContentIdentity {
+    let members = inputs.members();
+    if members[0].0.is_none() {
+        return derive_image(inputs, environment);
+    }
+    let mut bytes = b"STRATA64-JOINT-CONTENT-2\0".to_vec();
+    bytes.extend((members.len() as u64).to_le_bytes());
+    for (core, _) in members {
+        let core = core.unwrap();
+        bytes.push(core);
+        let selected = inputs.for_core(core).expect("validated assigned core");
+        bytes.extend(derive_image(&selected, environment).digest());
+    }
+    ExecutionContentIdentity {
+        digest: sha256(&bytes),
+    }
+}
+fn derive_image(inputs: &AnalysisInputs<'_>, environment: [u8; 32]) -> ExecutionContentIdentity {
     let image = inputs.image();
     let mut bytes = b"STRATA64-EXECUTION-CONTENT\0".to_vec();
     bytes.extend(VERSION.to_le_bytes());

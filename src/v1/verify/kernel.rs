@@ -346,6 +346,8 @@ fn suspend(
     cause: Cause,
     inputs: &AnalysisInputs<'_>,
 ) -> Result<()> {
+    let selected = inputs.for_core(id.core)?;
+    let inputs = &selected;
     let c = &s.contexts[&id];
     if c.bank.handler || c.suspended.is_some() {
         s.contexts.get_mut(&id).unwrap().execution = Execution::DoubleFault;
@@ -1532,6 +1534,8 @@ fn special_write(
     i: &crate::v1::Instruction,
     inputs: &AnalysisInputs<'_>,
 ) -> Result<bool> {
+    let selected = inputs.for_core(id.core)?;
+    let inputs = &selected;
     if i.opcode != Opcode::MovRs || !matches!(i.rd,1|16..=22|24..=29|32..=34) {
         return Ok(false);
     }
@@ -1699,6 +1703,8 @@ fn issue(
         next_stage(&mut base, inputs);
         return Ok(vec![edge(format!("idle:{core}"), base)]);
     };
+    let selected = inputs.for_core(core)?;
+    let inputs = &selected;
     let c = &base.contexts[&id];
     let b = inputs.program().bundles().get(&c.pc).ok_or_else(|| {
         error(
@@ -2262,6 +2268,8 @@ fn host_returns(
         .contexts
         .iter()
         .filter_map(|(id, c)| {
+            let selected = inputs.for_core(id.core).ok()?;
+            let inputs = &selected;
             let u = c.suspended.as_ref()?;
             if !matches!(c.execution, Execution::Faulted)
                 || u.handler_entry.is_some()

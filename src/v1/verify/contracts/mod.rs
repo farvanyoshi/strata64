@@ -18,7 +18,7 @@ use std::{
     sync::Arc,
 };
 pub(super) mod encode;
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 fn o<const N: usize>(fields: [(&str, Json); N]) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
@@ -36,6 +36,7 @@ fn digest(d: [u8; 32]) -> Json {
 }
 #[derive(Clone)]
 pub struct ResumeContract {
+    core: Option<u8>,
     handler_pc: usize,
     digest: [u8; 32],
     bytes: Arc<[u8]>,
@@ -53,6 +54,9 @@ impl std::fmt::Debug for ResumeContract {
     }
 }
 impl ResumeContract {
+    pub fn core(&self) -> Option<u8> {
+        self.core
+    }
     pub fn handler_pc(&self) -> usize {
         self.handler_pc
     }
@@ -151,32 +155,55 @@ impl DerivedResumeContracts {
                 "re-inspect and recheck the exact image after editing its manifest",
             ));
         }
-        if inputs.image().handlers().len() != self.contracts.len() {
+        if inputs
+            .members()
+            .iter()
+            .map(|(_, i)| i.handlers().len())
+            .sum::<usize>()
+            != self.contracts.len()
+        {
             return Err(error(
                 "resume metadata",
                 "handler declaration count differs",
                 "regenerate every handler digest",
             ));
         }
-        for (claim, derived) in inputs.image().handlers().iter().zip(&self.contracts) {
-            if claim.pc != derived.handler_pc || claim.claimed_resume_digest != derived.digest {
-                return Err(error(
-                    "resume metadata",
-                    &format!(
-                        "handler PC {} digest does not match checked contract {}",
-                        claim.pc,
-                        hex(&derived.digest)
-                    ),
-                    "derive metadata with resume-contracts-v1, then re-inspect and recheck the resulting image",
-                ));
+        for (scope, image) in inputs.members() {
+            for claim in image.handlers() {
+                let derived = self
+                    .contracts
+                    .iter()
+                    .find(|c| c.core == scope && c.handler_pc == claim.pc)
+                    .ok_or_else(|| {
+                        error(
+                            "resume metadata",
+                            "assigned handler contract absent",
+                            "derive joint contracts",
+                        )
+                    })?;
+                if claim.claimed_resume_digest != derived.digest {
+                    return Err(error(
+                        "resume metadata",
+                        &format!(
+                            "handler PC {} digest does not match checked contract {}",
+                            claim.pc,
+                            hex(&derived.digest)
+                        ),
+                        "derive metadata with resume-contracts-v1, then re-inspect and recheck the resulting image",
+                    ));
+                }
             }
         }
         Ok(())
     }
     pub fn metadata(&self) -> Json {
+        self.metadata_for_core(None)
+    }
+    pub fn metadata_for_core(&self, core: Option<u8>) -> Json {
         Json::Array(
             self.contracts
                 .iter()
+                .filter(|c| c.core == core)
                 .map(|c| {
                     o([
                         ("pc", n(c.handler_pc)),
@@ -275,23 +302,26 @@ pub(super) fn derive(
             "recheck the exact image and deployment before deriving contracts",
         ));
     }
-    let payload: usize = inputs.image().regions().iter().map(|r| r.bytes.len()).sum();
-    let control = inputs.program().control();
-    let targets = control.calls.len()
-        + control.returns.len()
-        + control.preparations.len()
-        + control.indirect.len();
-    let overlay_targets: usize = inputs
-        .image()
-        .overlays()
+    let members = inputs.members();
+    let binding_work: usize = members
         .iter()
-        .map(|o| o.entry_targets.len())
+        .map(|(_, image)| {
+            let control = image.structure().control();
+            image.regions().iter().map(|r| r.bytes.len()).sum::<usize>()
+                + (control.calls.len()
+                    + control.returns.len()
+                    + control.preparations.len()
+                    + control.indirect.len())
+                    * 24
+                + image.regions().len() * 256
+                + image.handlers().len() * 32
+                + image
+                    .overlays()
+                    .iter()
+                    .map(|o| 128 + o.entry_targets.len() * 24)
+                    .sum::<usize>()
+        })
         .sum();
-    let binding_work = payload
-        .saturating_add(targets.saturating_add(overlay_targets).saturating_mul(24))
-        .saturating_add(inputs.image().regions().len().saturating_mul(256))
-        .saturating_add(inputs.image().handlers().len().saturating_mul(32))
-        .saturating_add(inputs.image().overlays().len().saturating_mul(128));
     if binding_work.saturating_mul(3) > budget.working_limit {
         return Err(error(
             "resume binding memory",
@@ -301,7 +331,11 @@ pub(super) fn derive(
     }
     budget.charge(1 + binding_work.div_ceil(64))?;
     let binding = inputs.execution_content_identity();
-    let builder_bytes = inputs.image().handlers().len().saturating_mul(512);
+    let builder_bytes = members
+        .iter()
+        .map(|(_, i)| i.handlers().len())
+        .sum::<usize>()
+        .saturating_mul(512);
     if builder_bytes > budget.working_limit {
         return Err(error(
             "resume contract memory",
@@ -310,11 +344,14 @@ pub(super) fn derive(
         ));
     }
     budget.replace_memory(0, builder_bytes)?;
-    let mut builders: BTreeMap<_, Builder> = inputs
-        .image()
-        .handlers()
+    let mut builders: BTreeMap<_, Builder> = members
         .iter()
-        .map(|h| (h.pc, Builder::default()))
+        .flat_map(|(scope, image)| {
+            image
+                .handlers()
+                .iter()
+                .map(move |h| ((*scope, h.pc), Builder::default()))
+        })
         .collect();
     let mut catalog = Catalog {
         facts: BTreeMap::new(),
@@ -342,13 +379,15 @@ pub(super) fn derive(
                             )
                         })?;
                     let hash = catalog.intern(state, budget)?;
-                    let builder = builders.get_mut(&handler).ok_or_else(|| {
-                        error(
-                            "resume contract origin",
-                            "handler entry is undeclared",
-                            "declare its checked supervisor entry",
-                        )
-                    })?;
+                    let builder = builders
+                        .get_mut(&(inputs.handler_scope(id.core), handler))
+                        .ok_or_else(|| {
+                            error(
+                                "resume contract origin",
+                                "handler entry is undeclared",
+                                "declare its checked supervisor entry",
+                            )
+                        })?;
                     if builder.entries.insert((id, hash)) {
                         budget.replace_memory(0, 512)?;
                     }
@@ -373,7 +412,10 @@ pub(super) fn derive(
             let source = catalog.intern(edge.source, budget)?;
             let target = catalog.intern(edge.target, budget)?;
             let builder = builders
-                .get_mut(&edge.transition.handler_entry)
+                .get_mut(&(
+                    inputs.handler_scope(edge.transition.context.core),
+                    edge.transition.handler_entry,
+                ))
                 .ok_or_else(|| {
                     error(
                         "resume contract origin",
@@ -433,7 +475,7 @@ pub(super) fn derive(
             bytes: bytes.into(),
         });
     }
-    for (handler_pc, builder) in builders {
+    for ((core, handler_pc), builder) in builders {
         let records = builder.entries.len().saturating_add(builder.resumes.len());
         if records.saturating_mul(2048).saturating_add(4096) > budget.working_limit {
             return Err(error(
@@ -469,6 +511,7 @@ pub(super) fn derive(
         let bytes = o([
             ("header", header(binding)),
             ("handler_pc", n(handler_pc)),
+            ("core", core.map_or(Json::Null, |core| n(core as usize))),
             ("entries", entries),
             ("resumes", resumes),
         ])
@@ -476,6 +519,7 @@ pub(super) fn derive(
         budget.charge(1 + bytes.len().div_ceil(64))?;
         budget.replace_memory(0, bytes.len().saturating_mul(3).saturating_add(256))?;
         contracts.push(ResumeContract {
+            core,
             handler_pc,
             digest: sha256(&bytes),
             bytes: bytes.into(),

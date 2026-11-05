@@ -17,7 +17,7 @@ mod handoff;
 mod include;
 mod resources;
 mod validate;
-pub(crate) const REVISION: u32 = 11;
+pub(crate) const REVISION: u32 = 12;
 
 /// Runtime capture uses the same small, checker-owned inclusion relation. It
 /// never invokes inference normalization, joins, widening or instruction issue.
@@ -196,9 +196,9 @@ pub(super) fn check<'a>(
     let mut projections: BTreeMap<ContextId, BTreeMap<ProjectionKey, BankFacts>> = BTreeMap::new();
     let mut core_peaks = vec![[[0; 4]; 7]; input.profile().cores() as usize];
     let keep_flows = input
-        .proofs()
-        .inputs()
+        .members()
         .iter()
+        .flat_map(|(_, i)| i.proof_inputs().inputs())
         .any(|p| matches!(p, crate::v1::deployment::ProofInput::LoopBound { .. }));
     let mut flows = vec![];
     let mut resumes = vec![];
@@ -221,6 +221,8 @@ pub(super) fn check<'a>(
             .map_err(|e| locate(e, fact, &path))?;
         let issuer = kernel::issuing_context(fact, input);
         if let Some(id) = issuer {
+            let selected = input.for_core(id.core)?;
+            let input = &selected;
             let c = &fact.contexts[&id];
             let b = &input.program().bundles()[&c.pc];
             budget.charge(1 + usize::from(c.bank.handler) * b.instructions.len())?;
@@ -275,7 +277,7 @@ pub(super) fn check<'a>(
             if keep_flows {
                 budget.replace_memory(0, 256)?;
                 let post_scalars=edge.actor.zip(edge.issue_pc).and_then(|(id,from)|{
-                    if input.proofs().inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::LoopBound{header,latch,..} if edge.state.contexts[&id].pc==*header&&from!=*latch)) {Some(Box::new(edge.state.contexts[&id].bank.registers.scalar.clone()))}else{None}
+                    if input.for_core(id.core).ok()?.proofs().inputs().iter().any(|p|matches!(p,crate::v1::deployment::ProofInput::LoopBound{header,latch,..} if edge.state.contexts[&id].pc==*header&&from!=*latch)) {Some(Box::new(edge.state.contexts[&id].bank.registers.scalar.clone()))}else{None}
                 });
                 if let Some(values) = &post_scalars {
                     budget.replace_memory(
@@ -403,6 +405,8 @@ fn check_resume_edge(
     input: &AnalysisInputs<'_>,
 ) -> Result<()> {
     let expected = kernel::issuing_context(source, input).and_then(|id| {
+        let selected = input.for_core(id.core).ok()?;
+        let input = &selected;
         let c = &source.contexts[&id];
         let b = &input.program().bundles()[&c.pc];
         if b.instructions.last().unwrap().opcode != crate::v1::Opcode::Eret
@@ -492,6 +496,9 @@ fn check_host_edge(
         ));
     }
     let (id, c) = changed[0];
+    let selected = input.for_core(id.core)?;
+    let input = &selected;
+
     let u = c.suspended.as_ref().ok_or_else(|| {
         error(
             "checked host return",

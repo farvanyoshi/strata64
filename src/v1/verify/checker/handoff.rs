@@ -31,6 +31,9 @@ pub(super) fn check(
         }
         match new.state {
             Ownership::Transferring { from, to, request } => {
+                let selected = input.for_core(from.core)?;
+                let input = &selected;
+
                 let c = before.contexts.get(&from).ok_or_else(fail)?;
                 if old.state.holder() != Some(from)
                     || before.stage != Stage::Issue(from.core)
@@ -53,6 +56,9 @@ pub(super) fn check(
                     || !input.proposals().iter().any(|p|p.context==from&&p.at_pc==c.pc&&matches!(p.intent,ControlIntent::BeginOwnership{base,target,dma:true,tag} if base==old.base&&target==to&&tag==i.rd)) {return Err(fail());}
             }
             Ownership::Released { from, to, request } => {
+                let selected = input.for_core(from.core)?;
+                let input = &selected;
+
                 if !matches!(old.state,Ownership::Transferring{from:a,to:b,request:r} if a==from&&b==to&&r==request)
                     || !before.ownership_receipts.contains(&request)
                     || before.stage != Stage::Issue(from.core)

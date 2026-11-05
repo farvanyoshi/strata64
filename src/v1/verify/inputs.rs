@@ -19,10 +19,28 @@ pub struct AnalysisIdentity {
     proofs: [u8; 32],
     environment: [u8; 32],
 }
+impl AnalysisIdentity {
+    pub fn digest(&self) -> [u8; 32] {
+        let mut bytes = b"STRATA64-ANALYSIS-IDENTITY-10\0".to_vec();
+        for part in [
+            self.image,
+            self.catalog,
+            self.profile,
+            self.abi,
+            self.deployment,
+            self.proofs,
+            self.environment,
+        ] {
+            bytes.extend(part);
+        }
+        sha256(&bytes)
+    }
+}
 #[derive(Clone, Copy)]
 pub struct AnalysisInputs<'a> {
     image: &'a InspectedImage,
     profile: &'a MachineProfile,
+    joint: Option<&'a crate::v1::deployment_image::InspectedDeployment>,
     identity: AnalysisIdentity,
     proposals: &'a [ControlProposal],
 }
@@ -35,6 +53,16 @@ impl<'a> AnalysisInputs<'a> {
                 "re-inspect with the exact profile",
             ));
         }
+        image
+            .deployment()
+            .validate_entries(image.structure())
+            .map_err(|e| {
+                error(
+                    "entry coverage",
+                    &e,
+                    "use inspected joint deployment inputs",
+                )
+            })?;
         let identity = AnalysisIdentity {
             image: image.digest(),
             catalog: catalog::CATALOG_SHA256,
@@ -42,14 +70,86 @@ impl<'a> AnalysisInputs<'a> {
             abi: sha256(b"strata64-baremetal-v1"),
             deployment: image.deployment().hash(),
             proofs: image.proof_inputs().hash(),
-            environment: sha256(b"strata-state-environment-9"),
+            environment: sha256(b"strata-state-environment-10"),
         };
         Ok(Self {
             image,
             profile,
+            joint: None,
             identity,
             proposals: &[],
         })
+    }
+    pub fn deployment_inputs(
+        joint: &'a crate::v1::deployment_image::InspectedDeployment,
+        profile: &'a MachineProfile,
+    ) -> Result<Self> {
+        if joint.profile_digest() != profile.hash() {
+            return Err(error(
+                "profile identity",
+                "deployment and profile differ",
+                "reinspect the deployment",
+            ));
+        }
+        let image = &joint.members()[0].1;
+        let mut out = Self {
+            image,
+            profile,
+            joint: Some(joint),
+            proposals: &[],
+            identity: AnalysisIdentity {
+                image: joint.digest(),
+                catalog: catalog::CATALOG_SHA256,
+                profile: profile.hash(),
+                abi: sha256(b"strata64-baremetal-v1"),
+                deployment: joint.deployment().hash(),
+                proofs: joint.proof_digest(),
+                environment: sha256(b"strata-state-environment-10"),
+            },
+        };
+        out.image = out.members()[0].1;
+        Ok(out)
+    }
+    /// Select only instruction-local inputs. Joint identities and resources stay unchanged.
+    pub(crate) fn for_core(&self, core: u8) -> Result<Self> {
+        let image = if let Some(joint) = self.joint {
+            joint.image(core).ok_or_else(|| {
+                error(
+                    "image assignment",
+                    "core has no assigned image",
+                    "bind every enabled core",
+                )
+            })?
+        } else {
+            self.image
+        };
+        Ok(Self { image, ..*self })
+    }
+    pub(crate) fn members(&self) -> Vec<(Option<u8>, &'a InspectedImage)> {
+        match self.joint {
+            Some(j) => j.members().iter().map(|(c, i)| (Some(*c), i)).collect(),
+            None => vec![(None, self.image)],
+        }
+    }
+    pub(crate) fn attribute(&self, mut e: super::VerificationError) -> super::VerificationError {
+        if let Some(context) = e.context
+            && let Ok(local) = self.for_core(context.core)
+        {
+            e.detail = format!(
+                "{}; image {}",
+                e.detail,
+                crate::v1::metadata::hex(&local.image().digest())
+            );
+        }
+        e.detail = format!(
+            "{}; deployment {}",
+            e.detail,
+            crate::v1::metadata::hex(&self.identity.digest())
+        );
+        e
+    }
+    pub(crate) fn handler_scope(&self, core: u8) -> Option<u8> {
+        self.joint.map(|_| core)
     }
     pub fn identity(&self) -> AnalysisIdentity {
         self.identity
@@ -66,7 +166,8 @@ impl<'a> AnalysisInputs<'a> {
         self.profile
     }
     pub fn deployment(&self) -> &'a Deployment {
-        self.image.deployment()
+        self.joint
+            .map_or_else(|| self.image.deployment(), |j| j.deployment())
     }
     pub fn proofs(&self) -> &'a ProofInputs {
         self.image.proof_inputs()
@@ -101,14 +202,18 @@ pub struct ControlProposal {
 }
 impl<'a> AnalysisInputs<'a> {
     pub fn with_control_proposals(mut self, proposals: &'a [ControlProposal]) -> Result<Self> {
-        let mut bytes = b"strata-state-environment-9".to_vec();
+        let mut bytes = b"strata-state-environment-10".to_vec();
         for p in proposals {
             if !self
                 .deployment()
                 .entries()
                 .iter()
                 .any(|e| e.context == p.context)
-                || !self.program().bundles().contains_key(&p.at_pc)
+                || !self
+                    .for_core(p.context.core)?
+                    .program()
+                    .bundles()
+                    .contains_key(&p.at_pc)
             {
                 return Err(error(
                     "control proposal",
