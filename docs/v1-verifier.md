@@ -142,8 +142,6 @@ reject early reads that would be hidden by assuming the maximum transfer delay.
 - Engine/installer enforcement of the implemented recovery permissions and
   concrete runtime `validate_resume` interface; this remains subsequent execution
   work, outside Step 3D. A match never constructs image approval.
-- Broader speculation/bounds/dominance proofs and independently checked
-  arithmetic, alias, loop and speculation assertions in Areas B/E.
 - Immutable `VerifiedImage` approval bound to the complete checked inputs, with
   no conversion from the partial evidence types; multi-image combined analysis.
 - Broader transition-oracle and all-family/system positive evidence,
@@ -180,7 +178,8 @@ The verifier-layer Area D gate is recorded separately from engine enforcement.
 [Cache proofs](v1-cache-analysis.md) add bounded occupied-way facts, multiway
 residency and known hit/miss effects. Unknown outcomes retain conservative
 alternatives. The subsequent A/C gate completes remote ownership and cache
-progress; broader bounds/loop proofs and immutable image approval remain open.
+progress. The subsequent B/E gate completes the supported bounds/loop proofs;
+immutable image approval remains open.
 
 ## Memory/deployment gate
 
@@ -191,4 +190,6 @@ handoffs, physical receiver leases, cached backing/freshness, known-list words,
 fixed word publication and inactive instruction staging use the production
 analysis and checker. Terminal mailbox errors preserve committed enqueues.
 Fault shortcuts cannot bypass pending operand reads or quiet-point obligations.
-B/E proof coverage and Step 4 immutable approval remain unfinished.
+The [B/E gate](../reports/v1-step3-be-gate.json) completes Step 3. Its
+[obligation matrix](v1-be-completion.md) records supported techniques and
+conservative rejection limits. Step 4 immutable approval remains unfinished.

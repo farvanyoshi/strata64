@@ -103,6 +103,37 @@ ac_markers={
 for name,(pattern,expected) in ac_markers.items():
     found=re.search(pattern,model_log)
     assert found and tuple(map(int,found.groups()))==expected, f'missing A/C evidence: {name}'
+be_markers={
+ 'relations':(r'V1_BE_RELATIONS pairs=(\d+)',(324000,)),
+ 'generations':(r'V1_BE_GENERATIONS positives=(\d+) stale_rejections=(\d+)',(1,2)),
+ 'origins':(r'V1_BE_ORIGINS bundled=(\d+) nominal_renamings=(\d+)',(2,1)),
+ 'alias':(r'V1_BE_ALIAS positives=(\d+) rejections=(\d+)',(2,3)),
+ 'forwarding':(r'V1_BE_SSB_ORACLE cases=(\d+)',(37440,)),
+ 'store_data':(r'V1_BE_STORE_DATA positives=(\d+) forged_rejections=(\d+)',(1,1)),
+ 'capacity':(r'V1_BE_ACT_CAPACITY inserted=(\d+) retained=(\d+)',(34,32)),
+ 'predicates':(r'V1_BE_PREDICATES positives=(\d+) forged_rejections=(\d+)',(1,2)),
+ 'scalar_loops':(r'V1_BE_SCALAR_LOOPS positives=(\d+) rejections=(\d+)',(5,6)),
+ 'nested_loops':(r'V1_BE_NESTED_LOOPS positives=(\d+) rejections=(\d+)',(1,2)),
+ 'call_loops':(r'V1_BE_CALL_LOOPS positives=(\d+) forged_rejections=(\d+)',(1,1)),
+ 'bounds':(r'V1_BE_SCALED_BOUNDS positives=(\d+) forged_rejections=(\d+)',(3,2)),
+ 'certificates':(r'V1_BE_CERTIFICATES forged_rejections=(\d+)',(9,)),
+ 'literal':(r'V1_BE_LITERAL_PROOFS positives=(\d+) forged_rejections=(\d+)',(1,1)),
+ 'ACT_oracle':(r'V1_BE_ACT_ORACLE histories=(\d+) insertions_per_history=(\d+)',(8,40)),
+ 'fault_retention':(r'V1_BE_FAULT_RETENTION modes=(\d+)',(4,)),
+ 'ldc':(r'V1_BE_LDC positives=(\d+)',(3,)),
+ 'families':(r'V1_BE_DEPENDENCIES families=(\d+) rotated_positives=(\d+) rotated_rejections=(\d+)',(8,1,1)),
+ 'disjoint':(r'V1_BE_DISJOINT positives=(\d+) false_read_claim_rejections=(\d+)',(7,1)),
+ 'origin_loops':(r'V1_BE_ORIGIN_LOOPS fixed_points=(\d+) exhaustion_rejections=(\d+)',(1,1)),
+ 'affine_checker':(r'V1_BE_AFFINE_CHECK positives=(\d+) forged_rejections=(\d+)',(1,2)),
+ 'origin_encoding':(r'V1_BE_ORIGIN_ENCODING renamings=(\d+)',(1,)),
+ 'affine_encoding':(r'V1_BE_AFFINE_ENCODING positives=(\d+) coefficient_mutations=(\d+)',(1,1)),
+ 'joins':(r'V1_BE_JOINS positives=(\d+) bypass_rejections=(\d+)',(1,1)),
+ 'ranges':(r'V1_BE_RANGES positives=(\d+) congruence_rejections=(\d+)',(2,1)),
+ 'cache':(r'V1_BE_CACHE_PROOF positives=(\d+)',(1,)),
+}
+for name,(pattern,expected) in be_markers.items():
+    found=re.search(pattern,model_log)
+    assert found and tuple(map(int,found.groups()))==expected, f'missing B/E evidence: {name}'
 host_resume=re.search(r'V1_HOST_RESUME checked_contracts=(\d+)',model_log)
 assert host_resume and int(host_resume.group(1))>0
 handler_log=full_log if from_acceptance else subprocess.run(['cargo','test','--offline','--test','v1_handler_policy','--','--nocapture'],cwd=root,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT).stdout
@@ -124,6 +155,7 @@ report={
  'partial_state_model_replaced':acceptance['v1_partial_state_model_replaced'],'state_model_revision':acceptance['v1_state_model_revision'],
  'independent_inferred_facts_complete':acceptance['v1_independent_inferred_facts_complete'],'checker_revision':acceptance['v1_checker_revision'],
  'architectural_fault_behavior_complete':acceptance['v1_architectural_fault_behavior_complete'],'step_2_complete':acceptance['v1_step_2_complete'],'step_3_areas_complete':acceptance['v1_step_3_areas_complete'],
+ 'step_3_complete':acceptance['v1_step_3_complete'],
  'full_verifier_complete':False,'phase_1_complete':False,'execution_approval_available':False,
  'functional_v1_engine_started':False,'cycle_v1_engine_started':False,
  'supported_solver':'builtin','external_solver_adapter_available':False,'reserved_cargo_feature_only_documented':'external-proof-solver',
@@ -151,7 +183,8 @@ report={
  'handoff_producer_evidence':{'decoded_allocation_and_consuming_wait_checked':True,'minimum_actual_extent_covers_complete_owned_object':True,'positive_direction_mode_cases':4,'fence_rejections':1,'forged_producer_cases':8,'inferred_short_transfer_rejections':1,'unreachable_claim_rejections':1,'identity_and_budget_limits_tested':True,'grants_receiver_ownership':False},
  'memory_deployment_gate':{'complete':acceptance['v1_step_3_areas_complete']['memory_dma_cache'] and acceptance['v1_step_3_areas_complete']['deployment_resources'],'checkpoint':'reports/v1-step3-ac-gate.json','evidence':{name:list(expected) for name,(_,expected) in ac_markers.items()},'complex_fixture_budgets':{'max_expansions':4000000,'max_retained_bytes':2147483648},'defaults_unchanged':True,'grants_image_approval':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
- 'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','broader speculation/bounds/dominance and asserted-proof coverage','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
+ 'speculation_assertion_gate':{'complete':acceptance['v1_step_3_complete'],'evidence':{name:list(expected) for name,(_,expected) in be_markers.items()},'checkpoint':'reports/v1-step3-be-gate.json','grants_image_approval':False},
+ 'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','private immutable VerifiedImage approval and combined multi-image analysis','all-family/system transition oracle and complete final gate'],
  'regression_stages_passed':len(acceptance['checks']),
  'legacy_compiler_defaults_unchanged':True,'legacy_execution_semantics_unchanged':True,'rtl_unchanged':True,
  'oracle_log_sha256':hashlib.sha256(log.encode()).hexdigest(),

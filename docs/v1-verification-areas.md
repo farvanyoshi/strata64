@@ -1,17 +1,18 @@
 # Step 3 verification areas
 
-Step 2 is complete. A, C and D have passed their verification-layer gates:
-[A/C source-bound evidence](../reports/v1-step3-ac-gate.json) and the historical
-[D checkpoint](../reports/v1-step3-d-gate.json). B and E remain open.
+Step 2 is complete. All five Step 3 areas have verification-layer completion
+recorded by the [B/E source-bound gate](../reports/v1-step3-be-gate.json), with
+historical [A/C evidence](../reports/v1-step3-ac-gate.json) and the
+[D checkpoint](../reports/v1-step3-d-gate.json) preserved.
 `CheckedReport` is non-authoritative and full image approval remains closed.
 
 | Area | Checked implementation | Remaining completion obligations |
 |---|---|---|
 | A: memory, DMA and cache | All-family footprints, nonwrapping linear/list/2D geometry, tracked list contents, physical remote leases, cache residency/outcomes/pins/dirty eviction/progress, fixed publication and commit services | Gate complete within documented builtin proof limits; numerical execution remains engine work |
-| B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Broader bounds/dominance proofs across joins/loops, complete ACT/SSB challenges and positive evidence |
+| B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Gate complete within builtin proof limits; see the B/E obligation matrix |
 | C: deployment resources | Joint writeback/lease/access proofs, both threading modes, two cores/eight contexts, checked producer/release/acquire, terminal token consumption, cross-core interrupts and inactive instruction staging | Gate complete within documented builtin proof limits; combined multi-image approval and installation remain Step 4 |
 | D: handlers and resume | Checked cancellation/drain/repair/retry/discard, original waits/delays, canonical contracts and concrete joint-state matcher | Verification-layer gate complete; engine capture adapters/enforcement remain subsequent work |
-| E: asserted proof facts | All four parsed kinds semantically checked after invariant checking; stale/unreachable claims reject | Broader arithmetic/alias/loop/speculation reasoning and independent positive/adversarial coverage for every required supported form |
+| E: asserted proof facts | All four parsed kinds semantically checked after invariant checking; stale/unreachable claims reject | Gate complete for the four schemas within documented builtin proof techniques |
 
 ## Variable-size memory proof boundary
 
@@ -149,7 +150,7 @@ An already-latched result publishes at fetch completion; a latched error faults
 before exposure. No second minimum or fresh deadline is introduced. Saved nop
 and branch delays remain frozen until restoration. Host wall time remains absent.
 
-B and E still require their tabled completion evidence. The Step 4 immutable
+The [B/E matrix](v1-be-completion.md) records the completed evidence. The Step 4 immutable
 `VerifiedImage` API and final approval gate remain closed.
 
 ## Cache residency and outcomes
@@ -194,3 +195,15 @@ permissions and references. Large interrupt/cache-reacquire fixtures use explici
 Exhaustion, unproved list/routing/alias facts and unsupported protocol recurrence
 reject. Inactive staging grants no executable permission. Installation and both
 full V1 engines remain subsequent work.
+
+## B/E completion
+
+Nominal issue generations replace PC-only dependency identity. Signed/scaled
+relations and predicate outcome facts establish bounds on checked paths. ACT
+validity/possible absence, retained/reload age, ordered store-data forwarding and
+recovery obligation lifetimes now use the same independently checked graph.
+Assertions inspect complete joint facts, including lists/cache/ownership; natural
+scalar rankings and counted preservation use checked initialization and edges.
+The [contract and matrix](v1-be-completion.md) describe every gate and conservative
+limit. Step 4, the final verifier gate, installation/replay and both V1 engines
+remain separate subsequent work.

@@ -1,4 +1,4 @@
-# Resume-contract format 4
+# Resume-contract format 5
 
 This is the builtin verifier's evidence format, separate from instruction
 encoding and concrete checkpoint/replay formats. It uses the architecture's
@@ -27,11 +27,11 @@ Both headers have exactly these fields:
 | Field | Value |
 |---|---|
 | `format` | `strata64-resume-contract` |
-| `version` | 4 |
+| `version` | 5 |
 | `execution_content_version` | 1 |
 | `execution_content_digest` | The derived execution-content identity |
-| `state_model_revision` | 8 |
-| `checker_revision` | 10 |
+| `state_model_revision` | 9 |
+| `checker_revision` | 11 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
 
@@ -54,11 +54,12 @@ physical registers; RRB records the logical mapping separately.
 - A countdown is `[minimum,maximum,residue_mask]`, retaining all modulo-64
   possibilities. Wait publication uses the same shape in service bytes; instruction
   delays, minimums and deadlines use core cycles.
-- A value is `{range,poison,dependencies,affine}`. Dependencies are sorted load
-  PCs. Affine is `null` or `[symbol,offset]`. Symbols are bank-scoped canonical
-  positive labels. Offsets are relative to the symbol's first occurrence and use
-  signed decimal strings: `0` or optional minus plus digits, without leading
-  zeroes. A consistent symbol rename/translation leaves the bytes unchanged.
+- A value is `{range,poison,dependencies,affine}`. Dependencies are sorted mapped
+  nominal issue labels. Affine is null or `[label,scale,numerator,anchor_scale]`,
+  as defined below. Symbols are bank-scoped rational base names; integer values
+  and residues are constrained by the separate range/congruence field. Numerators
+  use canonical signed decimal strings without leading zeroes. Consistent base
+  rename/translation and arbitrary nominal relabeling preserve canonical bytes.
 - A footprint is `{space,starts,bytes,write,affine}`. Space is `DRAM`, `shared`,
   or `{kind:"local",core}` / `{kind:"instruction",core}`. Starts is an interval/congruence of byte addresses;
   bytes is width/envelope length. Affine follows the value encoding.
@@ -89,7 +90,7 @@ A bank is `{registers,resources,supervisor,handler}`. Registers contains:
 | Field | Shape |
 |---|---|
 | `scalar`, `vector`, `branch` | 64, 32 and 8 values in physical-index order |
-| `predicate` | 16 `{truth,condition,dependencies}` records |
+| `predicate` | 16 `{truth,condition,requirements,dependencies}` records |
 | `LC`, `EC`, `RRB` | Two values and a mapping index |
 | `exclusive`, `exhaustive` | Sorted predicate-index pairs |
 | `pending` | Sorted `[register,remaining_cycles]` pairs |
@@ -98,17 +99,22 @@ A bank is `{registers,resources,supervisor,handler}`. Registers contains:
 
 Predicate truth is the false/true possibility bitset (1/2). Condition is null or
 `{opcode,left,right,positive,pc}`, with physical scalar operands and decoded
-comparison provenance. Dependencies are sorted load PCs. Port banks are scalar,
+comparison provenance. Requirements contains false/true condition arrays.
+Dependencies are sorted mapped issue labels. Port banks are scalar,
 vector, predicate bits, branch, LC, EC and RRB, in that order.
 
 Resources contains `tags`, `DMA`, `stores`, `commit`, `commit_remaining`, `cache`,
-`ACT`, `speculation`. Tags/DMA are arrays of sixteen/eight optional requests;
+`store_values`, `commit_values`, `ACT`, `ACT_possible`, `speculation`. Tags/DMA are arrays of sixteen/eight optional requests;
 stores and commit are ordered footprints. Cache is null or
 `{base,line,sets,ways,resident,absent,fresh,remote,occupied,pinned,dirty,busy}`: line sets are sorted; `remote` is sorted `[line,footprint]` possible backing records,
 `occupied` is sorted `[set,upper_bound]` pairs with omitted zero entries,
 and busy is sorted `[set,remaining_or_tag_held_marker]` pairs. ACT is an ordered
-array of `{destination,footprint,valid}`. Speculation sorts by PC and contains
-`{pc,load,destination,footprint,checked,bounded,recovered}`.
+array of `{origin,destination,footprint,valid}`. Possible-valid destinations form
+an independently checked sorted set. Speculation sorts by live issue order and
+contains `{identity,load,slot,alias,bounds,checks,destination,footprint,checked,
+bounded,recovered}`. Identity is the canonical ordinal issue label; raw order
+magnitudes are intentionally omitted. Recovery follows checked CFG/data updates;
+`recovered` never grants permission to publish an unresolved dependency.
 
 A request is `{leases,bytes,extent,work,status,eligible,operands,identity,release,site,operation,
 progress,action,order}`. Bytes is the maximum envelope; extent is the actual-size
@@ -141,7 +147,7 @@ selector}`. Budgets has four entries, and selector is optional. Writable TVEC/EP
 cannot rewrite the immutable dispatch/fault origins above.
 
 Cores appear in physical order as
-`{owner,cursor,ports,DMA_available,DMA_cursor,commit_used}`. Owner is optional;
+`{known_words,pending_words,partition_words,owner,cursor,ports,DMA_available,DMA_cursor,commit_used}`. Owner is optional;
 ports uses the same bank/distance order; commit_used has four context flags.
 Ownership retains deployment order with `{core,base,bytes,kind,state}`. Kinds are
 `stack`, `arena`, `globals`, `cache`, `trap`, `owned`; state is `unknown`,
@@ -155,11 +161,18 @@ references.
 
 ## Nominal identities and authority
 
-Identity definitions are visited in deterministic context/physical-bank/tag
+Request identity definitions are visited in deterministic context/physical-bank/tag
 order, then saved discard/failure records and waits, destination/FIFO mailbox
 order, and declared ownership order. Repeated references share one label.
 Reference sets sort after mapping. These labels are not hardware generations;
 a concrete matcher must establish a consistent correspondence to actual requests.
+
+Speculative origins have a separate bank-local nominal namespace. Their ordinal
+issue order defines canonical labels; both records and reference sets sort after
+mapping, so reversing raw label magnitudes does not change bytes. Origin
+relationships remain in suspended banks. Privileged raw trap-window reads do not
+transfer user ACT authority into the separate handler bank; repaired user state
+still requires the complete resume contract.
 
 All encoders destructure their records completely and match enum variants
 explicitly. Proposed states pass structural and inductiveness checking before
@@ -175,3 +188,27 @@ Messages include `{identity,sender,release,value}`. Ownership is unknown, owned,
 transferring, released or acquired, retaining producer/receiver/request identities.
 All of these fields participate in canonical nominal reference labeling. They
 cannot be omitted when matching a repaired joint state.
+
+## Format 5 additions
+
+Affine records are `[label,scale,numerator,anchor_scale]`: both scales are positive;
+the signed decimal numerator encodes `offset*anchor_scale-anchor_offset*scale`.
+This retains rational relative offsets under a consistent base translation.
+Dependencies refer to bank-local nominal issue labels, not bundle PCs. Origin
+definitions bind load PC, slot, ordinal issue order, physical destination, alias
+kind, captured footprint, checked/bounded/recovered flags and sorted bounds/check
+witness PCs. Labels follow live issue order; canonical encoding does not invoke
+inference normalization.
+
+Predicates add `requirements`, two arrays of condition records for false/true
+outcomes. Scalar writes and repairs invalidate conditions on the old operands.
+Resources add ordered `store_values`/`commit_values`, matching their footprint
+arrays, and `ACT_possible`, the sorted possible-valid destination set. Every ACT
+record also binds its nominal origin. Concrete captures must specify actual ACT
+validity rather than a union of alternatives. Cores add sorted `partition_words`
+for precision-only saved-counter cells; checked known/pending word values remain
+separate and participate in partitioning.
+
+These additions invalidate earlier persisted digests without changing instruction
+encodings or annotation schemas. The [B/E contract](v1-be-completion.md) describes
+their transitions and conservative limits.

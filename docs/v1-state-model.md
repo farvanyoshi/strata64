@@ -1,4 +1,4 @@
-# Unified verifier state model — revision 8
+# Unified verifier state model — revision 9
 
 This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
@@ -201,3 +201,12 @@ Terminal mailbox errors preserve zero/eight-byte enqueue outcomes. Receiver
 publication consumes the linear delivery authorization while retaining the
 sender allocation and irreversible history. Every new component is joined,
 checked independently, budgeted and included in complete format-4 contracts.
+
+## Speculation and assertion facts in revision 9
+
+[The B/E contract](v1-be-completion.md) records nominal bundle/slot/issue identities,
+nonwrapping affine scales, predicate outcome conditions, ordered store-data
+provenance and possible ACT destinations. All are checked, budgeted and bound in
+format-5 resume facts. Concrete counter spill cells can retain distinct precision
+partitions for counted-loop preservation; their numeric contents still come from
+checked stores. They supply no permission or assumed counter value.

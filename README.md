@@ -30,7 +30,7 @@ Current Step 3 work adds bounded variable DMA, captured parameters, joint-state
 deployment checks and stronger speculation/assertion evidence. The
 [five-area progress record](docs/v1-verification-areas.md) and
 [retained recovery evidence](docs/v1-recovery-evidence.md) distinguish these
-increments from unfinished broader speculation/assertion proofs and image approval.
+policy completion from the remaining immutable image-approval gate.
 The versioned [execution-content identity](docs/v1-execution-binding.md) avoids
 circular resume-digest binding. [Canonical contracts](docs/v1-resume-contracts.md)
 now derive complete checked joint facts and validate persisted digests. The [concrete resume matcher](docs/v1-runtime-resume.md) now checks one complete
@@ -43,8 +43,11 @@ validate producer completion, release and consuming receiver authorization.
 The [A/C verifier gate](reports/v1-step3-ac-gate.json) covers memory/DMA/cache and
 joint deployment resources, including checked mailbox ownership and inactive
 staging. Read the [proof limits](docs/v1-ac-completion.md) before interpreting
-this as general program acceptance. B/E proofs and immutable image approval
-remain open; neither full V1 simulator is implemented yet.
+this as general program acceptance. The [B/E gate](reports/v1-step3-be-gate.json)
+completes the five Step 3 areas with nominal speculation, scaled bounds, ACT/SSB
+provenance and independently checked assertions. Its [obligation matrix and
+limits](docs/v1-be-completion.md) distinguish this from Step 4 immutable image
+approval. Neither full V1 simulator is implemented yet.
 
 ## What works
 

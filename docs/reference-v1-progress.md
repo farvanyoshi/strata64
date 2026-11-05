@@ -6,7 +6,7 @@ Execution logic and numerical algorithms remain independent between engines.
 
 | Phase | Required gate | Current state |
 |---|---|---|
-| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: decoder/field tools,unified checked range/resource analysis,metadata/deployment inputs and STRATA04 integrity; broader speculation/assertion proofs, full approval and execution interfaces remain |
+| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: decoder/field tools,unified checked range/resource analysis,metadata/deployment inputs and STRATA04 integrity; immutable approval, combined multi-image validation and execution interfaces remain |
 | 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Not started; blocked on phase 1 gate |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
@@ -21,7 +21,7 @@ independently derived resume contracts before either engine is expanded.
 |---|---|
 | Resolve specification inconsistencies | Complete: E-001–E-007 have documented decisions; behavior needed by decoding is represented consistently |
 | Remove scalar assumptions from decoder/ISA representations | Complete:163 opcode entries,52 formats,typed descriptors,exact extensions,implicit register/resource effects and destination timing |
-| Implement the full verifier | In progress; remaining proof/deployment checks still required |
+| Implement the full verifier | In progress; Step 3 policies complete, Step 4 approval and final gate remain |
 | Include shared execution interfaces | In progress; verified deployment,installation and replay/state interfaces still required |
 
 The closure audit found one small bookkeeping omission: prepared register
@@ -145,7 +145,7 @@ See the [contract and limits](v1-state-model.md) and
 foundation, not the five Step 3 verification areas, repaired-state authorization,
 shared installation/replay interfaces or either V1 execution engine.
 
-Current Step 3 work uses revision 8/checker revision 10. It adds bounded interval
+Current Step 3 work uses revision 9/checker revision 11. It adds bounded interval
 DMA geometry, complete scalar command capture, variable-size publication facts,
 joint-state shared-resource checks, cross-bank ACT invalidation and additional
 annotation challenges. The [five-area record](v1-verification-areas.md) separates
@@ -158,8 +158,7 @@ The [versioned content identity](v1-execution-binding.md) is implemented; comple
 canonical resume contracts and persisted digest validation are implemented.
 Checked recovery/discard permissions and concrete whole-deployment resume
 matching are implemented. Host retries are checked production transitions with
-one explicit fetch cycle. Engine capture adapters, broader
-proofs and executable image approval remain open.
+one explicit fetch cycle. Engine capture adapters and executable image approval remain open.
 
 ## Memory and deployment policies completed
 
@@ -167,5 +166,6 @@ A/C completion is recorded by the [source-bound acceptance gate](../reports/v1-s
 The unified production state and independent checker now cover physical remote
 leases, checked mailbox handoffs, cache progress/freshness and inactive staging,
 including two-core interrupts and an eight-context deployment. Large proofs use
-explicit budgets and all unsupported obligations reject. B/E, immutable image
-approval and shared installation/replay interfaces remain before either V1 engine.
+explicit budgets and all unsupported obligations reject. Immutable image approval and shared installation/replay interfaces remain before
+either V1 engine. The [B/E gate](../reports/v1-step3-be-gate.json) closes the five
+Step 3 policies; its [obligation matrix](v1-be-completion.md) records proof limits.

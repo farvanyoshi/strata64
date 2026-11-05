@@ -1,4 +1,4 @@
-# Independent validation of inferred facts — checker revision 10
+# Independent validation of inferred facts — checker revision 11
 
 This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
@@ -128,3 +128,11 @@ and possible remote backing. A separate handoff policy checks producer bounds,
 release, consuming acquire and terminal-token retirement. It does not call
 inference's ownership helper to authorize a permission increase. The 128-case
 reduced acquire oracle and forged message/receipt certificates challenge it.
+
+Revision 11 adds checker-owned correspondences for nominal speculative generations,
+scaled affine aliases and predicate outcome guarantees. Store data, possible ACT
+validity and counter-spill partitions have explicit inclusion directions. Loop
+proofs consume edges recomputed and checked by this module, including pre-widening
+initialization facts; worklist predecessor annotations never establish a bound.
+The B/E checkpoint adds literal assertion certificates, 324,000 comparison pairs,
+37,440 byte-forwarding cases and independent ACT histories.

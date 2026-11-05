@@ -14,7 +14,7 @@ upper bounds added by model revision 7/checker revision 8. Immutable origins wer
 handler admission at checker revision 5. Historical Step 2 evidence remains bound
 to its original source and versions.
 
-Contract format 4 binds execution-content format 1, its digest, model/checker
+Contract format 5 binds execution-content format 1, its digest, model/checker
 revisions and builtin solver/tool identity. It excludes the exact ELF identity
 from its canonical payload to avoid a digest fixed point. The owning evidence
 object separately retains the exact analysis identity. A changed persisted claim
@@ -97,3 +97,8 @@ engine capture adapters and return-boundary enforcement remain subsequent work.
 The current A/C increment uses model 8/checker 10/format 4. It adds complete
 handoff/token, remote-cache, external-work and local-word publication facts.
 The historical D checkpoint retains its original format-3 source binding.
+
+The B/E increment uses model 9/checker 11/format 5 and includes complete nominal
+origins, scaled aliases, predicate conditions, ordered store values, possible ACT
+validity and counter-spill precision facts. Earlier checkpoints retain their
+original source/version identities; current claims must be regenerated.

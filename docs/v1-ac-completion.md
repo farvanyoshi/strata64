@@ -62,13 +62,15 @@ remain subsequent work.
 The source-bound [A/C gate](../reports/v1-step3-ac-gate.json) records passing
 production-driver positive/adversarial cases, independent reduced oracles, the
 complete regression suite, strict lint and generated checks. Full image approval,
-broader speculation/assertion proofs and engine
-implementation remain separate gates. Every supported restriction must produce
+the subsequent [B/E gate](v1-be-completion.md) and engine implementation have
+separate evidence; immutable image approval remains a later gate. Every supported restriction must produce
 an actionable conservative rejection rather than unchecked success.
 
 ## Reproduce the evidence
 
-From the repository root, with the offline build prerequisites in the README:
+For the historical A/C checkpoint, use the source commit recorded in its report,
+with the offline prerequisites in the README. Current main uses the
+[B/E reproduction commands](v1-be-completion.md#reproduction-and-larger-scope).
 
 ```sh
 mkdir -p build
