@@ -120,7 +120,7 @@ be_markers={
  'literal':(r'V1_BE_LITERAL_PROOFS positives=(\d+) forged_rejections=(\d+)',(1,1)),
  'ACT_oracle':(r'V1_BE_ACT_ORACLE histories=(\d+) insertions_per_history=(\d+)',(8,40)),
  'fault_retention':(r'V1_BE_FAULT_RETENTION modes=(\d+)',(4,)),
- 'ldc':(r'V1_BE_LDC positives=(\d+)',(3,)),
+ 'ldc':(r'V1_BE_LDC positives=(\d+) stale_bundle_rejections=(\d+)',(4,1)),
  'families':(r'V1_BE_DEPENDENCIES families=(\d+) rotated_positives=(\d+) rotated_rejections=(\d+)',(8,1,1)),
  'disjoint':(r'V1_BE_DISJOINT positives=(\d+) false_read_claim_rejections=(\d+)',(7,1)),
  'origin_loops':(r'V1_BE_ORIGIN_LOOPS fixed_points=(\d+) exhaustion_rejections=(\d+)',(1,1)),

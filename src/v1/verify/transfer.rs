@@ -357,16 +357,18 @@ fn checked_issue(
                             .is_some_and(|f| ldc_match(i, &before, &f));
                         if matched {
                             after.resources.act = saved.clone();
-                            after.resources.act_possible = before.resources.act_possible.clone();
-                            for (id, o) in &before.resources.speculation {
-                                if let Some(next) = after.resources.speculation.get_mut(id) {
-                                    next.checked = o.checked;
-                                    if saved.iter().any(|a| {
-                                        a.origin == Some(*id) && a.valid && a.destination == r.index
-                                    }) {
-                                        next.checked = true;
-                                        next.checks.insert(b.pc);
-                                    }
+                            after.resources.act_possible.insert(r.index);
+                            // Only this physical destination retained its identity.
+                            // Other bundled writes must keep their invalidations.
+                            for record in
+                                saved.iter().filter(|a| a.destination == r.index && a.valid)
+                            {
+                                if let Some(next) = record
+                                    .origin
+                                    .and_then(|id| after.resources.speculation.get_mut(&id))
+                                {
+                                    next.checked = true;
+                                    next.checks.insert(b.pc);
                                 }
                             }
                         }

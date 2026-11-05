@@ -593,7 +593,13 @@ fn ldc_keeps_a_matching_age_and_reloads_after_definite_invalidation() {
     result(&reload).unwrap();
     let changed = matched.replace("{ld.c 8,1,0}", "{ld.c 8,1,0 [0,8]}");
     result(&changed).unwrap();
-    println!("V1_BE_LDC positives=3");
+    let bundled = "{movi 1,0,0}\n{movi 2,0,16}\n{movi 3,0,8}\n{ld.a 7,3,0;ld.a 8,1,0}\n{nop.n 0,0,2}\n{cmp.ltu 2,3,2}\n{chk.a 7,@recovery}\n{chk.a 8,@recovery}\n{mov 10,7,0}\n{ld.c 8,1,0;mov 7,0,0}\n{nop.n 0,0,2}\n{st.lsd 10,0,0 [0,16]}\n{halt 0,0,0}\nrecovery:\n{movi 7,0,0}\n{movi 8,0,0}\n{movi 10,0,0}\n{halt 0,0,0}";
+    assert!(
+        result(bundled).is_err(),
+        "ld.c must not revive the unrelated overwritten origin"
+    );
+    result(&bundled.replace("ld.c 8,1,0;mov 7", "ld.c 8,1,0;mov 11")).unwrap();
+    println!("V1_BE_LDC positives=4 stale_bundle_rejections=1");
 }
 #[test]
 fn speculation_provenance_covers_scalar_float_vector_niche_and_control_banks() {
