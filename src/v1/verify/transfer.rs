@@ -548,7 +548,6 @@ pub(crate) fn check_issue_contract(b: &Bundle, before: &BankFacts) -> Result<()>
                 | Opcode::LoopSet
                 | Opcode::MovRs
                 | Opcode::ScCfg
-                | Opcode::Eret
         )
     }) && !before.quiet()
     {
