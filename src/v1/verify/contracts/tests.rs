@@ -147,6 +147,7 @@ fn complete_joint_fact_encoding_binds_every_component() {
                 resident: BTreeSet::from([1]),
                 absent: Default::default(),
                 fresh: Default::default(),
+                remote: Default::default(),
                 occupied: BTreeMap::from([(0, 1)]),
                 pinned: BTreeSet::from([1]),
                 dirty: BTreeSet::from([0]),

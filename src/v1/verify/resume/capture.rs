@@ -775,7 +775,12 @@ fn check_capture(
 impl BankFacts {
     fn estimated_capture_work(&self) -> usize {
         128 + self.resources.cache.as_ref().map_or(0, |c| {
-            16 * (c.resident.len() + c.pinned.len() + c.occupied.len())
+            16 * (c.resident.len()
+                + c.pinned.len()
+                + c.occupied.len()
+                + c.absent.len()
+                + c.fresh.len()
+                + c.remote.len())
         }) + self
             .resources
             .tags
@@ -1082,6 +1087,7 @@ mod cache_capture_tests {
             resident: BTreeSet::from([0, 1]),
             absent: Default::default(),
             fresh: Default::default(),
+            remote: Default::default(),
             occupied: BTreeMap::from([(0, 2)]),
             pinned: BTreeSet::from([0]),
             dirty: BTreeSet::new(),

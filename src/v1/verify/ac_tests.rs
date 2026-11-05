@@ -30,10 +30,31 @@ fn movi(r: u8, v: u64) -> String {
     )
 }
 fn make(source: &str, split: usize, to: ContextId, mode: u64) -> InspectedImage {
+    make_cache(source, split, to, mode, 16, false)
+}
+fn make_cache(
+    source: &str,
+    split: usize,
+    to: ContextId,
+    mode: u64,
+    bytes: u64,
+    cache: bool,
+) -> InspectedImage {
+    make_claim(source, split, to, mode, bytes, cache, None)
+}
+fn make_claim(
+    source: &str,
+    split: usize,
+    to: ContextId,
+    mode: u64,
+    bytes: u64,
+    cache: bool,
+    claim: Option<[u8; 32]>,
+) -> InspectedImage {
     use fixture::{a, n, o, s};
     let mut ranges = vec![o(vec![
         ("base", n(0)),
-        ("bytes", n(16)),
+        ("bytes", n(bytes)),
         ("core", n(0)),
         ("kind", s("owned")),
         ("thread", n(0)),
@@ -52,6 +73,15 @@ fn make(source: &str, split: usize, to: ContextId, mode: u64) -> InspectedImage 
             ]));
         }
     }
+    if cache {
+        ranges.push(o(vec![
+            ("base", n(4096)),
+            ("bytes", n(64)),
+            ("core", n(0)),
+            ("kind", s("cache")),
+            ("thread", n(0)),
+        ]));
+    }
     ranges.sort_by_key(|r| {
         (
             r.get("core").unwrap().number().unwrap(),
@@ -59,6 +89,7 @@ fn make(source: &str, split: usize, to: ContextId, mode: u64) -> InspectedImage 
             match r.get("kind").unwrap().string().unwrap() {
                 "stack" => 0,
                 "trap" => 4,
+                "cache" => 3,
                 _ => 5,
             },
             r.get("base").unwrap().number().unwrap(),
@@ -82,12 +113,45 @@ fn make(source: &str, split: usize, to: ContextId, mode: u64) -> InspectedImage 
     ])
     .canonical();
     let p = MachineProfile::reference();
-    let words = assembly::assemble(source, Default::default()).unwrap();
-    InspectedImage::parse(
-        &fixture::analysis_image(&words, b"[]", Some(&deployment), &p),
-        &p,
-    )
-    .unwrap()
+    let mut words = assembly::assemble(source, Default::default()).unwrap();
+    let file = if let Some((before, _)) = source.split_once("handler:\n") {
+        let handler = assembly::assemble(before, Default::default())
+            .unwrap()
+            .len();
+        let mov = crate::v1::Instruction::new(
+            crate::v1::Opcode::Movi,
+            0,
+            3,
+            0,
+            (handler & 63) as u8,
+            vec![
+                ((handler >> 6) & 0xfffffff) as u32,
+                ((handler >> 34) & 0xfffffff) as u32,
+            ],
+        )
+        .unwrap();
+        words[split..split + 3].copy_from_slice(&mov.encode(true).unwrap());
+        fixture::build_profile(&words, None, b"[]", Some(&deployment), &p, |m| {
+            m.insert(
+                "handlers".into(),
+                a(vec![o(vec![
+                    ("pc", n(handler as u64)),
+                    (
+                        "resume_contract_digest",
+                        s(&crate::v1::metadata::hex(&claim.unwrap_or([0; 32]))),
+                    ),
+                ])]),
+            );
+            if let crate::v1::metadata::Json::Array(regions) = m.get_mut("regions").unwrap()
+                && let crate::v1::metadata::Json::Object(code) = &mut regions[0]
+            {
+                code.insert("privilege".into(), n(1));
+            }
+        })
+    } else {
+        fixture::analysis_image(&words, b"[]", Some(&deployment), &p)
+    };
+    InspectedImage::parse(&file, &p).unwrap()
 }
 fn handoff(to: ContextId, mode: u64, consumer: &str) -> (InspectedImage, [ControlProposal; 2]) {
     let pointer = (2u64 << 60) | ((to.thread as u64) << 46);
@@ -137,7 +201,10 @@ fn handoff(to: ContextId, mode: u64, consumer: &str) -> (InspectedImage, [Contro
     )
 }
 fn graph(i: &AnalysisInputs<'_>) -> Certificate {
-    let mut b = Budget::new(&Default::default()).unwrap();
+    graph_options(i, &Default::default())
+}
+fn graph_options(i: &AnalysisInputs<'_>, options: &VerificationOptions) -> Certificate {
+    let mut b = Budget::new(options).unwrap();
     let mut n = Names::default();
     let c = infer(i, &mut b, &mut n).unwrap();
     check(&c, i, &mut b, &mut n).unwrap();
@@ -349,11 +416,19 @@ fn memory_families_have_production_positive_lease_and_footprint_evidence() {
     ] {
         let source = format!("{{{op} 8,0,0}}\n{{nop.n 0,0,16}}\n{{halt 0,0,0}}");
         let image = fixture::state_model_image(&source, 0, false, 8);
-        analyze_state_model(
+        let report = analyze_state_model(
             &AnalysisInputs::new(&image, &p).unwrap(),
             &Default::default(),
         )
         .unwrap();
+        assert!(
+            report
+                .checked
+                .entries
+                .iter()
+                .any(|e| e.execution() == "halted"),
+            "{source}"
+        );
         cases += 1;
     }
     for op in ["ldg.async", "stg", "amo.add", "amo.swap", "amo.cas"] {
@@ -362,11 +437,19 @@ fn memory_families_have_production_positive_lease_and_footprint_evidence() {
             if op == "amo.cas" { " [0]" } else { "" }
         );
         let image = fixture::state_model_image(&source, 0, false, 8);
-        analyze_state_model(
+        let report = analyze_state_model(
             &AnalysisInputs::new(&image, &p).unwrap(),
             &Default::default(),
         )
         .unwrap();
+        assert!(
+            report
+                .checked
+                .entries
+                .iter()
+                .any(|e| e.execution() == "halted"),
+            "{source}"
+        );
         cases += 1;
     }
     for (op, desc, count) in [
@@ -381,11 +464,19 @@ fn memory_families_have_production_positive_lease_and_footprint_evidence() {
             "{{st.lsd 0,0,0}}\n{{st.lsd 0,0,0 [0,8]}}\n{{movi 1,0,32 [0]}}\n{{movi 2,0,{count}}}\n{{movi 4,0,8}}\n{{movi 5,0,8}}\n{{{op} 1,0,2 [{desc}]}}\n{{dma.wait 0,0,0}}\n{{halt 0,0,0}}"
         );
         let image = fixture::state_model_image(&source, 0, false, 8);
-        analyze_state_model(
+        let report = analyze_state_model(
             &AnalysisInputs::new(&image, &p).unwrap(),
             &Default::default(),
         )
         .unwrap();
+        assert!(
+            report
+                .checked
+                .entries
+                .iter()
+                .any(|e| e.execution() == "halted"),
+            "{source}"
+        );
         cases += 1;
     }
     let source = "{movi 1,0,0}\n{ld.lsd 8,1,1}\n{nop.n 0,0,4}\n{st.s 0,0,0}\n{scommit 0,0,0}\n{nop.n 0,0,16}\n{halt 0,0,0}";
@@ -446,4 +537,625 @@ fn list_destinations_require_code_derived_words_and_retained_lease_protection() 
         .contains("lease")
     );
     println!("V1_LIST_CONTENTS positives=1 rejections=3");
+}
+fn returning_object(mode: u64, invalidate: bool) -> (InspectedImage, Vec<ControlProposal>) {
+    let to = ContextId { core: 0, thread: 1 };
+    let mut first = "{movi 1,0,0 [64]}\n{movi 2,0,6 [32]}\n{sc.cfg 0,1,2}\n".to_string();
+    first += &movi(6, 2u64 << 60);
+    first += "{sc.fill 0,6,0 [0]}\n{dma.wait 0,0,0}\n{movi 1,0,0}\n{movi 2,0,0 [1]}\n{dma.get 1,0,2 [1]}\n{dma.wait 1,0,0}\n";
+    first += &movi(5, 1);
+    first += &movi(6, (2u64 << 60) | (1u64 << 46));
+    first += "{mbox.send 0,5,6}\n{ldg.wait 9,0,0}\n{mbox.recv 8,0,0}\n";
+    if invalidate {
+        first += "{sc.inv 0,8,0}\n";
+    }
+    first += "{sc.fill 0,8,0 [0]}\n{dma.wait 0,0,0}\n{sc.std 0,8,1}\n{nop.n 0,0,4}\n{sc.flush 0,0,0 [1]}\n{dma.wait 1,0,0}\n{halt 0,0,0}\n";
+    let split = assembly::assemble(&first, Default::default())
+        .unwrap()
+        .len();
+    let mut second="{mbox.recv 8,0,0}\n{movi 1,0,0}\n{movi 2,0,0 [1]}\n{dma.get 1,0,2 [0]}\n{dma.wait 0,0,0}\n".to_string();
+    second += &movi(5, 0);
+    second += &movi(6, 2u64 << 60);
+    second += "{mbox.send 0,5,6}\n{ldg.wait 9,0,0}\n{halt 0,0,0}";
+    let image = make_cache(&(first + &second), split, to, mode, 64, true);
+    let mut proposals = vec![];
+    for (id, target, tag) in [(FROM, to, 1), (to, FROM, 0)] {
+        let (start, end) = if id == FROM {
+            (0, split)
+        } else {
+            (split, usize::MAX)
+        };
+        let begin = *image
+            .structure()
+            .bundles()
+            .iter()
+            .find(|(pc, b)| {
+                **pc >= start
+                    && **pc < end
+                    && b.instructions[0].opcode == crate::v1::Opcode::DmaWait
+                    && b.instructions[0].rd == tag
+            })
+            .unwrap()
+            .0;
+        let release = *image
+            .structure()
+            .bundles()
+            .iter()
+            .find(|(pc, b)| {
+                **pc >= start
+                    && **pc < end
+                    && b.instructions[0].opcode == crate::v1::Opcode::MboxSend
+            })
+            .unwrap()
+            .0;
+        proposals.push(ControlProposal {
+            context: id,
+            at_pc: begin,
+            intent: ControlIntent::BeginOwnership {
+                base: 0,
+                target,
+                dma: true,
+                tag,
+            },
+        });
+        proposals.push(ControlProposal {
+            context: id,
+            at_pc: release,
+            intent: ControlIntent::PublishOwnership { base: 0 },
+        });
+    }
+    (image, proposals)
+}
+#[test]
+fn re_acquisition_requires_invalidation_of_retained_cache_copies() {
+    let options = VerificationOptions {
+        max_retained_bytes: 2 * 1024 * 1024 * 1024,
+        max_expansions: 4_000_000,
+        ..Default::default()
+    };
+    let p = MachineProfile::reference();
+    for mode in [0, 2] {
+        let (image, proposals) = returning_object(mode, true);
+        let input = AnalysisInputs::new(&image, &p)
+            .unwrap()
+            .with_control_proposals(&proposals)
+            .unwrap();
+        let c = graph_options(&input, &options);
+        assert!(
+            c.facts
+                .values()
+                .any(|s| s.contexts[&FROM].pc > proposals[1].at_pc
+                    && matches!(s.contexts[&FROM].execution, Execution::Halted))
+        );
+        let state = c
+            .facts
+            .values()
+            .find(|s| {
+                s.contexts[&FROM]
+                    .user_bank()
+                    .resources
+                    .cache
+                    .as_ref()
+                    .is_some_and(|c| !c.remote.is_empty())
+            })
+            .unwrap();
+        let mut forged = state.clone();
+        forged
+            .contexts
+            .get_mut(&FROM)
+            .unwrap()
+            .user_bank_mut()
+            .resources
+            .cache
+            .as_mut()
+            .unwrap()
+            .remote
+            .clear();
+        assert!(super::checker::test_inclusion(state, &forged).is_err());
+        assert_ne!(
+            super::contracts::encode::state(state).unwrap(),
+            super::contracts::encode::state(&forged).unwrap()
+        );
+        let (image, proposals) = returning_object(mode, false);
+        let input = AnalysisInputs::new(&image, &p)
+            .unwrap()
+            .with_control_proposals(&proposals)
+            .unwrap();
+        assert_eq!(
+            analyze_state_model(&input, &options)
+                .unwrap_err()
+                .obligation,
+            "cache ownership freshness"
+        );
+    }
+    println!(
+        "V1_CACHE_REACQUIRE positives=2 stale_rejections=2 expansion_budget=4000000 retained_mib=2048"
+    );
+}
+#[test]
+fn reduced_acquire_oracle_challenges_all_authorization_inputs() {
+    let to = ContextId { core: 1, thread: 0 };
+    let (image, proposals) = handoff(to, 0, "");
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p)
+        .unwrap()
+        .with_control_proposals(&proposals)
+        .unwrap();
+    let c = graph(&input);
+    let source = c
+        .facts
+        .values()
+        .find(|s| {
+            s.stage == Stage::Publish(1)
+                && s.contexts[&to].wait.as_ref().is_some_and(|w| {
+                    w.outcome == Outcome::Success
+                        && w.message.as_ref().is_some_and(|m| m.release.is_some())
+                })
+        })
+        .unwrap();
+    let target = super::kernel::successors(source, &input, &mut Names::default(), 32 * 1024 * 1024)
+        .unwrap()
+        .into_iter()
+        .find(|e| {
+            e.state
+                .ownership
+                .iter()
+                .any(|o| matches!(o.state, Ownership::Acquired { .. }))
+        })
+        .unwrap()
+        .state;
+    for mask in 0..128 {
+        let mut s = source.clone();
+        // Literal protocol oracle: a grant requires all seven concrete facts.
+        // No verifier transfer, domain comparison or canonicalization is called.
+        let expected = mask == 127;
+        if mask & 1 == 0 {
+            s.ownership_receipts.clear();
+        }
+        let w = s.contexts.get_mut(&to).unwrap().wait.as_mut().unwrap();
+        if mask & 2 == 0 {
+            w.message.as_mut().unwrap().release = Some(super::request::RequestId(9999));
+        }
+        if mask & 4 == 0 {
+            w.message.as_mut().unwrap().sender = Some(to);
+        }
+        if mask & 8 == 0 {
+            w.message.as_mut().unwrap().value = Value::constant(0);
+        }
+        if mask & 16 == 0 {
+            w.outcome = Outcome::Pending;
+        }
+        if mask & 32 == 0 {
+            s.mailboxes.get_mut(&to).unwrap().clear();
+        }
+        if mask & 64 == 0 {
+            s.stage = Stage::Issue(0);
+        }
+        let result = std::panic::catch_unwind(|| super::checker::test_handoff(&s, &target, &input));
+        assert!(result.is_ok(), "panic mask {mask}");
+        assert_eq!(result.unwrap().is_ok(), expected, "oracle mask {mask}");
+    }
+    println!("V1_ACQUIRE_ORACLE cases=128 accepted=1");
+}
+#[test]
+fn user_ifetch_faults_without_staging_or_new_permissions() {
+    let source = "{mov.rs 23,0,0}\n{movi 1,0,0 [4]}\n{movi 2,0,4}\n{ifetch 1,0,2 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    let image = fixture::state_model_image(source, 0, false, 8);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let c = graph(&input);
+    assert!(c.facts.values().any(|s| {
+        s.contexts[&FROM]
+            .suspended
+            .as_ref()
+            .is_some_and(|u| u.cause == crate::v1::diagnostic::Cause::Privilege)
+    }));
+    assert!(c.facts.values().all(|s| {
+        s.contexts[&FROM]
+            .user_bank()
+            .resources
+            .dma
+            .iter()
+            .all(Option::is_none)
+    }));
+    println!("V1_STAGING_PRIVILEGE rejections=1");
+}
+#[test]
+fn full_two_core_four_context_deployment_preserves_idle_phases_and_wait_writes() {
+    use fixture::{a, n, o, s};
+    let p = MachineProfile::reference();
+    for mode in [0, 1, 2, 3] {
+        let mut source = String::new();
+        let mut entries = vec![];
+        let mut ranges = vec![];
+        for core in 0..2 {
+            for thread in 0..4 {
+                let pc = assembly::assemble(&source, Default::default())
+                    .unwrap()
+                    .len();
+                entries.push(o(vec![
+                    ("core", n(core)),
+                    ("entry", n(pc as u64)),
+                    ("thread", n(thread)),
+                ]));
+                for (kind, base, bytes) in [
+                    ("stack", 32768 + thread * 32768, 32768),
+                    ("trap", 524288 - (thread + 1) * 4096, 4096),
+                ] {
+                    ranges.push(o(vec![
+                        ("base", n(base)),
+                        ("bytes", n(bytes)),
+                        ("core", n(core)),
+                        ("kind", s(kind)),
+                        ("thread", n(thread)),
+                    ]));
+                }
+                source += if thread == 0 && core == 0 {
+                    "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}\n"
+                } else {
+                    "{movi 8,0,7}\n{nop.n 0,0,2}\n{halt 0,0,0}\n"
+                };
+            }
+        }
+        let d = o(vec![
+            ("contexts", a(entries)),
+            ("mode", n(mode)),
+            ("ranges", a(ranges)),
+            ("wait_budgets", a(vec![n(8); 4])),
+        ])
+        .canonical();
+        let words = assembly::assemble(&source, Default::default()).unwrap();
+        let image =
+            InspectedImage::parse(&fixture::analysis_image(&words, b"[]", Some(&d), &p), &p)
+                .unwrap();
+        let input = AnalysisInputs::new(&image, &p).unwrap();
+        let c = graph(&input);
+        assert!(c.facts.values().any(|s| {
+            s.contexts.len() == 8
+                && s.contexts
+                    .values()
+                    .all(|c| matches!(c.execution, Execution::Halted))
+        }));
+        assert!(c.facts.values().any(|s| {
+            s.contexts
+                .values()
+                .any(|c| matches!(c.execution, Execution::Waiting))
+        }));
+    }
+    println!("V1_FULL_DEPLOYMENT modes=4 contexts=8 cores=2");
+}
+#[test]
+fn cross_core_interrupts_preserve_latched_release_and_original_wait() {
+    let options = VerificationOptions {
+        max_retained_bytes: 2 * 1024 * 1024 * 1024,
+        max_expansions: 4_000_000,
+        ..Default::default()
+    };
+    let p = MachineProfile::reference();
+    let to = ContextId { core: 1, thread: 0 };
+    for mode in [4, 6] {
+        let mut first =
+            "{movi 1,0,0}\n{movi 2,0,16}\n{dma.get 1,0,2 [0]}\n{dma.wait 0,0,0}\n".to_string();
+        first += &movi(5, 4);
+        first += &movi(6, 2u64 << 60);
+        first += "{mbox.send 0,5,6}\n{ldg.wait 9,0,0}\n{halt 0,0,0}\n";
+        let split = assembly::assemble(&first, Default::default())
+            .unwrap()
+            .len();
+        let source = first
+            + "{movi 3,0,0 [0,0]}\n{mov.rs 16,3,0}\n{movi 2,0,1}\n{mov.rs 28,2,0}\n{mbox.recv 8,0,0}\n{halt 0,0,0}\nhandler:\n{mov.rs 28,0,0}\n{eret 0,0,0}";
+        let image = make_claim(&source, split, to, mode, 16, false, None);
+        let begin = *image
+            .structure()
+            .bundles()
+            .iter()
+            .find(|(_, b)| b.instructions[0].opcode == crate::v1::Opcode::DmaWait)
+            .unwrap()
+            .0;
+        let release = *image
+            .structure()
+            .bundles()
+            .iter()
+            .find(|(_, b)| b.instructions[0].opcode == crate::v1::Opcode::MboxSend)
+            .unwrap()
+            .0;
+        let proposals = [
+            ControlProposal {
+                context: FROM,
+                at_pc: begin,
+                intent: ControlIntent::BeginOwnership {
+                    base: 0,
+                    target: to,
+                    dma: true,
+                    tag: 0,
+                },
+            },
+            ControlProposal {
+                context: FROM,
+                at_pc: release,
+                intent: ControlIntent::PublishOwnership { base: 0 },
+            },
+        ];
+        let input = AnalysisInputs::new(&image, &p)
+            .unwrap()
+            .with_control_proposals(&proposals)
+            .unwrap();
+        let c = graph_options(&input, &options);
+        assert!(c.facts.values().any(|s| {
+            s.contexts[&to]
+                .suspended
+                .as_ref()
+                .and_then(|u| u.wait.as_ref())
+                .is_some_and(|w| w.message.as_ref().is_some_and(|m| m.release.is_some()))
+        }));
+        assert!(c.facts.values().any(|s| {
+            s.ownership
+                .iter()
+                .any(|o| matches!(o.state,Ownership::Acquired{to:t,..} if t==to))
+                && s.contexts[&to].special.irq_mask == 0
+        }));
+        let report = analyze_state_model(&input, &options).unwrap();
+        let digest = report.checked.resume_contracts.contracts()[0].digest();
+        let image = make_claim(&source, split, to, mode, 16, false, Some(digest));
+        let input = AnalysisInputs::new(&image, &p)
+            .unwrap()
+            .with_control_proposals(&proposals)
+            .unwrap();
+        let report = analyze_state_model(&input, &options).unwrap();
+        assert!(
+            report.unresolved_obligations.is_empty(),
+            "{:?}",
+            report.unresolved_obligations
+        );
+    }
+    println!(
+        "V1_CROSS_CORE_INTERRUPT modes=2 persisted_contracts=2 latched_release_preserved=true expansion_budget=4000000 retained_mib=2048"
+    );
+}
+#[test]
+fn remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps() {
+    let p = MachineProfile::reference();
+    let to = ContextId { core: 1, thread: 0 };
+    let scalar = "{movi 1,0,0 [512]}\n{movi 2,0,16}\n";
+    let lists = "{movi 3,0,0 [512]}\n{st.lsd 8,3,0}\n{addi 9,8,8}\n{st.lsd 9,3,0 [0,8]}\n{movi 1,0,32 [512]}\n{movi 2,0,2}\n{movi 4,0,8}\n";
+    for (index, (prefix, command, op)) in [
+        (scalar, "{dma.get 1,8,2 [0]}", crate::v1::Opcode::DmaGet),
+        (scalar, "{dma.put 8,1,2 [0]}", crate::v1::Opcode::DmaPut),
+        (
+            "{addi 1,8,4}\n{movi 2,0,12}\n",
+            "{dma.copy 1,8,2 [0]}",
+            crate::v1::Opcode::DmaCopy,
+        ),
+        (
+            "{addi 9,8,8}\n{movi 1,0,0 [512]}\n{movi 2,0,2}\n{movi 4,0,8}\n{movi 5,0,56}\n",
+            "{dma.get2d 1,9,2 [0xa20]}",
+            crate::v1::Opcode::DmaGet2d,
+        ),
+        (
+            lists,
+            "{dma.gather 1,3,2 [0x20]}",
+            crate::v1::Opcode::DmaGather,
+        ),
+        (
+            lists,
+            "{dma.scatter 1,3,2 [0x20]}",
+            crate::v1::Opcode::DmaScatter,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let consumer = format!("{prefix}{command}\n{{dma.wait 0,0,0}}");
+        let (image, proposals) = handoff(to, if index % 2 == 0 { 0 } else { 2 }, &consumer);
+        let input = AnalysisInputs::new(&image, &p)
+            .unwrap()
+            .with_control_proposals(&proposals)
+            .unwrap();
+        let c = graph(&input);
+        assert!(c.facts.values().any(|s| {
+            s.contexts[&to].bank.resources.dma[0]
+                .as_ref()
+                .is_some_and(|q| {
+                    q.operation == op
+                        && q.leases
+                            .iter()
+                            .any(|f| f.space == Space::Local(0) && f.bytes >= 8)
+                })
+        }));
+        assert!(
+            c.facts
+                .values()
+                .any(|s| matches!(s.contexts[&to].execution, Execution::Halted)),
+            "{op:?}"
+        );
+    }
+    println!("V1_REMOTE_DMA_FAMILY positives=6 ordered_overlap_copies=1 negative_stride_rows=1");
+}
+#[test]
+fn stale_equal_payload_and_enqueue_acknowledgement_cannot_acquire() {
+    let p = MachineProfile::reference();
+    let to = ContextId { core: 1, thread: 0 };
+    for mode in [0, 2] {
+        let mut first = movi(5, 4)
+            + &movi(6, 2u64 << 60)
+            + "{mbox.send 1,5,6}\n{ldg.wait 9,1,0}\n{movi 1,0,0}\n{movi 2,0,16}\n{dma.get 1,0,2 [0]}\n{dma.wait 0,0,0}\n";
+        let release = assembly::assemble(&first, Default::default())
+            .unwrap()
+            .len();
+        first += "{mbox.send 0,5,6}\n{ldg.wait 9,0,0}\n{halt 0,0,0}\n";
+        let split = assembly::assemble(&first, Default::default())
+            .unwrap()
+            .len();
+        let source = first + "{mbox.recv 8,0,0}\n{ldg.async 0,8,0}\n{ldg.wait 9,0,0}\n{halt 0,0,0}";
+        let image = make(&source, split, to, mode);
+        let begin = *image
+            .structure()
+            .bundles()
+            .iter()
+            .find(|(_, b)| b.instructions[0].opcode == crate::v1::Opcode::DmaWait)
+            .unwrap()
+            .0;
+        let proposals = [
+            ControlProposal {
+                context: FROM,
+                at_pc: begin,
+                intent: ControlIntent::BeginOwnership {
+                    base: 0,
+                    target: to,
+                    dma: true,
+                    tag: 0,
+                },
+            },
+            ControlProposal {
+                context: FROM,
+                at_pc: release,
+                intent: ControlIntent::PublishOwnership { base: 0 },
+            },
+        ];
+        let input = AnalysisInputs::new(&image, &p)
+            .unwrap()
+            .with_control_proposals(&proposals)
+            .unwrap();
+        assert!(
+            analyze_state_model(&input, &Default::default())
+                .unwrap_err()
+                .obligation
+                .contains("ownership")
+        );
+    }
+    println!("V1_STALE_MAILBOX rejections=2");
+}
+#[test]
+fn known_address_faults_cannot_hide_reads_of_future_results() {
+    let p = MachineProfile::reference();
+    let prefix = "{movi 1,0,63}\n{mul 2,1,1}\n";
+    let image = fixture::state_model_image(
+        &(prefix.to_string() + "{ld.lsd 8,2,0}\n{halt 0,0,0}"),
+        0,
+        false,
+        8,
+    );
+    assert_eq!(
+        analyze_state_model(
+            &AnalysisInputs::new(&image, &p).unwrap(),
+            &Default::default()
+        )
+        .unwrap_err()
+        .obligation,
+        "register readiness"
+    );
+    let image = fixture::state_model_image(
+        &(prefix.to_string() + "{nop.n 0,0,4}\n{ld.lsd 8,2,0}\n{halt 0,0,0}"),
+        0,
+        false,
+        8,
+    );
+    let c = graph(&AnalysisInputs::new(&image, &p).unwrap());
+    assert!(c.facts.values().any(|s| {
+        s.contexts[&FROM]
+            .suspended
+            .as_ref()
+            .is_some_and(|u| u.cause == crate::v1::diagnostic::Cause::Data)
+    }));
+    let image = fixture::state_model_image(
+        &(prefix.to_string() + "{(p1) ld.lsd 8,2,0}\n{nop.n 0,0,4}\n{halt 0,0,0}"),
+        0,
+        false,
+        8,
+    );
+    graph(&AnalysisInputs::new(&image, &p).unwrap());
+    let image = fixture::state_model_image(
+        "{br.call @callee}\n{halt 0,0,0}\ncallee:\n{ld.lsd 8,0,0; bset 0,0,0}\n{br.ret 0,0,0}",
+        0,
+        false,
+        8,
+    );
+    assert_eq!(
+        analyze_state_model(
+            &AnalysisInputs::new(&image, &p).unwrap(),
+            &Default::default()
+        )
+        .unwrap_err()
+        .obligation,
+        "quiet point"
+    );
+    println!("V1_FAULT_OPERAND_READY positives=2 early_rejections=1 quiet_rejections=1");
+}
+#[test]
+fn aligned_word_facts_publish_at_the_fixed_boundary() {
+    let image = fixture::state_model_image("{st.lsd 0,0,0}\n{halt 0,0,0}", 0, false, 8);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let c = graph(&input);
+    assert!(c.facts.values().any(
+        |s| s.cores[0].pending_words.get(&0) == Some(&0) && !s.cores[0].words.contains_key(&0)
+    ));
+    assert!(
+        c.facts
+            .values()
+            .any(|s| s.cores[0].pending_words.is_empty() && s.cores[0].words.get(&0) == Some(&0))
+    );
+    let (key, _) = c
+        .facts
+        .iter()
+        .find(|(_, s)| s.cores[0].pending_words.contains_key(&0))
+        .unwrap();
+    let mut bad = c.clone();
+    bad.facts.get_mut(key).unwrap().cores[0].words.insert(0, 0);
+    assert!(
+        check(
+            &bad,
+            &input,
+            &mut Budget::new(&Default::default()).unwrap(),
+            &mut Names::default()
+        )
+        .is_err()
+    );
+    println!("V1_MEMORY_PUBLICATION positives=2 premature_fact_rejections=1");
+}
+#[test]
+fn send_errors_preserve_atomic_enqueues_and_acquire_authority() {
+    let p = MachineProfile::reference();
+    let to = ContextId { core: 1, thread: 0 };
+    let (image, proposals) = handoff(to, 0, "");
+    let input = AnalysisInputs::new(&image, &p)
+        .unwrap()
+        .with_control_proposals(&proposals)
+        .unwrap();
+    let c = graph(&input);
+    let committed = |s: &AnalysisState| {
+        s.contexts[&FROM].user_bank().resources.tags[0]
+            .as_ref()
+            .is_some_and(|q| {
+                q.operation == crate::v1::Opcode::MboxSend
+                    && q.status == super::request::RequestStatus::ERROR
+                    && q.progress.confirmed.singleton() == Some(8)
+                    && q.progress.irreversible
+            })
+    };
+    assert!(
+        c.facts
+            .values()
+            .any(|s| committed(s) && !s.mailboxes[&to].is_empty())
+    );
+    assert!(c.facts.values().any(|s| {
+        committed(s)
+            && s.ownership
+                .iter()
+                .any(|o| matches!(o.state,Ownership::Acquired{to:t,..} if t==to))
+    }));
+    assert!(
+        c.facts
+            .values()
+            .filter(|s| s.contexts[&FROM].user_bank().resources.tags[0]
+                .as_ref()
+                .is_some_and(|q| q.operation == crate::v1::Opcode::MboxSend
+                    && q.status == super::request::RequestStatus::ERROR
+                    && q.progress.confirmed.singleton() == Some(0)))
+            .all(|s| !s
+                .ownership
+                .iter()
+                .any(|o| matches!(o.state, Ownership::Acquired { .. })))
+    );
+    println!("V1_MAILBOX_ERROR positives=3 atomic_prefixes=2 rollback_allowed=false");
 }

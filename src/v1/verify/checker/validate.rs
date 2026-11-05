@@ -254,7 +254,9 @@ fn bank(
             }
             range(q.work)?;
             need(
-                q.work.max() <= p.max_dma_bytes.max(q.bytes).saturating_mul(2),
+                q.work.max()
+                    <= q.bytes
+                        .saturating_mul(if q.operation == Opcode::ScFill { 2 } else { 1 }),
                 "external work bound",
             )?;
             range(q.progress.confirmed)?;
@@ -291,10 +293,12 @@ fn bank(
         footprint(f, input)?;
     }
     if let Some(c) = &x.cache {
-        budget.charge(1 + c.resident.len() + c.occupied.len() + c.absent.len() + c.fresh.len())?;
-        need(
-            c.resident.is_disjoint(&c.absent) && c.absent.len() <= 4096 && c.fresh.len() <= 4096,
-            "cache absence/freshness facts",
+        budget.charge(
+            1 + c.resident.len()
+                + c.occupied.len()
+                + c.absent.len()
+                + c.fresh.len()
+                + c.remote.len(),
         )?;
         need(
             c.line.is_power_of_two()
@@ -302,6 +306,33 @@ fn bank(
                 && c.sets.is_power_of_two()
                 && (1..=4).contains(&c.ways),
             "cache geometry",
+        )?;
+        need(c.remote.len() <= 4096, "remote cache proof capacity")?;
+        need(
+            c.resident
+                .iter()
+                .chain(&c.absent)
+                .chain(&c.fresh)
+                .chain(&c.pinned)
+                .chain(c.remote.keys())
+                .all(|l| *l <= u64::MAX / c.line),
+            "cache global line identity",
+        )?;
+        for (line, f) in &c.remote {
+            footprint(f, input)?;
+            let global = *line * c.line;
+            need(
+                matches!(f.space,Space::Local(core) if (global>>60)==2&&((global>>48)&0xfff)==core as u64&&(global&0x3fff_0000_0000)==0)
+                    && f.starts.singleton() == Some(global & 0xffff_ffff)
+                    && f.affine.is_none()
+                    && !f.write
+                    && f.bytes == c.line,
+                "remote cache backing shape",
+            )?;
+        }
+        need(
+            c.resident.is_disjoint(&c.absent) && c.absent.len() <= 4096 && c.fresh.len() <= 4096,
+            "cache absence/freshness facts",
         )?;
         let bytes = c
             .line
@@ -673,7 +704,13 @@ pub(super) fn state(
                 need(
                     d.bytes <= p.max_dma_bytes
                         && d.progress.confirmed.max() <= d.max_progress
-                        && (d.progress.blocks || d.max_progress <= d.bytes)
+                        && (d.progress.blocks
+                            || d.max_progress
+                                <= d.bytes.saturating_mul(if d.operation == Opcode::ScFill {
+                                    2
+                                } else {
+                                    1
+                                }))
                         && d.progress.blocks
                             == matches!(d.operation, Opcode::DmaGather | Opcode::DmaScatter),
                     "discarded request progress units/bounds",
@@ -740,7 +777,13 @@ pub(super) fn state(
                 need(
                     f.bytes <= p.max_dma_bytes
                         && f.progress.confirmed.max() <= f.max_progress
-                        && (f.progress.blocks || f.max_progress <= f.bytes)
+                        && (f.progress.blocks
+                            || f.max_progress
+                                <= f.bytes.saturating_mul(if f.operation == Opcode::ScFill {
+                                    2
+                                } else {
+                                    1
+                                }))
                         && f.progress.blocks
                             == matches!(f.operation, Opcode::DmaGather | Opcode::DmaScatter),
                     "failure progress units/bounds",
@@ -841,7 +884,14 @@ pub(super) fn state(
         let _ = id;
     }
     for (core, c) in s.cores.iter().enumerate() {
-        budget.charge(1 + c.words.len())?;
+        budget.charge(1 + c.words.len() + c.pending_words.len())?;
+        need(
+            c.pending_words.len() <= 2
+                && c.pending_words
+                    .keys()
+                    .all(|a| a.is_multiple_of(8) && *a as u128 + 8 <= p.local_bytes as u128),
+            "pending word publication",
+        )?;
         need(
             c.words.len() <= 4096
                 && c.words

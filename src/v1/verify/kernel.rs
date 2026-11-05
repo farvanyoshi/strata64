@@ -179,6 +179,10 @@ pub(crate) fn invalidate_memory(s: &mut AnalysisState, source: (ContextId, bool)
             *address as u128 + 8 <= f.starts.min() as u128
                 || *address as u128 >= f.starts.max() as u128 + f.bytes as u128
         });
+        s.cores[core as usize].pending_words.retain(|address, _| {
+            *address as u128 + 8 <= f.starts.min() as u128
+                || *address as u128 >= f.starts.max() as u128 + f.bytes as u128
+        });
     }
     for (id, c) in &mut s.contexts {
         for (saved, bank) in std::iter::once((false, &mut c.bank))
@@ -485,7 +489,11 @@ fn request_slots(s: &AnalysisState, id: ContextId) -> Vec<(bool, u8, RequestId, 
     slots.sort_by_key(|r| r.3);
     slots
 }
-fn externally_writing(op: Opcode) -> bool {
+fn externally_writing(r: &Request) -> bool {
+    let op = r.operation;
+    if op == Opcode::ScFill {
+        return r.work.max() > r.extent.max();
+    }
     matches!(
         op,
         Opcode::Stg
@@ -535,7 +543,7 @@ pub(crate) fn complete(
         RequestStatus::ERROR
     };
     r.progress.confirmed = progress;
-    r.progress.irreversible |= externally_writing(r.operation) && progress.max() != 0;
+    r.progress.irreversible |= externally_writing(r) && progress.max() != 0;
     Ok(())
 }
 fn external(
@@ -559,7 +567,7 @@ fn external(
             r.progress.confirmed =
                 super::domain::WordRange::new(r.progress.confirmed.min(), r.progress_bound(), 1)
                     .unwrap();
-            r.progress.irreversible |= externally_writing(r.operation) && r.bytes != 0;
+            r.progress.irreversible |= externally_writing(r) && r.bytes != 0;
         }
     }
     out.push(edge(format!("external-none:{id:?}"), none));
@@ -574,54 +582,68 @@ fn external(
                 if !success && r.bytes == 0 {
                     continue;
                 }
-                let mut next = prefix.clone();
-                let progress = if success {
-                    r.successful_progress()
-                        .intersect(r.progress.confirmed.min(), r.progress_bound())
-                        .ok_or_else(|| {
-                            error(
-                                "request progress",
-                                "successful extent excludes retained progress",
-                                "preserve size/progress correlation or reject the abstraction",
-                            )
-                        })?
+                let deliveries = if r.operation == Opcode::MboxSend && !success {
+                    vec![false, true]
                 } else {
-                    super::domain::WordRange::new(r.progress.confirmed.min(), r.progress_bound(), 1)
-                        .unwrap()
+                    vec![r.operation == Opcode::MboxSend]
                 };
-                complete(&mut next, id, *request, success, progress)?;
-                if success && r.operation == Opcode::MboxSend {
-                    let route = r.operands.first().and_then(|v| v.range.singleton());
-                    if let Some(route) = route
-                        && route < ((inputs.profile().cores() as u64) << 2)
-                    {
-                        let dst = ContextId {
-                            core: (route >> 2) as u8,
-                            thread: (route & 3) as u8,
-                        };
-                        let q = next.mailboxes.get_mut(&dst).unwrap();
-                        if q.len() >= inputs.profile().mailbox_depth as usize {
-                            continue;
-                        }
-                        let mut value = r.operands.get(1).cloned().unwrap_or_else(Value::unknown);
-                        value.poison = false;
-                        value.affine = None;
-                        value.dependencies.clear();
-                        q.push_back(Message {
-                            identity: names.fresh()?,
-                            release: r.release,
-                            sender: Some(id),
-                            value,
-                        });
+                for delivered in deliveries {
+                    let mut next = prefix.clone();
+                    let progress = if r.operation == Opcode::MboxSend {
+                        super::domain::WordRange::constant(if delivered { 8 } else { 0 })
+                    } else if success {
+                        r.successful_progress()
+                            .intersect(r.progress.confirmed.min(), r.progress_bound())
+                            .ok_or_else(|| {
+                                error(
+                                    "request progress",
+                                    "successful extent excludes retained progress",
+                                    "preserve size/progress correlation or reject the abstraction",
+                                )
+                            })?
                     } else {
-                        // Unknown routing is an unresolved ownership/routing proof,
-                        // never an implicit message delivery to an invented context.
-                        next.unsupported(
-                            "unknown mailbox routing requires an independent routing proof",
-                        );
+                        super::domain::WordRange::new(
+                            r.progress.confirmed.min(),
+                            r.progress_bound(),
+                            1,
+                        )
+                        .unwrap()
+                    };
+                    complete(&mut next, id, *request, success, progress)?;
+                    if delivered {
+                        let route = r.operands.first().and_then(|v| v.range.singleton());
+                        if let Some(route) = route
+                            && route < ((inputs.profile().cores() as u64) << 2)
+                        {
+                            let dst = ContextId {
+                                core: (route >> 2) as u8,
+                                thread: (route & 3) as u8,
+                            };
+                            let q = next.mailboxes.get_mut(&dst).unwrap();
+                            if q.len() >= inputs.profile().mailbox_depth as usize {
+                                continue;
+                            }
+                            let mut value =
+                                r.operands.get(1).cloned().unwrap_or_else(Value::unknown);
+                            value.poison = false;
+                            value.affine = None;
+                            value.dependencies.clear();
+                            q.push_back(Message {
+                                identity: names.fresh()?,
+                                release: r.release,
+                                sender: Some(id),
+                                value,
+                            });
+                        } else {
+                            // Unknown routing is an unresolved ownership/routing proof,
+                            // never an implicit message delivery to an invented context.
+                            next.unsupported(
+                                "unknown mailbox routing requires an independent routing proof",
+                            );
+                        }
                     }
+                    out.push(edge(format!("external:{id:?}:{}:{success}", r.order), next));
                 }
-                out.push(edge(format!("external:{id:?}:{}:{success}", r.order), next));
             }
         }
         // A joined status can be pending OR terminal. Later requests must be
@@ -994,6 +1016,32 @@ fn publish(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<V
                             cache.fresh.retain(|l| *l < start || *l > end);
                         }
                         object.state = Ownership::Acquired { from, to, request };
+                        // The message consumed this linear delivery authorization.
+                        // Terminal sender tags retain their allocation, captured
+                        // operands and irreversible enqueue progress, not a second
+                        // permission to deliver the already-acquired object.
+                        for c in next.contexts.values_mut() {
+                            for bank in std::iter::once(&mut c.bank)
+                                .chain(c.suspended.iter_mut().map(|u| &mut u.bank))
+                            {
+                                for q in bank
+                                    .resources
+                                    .tags
+                                    .iter_mut()
+                                    .flatten()
+                                    .filter(|q| q.release == Some(release))
+                                {
+                                    if q.status.may_pending() || q.progress.confirmed.min() != 8 {
+                                        return Err(error(
+                                            "release token consumption",
+                                            "sender may still deliver this allocation",
+                                            "establish atomic terminal enqueue before acquisition",
+                                        ));
+                                    }
+                                    q.release = None;
+                                }
+                            }
+                        }
                     }
                     value = m.value;
                 }
@@ -1707,6 +1755,7 @@ fn issue(
     ) {
         return begin_wait(&base, id, b, inputs, names);
     }
+    transfer::check_issue_contract(b, &c.bank)?;
     let issue_faults = faults::issue(b, c, inputs, &env);
     if issue_faults.definite && last.opcode != Opcode::Trap {
         let evidence = transfer::audit(b, &c.bank, inputs.program(), &env)?;
@@ -1929,9 +1978,13 @@ fn issue(
                     && let Some(f) = env.local(base.contexts[&id].bank.r(i.ra), m.offset, 8, true)
                     && let Some(address) = f.starts.singleton()
                     && address.is_multiple_of(8)
+                    && !base.contexts[&id].bank.r(i.rd).poison
+                    && !base.contexts[&id].bank.r(i.ra).poison
                     && let Some(value) = base.contexts[&id].bank.r(i.rd).range.singleton()
                 {
-                    next.cores[id.core as usize].words.insert(address, value);
+                    next.cores[id.core as usize]
+                        .pending_words
+                        .insert(address, value);
                 }
             }
             check_ports(&mut next, inputs)?;
@@ -2011,6 +2064,7 @@ fn fixed(
         invalidate_memory(&mut state, source, &f);
     }
     for c in &mut state.cores {
+        c.words.extend(std::mem::take(&mut c.pending_words));
         c.dma_available = inputs.profile().local_ports().dma_bytes;
     }
     let mut states = vec![state];

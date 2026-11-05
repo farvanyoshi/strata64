@@ -444,12 +444,14 @@ impl Encoder {
                      resident,
                      absent,
                      fresh,
+                     remote,
                      occupied,
                      pinned,
                      dirty,
                      busy,
-                 }| {
-                    o([
+                 }|
+                 -> Result<Json> {
+                    Ok(o([
                         ("base", number(*base)),
                         ("line", number(*line)),
                         ("sets", number(*sets)),
@@ -457,6 +459,12 @@ impl Encoder {
                         ("resident", list(resident.iter().copied(), number)),
                         ("absent", list(absent.iter().copied(), number)),
                         ("fresh", list(fresh.iter().copied(), number)),
+                        (
+                            "remote",
+                            tries(remote, |(l, f)| {
+                                Ok(Json::Array(vec![number(*l), symbols.footprint(f)?]))
+                            })?,
+                        ),
                         (
                             "occupied",
                             list(occupied, |(set, n)| list([*set as u64, *n as u64], number)),
@@ -469,9 +477,10 @@ impl Encoder {
                                 list([*set as u64, *time as u64], number)
                             }),
                         ),
-                    ])
+                    ]))
                 },
             )
+            .transpose()?
             .unwrap_or(Json::Null);
         let resources = o([
             ("tags", tags),
@@ -687,6 +696,7 @@ impl Encoder {
             cores,
             |CoreFacts {
                  words,
+                 pending_words,
                  owner,
                  cursor,
                  ports,
@@ -697,6 +707,10 @@ impl Encoder {
                 o([
                     ("owner", owner.map(number).unwrap_or(Json::Null)),
                     ("known_words", list(words, |(a, v)| list([*a, *v], number))),
+                    (
+                        "pending_words",
+                        list(pending_words, |(a, v)| list([*a, *v], number)),
+                    ),
                     ("cursor", number(*cursor)),
                     (
                         "ports",

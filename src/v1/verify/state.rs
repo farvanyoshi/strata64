@@ -280,6 +280,7 @@ impl ContextFacts {
 pub(crate) struct CoreFacts {
     /// Guaranteed aligned words, derived from accepted stores; absent means unknown RAM.
     pub words: BTreeMap<u64, u64>,
+    pub pending_words: BTreeMap<u64, u64>,
     pub owner: Option<u8>,
     pub cursor: u8,
     pub ports: [[u16; 17]; 7],
@@ -392,6 +393,7 @@ impl AnalysisState {
         let cores = (0..p.cores())
             .map(|core| CoreFacts {
                 words: BTreeMap::new(),
+                pending_words: BTreeMap::new(),
                 owner: d
                     .entries()
                     .iter()
@@ -671,6 +673,8 @@ impl AnalysisState {
         }
         for (a, b) in self.cores.iter_mut().zip(&b.cores) {
             a.words.retain(|k, v| b.words.get(k) == Some(v));
+            a.pending_words
+                .retain(|k, v| b.pending_words.get(k) == Some(v));
             for (a, b) in a.ports.iter_mut().flatten().zip(b.ports.iter().flatten()) {
                 *a = (*a).max(*b)
             }
@@ -703,7 +707,7 @@ impl AnalysisState {
         n += self
             .cores
             .iter()
-            .map(|c| c.words.len() * 256)
+            .map(|c| (c.words.len() + c.pending_words.len()) * 256)
             .sum::<usize>();
         n += self.cores.len() * 2048 + self.ownership.len() * 256;
         n += 256 * (self.control_applied.len() + self.ownership_receipts.len());
@@ -757,6 +761,7 @@ impl AnalysisState {
                 if let Some(cache) = &b.resources.cache {
                     n += 256
                         * (cache.resident.len()
+                            + cache.remote.len()
                             + cache.absent.len()
                             + cache.fresh.len()
                             + cache.pinned.len()

@@ -360,6 +360,14 @@ fn variable_global(
             (1u64 << 60, env.profile.shared_bytes),
         ]
         .into_iter()
+        .chain((0..env.profile.cores()).flat_map(|core| {
+            (0..4).map(move |thread| {
+                (
+                    (2u64 << 60) | ((core as u64) << 48) | ((thread as u64) << 46),
+                    env.profile.local_bytes,
+                )
+            })
+        }))
         .any(|(base, size)| {
             value.range.min() >= base
                 && value
@@ -947,6 +955,7 @@ fn configure(
         resident: BTreeSet::new(),
         absent: Default::default(),
         fresh: Default::default(),
+        remote: Default::default(),
         occupied: Default::default(),
         pinned: BTreeSet::new(),
         dirty: BTreeSet::new(),
@@ -1038,18 +1047,40 @@ fn cache_effects(
     let line = address.range.singleton().map(|a| a / c.line);
     let lookup = matches!(i.opcode, ScLdw | ScLdd | ScStw | ScStd);
     let write = matches!(i.opcode, ScStw | ScStd);
+    let mut backing = vec![];
     if lookup || i.opcode == ScFill {
-        for f in env.global(
-            address,
+        let aligned = Value {
+            range: WordRange::new(
+                address.range.min() / c.line * c.line,
+                address.range.max() / c.line * c.line,
+                c.line,
+            )
+            .unwrap(),
+            affine: None,
+            ..address.clone()
+        };
+        backing = env.global(
+            if lookup { address } else { &aligned },
             if lookup {
                 i.opcode.spec().width as u64
             } else {
                 c.line
             },
             write,
-        )? {
-            env.owned(&f, before, false)?;
-            env.lease_safe(&f, before)?;
+        )?;
+        for f in &backing {
+            env.owned(f, before, false)?;
+            env.lease_safe(f, before)?;
+        }
+        if i.opcode == ScFill
+            && line.is_none()
+            && backing.iter().any(|f| matches!(f.space, Space::Local(_)))
+        {
+            return Err(error(
+                "remote cache identity",
+                "remote fill has no finite checked line identity",
+                "materialize a single line address before remote cache fill",
+            ));
         }
     }
     if lookup {
@@ -1092,15 +1123,45 @@ fn cache_effects(
                     }
                 }
             }
-            let mut leases = vec![];
-            for set in &sets {
-                let f = Footprint {
+            let mut leases: Vec<_> = if all {
+                vec![]
+            } else {
+                backing
+                    .into_iter()
+                    .filter(|f| matches!(f.space, Space::Local(_)))
+                    .collect()
+            };
+            if all || !line.is_some_and(|l| c.resident.contains(&l)) {
+                for (old, f) in &c.remote {
+                    if sets.contains(&c.set(*old)) && c.dirty.contains(&c.set(*old)) {
+                        let mut f = f.clone();
+                        f.write = true;
+                        env.owned(&f, before, false)?;
+                        env.lease_safe(&f, before)?;
+                        leases.push(f);
+                    }
+                }
+            }
+            let data: Vec<_> = if all {
+                vec![Footprint {
                     space: Space::Local(env.context.core),
-                    starts: WordRange::constant(c.base + *set as u64 * c.ways as u64 * c.line),
-                    bytes: c.ways as u64 * c.line,
-                    write: i.opcode == ScFill,
+                    starts: WordRange::constant(c.base),
+                    bytes: c.end() - c.base,
+                    write: false,
                     affine: None,
-                };
+                }]
+            } else {
+                sets.iter()
+                    .map(|set| Footprint {
+                        space: Space::Local(env.context.core),
+                        starts: WordRange::constant(c.base + *set as u64 * c.ways as u64 * c.line),
+                        bytes: c.ways as u64 * c.line,
+                        write: true,
+                        affine: None,
+                    })
+                    .collect()
+            };
+            for f in data {
                 env.lease_safe(&f, before)?;
                 leases.push(f);
             }
@@ -1133,7 +1194,9 @@ fn cache_effects(
                     },
                     work: WordRange::new(
                         0,
-                        if all {
+                        if no_op {
+                            0
+                        } else if all {
                             bytes
                         } else {
                             bytes
@@ -1214,6 +1277,7 @@ fn cache_effects(
             }
             let c = after.resources.cache.as_mut().unwrap();
             if let Some(line) = line {
+                c.remote.remove(&line);
                 c.absent.insert(line);
                 c.fresh.remove(&line);
                 if c.resident.remove(&line) {
@@ -1271,6 +1335,13 @@ pub(crate) fn consume_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<
             let c = bank.resources.cache.as_mut().unwrap();
             for set in &sets {
                 c.busy.remove(set);
+            }
+            if let Some(line) = line {
+                for f in &request.leases {
+                    if matches!(f.space, Space::Local(_)) && !f.write {
+                        c.remote.insert(line, f.clone());
+                    }
+                }
             }
             if !line.is_some_and(|l| c.resident.contains(&l)) {
                 for set in &sets {

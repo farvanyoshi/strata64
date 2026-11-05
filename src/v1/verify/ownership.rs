@@ -211,6 +211,22 @@ fn prove(
         .iter()
         .find(|o| o.core == p.context.core && o.base == base && o.kind == RangeKind::Owned)
         .ok_or_else(|| fail("transferable object is absent"))?;
+    for c in s.contexts.values() {
+        for bank in std::iter::once(&c.bank).chain(c.suspended.iter().map(|u| &u.bank)) {
+            if let Some(cache) = &bank.resources.cache
+                && cache.remote.iter().any(|(line, f)| {
+                    cache.dirty.contains(&cache.set(*line))
+                        && f.space == Space::Local(p.context.core)
+                        && f.starts.min() < object.base + object.bytes
+                        && (base as u128) < f.starts.max() as u128 + f.bytes as u128
+                })
+            {
+                return Err(fail(
+                    "possible dirty cached copy must be flushed before ownership transfer",
+                ));
+            }
+        }
+    }
     if s.identity != inputs.identity()
         || !matches!(c.execution, Execution::Running)
         || c.pc != p.at_pc

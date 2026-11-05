@@ -148,6 +148,8 @@ pub(crate) struct Request {
     pub eligible: bool,
     pub operands: Vec<Value>,
     pub identity: Option<super::request::RequestId>,
+    /// Linear delivery authorization, retired on receiver publication; captured
+    /// operands, allocation identity and irreversible progress remain immutable.
     pub release: Option<super::request::RequestId>,
     pub site: usize,
     pub operation: Opcode,
@@ -206,6 +208,8 @@ pub(crate) struct Cache {
     /// Guaranteed absent tags and copies fetched under current ownership.
     pub absent: BTreeSet<u64>,
     pub fresh: BTreeSet<u64>,
+    /// Possible remote backing lines, including uncertain replacement victims.
+    pub remote: BTreeMap<u64, Footprint>,
     /// Upper bound per set; absence means zero occupied ways.
     pub occupied: BTreeMap<u16, u8>,
     pub pinned: BTreeSet<u64>,
@@ -781,6 +785,13 @@ impl BankFacts {
                         .entry(*set)
                         .and_modify(|m| *m = (*m).max(*n))
                         .or_insert(*n);
+                }
+                for (line, f) in &b.remote {
+                    if let Some(old) = a.remote.get(line) {
+                        a.remote.insert(*line, old.join(f, widen)?);
+                    } else {
+                        a.remote.insert(*line, f.clone());
+                    }
                 }
                 a.pinned.extend(&b.pinned);
                 a.dirty.extend(&b.dirty);

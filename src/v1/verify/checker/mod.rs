@@ -13,6 +13,7 @@ use super::{
 use crate::v1::deployment::ContextId;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod bootstrap;
+mod handoff;
 mod include;
 mod resources;
 mod validate;
@@ -239,6 +240,7 @@ pub(super) fn check<'a>(
         }
         for edge in edges {
             validate::state(&edge.state, input, budget).map_err(|e| locate(e, fact, &path))?;
+            handoff::check(fact, &edge.state, input, budget).map_err(|e| locate(e, fact, &path))?;
             check_resume_edge(fact, &edge, input).map_err(|e| locate(e, fact, &path))?;
             check_host_edge(fact, &edge, input, budget).map_err(|e| locate(e, fact, &path))?;
             let next = edge.state.key();
@@ -518,4 +520,12 @@ mod tests;
 #[cfg(test)]
 pub(super) fn test_inclusion(a: &AnalysisState, b: &AnalysisState) -> Result<()> {
     include::included(a, b, &mut Budget::new(&Default::default())?)
+}
+#[cfg(test)]
+pub(super) fn test_handoff(
+    a: &AnalysisState,
+    b: &AnalysisState,
+    inputs: &AnalysisInputs<'_>,
+) -> Result<()> {
+    handoff::check(a, b, inputs, &mut Budget::new(&Default::default())?)
 }

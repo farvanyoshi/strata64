@@ -536,6 +536,58 @@ fn checked_issue(
     }
     Ok((result, accumulated))
 }
+/// A fault shortcut must not read a not-yet-visible future address or guard.
+/// Cancellation removes effects, not the obligation to have readable operands.
+pub(crate) fn check_issue_contract(b: &Bundle, before: &BankFacts) -> Result<()> {
+    if b.instructions.iter().any(|i| {
+        matches!(
+            i.opcode,
+            Opcode::BrCall
+                | Opcode::BrRet
+                | Opcode::Halt
+                | Opcode::LoopSet
+                | Opcode::MovRs
+                | Opcode::ScCfg
+                | Opcode::Eret
+        )
+    }) && !before.quiet()
+    {
+        return Err(error(
+            "quiet point",
+            "pending writes or open resources at a boundary, including a faulting transfer",
+            "complete fixed writes and consume tags before the boundary",
+        ));
+    }
+    if b.instructions
+        .iter()
+        .any(|i| matches!(i.opcode, Opcode::BrCall | Opcode::BrRet))
+        && before.registers.rrb != 0
+    {
+        return Err(error(
+            "native ABI",
+            "call/return requires RRB=0",
+            "preserve and reset the rotating mapping",
+        ));
+    }
+    for i in &b.instructions {
+        let active = before.registers.predicates[before.p(i.guard) as usize].truth & 2 != 0;
+        for access in i.accesses() {
+            if let Access::Read(r) = access
+                && (active || r.bank == Bank::Predicate)
+            {
+                let r = r.physical(before.registers.rrb);
+                if !r.constant() && before.registers.ready.contains_key(&r) {
+                    return Err(error(
+                        "register readiness",
+                        "fault/issue decision reads a pending physical result",
+                        "increase the explicit schedule distance; a future value cannot establish an issue-time fault",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
 fn epoch_instruction(i: &Instruction) -> bool {
     matches!(
         i.opcode,

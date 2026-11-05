@@ -80,6 +80,7 @@ pub(super) fn derive(input: &AnalysisInputs<'_>) -> AnalysisState {
         cores: (0..p.cores())
             .map(|core| CoreFacts {
                 words: BTreeMap::new(),
+                pending_words: BTreeMap::new(),
                 owner: d
                     .entries()
                     .iter()

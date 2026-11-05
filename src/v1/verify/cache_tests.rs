@@ -277,3 +277,198 @@ fn proven_cache_outcomes_preserve_miss_identity_and_do_not_dirty_absent_lines() 
     );
     println!("V1_CACHE_OUTCOMES cases=4");
 }
+#[test]
+fn dirty_victim_writeback_and_failure_preserve_every_allowed_prefix() {
+    use super::state::*;
+    let mut cases = 0;
+    for ways in 1..=4 {
+        let mut source = setup(ways);
+        for line in 0..ways {
+            fill(&mut source, line as u64);
+            source += "{sc.std 0,3,1}\n{nop.n 0,0,4}\n";
+        }
+        let start = assembly::assemble(&source, Default::default())
+            .unwrap()
+            .len();
+        let end = fill(&mut source, ways as u64);
+        source += "{sc.flush 0,0,0 [1]}\n{dma.wait 1,0,0}\n{sc.inv 0,3,0}\n{halt 0,0,0}";
+        let image = image(&source);
+        let c = graph(&image);
+        let request = c
+            .facts
+            .values()
+            .find_map(|s| {
+                s.contexts[&ID].user_bank().resources.dma[0]
+                    .as_ref()
+                    .filter(|q| q.site > start && q.operation == crate::v1::Opcode::ScFill)
+            })
+            .unwrap();
+        assert_eq!(request.extent.singleton(), Some(64));
+        assert_eq!(request.work.max(), 128);
+        for prefix in [0, 32, 64, 96, 128] {
+            assert!(c.facts.values().any(|s| {
+                s.contexts[&ID].user_bank().resources.dma[0]
+                    .as_ref()
+                    .is_some_and(|q| {
+                        q.site == request.site
+                            && q.status.may_error()
+                            && q.progress.confirmed.contains(prefix)
+                    })
+            }));
+            // Independent physical result: on error the old valid tag/data remain.
+            // Confirmed victim writeback may clean it; retaining possible dirty is safe.
+            assert!(
+                c.facts
+                    .values()
+                    .any(|s| s.contexts[&ID].suspended.as_ref().is_some_and(|u| u
+                        .bank
+                        .resources
+                        .dma[0]
+                        .as_ref()
+                        .is_some_and(|q| q.site == request.site
+                            && q.status.may_error()
+                            && q.progress.confirmed.contains(prefix))
+                        && u.bank
+                            .resources
+                            .cache
+                            .as_ref()
+                            .is_some_and(
+                                |cache| cache.resident.contains(&0) && cache.dirty.contains(&0)
+                            )))
+            );
+            cases += 1;
+        }
+        assert!(c.facts.values().any(|s| {
+            s.contexts[&ID].pc == end
+                && matches!(
+                    s.contexts[&ID].execution,
+                    Execution::Running | Execution::Delay(_)
+                )
+                && s.contexts[&ID]
+                    .bank
+                    .resources
+                    .cache
+                    .as_ref()
+                    .is_some_and(|cache| {
+                        cache.resident.contains(&(ways as u64))
+                            && (ways != 1 || cache.dirty.is_empty())
+                    })
+        }));
+        assert!(
+            c.facts
+                .values()
+                .any(|s| matches!(s.contexts[&ID].execution, Execution::Halted))
+        );
+        // Keep the maximum external-work claim in the encoded contract.
+        let state = c
+            .facts
+            .values()
+            .find(|s| {
+                s.contexts[&ID].user_bank().resources.dma[0]
+                    .as_ref()
+                    .is_some_and(|q| q.site == request.site)
+            })
+            .unwrap();
+        let mut bad = state.clone();
+        bad.contexts
+            .get_mut(&ID)
+            .unwrap()
+            .user_bank_mut()
+            .resources
+            .dma[0]
+            .as_mut()
+            .unwrap()
+            .work = super::domain::WordRange::constant(0);
+        assert_ne!(
+            super::contracts::encode::state(state).unwrap(),
+            super::contracts::encode::state(&bad).unwrap()
+        );
+        assert!(super::checker::test_inclusion(state, &bad).is_err());
+    }
+    println!("V1_CACHE_FAILURE_PREFIX cases={cases}");
+}
+#[test]
+fn malformed_cache_geometry_is_rejected_before_arithmetic_or_indexing() {
+    let image = image(&(setup(1) + "{halt 0,0,0}"));
+    let c = graph(&image);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let key = c
+        .facts
+        .iter()
+        .find(|(_, s)| s.contexts[&ID].bank.resources.cache.is_some())
+        .unwrap()
+        .0;
+    for mutation in 0..4 {
+        let mut bad = c.clone();
+        let cache = bad
+            .facts
+            .get_mut(key)
+            .unwrap()
+            .contexts
+            .get_mut(&ID)
+            .unwrap()
+            .bank
+            .resources
+            .cache
+            .as_mut()
+            .unwrap();
+        match mutation {
+            0 => cache.line = 0,
+            1 => cache.sets = 0,
+            2 => cache.ways = 0,
+            _ => {
+                cache.fresh.insert(u64::MAX);
+            }
+        }
+        let r = std::panic::catch_unwind(|| {
+            check(
+                &bad,
+                &input,
+                &mut Budget::new(&Default::default()).unwrap(),
+                &mut Names::default(),
+            )
+            .map(|_| ())
+        });
+        assert!(r.is_ok() && r.unwrap().is_err(), "cache shape {mutation}");
+    }
+    println!("V1_CACHE_SHAPE rejections=4 panics=0");
+}
+#[test]
+fn full_default_cache_configuration_and_flush_have_bounded_service_proofs() {
+    let source = "{movi 1,0,0 [1024]}\n{movi 2,0,22 [46]}\n{sc.cfg 0,1,2}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{sc.ldd 8,0,1}\n{nop.n 0,0,4}\n{sc.flush 0,0,0 [1]}\n{dma.wait 1,0,0}\n{sc.cfg 0,0,0}\n{halt 0,0,0}";
+    let p = MachineProfile::reference();
+    let deployment=crate::v1::metadata::parse_json(br#"{"contexts":[{"core":0,"entry":0,"thread":0}],"mode":0,"ranges":[{"base":32768,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":0,"bytes":4096,"core":0,"kind":"arena","thread":0},{"base":65536,"bytes":131072,"core":0,"kind":"cache","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}],"wait_budgets":[600,600,600,600]}"#).unwrap().canonical();
+    let words = assembly::assemble(source, Default::default()).unwrap();
+    let image = InspectedImage::parse(
+        &fixture::analysis_image(&words, b"[]", Some(&deployment), &p),
+        &p,
+    )
+    .unwrap();
+    let c = graph(&image);
+    assert!(c.facts.values().any(|s| {
+        s.contexts[&ID]
+            .bank
+            .resources
+            .cache
+            .as_ref()
+            .is_some_and(|c| {
+                c.sets == 512 && c.ways == 4 && c.line == 64 && c.end() - c.base == 131072
+            })
+    }));
+    assert!(c.facts.values().any(|s| {
+        s.contexts[&ID].bank.resources.dma[1]
+            .as_ref()
+            .is_some_and(|q| {
+                q.operation == crate::v1::Opcode::ScFlush
+                    && q.leases.len() == 1
+                    && q.leases[0].bytes == 131072
+            })
+    }));
+    assert!(
+        c.facts
+            .values()
+            .any(|s| matches!(s.contexts[&ID].execution, super::state::Execution::Halted))
+    );
+    println!("V1_FULL_CACHE bytes=131072 sets=512 ways=4 flush_data_leases=1");
+}

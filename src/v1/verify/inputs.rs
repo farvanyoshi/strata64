@@ -76,8 +76,8 @@ impl<'a> AnalysisInputs<'a> {
     }
 }
 
-/// External control intentions for non-authoritative model exploration. These are
-/// never treated as proved handoffs or accepted by the strict verifier adapter.
+/// Candidate proof sites. The complete checked graph must establish producer,
+/// release and acquire conditions; these declarations grant no permissions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlIntent {
     ForgetOwnership {
@@ -122,7 +122,7 @@ impl<'a> AnalysisInputs<'a> {
                 | ControlIntent::PublishOwnership { base } => base,
             };
             if !self.deployment().ranges().iter().any(|r| {
-                r.context == p.context
+                r.context.core == p.context.core
                     && r.base == base
                     && r.kind == crate::v1::deployment::RangeKind::Owned
             }) {

@@ -197,6 +197,11 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
                 && b.resident.is_subset(&a.resident)
                 && b.absent.is_subset(&a.absent)
                 && b.fresh.is_subset(&a.fresh)
+                && a.remote.iter().all(|(l, f)| {
+                    b.remote
+                        .get(l)
+                        .is_some_and(|g| footprint(f, g, &mut symbols))
+                })
                 && a.occupied
                     .iter()
                     .all(|(set, n)| *n <= b.occupied.get(set).copied().unwrap_or(0))
@@ -457,7 +462,12 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
         }
     }
     for (a, b) in a.cores.iter().zip(&b.cores) {
-        if !b.words.iter().all(|(k, v)| a.words.get(k) == Some(v)) {
+        if !b.words.iter().all(|(k, v)| a.words.get(k) == Some(v))
+            || !b
+                .pending_words
+                .iter()
+                .all(|(k, v)| a.pending_words.get(k) == Some(v))
+        {
             return Err(fail("known local words"));
         }
         if (

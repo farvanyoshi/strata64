@@ -172,8 +172,67 @@ fn all_linear_dma_addresses(
         Opcode::DmaGet => local(i.rd) && global(i.ra),
         Opcode::DmaPut => local(i.ra) && global(i.rd),
         Opcode::DmaCopy => global(i.rd) && global(i.ra),
+        Opcode::Ifetch => {
+            s.r(i.rd).range.singleton().is_some_and(|dst| {
+                dst.is_multiple_of(4)
+                    && s.r(i.rb).range.singleton().is_some_and(|n| {
+                        n.is_multiple_of(4) && dst as u128 + n as u128 <= p.code_bytes() as u128
+                    })
+            }) && global(i.ra)
+        }
         _ => false,
     }
+}
+fn all_cache_addresses(
+    i: &Instruction,
+    s: &BankFacts,
+    p: &crate::v1::profile::MachineProfile,
+) -> bool {
+    if i.opcode == Opcode::ScCfg {
+        let (Some(base), Some(cfg)) = (s.r(i.ra).range.singleton(), s.r(i.rb).range.singleton())
+        else {
+            return false;
+        };
+        if cfg == 0 {
+            return base == 0;
+        }
+        if cfg >> 12 != 0
+            || cfg & (1 << 11) == 0
+            || !(6..=10).contains(&(cfg & 15))
+            || ((cfg >> 4) & 15) > 11
+        {
+            return false;
+        }
+        let line = 1u64 << (cfg & 15);
+        let entries = (1u64 << ((cfg >> 4) & 15)) * (((cfg >> 8) & 3) + 1);
+        return entries <= p.cache_entries as u64
+            && base.is_multiple_of(line)
+            && base as u128 + line as u128 * entries as u128 <= p.local_bytes as u128;
+    }
+    let Some(cache) = &s.resources.cache else {
+        return false;
+    };
+    let mut range = s.r(i.ra).range;
+    let lookup = matches!(
+        i.opcode,
+        Opcode::ScLdw | Opcode::ScLdd | Opcode::ScStw | Opcode::ScStd
+    );
+    let bytes = if lookup {
+        i.opcode.spec().width as u64
+    } else if i.opcode == Opcode::ScFill {
+        cache.line
+    } else {
+        1
+    };
+    if i.opcode == Opcode::ScFill {
+        range = super::domain::WordRange::new(
+            range.min() / cache.line * cache.line,
+            range.max() / cache.line * cache.line,
+            cache.line,
+        )
+        .unwrap();
+    }
+    all_global_addresses(range, bytes, if lookup { bytes } else { 1 }, p)
 }
 /// Possible causes are an overapproximation when operands are abstract. A known
 /// first fault stops later candidates; no inactive operation contributes a fault.
@@ -193,6 +252,11 @@ pub(crate) fn issue(
         let mut causes = vec![];
         let mut must = false;
         let p = policy(i.opcode);
+        if i.opcode == Opcode::Ifetch && !s.supervisor {
+            result.candidates.push((i.syllable, Cause::Privilege));
+            result.definite = guard == 2;
+            break;
+        }
         let rejects_poison = matches!(
             p,
             Policy::Local
@@ -260,7 +324,9 @@ pub(crate) fn issue(
                 }
             }
             Policy::Cache => {
-                causes.push(Cause::Data);
+                if !all_cache_addresses(i, s, input.profile()) {
+                    causes.push(Cause::Data);
+                }
             }
             Policy::Indirect => {
                 causes.push(Cause::Fetch);
