@@ -1,18 +1,19 @@
 {
   "scope": "tested unified V1 analysis increment; not full verifier completion",
   "partial_state_model_replaced": true,
-  "state_model_revision": 8,
+  "state_model_revision": 9,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 10,
+  "checker_revision": 11,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
     "memory_dma_cache": true,
-    "speculation_bounds": false,
+    "speculation_bounds": true,
     "deployment_resources": true,
     "handler_resume": true,
-    "proof_annotations": false
+    "proof_annotations": true
   },
+  "step_3_complete": true,
   "full_verifier_complete": false,
   "phase_1_complete": false,
   "execution_approval_available": false,
@@ -156,7 +157,7 @@
   },
   "canonical_resume_contracts": {
     "complete": true,
-    "format_version": 4,
+    "format_version": 5,
     "complete_joint_state_catalog": true,
     "derived_only_from_checked_invariants": true,
     "checked_eret_edges": true,
@@ -312,9 +313,114 @@
     "accepted_and_oracle_checked": 178,
     "rejected": 78
   },
+  "speculation_assertion_gate": {
+    "complete": true,
+    "evidence": {
+      "relations": [
+        324000
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "origins": [
+        2,
+        1
+      ],
+      "alias": [
+        2,
+        3
+      ],
+      "forwarding": [
+        37440
+      ],
+      "store_data": [
+        1,
+        1
+      ],
+      "capacity": [
+        34,
+        32
+      ],
+      "predicates": [
+        1,
+        2
+      ],
+      "scalar_loops": [
+        5,
+        6
+      ],
+      "nested_loops": [
+        1,
+        2
+      ],
+      "call_loops": [
+        1,
+        1
+      ],
+      "bounds": [
+        5,
+        2
+      ],
+      "certificates": [
+        9
+      ],
+      "literal": [
+        1,
+        1
+      ],
+      "ACT_oracle": [
+        8,
+        40
+      ],
+      "fault_retention": [
+        4
+      ],
+      "ldc": [
+        4,
+        1
+      ],
+      "families": [
+        8,
+        1,
+        1
+      ],
+      "disjoint": [
+        7,
+        1
+      ],
+      "origin_loops": [
+        1,
+        1
+      ],
+      "affine_checker": [
+        1,
+        2
+      ],
+      "origin_encoding": [
+        1
+      ],
+      "affine_encoding": [
+        1,
+        1
+      ],
+      "joins": [
+        1,
+        1
+      ],
+      "ranges": [
+        2,
+        1
+      ],
+      "cache": [
+        1
+      ]
+    },
+    "checkpoint": "reports/v1-step3-be-gate.json",
+    "grants_image_approval": false
+  },
   "remaining": [
     "engine capture adapters and return-boundary enforcement (subsequent execution phases)",
-    "broader speculation/bounds/dominance and asserted-proof coverage",
     "private immutable VerifiedImage approval and combined multi-image analysis",
     "all-family/system transition oracle and complete final gate"
   ],
@@ -322,13 +428,13 @@
   "legacy_compiler_defaults_unchanged": true,
   "legacy_execution_semantics_unchanged": true,
   "rtl_unchanged": true,
-  "oracle_log_sha256": "3457ab728d4b6c37d5a82beb693d1e7c8670f61f9cf86d84486c057488b51ab4",
+  "oracle_log_sha256": "23b5064a8f4993e50164af66ab122b9bbb3c3544c0ef15165222176f799d3155",
   "source_sha256": {
     "Cargo.lock": "00c6e242b3aac89c77941935cf4ba36215972d5a4a7f39ef100c23f8084b87da",
     "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
     "isa/v1/isa.json": "bf008634f52f130e7e46026745021ac02237a02d0f3606e8a84106fa2939a61b",
     "isa/v1/reference-profile.json": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
-    "src/main.rs": "7f458b63de12e52e0d3f78dca512384d7d5993b281bb3199655824857d0bef67",
+    "src/main.rs": "c2c634247cb8f89706ffc72f04c09139ddabf348e1e9c3ef9f8cfea084424652",
     "src/v1/assembly.rs": "c114a041bbafb10f5deaf159db13f8d0fe1f376159f9e92bcc3d5a8871fda3cb",
     "src/v1/catalog.rs": "2fbf7ac6c9d4bc0843d2cc91495c2116b0043ee50af71b67bd5b38ca5fa96f48",
     "src/v1/decode.rs": "922417d792ae819a0e313ac2b3d6a6fd00c9dcaddc45584b1ca79194a88b32bd",
@@ -342,41 +448,45 @@
     "src/v1/structure.rs": "02875e7aac23d77ebb7d2f2f981e62ade44245a3bbae42687a0f826bc55477ce",
     "src/v1/timing.rs": "40757bd475c7a27398e360c8d8d1105ffb1d855b9b39ec464b781cfc1a6013e1",
     "src/v1/verify/ac_tests.rs": "48284dfd8a094c699720564ae67209c61010914ee34cb535e8d64bed695ab6ea",
-    "src/v1/verify/analysis.rs": "e5f68af1de09625fc363b57ff05895498ae8c2ccbaa1b488a24e65f14ae03a1c",
+    "src/v1/verify/analysis.rs": "e554750d56dd1f6f0b7f71b59986fba47731e7269f9240ad169069ba821239c8",
+    "src/v1/verify/be_tests.rs": "858fdb875fa504a49fb3e238c165890b6ecf9ad50b750c696191fa5ab1d581b7",
     "src/v1/verify/binding.rs": "3a5d99f54a6fa86bd85571680f387ce245b7978080fcf397e2535831957c4757",
     "src/v1/verify/cache_tests.rs": "ab76817c2cd2b865b0d046125232dd6b747a9d69614a17a72b4fe5489b9b5b58",
-    "src/v1/verify/checker/bootstrap.rs": "8f4894914a12528ce65b6bfc86c9a3cad9951c58cba905b75b2083e729848042",
+    "src/v1/verify/checker/bootstrap.rs": "bc3360c9c4f81fe0f54fe7ed3f02a68612300284f22f4721133b9af23205c801",
     "src/v1/verify/checker/handoff.rs": "db2ffba9072faa959bc03e7694c982e034b1a4cbed42f7eb705452e7d4bb8ba0",
-    "src/v1/verify/checker/include.rs": "00853b4396347be8fd81c488bc0a5bd01c52b695e6819f58624ba982edfb553e",
-    "src/v1/verify/checker/mod.rs": "527598d5598388509b7838a74768786c23b844f39f4181126996b72ccabf8e3b",
-    "src/v1/verify/checker/resources.rs": "fa5a415c65668c2303fec2129b4ed2c8aac5cbc381319d2b01bb100f7fb6a99c",
-    "src/v1/verify/checker/tests.rs": "b70b739919b032e98975297026d0bc5d70a49bcea567db1907c9a3fda06c620e",
-    "src/v1/verify/checker/validate.rs": "073ec60e803e5d0771b15fb5cfbfa709270b573461535b8dd3144f8e0dd35c7e",
-    "src/v1/verify/contracts/encode.rs": "98413327205b80ea64665c08331081b48af4bf4784f3484962bcad60412e873f",
-    "src/v1/verify/contracts/mod.rs": "512eceb85da99e7b45473d020565c2444851fed1cff9bf0abdde1d8efcc5e07f",
-    "src/v1/verify/contracts/tests.rs": "1ad1f68c556c5f9dfc78fc92971f0882c4ba59a451dee2301dba11b8ab1d33e6",
-    "src/v1/verify/domain.rs": "105b86710da14973458d5812d1fffe2332ebed520dd0b735d4b27b90482a38ba",
+    "src/v1/verify/checker/include.rs": "f06b499d17937b81c2f6d2ce989ed9f744f32efca88a8c1249ae5759fddd71b2",
+    "src/v1/verify/checker/mod.rs": "95526248259f12b890336240202edddad78657c683200fde47e8ec5c6e8d8801",
+    "src/v1/verify/checker/resources.rs": "7ca04fb193d9c9a292f70886f4ea34415299ae87998fc7301be4899d45321199",
+    "src/v1/verify/checker/tests.rs": "d8130d7f73c0cb3c5c9148d6f0ac5aa1535674e5f204b66a8d4e406e2f7ef639",
+    "src/v1/verify/checker/validate.rs": "e8537902b8ffbf5a6b353651921e911cf65fbc33aaf2bef5b7baeffa75a1880e",
+    "src/v1/verify/contracts/encode.rs": "302246eeae702476a7aa461a2a874ac7a2286d2f85f383fa84572f85dfb9a710",
+    "src/v1/verify/contracts/mod.rs": "29d1a2007f6520edb76db05e5ad4a61e9e821ea5b71703e0390f1a14dcd12775",
+    "src/v1/verify/contracts/tests.rs": "7ae49a888b7e202c920fa54ba1fcef8665862c927acc2e97f8e3296f56c2a7b6",
+    "src/v1/verify/domain.rs": "66c8d59458ebdd922a67ecef564575c14ffb12f2daa19ea269538a41a64bbd58",
     "src/v1/verify/entry.rs": "e2871a6b51717bfb5d6356ce14e174d14eee6d9290562f1726bc8418b783ae7c",
     "src/v1/verify/faults.rs": "18c02bef6bb38b9cc380220f83f8c7dc80c59110cbbf5167c86271d3de813f70",
+    "src/v1/verify/forwarding.rs": "0221279208f64e8f1000b959c2041ef7bb2941d64e5464d85cc52d0d3097c2e9",
     "src/v1/verify/handler.rs": "12e671558795a8cae37cd3636603ce0746f423c83bab9ab8d53671581c8861d9",
-    "src/v1/verify/inputs.rs": "adcf6dd806b83661e70b20f3cde19a22e3b41fa48482d5caf01b92d88735e1ee",
-    "src/v1/verify/kernel.rs": "7575d574c131b8463c9ae62874e98ec7819b614b043983a726a0ed27b355a002",
-    "src/v1/verify/memory.rs": "b29458cc6e68a0825e0739468346f15f1a3122988908bddbe0cf2e275b3fdf33",
-    "src/v1/verify/mod.rs": "9bf3f903a4e432801bc4682bbb74e7ce093518699ee4a9e76777b26d8ece647d",
-    "src/v1/verify/model.rs": "723360bf654c3f34f48fc074539ee9c0a560e4893a11d4d7390c761440141514",
+    "src/v1/verify/inputs.rs": "7747ad301299c0e98bcbfedc7add07f9e7a42c98d4ee6b9065c9bfa6afb9f95b",
+    "src/v1/verify/kernel.rs": "0ca19610151cf489b3bd58862b8376a6ec4fda45f05a53d98d0b5273083a53fb",
+    "src/v1/verify/loop_proofs.rs": "e46c31f2288c685f16711e5484a3713e285f5b55707ef35adbb5700389dac9db",
+    "src/v1/verify/memory.rs": "ede7e76cc94c15f69431d32f8f0befb54a47652ba695b8a07a3687de718d1d38",
+    "src/v1/verify/mod.rs": "3ecebd220ae6e7cc79862fe3635ba25f8704e39adf35c707b4ac706e3d17d82f",
+    "src/v1/verify/model.rs": "a6f3fe267afac5526306135ddf51edb900c3d3f47526bed37c44c29b0e771df0",
     "src/v1/verify/ownership.rs": "a0004b45a8b83e4f508ba0d09e6cab2e118f0ad5ab0201bb83ab1bf5053bb0fe",
-    "src/v1/verify/partition.rs": "f3376301945c8c9b9ffdb6669aca8f5ce9cbe4e82cbd5ee2ac9ca6a7ce68371f",
-    "src/v1/verify/proofs.rs": "1a898c004bb11cc3f2b5a378b591e550b9cccb556f8a006adc000636e91ad174",
+    "src/v1/verify/partition.rs": "b709a89da1d9be242dd0f599a5d40b2d593703682494580bab644d10cf68a409",
+    "src/v1/verify/proofs.rs": "97d2b770fd2fba4c262ace2ad553eb1f9d38c9d138f769f4d57eb750476a742f",
     "src/v1/verify/recovery.rs": "7e6ba104cd45e34414f1a3faf1f038a55e6bc8994bb563de4d3071fb14962355",
+    "src/v1/verify/relations.rs": "57240bc88ec6ab63871af3e752786b1e5a77f975f82618a345eb805a0463d8de",
     "src/v1/verify/request.rs": "74f8237df11a989d63e326456a4c42ec1d0d021b1730bf1f505806fb740f624d",
-    "src/v1/verify/resume/capture.rs": "104dd09e1d1d8461f58f0f4e2aa975ef4d6357aab78d66ec889f4e50a432c723",
+    "src/v1/verify/resume/capture.rs": "d197ae54d7f7ebe2df842722acef5a01d60b2c94d843574e1d296bd91329de49",
     "src/v1/verify/resume/mod.rs": "c35d862915c3096d6db9a0e33b45001a040ad4b3d8e52f7da7304d12b1e05568",
     "src/v1/verify/resume/policy.rs": "9017942df47a218fdc25056d7152d8dff30986c80859ec93802322847f5ee260",
-    "src/v1/verify/resume/tests.rs": "07ca80ece266c29cda96b8691e85ac974d72292867a640f39d3697203fadae75",
-    "src/v1/verify/state.rs": "c009898ff6518bae99d399cadf7d805a1705c61534ed89ea81817a66adfb04be",
-    "src/v1/verify/tests.rs": "0a42fd32ec847fe9cbc13f4253ad99782083186a8bdcec619d7ab263adf637ff",
+    "src/v1/verify/resume/tests.rs": "318ff55fc4f1f9ccde7fe953ee26f540b58939dac1635c15cfc72e4b5cec33db",
+    "src/v1/verify/state.rs": "228c4211ddaf978fce54226ae8e4ffd4104c95dc22f5addc35943cbd9d1a20cf",
+    "src/v1/verify/tests.rs": "451aac8aca119f7f1b9a8b7599b3fe63953a33bbce0b34785edba608a0be7177",
     "src/v1/verify/time.rs": "5352e45bd84959c6f8cdf45247a110351078d2c44f69bcc1a21c00e57cf4b127",
-    "src/v1/verify/transfer.rs": "ebd68000ec0ab43b9fcca00d13559935736405ec17f5dc6d7b64756e3f0ef433",
+    "src/v1/verify/transfer.rs": "05b67f4286e91f14698c6f82e170b50e13a9091df850c58a917a55cdd1f18a5b",
     "src/v1/verify/wait.rs": "01e99205ea1f02aebc252b9cd36ed1c95a58117ef5d8d695dc6eb39459fe5e62",
     "tests/support/v1_boundary_oracle.rs": "624fae27f179f27d159af37aabb38c06007743f5b2f1daa09d103601424c91b1",
     "tests/support/v1_image.rs": "0186c998c12a51f514ae266078a5cc87228d24698e29d276f4100fd83c683d17",
@@ -390,10 +500,10 @@
     "tests/v1_image.rs": "602ae56fa19d0e98a66b01956f30ad9c90b3b9469080fab89dc435542ae47afb",
     "tests/v1_metadata.rs": "effb1d1b058c6d01a5207cf5370c4b84bd758e354c45ce4926319bcf155d180f",
     "tests/v1_resume_contracts.rs": "17a5f4cf9ba477c18a400724b911b4417941c887db6dd84784a48199d470c993",
-    "tests/v1_state_model.rs": "0e729dc08ff233f34aad6a66f98f3c6a41ccd42cad411aa081c7370ddee40a95",
+    "tests/v1_state_model.rs": "d4a71d7265e3d905c45e54c1f02ba16bd6acfc2439b309af131a60be7f847711",
     "tests/v1_structure.rs": "1068bb96b3c7ee499559271d6bf9758faca7fcdfdfa4503fa89169fcb7bcad4c",
     "tests/v1_timing.rs": "d5ce48cc373f756a0962621151b181b6db51d0be7c8a1f37fc432890b6e19b89",
-    "tests/v1_verifier.rs": "aeb8b888e2d3a5a08c708ffb2744c8676a160d4160e6cb09c9f01fc0a51a9e87",
+    "tests/v1_verifier.rs": "d272025e9754ecc38e362ac94149a946e8d90932c7bc4b23af2243b10b95476c",
     "tests/v1_verifier_oracle.rs": "ad60a5f4885afa386373c32486340a012605125843058aedeb8263bfca193754"
   }
 }
