@@ -26,7 +26,7 @@ fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] | machine-v1".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -139,6 +139,8 @@ fn go() -> Result<()> {
             let mut options = strata64::v1::verify::VerificationOptions::default();
             let mut solver = None;
             let mut expansions = None;
+            let mut retained = None;
+            let mut working = None;
             let mut profile = None;
             let mut n = 2;
             while n < a.len() {
@@ -157,6 +159,20 @@ fn go() -> Result<()> {
                                 .map_err(|_| "invalid analysis expansion budget")?,
                         )
                     }
+                    "--max-retained-bytes" if retained.is_none() => {
+                        retained = Some(
+                            value
+                                .parse::<usize>()
+                                .map_err(|_| "invalid retained memory budget")?,
+                        )
+                    }
+                    "--max-transition-bytes" if working.is_none() => {
+                        working = Some(
+                            value
+                                .parse::<usize>()
+                                .map_err(|_| "invalid transition memory budget")?,
+                        )
+                    }
                     "--profile" if profile.is_none() => profile = Some(value.clone()),
                     flag => {
                         return Err(format!(
@@ -171,6 +187,12 @@ fn go() -> Result<()> {
             }
             if let Some(n) = expansions {
                 options.max_expansions = n;
+            }
+            if let Some(n) = retained {
+                options.max_retained_bytes = n;
+            }
+            if let Some(n) = working {
+                options.max_transition_bytes = n;
             }
             options.validate().map_err(|e| e.to_string())?;
             let p = if let Some(path) = profile {

@@ -131,6 +131,28 @@ impl<'a> AnalysisInputs<'a> {
             None => vec![(None, self.image)],
         }
     }
+    /// Conservative storage estimate includes decoded structures and metadata,
+    /// not just ELF payload bytes. The profile bounds member count and sizes.
+    pub(crate) fn estimated_bytes(&self) -> usize {
+        self.members()
+            .iter()
+            .map(|(_, i)| {
+                i.regions()
+                    .iter()
+                    .map(|r| {
+                        r.bytes
+                            .len()
+                            .saturating_mul(if r.executable { 128 } else { 2 })
+                    })
+                    .sum::<usize>()
+                    .saturating_add(i.manifest().len().saturating_mul(8))
+                    .saturating_add(i.proof_inputs().bytes().len().saturating_mul(8))
+                    .saturating_add(i.deployment().bytes().len().saturating_mul(8))
+            })
+            .sum::<usize>()
+            .saturating_add(self.profile().bytes().len().saturating_mul(8))
+            .saturating_add(self.proposals.len().saturating_mul(512))
+    }
     pub(crate) fn attribute(&self, mut e: super::VerificationError) -> super::VerificationError {
         if let Some(context) = e.context
             && let Ok(local) = self.for_core(context.core)

@@ -1408,3 +1408,117 @@ fn returned_waits_publish_or_fault_at_the_fetch_completion_boundary() {
     }
     println!("V1_RESUMED_WAIT_ORACLE cases={cases}");
 }
+#[test]
+fn concrete_joint_returns_bind_other_images_and_select_same_pc_handlers_by_core() {
+    use crate::v1::{deployment_image::InspectedDeployment, metadata::Json};
+    let p = MachineProfile::reference();
+    let original = fixture::state_model_image(SOURCE, 0, true, 5);
+    let mut deployment =
+        crate::v1::metadata::parse_canonical(original.deployment().bytes()).unwrap();
+    if let Json::Object(m) = &mut deployment {
+        for key in ["contexts", "ranges"] {
+            if let Json::Array(items) = m.get_mut(key).unwrap() {
+                let mut copy = items.clone();
+                for item in &mut copy {
+                    if let Json::Object(item) = item {
+                        item.insert("core".into(), Json::Number(1));
+                    }
+                }
+                items.extend(copy);
+            }
+        }
+    }
+    let bytes = deployment.canonical();
+    let make = |claims: Option<&DerivedResumeContracts>| {
+        let mut files = vec![];
+        for core in [0, 1] {
+            let words: Vec<_> = original.regions()[0]
+                .bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| u32::from_le_bytes(*b))
+                .collect();
+            let file = fixture::build_profile(&words, None, b"[]", Some(&bytes), &p, |m| {
+                if let Json::Array(r) = m.get_mut("regions").unwrap()
+                    && let Json::Object(r) = &mut r[0]
+                {
+                    r.insert("privilege".into(), Json::Number(1));
+                }
+                m.insert(
+                    "handlers".into(),
+                    claims.map_or_else(
+                        || {
+                            fixture::a(vec![fixture::o(vec![
+                                ("pc", fixture::n(6)),
+                                ("resume_contract_digest", fixture::s(&"00".repeat(32))),
+                            ])])
+                        },
+                        |c| c.metadata_for_core(Some(core)),
+                    ),
+                );
+            });
+            files.push((core, file));
+        }
+        InspectedDeployment::from_files(files, &p).unwrap()
+    };
+    let draft = make(None);
+    let derived = super::super::analyze_state_model(
+        &AnalysisInputs::deployment_inputs(&draft, &p).unwrap(),
+        &Default::default(),
+    )
+    .unwrap()
+    .checked
+    .resume_contracts;
+    let joint = make(Some(&derived));
+    let inputs = AnalysisInputs::deployment_inputs(&joint, &p).unwrap();
+    let contracts = super::super::approval::check_v1(&inputs, &Default::default())
+        .unwrap()
+        .resume_contracts;
+    for core in [0, 1] {
+        let id = ContextId { core, thread: 0 };
+        let source = contracts
+            .runtime
+            .iter()
+            .find(|a| a.transition.context == id)
+            .unwrap()
+            .source
+            .clone();
+        let cap = capture(&inputs, source.clone());
+        let view = ResumeStateView::new(&cap, id, None).unwrap();
+        let matched = validate_resume(&inputs, &contracts, &view, &Default::default()).unwrap();
+        let own = contracts
+            .contracts()
+            .iter()
+            .find(|h| h.core() == Some(core))
+            .unwrap();
+        assert_eq!(matched.contract_digest(), own.digest());
+        let mut changed = source;
+        changed
+            .contexts
+            .get_mut(&ContextId {
+                core: 1 - core,
+                thread: 0,
+            })
+            .unwrap()
+            .bank
+            .registers
+            .scalar[8] = Value::constant(17);
+        let cap = capture(&inputs, changed);
+        let view = ResumeStateView::new(&cap, id, None).unwrap();
+        assert!(validate_resume(&inputs, &contracts, &view, &Default::default()).is_err());
+    }
+    // The pre-installation exact binding cannot validate an installed capture.
+    let cap = capture(&inputs, contracts.runtime[0].source.clone());
+    let id = contracts.runtime[0].transition.context;
+    assert!(
+        validate_resume(
+            &AnalysisInputs::deployment_inputs(&draft, &p).unwrap(),
+            &derived,
+            &ResumeStateView::new(&cap, id, None).unwrap(),
+            &Default::default()
+        )
+        .is_err()
+    );
+    println!("V1_JOINT_RESUME positives=2 other_context_rejections=2 stale_rejections=1");
+}

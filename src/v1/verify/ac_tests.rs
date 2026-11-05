@@ -1159,3 +1159,77 @@ fn send_errors_preserve_atomic_enqueues_and_acquire_authority() {
     );
     println!("V1_MAILBOX_ERROR positives=3 atomic_prefixes=2 rollback_allowed=false");
 }
+#[test]
+fn different_images_share_one_checked_remote_handoff_protocol() {
+    use crate::v1::{
+        deployment_image::InspectedDeployment,
+        metadata::{Json, parse_canonical},
+    };
+    let p = MachineProfile::reference();
+    let to = ContextId { core: 1, thread: 0 };
+    let reentry = |image: &InspectedImage| {
+        let region = &image.regions()[0];
+        let words: Vec<_> = region
+            .bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| u32::from_le_bytes(*b))
+            .collect();
+        let entry = image
+            .deployment()
+            .entries()
+            .iter()
+            .find(|e| e.context == to)
+            .unwrap()
+            .pc;
+        let mut manifest = parse_canonical(image.manifest())
+            .unwrap()
+            .object()
+            .unwrap()
+            .clone();
+        manifest.insert("entry".into(), Json::Number(entry as u64));
+        let file = fixture::build_profile(
+            &words,
+            None,
+            image.proof_inputs().bytes(),
+            Some(image.deployment().bytes()),
+            &p,
+            |m| *m = manifest,
+        );
+        InspectedImage::parse(&file, &p).unwrap()
+    };
+    for mode in [0, 2] {
+        let (left, proposals) = handoff(to, mode, "");
+        let (right, _) = handoff(
+            to,
+            mode,
+            "{movi 30,0,7}\n{ldg.async 0,8,0}\n{ldg.wait 10,0,0}",
+        );
+        let right = reentry(&right);
+        let joint =
+            InspectedDeployment::from_images(vec![(0, left.clone()), (1, right)], &p).unwrap();
+        let input = AnalysisInputs::deployment_inputs(&joint, &p)
+            .unwrap()
+            .with_control_proposals(&proposals)
+            .unwrap();
+        let report = analyze_state_model(&input, &Default::default()).unwrap();
+        assert!(report.unresolved_obligations.is_empty());
+        assert!(!report.checked.producer_evidence.sites().is_empty());
+        assert!(report.checked.entries.iter().any(|e| e.context() == to));
+        // Discarding the independently checked ownership protocol cannot retain
+        // permission for the remote receiver, even with otherwise identical code.
+        let rejected = AnalysisInputs::deployment_inputs(&joint, &p).unwrap();
+        assert!(analyze_state_model(&rejected, &Default::default()).is_err());
+        // A stale annotation/proposal cannot be borrowed from another image's PC.
+        let mut stale = proposals;
+        stale[0].context = to;
+        if let Ok(input) = AnalysisInputs::deployment_inputs(&joint, &p)
+            .unwrap()
+            .with_control_proposals(&stale)
+        {
+            assert!(analyze_state_model(&input, &Default::default()).is_err());
+        }
+    }
+    println!("V1_JOINT_HANDOFF positives=2 protocol_rejections=2 stale_rejections=2");
+}

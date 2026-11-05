@@ -322,3 +322,84 @@ fn disabled_physical_cores_keep_idle_opportunities_without_image_assignments() {
     }
     println!("V1_JOINT_IDLE cases=4");
 }
+#[test]
+fn deployment_cli_checks_relative_paths_and_never_exports_authority() {
+    use std::{fs, process::Command};
+    let p = MachineProfile::reference();
+    let d = deployment(0, 0);
+    let left = file("{halt 0,0,0}", &d, 0, b"[]");
+    let right = file("{movi 8,0,7}\n{halt 0,0,0}", &d, 0, b"[]");
+    let dir = std::env::temp_dir().join(format!("strata-joint-cli-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("left.elf"), &left).unwrap();
+    fs::write(dir.join("right.elf"), &right).unwrap();
+    let manifest = o(vec![
+        ("version", n(1)),
+        ("profile_digest", s(&hex(&p.hash()))),
+        ("deployment", parse_json(&d).unwrap()),
+        (
+            "images",
+            a(vec![
+                o(vec![
+                    ("core", n(0)),
+                    ("path", s("left.elf")),
+                    ("sha256", s(&hex(&sha256(&left)))),
+                ]),
+                o(vec![
+                    ("core", n(1)),
+                    ("path", s("right.elf")),
+                    ("sha256", s(&hex(&sha256(&right)))),
+                ]),
+            ]),
+        ),
+    ])
+    .canonical();
+    let path = dir.join("deployment.json");
+    fs::write(&path, &manifest).unwrap();
+    let export = std::path::Path::new("build/v1-joint-cli");
+    fs::create_dir_all(export).unwrap();
+    fs::write(export.join("left.elf"), &left).unwrap();
+    fs::write(export.join("right.elf"), &right).unwrap();
+    fs::write(export.join("deployment.json"), &manifest).unwrap();
+    let run = |command| {
+        Command::new(env!("CARGO_BIN_EXE_strata"))
+            .arg(command)
+            .arg(&path)
+            .output()
+            .unwrap()
+    };
+    let out = run("verify-v1");
+    assert!(!out.status.success());
+    let summary = parse_json(&out.stdout).unwrap();
+    assert!(
+        !summary
+            .get("execution_approval")
+            .unwrap()
+            .boolean()
+            .unwrap()
+    );
+    assert_eq!(summary.get("images").unwrap().array().unwrap().len(), 2);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("completion gate"));
+    let out = run("resume-contracts-v1");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        parse_json(&out.stdout)
+            .unwrap()
+            .get("images")
+            .unwrap()
+            .array()
+            .unwrap()
+            .len(),
+        2
+    );
+    fs::write(dir.join("right.elf"), left).unwrap();
+    let out = run("verify-v1");
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("digest mismatch"));
+    fs::remove_dir_all(dir).unwrap();
+    println!("V1_JOINT_CLI summaries=2 stale_file_rejections=1 execution_approval=false");
+}

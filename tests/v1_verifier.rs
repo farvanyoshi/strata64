@@ -443,6 +443,89 @@ fn independent_reduced_deployment_oracle_checks_actual_write_cycles() {
                         "mode={mode} thread={thread} core={core} nop={nop}: {:?}",
                         result.as_ref().err()
                     );
+                    // Independent schedule oracle, now applied to scoped image inputs.
+                    let cores: std::collections::BTreeSet<_> = image
+                        .deployment()
+                        .entries()
+                        .iter()
+                        .map(|e| e.context.core)
+                        .collect();
+                    let files = cores
+                        .into_iter()
+                        .map(|core| {
+                            let entry = image
+                                .deployment()
+                                .entries()
+                                .iter()
+                                .find(|e| e.context.core == core)
+                                .unwrap()
+                                .pc;
+                            let mut manifest =
+                                strata64::v1::metadata::parse_canonical(image.manifest())
+                                    .unwrap()
+                                    .object()
+                                    .unwrap()
+                                    .clone();
+                            manifest.insert("entry".into(), Json::Number(entry as u64));
+                            let file = fixture_support::build_profile(
+                                &words,
+                                None,
+                                b"[]",
+                                Some(&deployment),
+                                &profile,
+                                |m| *m = manifest,
+                            );
+                            (core, file)
+                        })
+                        .collect();
+                    let joint = strata64::v1::deployment_image::InspectedDeployment::from_files(
+                        files, &profile,
+                    )
+                    .unwrap();
+                    let joint_input =
+                        strata64::v1::verify::inputs::AnalysisInputs::deployment_inputs(
+                            &joint, &profile,
+                        )
+                        .unwrap();
+                    let joint_result = strata64::v1::verify::analyze_state_model(
+                        &joint_input,
+                        &Default::default(),
+                    );
+                    assert_eq!(
+                        joint_result.is_ok(),
+                        safe,
+                        "joint independent schedule: {:?}",
+                        joint_result.as_ref().err()
+                    );
+                    if !safe {
+                        for entry in image.deployment().entries() {
+                            let mut isolated = parse_json(&deployment).unwrap();
+                            if let Json::Object(m) = &mut isolated {
+                                for name in ["contexts", "ranges"] {
+                                    if let Json::Array(items) = m.get_mut(name).unwrap() {
+                                        items.retain(|v| {
+                                            v.get("core").unwrap().number().unwrap()
+                                                == entry.context.core as u64
+                                                && v.get("thread").unwrap().number().unwrap()
+                                                    == entry.context.thread as u64
+                                        });
+                                    }
+                                }
+                            }
+                            let raw = fixture_support::build_profile(
+                                &words,
+                                None,
+                                b"[]",
+                                Some(&isolated.canonical()),
+                                &profile,
+                                |m| {
+                                    m.insert("entry".into(), Json::Number(entry.pc as u64));
+                                },
+                            );
+                            let isolated = InspectedImage::parse(&raw, &profile).unwrap();
+                            analyze_v1(&isolated, &profile, &Default::default()).unwrap();
+                        }
+                    }
                     if let Err(error) = result {
                         assert!(
                             error.to_string().contains("whole-core writeback"),
@@ -456,6 +539,7 @@ fn independent_reduced_deployment_oracle_checks_actual_write_cycles() {
         }
     }
     assert_eq!((cases, accepted), (48, 44));
+    println!("V1_JOINT_SERVICE_ORACLE cases=48 accepted=44 rejected=4 isolated_safe_programs=8");
     println!(
         "V1_DEPLOYMENT_ORACLE cases={cases} accepted={accepted} rejected={}",
         cases - accepted

@@ -213,17 +213,7 @@ pub(super) fn analyze_model_budget(
     inputs: &AnalysisInputs<'_>,
     budget: &mut Budget,
 ) -> Result<CheckedAnalysis> {
-    let input_bytes = inputs
-        .members()
-        .iter()
-        .map(|(_, i)| {
-            i.regions().iter().map(|r| r.bytes.len()).sum::<usize>()
-                + i.manifest().len()
-                + i.proof_inputs().bytes().len()
-        })
-        .sum::<usize>()
-        .saturating_add(inputs.profile().bytes().len())
-        .saturating_add(inputs.deployment().bytes().len());
+    let input_bytes = inputs.estimated_bytes();
     budget.charge(1 + input_bytes.div_ceil(64))?;
     budget.replace_memory(0, input_bytes.saturating_mul(2))?;
     let mut names = Names::default();

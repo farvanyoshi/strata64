@@ -27,6 +27,15 @@ impl VerifiedImage {
         self.deployment
     }
 }
+/// Reports cannot be converted into approval.
+/// ```compile_fail
+/// use strata64::v1::verify::{CheckedReport, VerifiedDeployment};
+/// fn forge(report: CheckedReport) -> VerifiedDeployment { report.into() }
+/// ```
+/// ```compile_fail
+/// use strata64::v1::{image::InspectedImage, verify::VerifiedDeployment};
+/// fn forge(image: InspectedImage) -> VerifiedDeployment { image.into() }
+/// ```
 #[derive(Clone, Debug)]
 pub struct VerifiedDeployment {
     identity: AnalysisIdentity,
@@ -198,15 +207,7 @@ fn construct(
         ));
     }
     let members = inputs.members();
-    let bytes = members
-        .iter()
-        .map(|(_, i)| {
-            i.regions().iter().map(|r| r.bytes.len()).sum::<usize>()
-                + i.manifest().len()
-                + i.proof_inputs().bytes().len()
-                + i.deployment().bytes().len()
-        })
-        .sum::<usize>();
+    let bytes = inputs.estimated_bytes();
     let evidence_bytes = checked.entries.len().saturating_mul(1024)
         + checked
             .contexts
@@ -239,6 +240,7 @@ fn construct(
         binding.extend(revision.to_le_bytes());
     }
     binding.extend(b"builtin");
+    binding.extend(concat!("strata64-", env!("CARGO_PKG_VERSION")).as_bytes());
     Ok(VerifiedDeployment {
         identity,
         digest: sha256(&binding),
@@ -297,5 +299,67 @@ mod tests {
             assert!(construct(&input, &options).is_err());
         }
         println!("V1_APPROVAL_SEAL positives=1 budget_solver_rejections=4 production_gate=false");
+    }
+    #[test]
+    fn approval_keeps_dynamic_fault_checks_and_rejects_undischarged_installation() {
+        let stable = {
+            let p = MachineProfile::reference();
+            let image = fixture::state_model_image(
+                "{movi 1,0,1}\n{ld.lsd 8,1,0}\n{nop.n 0,0,3}\n{halt 0,0,0}",
+                0,
+                false,
+                5,
+            );
+            construct(
+                &AnalysisInputs::new(&image, &p).unwrap(),
+                &Default::default(),
+            )
+            .unwrap()
+        };
+        assert!(
+            stable
+                .evidence()
+                .dynamic_checks
+                .iter()
+                .any(|c| c.kind == super::super::DynamicCheckKind::LocalBoundsAlignment)
+        );
+        let p = MachineProfile::reference();
+        let words = crate::v1::assembly::assemble("{halt 0,0,0}", Default::default()).unwrap();
+        let code: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let bytes = fixture::build(&words, None, b"[]", None, |m| {
+            m.insert(
+                "overlays".into(),
+                fixture::a(vec![fixture::o(vec![
+                    ("region_id", fixture::n(0)),
+                    ("global_source", fixture::n(0)),
+                    ("byte_count", fixture::n(4)),
+                    (
+                        "sha256",
+                        fixture::s(&crate::v1::metadata::hex(&sha256(&code))),
+                    ),
+                    ("entry_targets", fixture::a(vec![fixture::n(0)])),
+                ])]),
+            );
+        });
+        let image = InspectedImage::parse(&bytes, &p).unwrap();
+        let input = AnalysisInputs::new(&image, &p).unwrap();
+        assert_eq!(
+            construct(&input, &Default::default())
+                .unwrap_err()
+                .obligation,
+            "unsupported obligation"
+        );
+        let image =
+            fixture::state_model_image("{mul 8,0,0}\n{mov 9,8,0}\n{halt 0,0,0}", 0, false, 5);
+        assert!(
+            construct(
+                &AnalysisInputs::new(&image, &p).unwrap(),
+                &Default::default()
+            )
+            .is_err()
+        );
+        println!(
+            "V1_APPROVAL_BOUNDARY dynamic_fault_positives=1 static_rejections=1 overlay_rejections=1"
+        );
     }
 }
