@@ -1,0 +1,209 @@
+{
+  "scope": "Step 3 A/C verifier policy completion, within stated builtin conservative proof limits",
+  "complete": true,
+  "areas": [
+    "memory_dma_cache",
+    "deployment_resources"
+  ],
+  "source_commit": "48b6225cf20a405fe8c72d2403742b56c8bd72cd",
+  "state_model_revision": 8,
+  "checker_revision": 10,
+  "resume_contract_format": 4,
+  "solver": "builtin",
+  "external_solver_available": false,
+  "rust_tests": 302,
+  "v1_rust_tests": 219,
+  "legacy_rust_tests": 83,
+  "acceptance_stages": 33,
+  "evidence": {
+    "acquire": [
+      4
+    ],
+    "message_forgery": [
+      7,
+      1
+    ],
+    "remote_conflict": [
+      2
+    ],
+    "staging": [
+      3,
+      2
+    ],
+    "families": [
+      26
+    ],
+    "lists": [
+      1,
+      3
+    ],
+    "acquire_oracle": [
+      128,
+      1
+    ],
+    "reacquire": [
+      2,
+      2
+    ],
+    "staging_privilege": [
+      1
+    ],
+    "full_deployment": [
+      4,
+      8,
+      2
+    ],
+    "interrupt": [
+      2,
+      2
+    ],
+    "remote_families": [
+      6,
+      1,
+      1
+    ],
+    "stale_messages": [
+      2
+    ],
+    "fault_inputs": [
+      2,
+      1,
+      1
+    ],
+    "word_publication": [
+      2,
+      1
+    ],
+    "atomic_send": [
+      3,
+      2
+    ],
+    "victim_prefix": [
+      20
+    ],
+    "cache_shapes": [
+      4,
+      0
+    ],
+    "full_cache": [
+      131072,
+      512,
+      4,
+      1
+    ]
+  },
+  "independent_oracles": [
+    "numeric inclusion",
+    "wrapping/masks",
+    "exact DMA products",
+    "deadline/interrupt boundaries",
+    "concrete deployment calendars",
+    "physical cache ways",
+    "acquire authorization inputs",
+    "seeded reduced schedules and encoded mutations"
+  ],
+  "default_limits": {
+    "max_expansions": 1000000,
+    "max_retained_bytes": 536870912,
+    "max_transition_bytes": 33554432
+  },
+  "complex_fixture_limits": {
+    "max_expansions": 4000000,
+    "max_retained_bytes": 2147483648
+  },
+  "conservative_limits": [
+    "unknown list contents or routing require checked facts",
+    "remote cache fills require a known line identity",
+    "possible victim/dirty summaries may reject safe alias patterns",
+    "bounded one-shot handoff proof sites; unsupported recurrence rejects",
+    "large analyses require explicit budgets; exhaustion rejects"
+  ],
+  "non_authoritative_reports": true,
+  "full_verifier_complete": false,
+  "image_approval_available": false,
+  "remaining_step3": [
+    "speculation_bounds",
+    "proof_annotations"
+  ],
+  "subsequent_work": [
+    "immutable VerifiedImage and combined multi-image approval",
+    "installer/executable ownership transitions",
+    "runtime capture adapters and enforcement",
+    "full functional and cycle/event engines",
+    "full RTL and FPGA platform"
+  ],
+  "acceptance_log_sha256": "fcfbc2a33d256d202da8c3c98ee2f74c433c89f6fa3c81294e20a5611b3ed3d6",
+  "source_sha256": {
+    "Cargo.lock": "00c6e242b3aac89c77941935cf4ba36215972d5a4a7f39ef100c23f8084b87da",
+    "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
+    "isa/v1/isa.json": "bf008634f52f130e7e46026745021ac02237a02d0f3606e8a84106fa2939a61b",
+    "isa/v1/reference-profile.json": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
+    "src/main.rs": "7f458b63de12e52e0d3f78dca512384d7d5993b281bb3199655824857d0bef67",
+    "src/v1/assembly.rs": "c114a041bbafb10f5deaf159db13f8d0fe1f376159f9e92bcc3d5a8871fda3cb",
+    "src/v1/catalog.rs": "2fbf7ac6c9d4bc0843d2cc91495c2116b0043ee50af71b67bd5b38ca5fa96f48",
+    "src/v1/decode.rs": "922417d792ae819a0e313ac2b3d6a6fd00c9dcaddc45584b1ca79194a88b32bd",
+    "src/v1/deployment.rs": "da450a763e0667bebcfdfdcf9ddf3648e36281df3af0d21d9c213172edd2e2fc",
+    "src/v1/diagnostic.rs": "79b4558ec20897bddbfe293c44971a418d9e6a582cbd51333f848a9e231e30ff",
+    "src/v1/effects.rs": "074b96ea829548d3802ef9e4d93b3e401a3674b77a79ce8cc8b249244a132944",
+    "src/v1/image.rs": "040e8b2318119cf2ff3fda49e2181a9bf31579cf96a77830f97a690e2d0a1f89",
+    "src/v1/metadata.rs": "28848d91964335eb345273c9229ccf134b528ecb13a7af0e5a9a924d901fbfe6",
+    "src/v1/mod.rs": "7c03e3dbcfbc1f425ea95715fb3aa8b84642af4a2b33afb430c2ba4c8c6b56da",
+    "src/v1/profile.rs": "0aa5daf27c9628db7cc28244ee2ca580a3f2e06bcc6c69144d33fce76d22dba8",
+    "src/v1/structure.rs": "02875e7aac23d77ebb7d2f2f981e62ade44245a3bbae42687a0f826bc55477ce",
+    "src/v1/timing.rs": "40757bd475c7a27398e360c8d8d1105ffb1d855b9b39ec464b781cfc1a6013e1",
+    "src/v1/verify/ac_tests.rs": "48284dfd8a094c699720564ae67209c61010914ee34cb535e8d64bed695ab6ea",
+    "src/v1/verify/analysis.rs": "e5f68af1de09625fc363b57ff05895498ae8c2ccbaa1b488a24e65f14ae03a1c",
+    "src/v1/verify/binding.rs": "3a5d99f54a6fa86bd85571680f387ce245b7978080fcf397e2535831957c4757",
+    "src/v1/verify/cache_tests.rs": "ab76817c2cd2b865b0d046125232dd6b747a9d69614a17a72b4fe5489b9b5b58",
+    "src/v1/verify/checker/bootstrap.rs": "8f4894914a12528ce65b6bfc86c9a3cad9951c58cba905b75b2083e729848042",
+    "src/v1/verify/checker/handoff.rs": "db2ffba9072faa959bc03e7694c982e034b1a4cbed42f7eb705452e7d4bb8ba0",
+    "src/v1/verify/checker/include.rs": "00853b4396347be8fd81c488bc0a5bd01c52b695e6819f58624ba982edfb553e",
+    "src/v1/verify/checker/mod.rs": "527598d5598388509b7838a74768786c23b844f39f4181126996b72ccabf8e3b",
+    "src/v1/verify/checker/resources.rs": "fa5a415c65668c2303fec2129b4ed2c8aac5cbc381319d2b01bb100f7fb6a99c",
+    "src/v1/verify/checker/tests.rs": "b70b739919b032e98975297026d0bc5d70a49bcea567db1907c9a3fda06c620e",
+    "src/v1/verify/checker/validate.rs": "073ec60e803e5d0771b15fb5cfbfa709270b573461535b8dd3144f8e0dd35c7e",
+    "src/v1/verify/contracts/encode.rs": "98413327205b80ea64665c08331081b48af4bf4784f3484962bcad60412e873f",
+    "src/v1/verify/contracts/mod.rs": "512eceb85da99e7b45473d020565c2444851fed1cff9bf0abdde1d8efcc5e07f",
+    "src/v1/verify/contracts/tests.rs": "1ad1f68c556c5f9dfc78fc92971f0882c4ba59a451dee2301dba11b8ab1d33e6",
+    "src/v1/verify/domain.rs": "105b86710da14973458d5812d1fffe2332ebed520dd0b735d4b27b90482a38ba",
+    "src/v1/verify/entry.rs": "e2871a6b51717bfb5d6356ce14e174d14eee6d9290562f1726bc8418b783ae7c",
+    "src/v1/verify/faults.rs": "18c02bef6bb38b9cc380220f83f8c7dc80c59110cbbf5167c86271d3de813f70",
+    "src/v1/verify/handler.rs": "12e671558795a8cae37cd3636603ce0746f423c83bab9ab8d53671581c8861d9",
+    "src/v1/verify/inputs.rs": "adcf6dd806b83661e70b20f3cde19a22e3b41fa48482d5caf01b92d88735e1ee",
+    "src/v1/verify/kernel.rs": "7575d574c131b8463c9ae62874e98ec7819b614b043983a726a0ed27b355a002",
+    "src/v1/verify/memory.rs": "b29458cc6e68a0825e0739468346f15f1a3122988908bddbe0cf2e275b3fdf33",
+    "src/v1/verify/mod.rs": "9bf3f903a4e432801bc4682bbb74e7ce093518699ee4a9e76777b26d8ece647d",
+    "src/v1/verify/model.rs": "723360bf654c3f34f48fc074539ee9c0a560e4893a11d4d7390c761440141514",
+    "src/v1/verify/ownership.rs": "a0004b45a8b83e4f508ba0d09e6cab2e118f0ad5ab0201bb83ab1bf5053bb0fe",
+    "src/v1/verify/partition.rs": "f3376301945c8c9b9ffdb6669aca8f5ce9cbe4e82cbd5ee2ac9ca6a7ce68371f",
+    "src/v1/verify/proofs.rs": "1a898c004bb11cc3f2b5a378b591e550b9cccb556f8a006adc000636e91ad174",
+    "src/v1/verify/recovery.rs": "7e6ba104cd45e34414f1a3faf1f038a55e6bc8994bb563de4d3071fb14962355",
+    "src/v1/verify/request.rs": "74f8237df11a989d63e326456a4c42ec1d0d021b1730bf1f505806fb740f624d",
+    "src/v1/verify/resume/capture.rs": "104dd09e1d1d8461f58f0f4e2aa975ef4d6357aab78d66ec889f4e50a432c723",
+    "src/v1/verify/resume/mod.rs": "c35d862915c3096d6db9a0e33b45001a040ad4b3d8e52f7da7304d12b1e05568",
+    "src/v1/verify/resume/policy.rs": "9017942df47a218fdc25056d7152d8dff30986c80859ec93802322847f5ee260",
+    "src/v1/verify/resume/tests.rs": "07ca80ece266c29cda96b8691e85ac974d72292867a640f39d3697203fadae75",
+    "src/v1/verify/state.rs": "c009898ff6518bae99d399cadf7d805a1705c61534ed89ea81817a66adfb04be",
+    "src/v1/verify/tests.rs": "0a42fd32ec847fe9cbc13f4253ad99782083186a8bdcec619d7ab263adf637ff",
+    "src/v1/verify/time.rs": "5352e45bd84959c6f8cdf45247a110351078d2c44f69bcc1a21c00e57cf4b127",
+    "src/v1/verify/transfer.rs": "ebd68000ec0ab43b9fcca00d13559935736405ec17f5dc6d7b64756e3f0ef433",
+    "src/v1/verify/wait.rs": "01e99205ea1f02aebc252b9cd36ed1c95a58117ef5d8d695dc6eb39459fe5e62",
+    "tests/support/v1_boundary_oracle.rs": "624fae27f179f27d159af37aabb38c06007743f5b2f1daa09d103601424c91b1",
+    "tests/support/v1_image.rs": "0186c998c12a51f514ae266078a5cc87228d24698e29d276f4100fd83c683d17",
+    "tests/support/v1_oracle.rs": "fd8ce2dc54ec8847a7b4568aabcb671458171527d045109b9ff63b8503b9a264",
+    "tests/v1_assembly.rs": "ed58c07b28aa4990ac57e416e1c715070ee76766b58552f852a06b53eed82ee7",
+    "tests/v1_binding.rs": "9571fca4dc970c2ec3ce97fc78cf4e2c99fe73be98654d56aea220e42dd63dff",
+    "tests/v1_codec.rs": "f8aa7ef87ac8a859f7cad0616e9f94394c09c2ce90d9111824f84cac2120e6fa",
+    "tests/v1_deployment.rs": "43a2220a20345b66906ce20dd0626d8e2a5d62b78f6a3f2800827857f02ca1e1",
+    "tests/v1_diagnostic.rs": "8ef883f42a6d3487ada8b3e16223f01b0269c9108535fdbbed5733fe5bcf11a7",
+    "tests/v1_handler_policy.rs": "bb85bc1ae0f8eaf6da6378f0154253e6406287abc21be8df3ee3743a5de454ad",
+    "tests/v1_image.rs": "602ae56fa19d0e98a66b01956f30ad9c90b3b9469080fab89dc435542ae47afb",
+    "tests/v1_metadata.rs": "effb1d1b058c6d01a5207cf5370c4b84bd758e354c45ce4926319bcf155d180f",
+    "tests/v1_resume_contracts.rs": "17a5f4cf9ba477c18a400724b911b4417941c887db6dd84784a48199d470c993",
+    "tests/v1_state_model.rs": "0e729dc08ff233f34aad6a66f98f3c6a41ccd42cad411aa081c7370ddee40a95",
+    "tests/v1_structure.rs": "1068bb96b3c7ee499559271d6bf9758faca7fcdfdfa4503fa89169fcb7bcad4c",
+    "tests/v1_timing.rs": "d5ce48cc373f756a0962621151b181b6db51d0be7c8a1f37fc432890b6e19b89",
+    "tests/v1_verifier.rs": "aeb8b888e2d3a5a08c708ffb2744c8676a160d4160e6cb09c9f01fc0a51a9e87",
+    "tests/v1_verifier_oracle.rs": "ad60a5f4885afa386373c32486340a012605125843058aedeb8263bfca193754"
+  }
+}
