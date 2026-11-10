@@ -2,9 +2,9 @@
   "architecture": "strata64-v1",
   "status": "shared foundation in progress; no V1 execution approval",
   "partial_state_model_replaced": true,
-  "state_model_revision": 9,
+  "state_model_revision": 10,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 11,
+  "checker_revision": 12,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
@@ -28,10 +28,11 @@
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 245,
+  "new_rust_tests": 258,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 328,
-  "acceptance_stages_passed": 33,
+  "total_rust_tests": 341,
+  "step_4_implementation_complete": true,
+  "acceptance_stages_passed": 34,
   "negative_evidence": {
     "decoder_arbitrary_inputs": 20000,
     "metadata_arbitrary_inputs": 16000,
@@ -63,7 +64,7 @@
   ],
   "remaining_phase_1": [
     "runtime capture adapters and return-boundary enforcement in subsequent engines",
-    "immutable full-verifier approval API and combined multi-image analysis",
+    "final full-verifier acceptance before enabling production approval",
     "verified executable emission,linking and installation",
     "complete scenario,checkpoint,snapshot and trace interfaces"
   ],
