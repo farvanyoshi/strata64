@@ -20,3 +20,18 @@ After final verifier acceptance, the next gate is Phase 1 executable production,
 epoch-bound installation and concrete scenario/snapshot/replay/backend interfaces.
 Neither V1 engine starts before that interface gate passes. Numerical execution,
 physical installation enforcement and full platform conformance remain separate.
+
+## Resuming acceptance
+
+Run `python3 scripts/check.py > build/check-v02.log 2>&1` for a fresh run, or
+`python3 scripts/check.py --resume > build/check-v02.log 2>&1` to reuse a checked
+prefix. Prefixes live under `build/acceptance-checkpoints`; they are trusted local
+test caches, never loadable approval/certificate inputs. Each completed stage has
+its own flushed log and digest. The checkpoint binds commands, all repository
+source inputs, executable identities/versions/configuration, selected LLVM headers
+and library bytes, and required report/tool/fixture artifacts. Stale or malformed
+records cause a fresh run. Source/tool changes during execution reject the run.
+A failed or interrupted stage never enters the prefix, and an old final report is
+removed at the beginning of a new attempt. Final reports are written only after
+all stages succeed. Eight independent process/file tests include actual SIGINT,
+changed source, tool, log and artifacts, missing files and incomplete final state.
