@@ -18,16 +18,23 @@ def source_files(root):
 def build_configuration():
     # Hash additional build options without copying potential credential values.
     return {k:hashlib.sha256(v.encode()).hexdigest() for k,v in sorted(os.environ.items()) if k.startswith(('CARGO_','RUST','LLVM_','CLANG_')) or k in ('CPATH','C_INCLUDE_PATH','CPLUS_INCLUDE_PATH','LIBRARY_PATH','LD_LIBRARY_PATH','CC','CXX','CFLAGS','CXXFLAGS','LDFLAGS','PYTHONHASHSEED')}
+def tool_description(executable,args):
+    p=subprocess.run([executable,*args],capture_output=True,timeout=20)
+    if p.returncode:
+        raise RuntimeError(f'tool identity probe failed: {executable} {args!r} (status {p.returncode})')
+    return (p.stdout+p.stderr).decode(errors='replace')[:8192]
 def tools_identity():
     result={}
-    for name,args in [('python3',['--version']),('cargo',['--version']),('rustc',['-vV']),('verilator',['--version']),('yosys',['-V']),('clang',['--version']),('clang++',['--version']),('gcc',['--version']),('g++',['--version']),('rustup',['--version']),('llvm-config',['--version']),('iverilog',['-V']),('vvp',['-V']),('c++',['--version']),('make',['--version'])]:
+    for name,args in [('python3',['--version']),('cargo',['--version']),('rustc',['-vV']),('verilator',['--version']),('yosys',['-V']),('clang',['--version']),('clang++',['--version']),('gcc',['--version']),('g++',['--version']),('rustup',['--help']),('llvm-config',['--version']),('iverilog',['-V']),('vvp',['-V']),('c++',['--version']),('make',['--version'])]:
         executable=shutil.which(name)
         if executable is None:result[name]=None;continue
         if name in ('cargo','rustc') and Path(executable).resolve().name=='rustup':
             chosen=subprocess.run([str(Path(executable).resolve()),'which',name],capture_output=True,text=True,timeout=20)
             if chosen.returncode==0:executable=chosen.stdout.strip()
-        p=subprocess.run([executable,*args],capture_output=True,timeout=20)
-        result[name]={'path':str(Path(executable).resolve()),'binary_sha256':digest(Path(executable).resolve()),'status':p.returncode,'version':(p.stdout+p.stderr).decode(errors='replace')[:8192]}
+        # rustup --help includes its version without its sandbox-incompatible
+        # active-rustc subprocess probe. Bind actual cargo/rustc separately.
+        description=tool_description(executable,args)
+        result[name]={'path':str(Path(executable).resolve()),'binary_sha256':digest(Path(executable).resolve()),'status':0,'version':description}
     result['configuration']={key:os.environ.get(key) for key in ('PATH','RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','RUSTUP_TOOLCHAIN','LLVM_CONFIG','CXX','CC','CFLAGS','CXXFLAGS','LDFLAGS','PYTHONPATH','CARGO_TARGET_DIR','LLVM_INCLUDE_DIR','LLVM_LIB_DIR','LD_LIBRARY_PATH')}
     # Build scripts use installed/private LLVM headers and libLLVM directly.
     root=Path(__file__).resolve().parents[1]

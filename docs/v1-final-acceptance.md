@@ -33,7 +33,7 @@ and library bytes, and required report/tool/fixture artifacts. Stale or malforme
 records cause a fresh run. Source/tool changes during execution reject the run.
 A failed or interrupted stage never enters the prefix, and an old final report is
 removed at the beginning of a new attempt. Final reports are written only after
-all stages succeed. Nine independent process/file tests include actual SIGINT,
+all stages succeed. Ten independent process/file tests include actual SIGINT,
 changed source, tool, log and artifacts, missing files and incomplete final state.
 
 ## Measured audit baseline
@@ -79,3 +79,9 @@ remain supported; a real C++ compilation regression checks both paths.
 Resume also binds system/compiler headers and Clang configuration files, plus
 hashed Cargo/Rust/LLVM and C/C++ build-option values. Header/configuration updates
 cannot silently reuse a prefix from an older tool environment.
+
+A sandbox-induced `rustup --version` panic rejected an otherwise passing run.
+The probe now uses its version-bearing help output and rejects failed probes
+before testing starts. Actual Cargo/Rust compiler binaries remain separately
+bound. A repeatability/failure test prevents volatile backtraces from entering
+checkpoint identities. The rejected run does not establish acceptance.

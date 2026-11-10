@@ -2,7 +2,7 @@
 """Independent process/file tests for durable acceptance prefixes."""
 import io,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
-from acceptance_runner import Runner,build_configuration
+from acceptance_runner import Runner,build_configuration,tool_description,tools_identity
 class ResumeTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
@@ -57,6 +57,12 @@ class ResumeTests(unittest.TestCase):
         self.assertNotEqual(before,after)
         self.assertNotIn('/private/include',str(before))
         self.assertEqual(len(before['CPATH']),64)
+    def test_tool_identity_probes_are_repeatable_and_fail_closed(self):
+        from unittest.mock import patch
+        self.assertEqual(tools_identity(),tools_identity())
+        with patch('acceptance_runner.subprocess.run',return_value=subprocess.CompletedProcess([], -6,b'version',b'volatile panic')):
+            with self.assertRaisesRegex(RuntimeError,'tool identity probe failed'):
+                tool_description('broken-tool',['--version'])
     def test_new_command_invalidates(self):
         self.failed_prefix();self.commands.append([sys.executable,'-c','pass'])
         self.assertEqual(self.runner(True).reused,0)
