@@ -4,7 +4,7 @@
   "partial_state_model_replaced": true,
   "state_model_revision": 10,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 12,
+  "checker_revision": 13,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
@@ -28,11 +28,11 @@
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 258,
+  "new_rust_tests": 262,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 341,
+  "total_rust_tests": 345,
   "step_4_implementation_complete": true,
-  "acceptance_stages_passed": 34,
+  "acceptance_stages_passed": 37,
   "negative_evidence": {
     "decoder_arbitrary_inputs": 20000,
     "metadata_arbitrary_inputs": 16000,
