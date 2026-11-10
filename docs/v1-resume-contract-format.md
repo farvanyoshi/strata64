@@ -31,7 +31,7 @@ Both headers have exactly these fields:
 | `execution_content_version` | 2 |
 | `execution_content_digest` | The derived execution-content identity |
 | `state_model_revision` | 10 |
-| `checker_revision` | 12 |
+| `checker_revision` | 13 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
 
@@ -221,3 +221,6 @@ the assigned core image. State identity, resources and contract alternatives bin
 the whole deployment. Joint handler records carry a core key; legacy shared-image
 records carry null. Old persisted contracts must be regenerated and all members
 rechecked. See [the Step 4 contract and evidence matrix](v1-approval-design.md).
+
+Checker 13 additionally derives DoubleFaultStop requirements from sealed terminal
+states. See [the final audit](v1-final-acceptance.md); regenerate persisted claims.

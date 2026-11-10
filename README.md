@@ -53,6 +53,11 @@ approval construction. Its [checkpoint](reports/v1-step4-gate.json) retains the
 closed production gate until final verifier acceptance. Neither full V1 simulator
 is implemented yet.
 
+The [final verifier audit](docs/v1-final-acceptance.md) now has a measured
+163-opcode/535-candidate active-issue corpus and an explicit obligation matrix.
+Per-effect/system sign-off remains in progress; production approval stays closed.
+Long acceptance runs support source/tool/artifact-bound `--resume` checkpoints.
+
 ## What works
 
 - Dependency-free Rust assembler/disassembler, canonical ELF64 code objects, symbol/branch-relocation linking, executable containers and verified loading.

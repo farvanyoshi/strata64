@@ -258,3 +258,13 @@ MachineInstr/MC, general object data/linkage, vector/FP, full
 memory hardware, executable staging, threads/multicore and physical FPGA work
 remain. No protected call stack, hardware authentication, board fit or clock
 frequency is claimed.
+
+## Final verifier audit in progress
+
+The [audit record](docs/v1-final-acceptance.md) and
+[current measured matrix](reports/v1-final-audit-progress.json) supersede old
+source counts while retaining the historical gates above. All 163 opcodes have
+active-issue fixtures across 535 candidates. Per-effect, implicit and system
+adversarial evidence is still being audited. Checker 13 records the missing
+DoubleFaultStop requirement; old handler digests need regeneration. Production
+approval and Phase 1 remain closed. The suite now has 36 resumable stages.

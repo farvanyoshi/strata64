@@ -173,3 +173,8 @@ Step 3 policies; its [obligation matrix](v1-be-completion.md) records proof limi
 Step 4 adds inspected core/image deployments, immutable private approval objects
 and jointly bound contracts. See [its matrix](v1-approval-design.md) and current
 [checkpoint](../reports/v1-step4-gate.json). The public production gate stays closed.
+
+The current final-verifier audit is [in progress](v1-final-acceptance.md), with
+163 active opcode fixtures across 535 candidates, explicit per-effect obligations,
+checker revision 13 and resumable acceptance. Neither the verifier production
+gate nor Phase 1 installation/replay gate is complete.

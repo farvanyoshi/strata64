@@ -1,4 +1,4 @@
-# Independent validation of inferred facts — checker revision 12
+# Independent validation of inferred facts — checker revision 13
 
 This closes the independent-inference-checking subsection of Step 2 when the
 acceptance report records its gate as passed. The historical Step 2 gate uses
@@ -145,3 +145,6 @@ the assigned core image. State identity, resources and contract alternatives bin
 the whole deployment. Joint handler records carry a core key; legacy shared-image
 records carry null. Old persisted contracts must be regenerated and all members
 rechecked. See [the Step 4 contract and evidence matrix](v1-approval-design.md).
+
+Checker 13 additionally derives DoubleFaultStop requirements from sealed terminal
+states. See [the final audit](v1-final-acceptance.md); regenerate persisted claims.
