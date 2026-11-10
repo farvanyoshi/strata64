@@ -68,6 +68,10 @@ then sequentially `python3 scripts/report_v1_foundation.py`,
 `python3 scripts/report_v1_verifier.py --from-acceptance-log`,
 `python3 scripts/report_verifier_audit.py` and `python3 scripts/package.py`.
 The suite preserves the previous 34 stages and adds runner-adversary tests and
-declaration consistency, for 36 stages. Historical Step 2/3/4 gates retain their
+declaration consistency, for 37 stages, including the LLVM system-header-order regression. Historical Step 2/3/4 gates retain their
 original source identities. The new audit checkpoint is evidence of work in
 progress, not the full-verifier acceptance gate.
+
+The build check omits redundant explicit `/usr/include` flags, preserving the
+compiler's standard-library `include_next` order. Private LLVM include paths
+remain supported; a real C++ compilation regression checks both paths.

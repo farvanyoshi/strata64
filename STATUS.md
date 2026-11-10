@@ -267,4 +267,4 @@ source counts while retaining the historical gates above. All 163 opcodes have
 active-issue fixtures across 535 candidates. Per-effect, implicit and system
 adversarial evidence is still being audited. Checker 13 records the missing
 DoubleFaultStop requirement; old handler digests need regeneration. Production
-approval and Phase 1 remain closed. The suite now has 36 resumable stages.
+approval and Phase 1 remain closed. The suite now has 37 resumable stages.
