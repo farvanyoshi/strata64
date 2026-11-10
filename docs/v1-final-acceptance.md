@@ -33,7 +33,7 @@ and library bytes, and required report/tool/fixture artifacts. Stale or malforme
 records cause a fresh run. Source/tool changes during execution reject the run.
 A failed or interrupted stage never enters the prefix, and an old final report is
 removed at the beginning of a new attempt. Final reports are written only after
-all stages succeed. Eight independent process/file tests include actual SIGINT,
+all stages succeed. Nine independent process/file tests include actual SIGINT,
 changed source, tool, log and artifacts, missing files and incomplete final state.
 
 ## Measured audit baseline
@@ -75,3 +75,7 @@ progress, not the full-verifier acceptance gate.
 The build check omits redundant explicit `/usr/include` flags, preserving the
 compiler's standard-library `include_next` order. Private LLVM include paths
 remain supported; a real C++ compilation regression checks both paths.
+
+Resume also binds system/compiler headers and Clang configuration files, plus
+hashed Cargo/Rust/LLVM and C/C++ build-option values. Header/configuration updates
+cannot silently reuse a prefix from an older tool environment.

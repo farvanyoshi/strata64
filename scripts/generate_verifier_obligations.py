@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Declare every final-verifier obligation. Pending rows never authorize code."""
 from pathlib import Path
-import hashlib,json,sys
+import hashlib,json,sys,re
 root=Path(__file__).resolve().parents[1]
 catalog_path=root/'isa/v1/isa.json';catalog=json.loads(catalog_path.read_text())
+assert len(catalog['instructions'])==163, 'update the frozen architecture audit explicitly'
 rows=[]
 def row(identity,kind,scope,enforcement,checking):
     return {'id':identity,'kind':kind,'scope':scope,'enforcement':enforcement,'independent_checking':checking,'positive_evidence':[],'negative_evidence':[],'conservative_limits':'builtin bounded domains; unsupported obligations and exhausted budgets reject','audit_complete':False}
@@ -50,6 +51,8 @@ checks={
  'IssueValueConstraints':('opcode-specific issue constraints','architectural fault/cancellation; no substitution for static schedule safety'),
  'ResumeContract':('atomic return/host-retry capture before resumption','reject incompatible concrete joint state; no renewed deadlines or replay'),
 }
+enum=(root/'src/v1/verify/memory.rs').read_text().split('pub enum DynamicCheckKind {',1)[1].split('}',1)[0]
+assert set(re.findall(r'\b(\w+),',enum))==set(checks), 'dynamic check missing from final audit'
 for name,(boundary,fault) in checks.items():
     item=row('dynamic:'+name,'required-dynamic-check',name,['src/v1/verify/memory.rs','src/v1/verify/faults.rs','src/v1/verify/kernel.rs','src/v1/verify/resume/mod.rs'],['src/v1/verify/checker/mod.rs'])
     item.update(boundary=boundary,fault_behavior=fault,deferral_reason='ordinary runtime values/events or concrete repair state; mandatory static scheduling/resource proofs remain required')

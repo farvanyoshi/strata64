@@ -15,6 +15,9 @@ def source_files(root):
     # Tracked files plus newly introduced source; generated evidence is output.
     names=subprocess.check_output(['git','ls-files','-z','--cached','--others','--exclude-standard'],cwd=root).decode().split('\0')
     return {name:digest(root/name) for name in sorted(set(names)) if name and (root/name).is_file() and Path(name).parts[0] not in ('build','target','reports','.git')}
+def build_configuration():
+    # Hash additional build options without copying potential credential values.
+    return {k:hashlib.sha256(v.encode()).hexdigest() for k,v in sorted(os.environ.items()) if k.startswith(('CARGO_','RUST','LLVM_','CLANG_')) or k in ('CPATH','C_INCLUDE_PATH','CPLUS_INCLUDE_PATH','LIBRARY_PATH','LD_LIBRARY_PATH','CC','CXX','CFLAGS','CXXFLAGS','LDFLAGS','PYTHONHASHSEED')}
 def tools_identity():
     result={}
     for name,args in [('python3',['--version']),('cargo',['--version']),('rustc',['-vV']),('verilator',['--version']),('yosys',['-V']),('clang',['--version']),('clang++',['--version']),('gcc',['--version']),('g++',['--version']),('rustup',['--version']),('llvm-config',['--version']),('iverilog',['-V']),('vvp',['-V']),('c++',['--version']),('make',['--version'])]:
@@ -34,7 +37,12 @@ def tools_identity():
     if include:
         dependencies.extend(p for directory in (include/'llvm',include/'llvm-c') if directory.exists() for p in directory.rglob('*') if p.is_file())
     dependencies.extend(p for p in Path(os.environ.get('LLVM_LIB_DIR','/usr/lib64/llvm22/lib64')).glob('libLLVM-22.so*') if p.is_file())
-    result['llvm_build_dependencies']={str(p.resolve()):digest(p) for p in sorted(dependencies)}
+    result['build_configuration_fingerprints']=build_configuration()
+    # System and compiler configuration/header changes can alter include order
+    # even when executable version strings have not changed.
+    dependencies.extend(p for directory in (Path('/usr/include'),Path('/usr/lib/clang')) if directory.exists() for p in directory.rglob('*') if p.is_file())
+    dependencies.extend(p for p in Path('/etc/clang').glob('*.cfg') if p.is_file())
+    result['llvm_build_dependencies']={str(p.resolve()):digest(p) for p in sorted(set(dependencies))}
     return result
 def artifacts(root):
     paths=list((root/'build').glob('*-report.json'))

@@ -2,7 +2,7 @@
 """Independent process/file tests for durable acceptance prefixes."""
 import io,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
-from acceptance_runner import Runner
+from acceptance_runner import Runner,build_configuration
 class ResumeTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
@@ -48,6 +48,15 @@ class ResumeTests(unittest.TestCase):
         (self.root/'build/allow').touch();self.runner().run()
         runner=self.runner(True);self.assertEqual(runner.reused,2);self.assertEqual(len(runner.run()),2)
         self.assertFalse((self.root/'build/acceptance-report.json').exists())
+    def test_build_configuration_tracks_changed_options_without_exposing_values(self):
+        from unittest.mock import patch
+        with patch.dict('os.environ',{'CARGO_PROFILE_DEV_OVERFLOW_CHECKS':'true','CPATH':'/private/include'}):
+            before=build_configuration()
+        with patch.dict('os.environ',{'CARGO_PROFILE_DEV_OVERFLOW_CHECKS':'false','CPATH':'/private/include'}):
+            after=build_configuration()
+        self.assertNotEqual(before,after)
+        self.assertNotIn('/private/include',str(before))
+        self.assertEqual(len(before['CPATH']),64)
     def test_new_command_invalidates(self):
         self.failed_prefix();self.commands.append([sys.executable,'-c','pass'])
         self.assertEqual(self.runner(True).reused,0)
