@@ -221,3 +221,6 @@ mod ac_tests;
 
 #[cfg(test)]
 mod be_tests;
+
+#[cfg(test)]
+mod coverage_tests;
