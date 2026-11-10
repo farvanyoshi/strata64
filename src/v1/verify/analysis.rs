@@ -262,6 +262,27 @@ pub(super) fn analyze_model_budget(
     // Retain that required dynamic check rather than treating it as an unchecked
     // successful repair or rejecting every program with a permitted Data fault.
     let mut contexts = contexts.to_vec();
+    // Terminal second faults can arise at issue or interrupt boundaries. Derive
+    // the runtime stop requirement from all sealed states, never a label string.
+    for state in checked.joint() {
+        budget.charge(1 + state.contexts.len())?;
+        for (id, context) in &state.contexts {
+            if matches!(context.execution, Execution::DoubleFault)
+                && let Some(evidence) = contexts.iter_mut().find(|c| c.context == *id)
+                && evidence
+                    .evidence
+                    .dynamic
+                    .insert(super::memory::DynamicCheck {
+                        context: *id,
+                        pc: context.pc,
+                        kind: super::memory::DynamicCheckKind::DoubleFaultStop,
+                    })
+            {
+                budget.replace_memory(0, 128)?;
+            }
+        }
+    }
+
     budget.charge(1 + checked.host_resumes().len() + checked.resumes().len())?;
     for (id, pc) in checked
         .host_resumes()

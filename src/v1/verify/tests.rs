@@ -1925,3 +1925,81 @@ fn discarded_suspended_fences_never_gain_vacuous_success_or_a_new_deadline() {
         )
     ));
 }
+
+#[test]
+fn second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states() {
+    let image = fixture::state_model_image(
+        "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{trap 0,0,0}\n{halt 0,0,0}\nhandler:\n{movi 1,0,1 [8128]}\n{ld.lsd 8,1,0}\n{halt 0,0,0}",
+        0,
+        true,
+        5,
+    );
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let report = analyze_state_model(&input, &Default::default()).unwrap();
+    let (image, cert) = graph(
+        "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{trap 0,0,0}\n{halt 0,0,0}\nhandler:\n{movi 1,0,1 [8128]}\n{ld.lsd 8,1,0}\n{halt 0,0,0}",
+        0,
+        true,
+        5,
+    );
+    let terminal: Vec<_> = cert
+        .facts
+        .values()
+        .filter(|s| matches!(s.contexts[&ID].execution, Execution::DoubleFault))
+        .collect();
+    assert!(!terminal.is_empty());
+    for state in terminal {
+        let context = &state.contexts[&ID];
+        assert_eq!(context.suspended.as_ref().unwrap().origin_pc, 4);
+        assert_eq!(
+            context
+                .suspended
+                .as_ref()
+                .unwrap()
+                .bank
+                .r(1)
+                .range
+                .singleton(),
+            Some(6)
+        );
+        assert!(report.checked.dynamic_checks.contains(&DynamicCheck {
+            context: ID,
+            pc: context.pc,
+            kind: DynamicCheckKind::DoubleFaultStop
+        }));
+    }
+    let simple = fixture::state_model_image("{halt 0,0,0}", 0, false, 5);
+    let simple = analyze_v1(&simple, &p, &Default::default()).unwrap();
+    assert!(
+        !simple
+            .dynamic_checks
+            .iter()
+            .any(|d| d.kind == DynamicCheckKind::DoubleFaultStop)
+    );
+    // A forged terminal handler cannot erase its original suspended bank.
+    let mut changed = cert.clone();
+    for state in changed.facts.values_mut() {
+        if matches!(state.contexts[&ID].execution, Execution::DoubleFault) {
+            state
+                .contexts
+                .get_mut(&ID)
+                .unwrap()
+                .suspended
+                .as_mut()
+                .unwrap()
+                .bank
+                .registers
+                .scalar[1] = Value::constant(520193);
+        }
+    }
+    assert!(recheck(&changed, &image).is_err());
+    let mut forged = cert.clone();
+    for state in forged.facts.values_mut() {
+        if matches!(state.contexts[&ID].execution, Execution::DoubleFault) {
+            state.contexts.get_mut(&ID).unwrap().suspended = None;
+        }
+    }
+    assert!(recheck(&forged, &image).is_err());
+    println!("V1_DOUBLE_FAULT_REQUIREMENT positives=1 ordinary_exclusions=1 forged_rejections=2");
+}
