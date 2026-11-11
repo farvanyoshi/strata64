@@ -823,3 +823,33 @@ fn rotated_vector_provenance_reaches_the_saved_counter_without_laundering() {
     .unwrap_err();
     assert_eq!(error.obligation, "speculative control");
 }
+
+#[test]
+fn single_predicate_reduction_keeps_the_old_speculative_dependency() {
+    // OR with false preserves p2, which still depends on the unvalidated load.
+    let source = "{ld.s 8,0,0}\n{nop.n 0,0,2}\n{cmp.eq 2,8,0}\n{cmp.ne 2,0,0 [3]}\n{(p2) br @done}\ndone:\n{halt 0,0,0}";
+    assert_eq!(
+        result(source).unwrap_err().obligation,
+        "speculative control"
+    );
+}
+
+#[test]
+fn complementary_guards_do_not_legalize_mixed_predicate_reductions() {
+    let source = "{cmp.eq 2,0,0}\n{(p2) cmp.eq 4,0,0 [2]; (p3) cmp.ne 4,0,0}\n{halt 0,0,0}";
+    assert_eq!(
+        result(source).unwrap_err().obligation,
+        "predicate reduction"
+    );
+}
+
+#[test]
+fn tbit_immediate_and_false_unc_compare_do_not_read_unused_speculation() {
+    for compare in [
+        "{tbit 2,0,8}\n{(p3) br @done}",
+        "{(p1) cmp.eq 2,8,0 [1]}\n{pnot 4,2,0}\n{(p4) br @done}",
+    ] {
+        let source = format!("{{ld.s 8,0,0}}\n{{nop.n 0,0,2}}\n{compare}\ndone:\n{{halt 0,0,0}}");
+        assert!(result(&source).is_ok(), "{compare}");
+    }
+}

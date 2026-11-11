@@ -20,7 +20,7 @@ completed = {
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
-    'v1_state_model_revision': 11,
+    'v1_state_model_revision': 12,
     'v1_checker_revision': 13,
     'v1_static_handler_policy_complete': True,
     'v1_static_handler_policy_revision': 1,

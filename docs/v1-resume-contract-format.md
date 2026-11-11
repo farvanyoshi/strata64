@@ -30,7 +30,7 @@ Both headers have exactly these fields:
 | `version` | 6 |
 | `execution_content_version` | 2 |
 | `execution_content_digest` | The derived execution-content identity |
-| `state_model_revision` | 11 |
+| `state_model_revision` | 12 |
 | `checker_revision` | 13 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
@@ -228,3 +228,7 @@ states. See [the final audit](v1-final-acceptance.md); regenerate persisted clai
 Model 11 includes the Data cancellation path for overlapping active local
 accesses in one bundle. Regenerate persisted resume claims when changing from
 model 10. Checker 13 and contract encoding format 6 are unchanged.
+
+Model 12 preserves predicate reduction dependencies and rejects incompatible
+writes to a reduced pair. It omits unused operand dependencies for tbit and
+inactive unc compares. Regenerate claims when moving from model 11.

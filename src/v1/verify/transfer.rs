@@ -39,6 +39,38 @@ fn ldc_match(i: &Instruction, b: &BankFacts, f: &Footprint) -> bool {
                 && a.footprint.same_address(f)
         })
 }
+/// Reductions may share a predicate pair only with the same reduction mode.
+/// Check the encoded destinations before choosing guards.
+fn check_predicate_reductions(b: &Bundle, input: &BankFacts) -> Result<()> {
+    for (slot, reduction) in b.instructions.iter().enumerate() {
+        if !matches!(reduction.descriptor, Descriptor::Compare(2 | 3)) {
+            continue;
+        }
+        let pair = [input.p(reduction.rd), input.p(reduction.rd + 1)];
+        for (other_slot, other) in b.instructions.iter().enumerate() {
+            if slot == other_slot
+                || other.descriptor == reduction.descriptor && other.rd == reduction.rd
+            {
+                continue;
+            }
+            if other.accesses().iter().any(|a| {
+                matches!(a, Access::Write(d) if d.register.bank == Bank::Predicate
+                && pair.contains(&match d.binding {
+                    Binding::Issue => input.p(d.register.index),
+                    Binding::Physical => d.register.index,
+                }))
+            }) {
+                return Err(error(
+                    "predicate reduction",
+                    "a reduction shares its predicate pair with an incompatible writer",
+                    "use one reduction mode for the pair or separate the writes",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn checked_issue(
     b: &Bundle,
     input: &BankFacts,
@@ -48,6 +80,8 @@ fn checked_issue(
 ) -> Result<(Vec<Edge>, Evidence)> {
     input.check_size()?;
     super::handler::check_bank(b, input)?;
+    check_predicate_reductions(b, input)?;
+
     for i in &b.instructions {
         let guard = input.physical(Bank::Predicate, i.guard);
         if input.registers.ready.contains_key(&guard) {
@@ -1405,8 +1439,21 @@ fn compare(
         };
         after.registers.predicates[dst as usize].truth =
             if poisoned { combined | 1 } else { combined };
-        after.registers.predicates[dst as usize].dependencies =
-            a.dependencies.union(&c.dependencies).copied().collect();
+        let deps = &mut after.registers.predicates[dst as usize].dependencies;
+        if active {
+            deps.extend(a.dependencies.iter().copied());
+            if i.opcode != Opcode::Tbit {
+                deps.extend(c.dependencies.iter().copied());
+            }
+        }
+        if mode >= 2 {
+            deps.extend(
+                before.registers.predicates[dst as usize]
+                    .dependencies
+                    .iter()
+                    .copied(),
+            );
+        }
         if mode >= 2 && active && i.opcode != Opcode::Tbit {
             let c = Condition {
                 opcode: i.opcode,
