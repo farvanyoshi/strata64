@@ -1249,6 +1249,15 @@ fn begin_wait(
                 pc: b.pc,
                 kind: DynamicCheckKind::WaitDeadlineAndExternalError,
             });
+            // Special wait dispatch bypasses memory_effects. Retain the
+            // captured generations as explicit runtime obligations here.
+            if request.is_some() || !fence.is_empty() {
+                t.evidence.dynamic.insert(DynamicCheck {
+                    context: id,
+                    pc: b.pc,
+                    kind: DynamicCheckKind::TagGeneration,
+                });
+            }
             out.push(t);
         }
     }
@@ -1762,27 +1771,20 @@ fn issue(
         return begin_wait(&base, id, b, inputs, names);
     }
     transfer::check_issue_contract(b, &c.bank)?;
-    let issue_faults = faults::issue(b, c, inputs, &env);
+    let issue_faults = faults::issue(b, c, inputs, &env)?;
     if issue_faults.definite && last.opcode != Opcode::Trap {
         let evidence = transfer::audit(b, &c.bank, inputs.program(), &env)?;
         return issue_faults
             .candidates
             .iter()
-            .map(|(syllable, cause)| {
+            .map(|(syllable, cause, kind)| {
                 let mut t = fault_edge(&base, id, *cause, inputs)?;
                 t.label = format!("{}:syllable{}", t.label, syllable);
                 t.evidence = evidence.clone();
                 t.evidence.dynamic.insert(DynamicCheck {
                     context: id,
                     pc: b.pc,
-                    kind: faults::check_kind(
-                        *cause,
-                        b.instructions
-                            .iter()
-                            .find(|i| i.syllable == *syllable)
-                            .unwrap()
-                            .opcode,
-                    ),
+                    kind: kind.clone(),
                 });
                 Ok(t)
             })
@@ -1900,7 +1902,15 @@ fn issue(
         c.pc = b.end;
         c.execution = Execution::Delay(Countdown::exact(1));
         next_stage(&mut next, inputs);
-        return Ok(vec![edge(format!("tag-discard:{id:?}"), next)]);
+        let mut t = edge(format!("tag-discard:{id:?}"), next);
+        t.actor = Some(id);
+        t.issue_pc = Some(b.pc);
+        t.evidence.dynamic.insert(DynamicCheck {
+            context: id,
+            pc: b.pc,
+            kind: DynamicCheckKind::TagGeneration,
+        });
+        return Ok(vec![t]);
     }
     if last.opcode == Opcode::Halt {
         let (_, evidence) = transfer::issue(b, &c.bank, inputs.program(), &env)?;
@@ -2019,20 +2029,13 @@ fn issue(
         }
     }
     // Static obligations above are independent of dynamic issue cancellation.
-    for (syllable, cause) in issue_faults.candidates {
+    for (syllable, cause, kind) in issue_faults.candidates {
         let mut t = fault_edge(&base, id, cause, inputs)?;
         t.label = format!("{}:syllable{}", t.label, syllable);
         t.evidence.dynamic.insert(DynamicCheck {
             context: id,
             pc: b.pc,
-            kind: faults::check_kind(
-                cause,
-                b.instructions
-                    .iter()
-                    .find(|i| i.syllable == syllable)
-                    .unwrap()
-                    .opcode,
-            ),
+            kind,
         });
         out.push(t);
     }

@@ -42,7 +42,7 @@ with tarfile.open(archive) as tar:
     assert step4['implementation_complete'] and not step4['production_approval_enabled']
     audit=json.loads((reports/'v1-final-audit-progress.json').read_text())
     assert audit['source_sha256']==acceptance['source_sha256'] and not audit['full_verifier_complete'] and not audit['production_approval_enabled']
-    for required in ['audits/verifier-obligations.json','src/v1/verify/coverage_tests.rs','scripts/acceptance_runner.py','scripts/test_acceptance_runner.py','docs/v1-final-acceptance.md','reports/v1-final-audit-progress.json','reports/v1-opcode-inventory.json']:
+    for required in ['audits/verifier-obligations.json','audits/verifier-system-evidence.json','scripts/audit_evidence.py','scripts/test_audit_evidence.py','src/v1/verify/coverage_tests.rs','scripts/acceptance_runner.py','scripts/test_acceptance_runner.py','docs/v1-final-acceptance.md','reports/v1-final-audit-progress.json','reports/v1-opcode-inventory.json']:
         assert 'strata64/'+required in names
     assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)
 print(f'Packaged and verified {len(names)} files: {archive}')

@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Challenge audit closure with absent, mismatched and stale evidence."""
+import copy
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from acceptance_runner import digest, source_files
+from audit_evidence import RUST_STAGE, bound_rust_log, load_json, reviews
+
+
+class AuditEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
+        self.code = self.root / 'audit.rs'
+        self.code.write_text('fn safe() {}\nfn forged() {}\nfn checked() {}\n')
+        self.rows = [{'id': 'system:A:1', 'kind': 'system'}]
+        self.manifest = {'format': 1, 'pending': {}, 'reviews': [{
+            'id': 'system:A:1', 'limits': 'test-only fixture',
+            'enforcement': ['audit.rs'], 'independent_checking': ['audit.rs'],
+            'evidence': {role: [{'file': 'audit.rs', 'test': name, 'assertion': role}]
+                         for role, name in [('positive', 'safe'), ('negative', 'forged'),
+                                            ('checker', 'checked')]},
+        }]}
+        self.log = 'test safe ... ok\ntest forged ... ok\ntest checked ... ok\n'
+
+    def test_explicit_review_and_pending_rows(self):
+        self.assertEqual(set(reviews(self.root, self.rows, self.manifest, self.log)), {'system:A:1'})
+        pending = {'format': 1, 'reviews': [], 'pending': {'system:A:1': 'needs proof'}}
+        self.assertEqual(reviews(self.root, self.rows, pending, self.log), {})
+
+    def test_missing_duplicate_unknown_or_failed_evidence_rejects(self):
+        mutations = [
+            lambda m: m['reviews'].append(m['reviews'][0]),
+            lambda m: m['reviews'][0].update(id='unknown'),
+            lambda m: m['reviews'][0]['evidence'].pop('negative'),
+            lambda m: m['reviews'][0]['evidence']['checker'].clear(),
+            lambda m: m['reviews'][0]['evidence']['positive'].extend(m['reviews'][0]['evidence']['positive']),
+            lambda m: m['reviews'][0]['evidence']['positive'][0].update(test='not_a_test'),
+            lambda m: m['reviews'][0]['evidence']['positive'][0].update(file='../outside.rs'),
+            lambda m: m['pending'].update({'system:A:1': 'already reviewed'}),
+        ]
+        for mutate in mutations:
+            with self.subTest(mutate=mutate):
+                changed = copy.deepcopy(self.manifest)
+                mutate(changed)
+                with self.assertRaises(ValueError):
+                    reviews(self.root, self.rows, changed, self.log)
+        for outcome in ['FAILED', 'ignored', 'ok (other case)']:
+            with self.assertRaisesRegex(ValueError, 'no passing acceptance test'):
+                reviews(self.root, self.rows, self.manifest, self.log.replace('safe ... ok', f'safe ... {outcome}'))
+
+    def test_active_issue_inventory_cannot_close_an_instruction_effect(self):
+        rows = [{'id': 'system:A:1', 'kind': 'instruction-effect'}]
+        with self.assertRaisesRegex(ValueError, 'separate active-effect evidence'):
+            reviews(self.root, rows, self.manifest, self.log)
+
+    def test_duplicate_json_keys_reject(self):
+        file = self.root / 'duplicate.json'
+        file.write_text('{"reviews": [], "reviews": []}')
+        with self.assertRaisesRegex(ValueError, 'duplicate JSON key'):
+            load_json(file)
+
+    def test_exact_source_checkpoint_log_and_inventory_bindings(self):
+        (self.root / '.gitignore').write_text('/build/\n')
+        directory = self.root / 'build/acceptance-checkpoints'
+        directory.mkdir(parents=True)
+        log = directory / '00.log'
+        log.write_text(self.log)
+        inventory = directory.parent / 'v1-opcode-inventory.json'
+        inventory.write_text('{}')
+        binding = {'inputs': source_files(self.root), 'commands': [RUST_STAGE]}
+        checkpoint = directory / 'prefix.json'
+        record = {'command': RUST_STAGE, 'passed': True, 'log': '00.log', 'log_sha256': digest(log)}
+        checkpoint.write_text(json.dumps({'binding': binding, 'records': [record], 'complete': False,
+                                          'artifacts': {'build/v1-opcode-inventory.json': digest(inventory)}}))
+        acceptance = {'acceptance_input_binding': binding, 'checks': [record],
+                      'acceptance_checkpoint_sha256': digest(checkpoint)}
+        self.assertEqual(bound_rust_log(self.root, acceptance), self.log)
+        for path in [log, inventory, checkpoint, self.code]:
+            old = path.read_text()
+            path.write_text(old + ' ')
+            with self.assertRaises(ValueError):
+                bound_rust_log(self.root, acceptance)
+            path.write_text(old)
+        (self.root / 'new.rs').write_text('new input')
+        with self.assertRaisesRegex(ValueError, 'source set changed'):
+            bound_rust_log(self.root, acceptance)
+
+    def test_repository_system_evidence_schema(self):
+        root = Path(__file__).resolve().parents[1]
+        declaration = load_json(root / 'audits/verifier-obligations.json')
+        manifest = load_json(root / 'audits/verifier-system-evidence.json')
+        validated = reviews(root, declaration['rows'], manifest)
+        tracked = {row['id'] for row in declaration['rows'] if row['kind'] in {'system', 'required-dynamic-check'}}
+        self.assertEqual(set(validated) | set(manifest['pending']), tracked)
+
+
+if __name__ == '__main__':
+    unittest.main()

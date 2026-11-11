@@ -59,9 +59,8 @@ State model 10 and contract format 6 remain unchanged.
 complete acceptance run and all current inputs. Its progress report preserves
 pending rows and closes only individually validated audit obligations. Production
 approval, the full-verifier completion flag, Phase 1 completion and both V1 engine
-flags remain false. The next work is per-effect/implicit evidence and expanded
-independent system challenges, followed by the enabled-source final gate. Shared
-loading/installation/replay interfaces follow that gate.
+flags remain false. The per-effect and implicit-destination audits precede the enabled-source
+final gate. Shared loading, installation and replay interfaces follow that gate.
 
 Current reproduction: `python3 scripts/check.py --resume > build/check-v02.log 2>&1`,
 then sequentially `python3 scripts/report_v1_foundation.py`,
@@ -85,3 +84,31 @@ The probe now uses its version-bearing help output and rejects failed probes
 before testing starts. Actual Cargo/Rust compiler binaries remain separately
 bound. A repeatability/failure test prevents volatile backtraces from entering
 checkpoint identities. The rejected run does not establish acceptance.
+
+
+## System audit
+
+`audits/verifier-system-evidence.json` maps all 26 system obligations and 15
+dynamic checks to specific assertions, enforcement code and independent checking.
+The report writer binds those assertions to passed Rust tests in the hashed
+acceptance stage logs and verifies the inventory against its checkpoint digest.
+Missing, duplicate, unknown and stale evidence rejects. This review format
+requires separate effect evidence before any instruction row can close.
+
+The overlap audit found a missing Data cancellation edge for active local
+accesses in the same bundle. Model 11 now keeps the fault path, removes the
+successful path for definite overlap and preserves both paths when overlap is
+possible. Complementary guards exclude the conflict. Mandatory readiness,
+ownership and lease checks still run for cancelled bundles. The independent
+byte-set oracle challenges 60 encoded cases and checks that deleting the fault
+states invalidates the certificate.
+
+Wait, fence and discard dispatches retain explicit request generation checks,
+and `chk.a` records ACT identity validation at its own PC. The audit includes
+128 pairs of timed response schedules in both schedulers, a wait result alongside
+full ordinary scalar writeback, simultaneous DMA and commit publication with an
+ordinary load, and preservation of rotated vector provenance across suspension.
+
+The acceptance suite adds six evidence validation tests for a total of 38
+stages. System review completion is recorded separately from the instruction
+audit and public approval.

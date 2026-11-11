@@ -55,7 +55,7 @@ pub(crate) fn policy(op: Opcode) -> Policy {
 }
 #[derive(Default)]
 pub(crate) struct IssueFaults {
-    pub candidates: Vec<(usize, Cause)>,
+    pub candidates: Vec<(usize, Cause, DynamicCheckKind)>,
     pub definite: bool,
 }
 fn source_poison(i: &Instruction, b: &BankFacts) -> bool {
@@ -234,6 +234,75 @@ fn all_cache_addresses(
     }
     all_global_addresses(range, bytes, if lookup { bytes } else { 1 }, p)
 }
+fn all_local_addresses(i: &Instruction, s: &BankFacts, local_bytes: u64) -> bool {
+    let Descriptor::Memory(m) = i.descriptor else {
+        return false;
+    };
+    let r = s.r(i.ra).range;
+    let width = i.opcode.spec().width as u64;
+    let lo = r.min() as i128 + m.offset as i128;
+    let hi = r.max() as i128 + m.offset as i128;
+    width != 0
+        && lo >= 0
+        && hi + width as i128 <= local_bytes as i128
+        && (lo as u128).is_multiple_of(width as u128)
+        && (r.singleton().is_some() || r.stride().is_multiple_of(width))
+}
+
+/// Use byte footprints from the pre-issue bank. Unknown guards or addresses
+/// retain both the cancellation and the possible successful issue. The first
+/// participating syllable owns the overlap fault in bundle fault order.
+fn bundle_overlaps(
+    b: &Bundle,
+    s: &BankFacts,
+    env: &Environment<'_>,
+) -> super::VerificationResult<Vec<(usize, bool)>> {
+    let accesses: Vec<_> = b
+        .instructions
+        .iter()
+        .filter_map(|i| {
+            let p = s.p(i.guard);
+            let truth = s.registers.predicates[p as usize].truth;
+            (truth & 2 != 0 && matches!(policy(i.opcode), Policy::Local | Policy::Suppressed))
+                .then_some((i, p, truth))
+        })
+        .collect();
+    if accesses.len() < 2 {
+        return Ok(vec![]);
+    }
+    let mut evidence = super::memory::Evidence::default();
+    let footprints: Vec<_> = accesses
+        .iter()
+        .map(|(i, _, _)| {
+            // This helper derives only local bytes. Invalid footprints are handled
+            // by the individual address policy; mandatory ownership/lease checks
+            // still run for every possible issue through transfer::audit/issue.
+            super::memory::footprints(i, s, env, &mut evidence, b.pc).map(Option::unwrap_or_default)
+        })
+        .collect::<super::VerificationResult<_>>()?;
+    let mut result = vec![];
+    for (n, (i, p, truth)) in accesses.iter().enumerate() {
+        for (m, (j, q, other_truth)) in accesses.iter().enumerate().skip(n + 1) {
+            if s.registers.exclusive.contains(&pair(*p, *q)) {
+                continue;
+            }
+            for a in &footprints[n] {
+                for c in &footprints[m] {
+                    if a.conflicts(c) {
+                        let must = *truth == 2
+                            && *other_truth == 2
+                            && all_local_addresses(i, s, env.profile.local_bytes)
+                            && all_local_addresses(j, s, env.profile.local_bytes)
+                            && a.definitely_overlaps(c);
+                        result.push((i.syllable, must));
+                    }
+                }
+            }
+        }
+    }
+    Ok(result)
+}
+
 /// Possible causes are an overapproximation when operands are abstract. A known
 /// first fault stops later candidates; no inactive operation contributes a fault.
 pub(crate) fn issue(
@@ -241,9 +310,10 @@ pub(crate) fn issue(
     c: &ContextFacts,
     input: &AnalysisInputs<'_>,
     env: &Environment<'_>,
-) -> IssueFaults {
+) -> super::VerificationResult<IssueFaults> {
     let s = &c.bank;
     let mut result = IssueFaults::default();
+    let overlaps = bundle_overlaps(b, s, env)?;
     for i in &b.instructions {
         let guard = s.registers.predicates[s.p(i.guard) as usize].truth;
         if guard & 2 == 0 {
@@ -253,7 +323,11 @@ pub(crate) fn issue(
         let mut must = false;
         let p = policy(i.opcode);
         if i.opcode == Opcode::Ifetch && !s.supervisor {
-            result.candidates.push((i.syllable, Cause::Privilege));
+            result.candidates.push((
+                i.syllable,
+                Cause::Privilege,
+                DynamicCheckKind::SupervisorAccess,
+            ));
             result.definite = guard == 2;
             break;
         }
@@ -280,16 +354,11 @@ pub(crate) fn issue(
                     let range = s.r(i.ra).range;
                     let width = i.opcode.spec().width as u64;
                     let lo = range.min() as i128 + m.offset as i128;
-                    let hi = range.max() as i128 + m.offset as i128;
                     // A proven valid/aligned address cannot fault Data. Retain
                     // the ordinary issue check in evidence, and all poison and
                     // mandatory resource checks. Avoiding impossible traps is
                     // particularly important when checking every host retry.
-                    possible = !(width != 0
-                        && lo >= 0
-                        && hi + width as i128 <= input.profile().local_bytes as i128
-                        && (lo as u128).is_multiple_of(width as u128)
-                        && (range.singleton().is_some() || range.stride().is_multiple_of(width)));
+                    possible = !all_local_addresses(i, s, input.profile().local_bytes);
                     must = env
                         .local(s.r(i.ra), m.offset, i.opcode.spec().width as u64, false)
                         .is_none();
@@ -372,17 +441,30 @@ pub(crate) fn issue(
             }
             Policy::None | Policy::Suppressed | Policy::PoisonWrite | Policy::Wait => {}
         }
-        result
-            .candidates
-            .extend(causes.into_iter().map(|cause| (i.syllable, cause)));
+        let mut overlap = false;
+        for (_, definite) in overlaps.iter().filter(|(site, _)| *site == i.syllable) {
+            overlap = true;
+            if !causes.contains(&Cause::Data) {
+                causes.push(Cause::Data);
+            }
+            must |= definite;
+        }
+        result.candidates.extend(causes.into_iter().map(|cause| {
+            let kind = if cause == Cause::Data && overlap {
+                DynamicCheckKind::BundleMemoryOverlap
+            } else {
+                check_kind(cause, i.opcode)
+            };
+            (i.syllable, cause, kind)
+        }));
         if must && guard == 2 {
             result.definite = true;
             break;
         }
     }
-    result
+    Ok(result)
 }
-pub(crate) fn check_kind(cause: Cause, op: Opcode) -> DynamicCheckKind {
+fn check_kind(cause: Cause, op: Opcode) -> DynamicCheckKind {
     match cause {
         Cause::Poison => DynamicCheckKind::OperandPoison,
         Cause::Varint => DynamicCheckKind::ParsingValidity,
@@ -436,7 +518,7 @@ mod address_oracle {
                     for stride in [1, 2, 8] {
                         let range = WordRange::new(base, base + 15, stride).unwrap();
                         state.contexts.get_mut(&id).unwrap().bank.registers.scalar[1].range = range;
-                        let result = issue(bundle, &state.contexts[&id], &input, &env);
+                        let result = issue(bundle, &state.contexts[&id], &input, &env).unwrap();
                         let mut bad = false;
                         let mut good = false;
                         for x in (range.min()..=range.max()).step_by(stride as usize) {
@@ -448,7 +530,7 @@ mod address_oracle {
                             bad |= !valid;
                         }
                         assert_eq!(
-                            result.candidates.iter().any(|(_, c)| *c == Cause::Data),
+                            result.candidates.iter().any(|(_, c, _)| *c == Cause::Data),
                             bad,
                             "{name} {range:?} offset {offset}"
                         );

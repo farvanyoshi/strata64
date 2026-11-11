@@ -758,3 +758,68 @@ fn cache_fill_disjointness_uses_the_configured_private_frame() {
     .unwrap();
     println!("V1_BE_CACHE_PROOF positives=1");
 }
+
+#[test]
+fn unused_range_claims_on_unreachable_code_are_rejected_after_structural_inspection() {
+    let proof = br#"[{"kind":"range","pc":1,"register":8,"min":0,"max":0,"stride":1}]"#;
+    let live = "{nop.n 0,0,1}\n{nop.n 0,0,1}\nend:\n{halt 0,0,0}";
+    annotated(live, proof).unwrap();
+    let dead = live.replacen("{nop.n 0,0,1}", "{br @end}", 1);
+    let error = annotated(&dead, proof).unwrap_err();
+    assert_eq!(error.obligation, "annotation reachability");
+}
+
+#[test]
+fn pc_only_speculation_claim_cannot_choose_one_of_two_loads() {
+    let body = "{movi 1,0,0}\n{movi 2,0,16}\n{ld.s 8,1,0; ld.s 9,1,0}\n{nop.n 0,0,2}\n{cmp.ltu 2,1,2}\n{(p3) br @recovery}\n{chk.s 8,@recovery}\n{halt 0,0,0}\nrecovery:\n{movi 8,0,0}\n{halt 0,0,0}";
+    annotated(body, b"[]").unwrap();
+    let proof = br#"[{"kind":"speculation","load_pc":2,"check_pc":7,"bounds_pc":5}]"#;
+    annotated(&body.replace("ld.s 9,1,0", "movi 9,0,0"), proof).unwrap();
+    assert_eq!(
+        annotated(body, proof).unwrap_err().obligation,
+        "speculation annotation"
+    );
+}
+
+#[test]
+fn rotated_vector_provenance_reaches_the_saved_counter_without_laundering() {
+    let body = "{movi 1,0,0 [0,0]}\n{mov.rs 16,1,0}\n{ld.s 8,0,0}\n{nop.n 0,0,2}\n{vbcast 16,8,0 [0]}\n{movi 3,0,1}\n{mov.rs 4,3,0}\n{vext 10,31,0 [0]}\n{nop.n 0,0,4}\n{lc.set 0,10,0}\norigin:\n{trap 0,0,0}\n{halt 0,0,0}\nhandler:\n{halt 0,0,0}";
+    let p = MachineProfile::reference();
+    let image = fixture::state_model_image(body, 0, true, 5);
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let mut budget = Budget::new(&Default::default()).unwrap();
+    let mut names = Names::default();
+    let cert = infer(&input, &mut budget, &mut names).unwrap();
+    let checked = checker::check(&cert, &input, &mut budget, &mut names).unwrap();
+    assert!(checked.joint().any(|s| {
+        let c = &s.contexts[&ID];
+        c.entry == EntryKind::HandlerAfterDrain
+            && c.suspended.as_ref().is_some_and(|u| {
+                let r = &u.bank.registers;
+                r.rrb == 1
+                    && r.vector[16].dependencies.len() == 1
+                    && r.vector[16].dependencies == r.scalar[10].dependencies
+                    && r.scalar[10].dependencies == r.lc.dependencies
+                    && c.bank.registers.lc.dependencies.is_empty()
+            })
+    }));
+    let mut forged = cert.clone();
+    for s in forged.facts.values_mut() {
+        if let Some(u) = s.contexts.get_mut(&ID).unwrap().suspended.as_mut() {
+            u.bank.registers.vector[16].dependencies.clear();
+        }
+    }
+    assert!(recheck(&image, &forged).is_err());
+    let early = fixture::state_model_image(
+        &body.replace("origin:\n", "origin:\n{br.cloop @origin}\n"),
+        0,
+        true,
+        5,
+    );
+    let error = analyze_state_model(
+        &AnalysisInputs::new(&early, &p).unwrap(),
+        &Default::default(),
+    )
+    .unwrap_err();
+    assert_eq!(error.obligation, "speculative control");
+}

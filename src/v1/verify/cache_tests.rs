@@ -472,3 +472,29 @@ fn full_default_cache_configuration_and_flush_have_bounded_service_proofs() {
     );
     println!("V1_FULL_CACHE bytes=131072 sets=512 ways=4 flush_data_leases=1");
 }
+
+#[test]
+fn two_cache_slots_require_separate_sets_even_when_both_lines_are_resident() {
+    let p = MachineProfile::reference();
+    // One way, two 64-byte sets, with a resident line in each set.
+    let mut source = setup(1).replace("{movi 2,0,6 [32]}", "{movi 2,0,22 [32]}");
+    fill(&mut source, 0);
+    fill(&mut source, 1);
+    source += "{sc.std 0,0,1; sc.ldd 8,3,2}\n{nop.n 0,0,16}\n{halt 0,0,0}";
+    let report = analyze_v1(&image(&source), &p, &Default::default()).unwrap();
+    let lookups: Vec<_> = report
+        .dynamic_checks
+        .iter()
+        .filter(|c| c.kind == DynamicCheckKind::CacheHitMiss)
+        .collect();
+    assert_eq!(lookups.len(), 1);
+    assert_eq!(
+        lookups[0].pc,
+        assembly::assemble(source.split("{sc.std").next().unwrap(), Default::default())
+            .unwrap()
+            .len()
+    );
+    let bad = source.replace("sc.ldd 8,3,2", "sc.ldd 8,0,2");
+    let error = analyze_v1(&image(&bad), &p, &Default::default()).unwrap_err();
+    assert_eq!(error.obligation, "cache set reservation");
+}

@@ -1694,6 +1694,9 @@ fn successors(
             }
         }
         ChkS | ChkA if active => {
+            if last.opcode == ChkA {
+                env.check(e, b.pc, DynamicCheckKind::ActIdentityAddressWidth);
+            }
             let dst = before.physical(Bank::Scalar, last.rd).index;
             let value = &before.registers.scalar[dst as usize];
             let may_fail = value.poison

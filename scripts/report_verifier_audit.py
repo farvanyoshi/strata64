@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Bind measured active-issue evidence to declared obligations; never close a gate."""
 from pathlib import Path
-import hashlib,json,re,subprocess
+import hashlib,json,subprocess
+from audit_evidence import bound_rust_log, load_json, reviews
 root=Path(__file__).resolve().parents[1]
 declaration=json.loads((root/'audits/verifier-obligations.json').read_text())
 inventory=json.loads((root/'build/v1-opcode-inventory.json').read_text())
 log=(root/'build/check-v02.log').read_bytes()
+manifest=load_json(root/'audits/verifier-system-evidence.json')
 a=json.loads((root/'build/acceptance-report.json').read_text())
 assert all(c['passed'] for c in a['checks']) and len(a['checks'])>=36
 assert not a['v1_verifier_approval_available'] and not a['v1_full_verifier_complete']
+rust_log=bound_rust_log(root,a)
+reviewed=reviews(root,declaration['rows'],manifest,rust_log)
 assert declaration['catalog_sha256']==inventory['catalog_sha256']
 marker=f"V1_OPCODE_INVENTORY opcodes=163 active_opcodes={inventory['active_opcodes']} cases={inventory['cases']} active_cases={inventory['active_cases']} final_gate=false".encode()
-assert marker in log
-assert b'false_guards_and_cancelled_bundles_do_not_supply_active_evidence ... ok' in log
+assert marker.decode() in rust_log
+assert 'false_guards_and_cancelled_bundles_do_not_supply_active_evidence ... ok' in rust_log
 binding=a['acceptance_input_binding']
 for name,value in binding['inputs'].items():assert hashlib.sha256((root/name).read_bytes()).hexdigest()==value,name
 source={r['opcode']:r for r in inventory['rows']}
@@ -31,22 +35,28 @@ for row in declaration['rows']:
     # Active issue alone does not establish implicit effects, adversarial behavior,
     # or independent system coverage. No automatic audit completion promotion.
     assert row['audit_complete'] is False
-    if row['id']=='dynamic:DoubleFaultStop':
-        assert b'V1_DOUBLE_FAULT_REQUIREMENT positives=1 ordinary_exclusions=1 forged_rejections=2' in log
-        row['positive_evidence']=[{'test':'second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states','file':'src/v1/verify/tests.rs','property':'all sealed terminal boundaries require DoubleFaultStop and retain original user bank'}]
-        row['negative_evidence']=[{'test':'second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states','property':'ordinary states excluded; missing and corrupted suspended banks reject'}]
-        row['audit_complete']=True
+    if row['id'] in reviewed:
+        review=reviewed[row['id']]
+        row.update(enforcement=review['enforcement'], independent_checking=review['independent_checking'],
+                   conservative_limits=review['limits'], audit_complete=True)
+        for role,evidence in review['evidence'].items():
+            row[f'{role}_evidence']=evidence
+    elif row['id'] in manifest['pending']:
+        row['pending_review']=manifest['pending'][row['id']]
+
 report={
- 'scope':'final verifier acceptance in progress; measured active-issue inventory only',
+ 'scope':'final verifier acceptance in progress; active issue and reviewed system evidence',
  'full_verifier_complete':False,'production_approval_enabled':False,
  'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),
  'declared_obligations':len(declaration['rows']),'audited_complete_obligations':sum(r['audit_complete'] for r in declaration['rows']),
  'opcodes':163,'active_opcodes':inventory['active_opcodes'],'cases':inventory['cases'],'active_cases':inventory['active_cases'],
+ 'acceptance_checkpoint_sha256':a['acceptance_checkpoint_sha256'],
  'source_sha256':a['source_sha256'],'acceptance_input_binding':binding,
  'acceptance_log_sha256':hashlib.sha256(log).hexdigest(),
  'inventory_sha256':hashlib.sha256((root/'build/v1-opcode-inventory.json').read_bytes()).hexdigest(),
+ 'system_audit':a['v1_system_audit'],
  'resume_stage_count':a['reused_stage_count'],'acceptance_stages':len(a['checks']),
- 'remaining':['complete per-effect and adversarial evidence mapping and audit','broader independent system transition challenges','enable and validate public approval against the complete audited matrix','Phase 1 executable production, installation and concrete replay/state interfaces','functional interpreter, then independent cycle/event engine, then conformance'],
+ 'remaining':['complete opcode, typed-mode, conversion, instruction-effect and implicit-effect audits','enable and validate public approval against the complete audited matrix','Phase 1 executable production, installation and concrete replay/state interfaces','functional interpreter, then independent cycle/event engine, then conformance'],
  'rows':declaration['rows'],
 }
 (root/'reports/v1-final-audit-progress.json').write_text(json.dumps(report,indent=2)+'\n')

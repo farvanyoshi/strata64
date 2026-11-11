@@ -264,7 +264,9 @@ frequency is claimed.
 The [audit record](docs/v1-final-acceptance.md) and
 [current measured matrix](reports/v1-final-audit-progress.json) supersede old
 source counts while retaining the historical gates above. All 163 opcodes have
-active-issue fixtures across 535 candidates. Per-effect, implicit and system
-adversarial evidence is still being audited. Checker 13 records the missing
-DoubleFaultStop requirement; old handler digests need regeneration. Production
-approval and Phase 1 remain closed. The suite now has 37 resumable stages.
+active-issue fixtures across 535 candidates. The system audit covers 26 system
+obligations and 15 dynamic checks with source-bound evidence. Model 11 adds
+overlap cancellation and requires regenerating persisted resume claims. Opcode,
+typed-mode, conversion, per-effect and implicit-destination audit rows remain
+open. Production approval and Phase 1 remain closed. The suite has 38 resumable
+stages.

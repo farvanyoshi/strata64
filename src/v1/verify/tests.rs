@@ -631,25 +631,43 @@ fn two_thread_image(source: &str, mode: u64) -> InspectedImage {
     two_thread_image_with_budget(source, mode, 5)
 }
 fn two_thread_image_with_budget(source: &str, mode: u64, budget: u64) -> InspectedImage {
+    two_actor_image(
+        source,
+        mode,
+        budget,
+        &MachineProfile::reference(),
+        ContextId { core: 0, thread: 1 },
+    )
+}
+fn two_actor_image(
+    source: &str,
+    mode: u64,
+    budget: u64,
+    p: &MachineProfile,
+    other: ContextId,
+) -> InspectedImage {
     use fixture::{a, n, o, s};
     let first = source.split("second:\n").next().unwrap();
     let second = crate::v1::assembly::assemble(first, Default::default())
         .unwrap()
         .len();
-    let ranges = (0..2)
-        .flat_map(|thread| {
+    let ranges = [ID, other]
+        .into_iter()
+        .flat_map(|id| {
+            let core = id.core as u64;
+            let thread = id.thread as u64;
             [
                 o(vec![
                     ("base", n(32768 + thread * 32768)),
                     ("bytes", n(32768)),
-                    ("core", n(0)),
+                    ("core", n(core)),
                     ("kind", s("stack")),
                     ("thread", n(thread)),
                 ]),
                 o(vec![
                     ("base", n(524288 - (thread + 1) * 4096)),
                     ("bytes", n(4096)),
-                    ("core", n(0)),
+                    ("core", n(core)),
                     ("kind", s("trap")),
                     ("thread", n(thread)),
                 ]),
@@ -662,9 +680,9 @@ fn two_thread_image_with_budget(source: &str, mode: u64, budget: u64) -> Inspect
             a(vec![
                 o(vec![("core", n(0)), ("entry", n(0)), ("thread", n(0))]),
                 o(vec![
-                    ("core", n(0)),
+                    ("core", n(other.core as u64)),
                     ("entry", n(second as u64)),
-                    ("thread", n(1)),
+                    ("thread", n(other.thread as u64)),
                 ]),
             ]),
         ),
@@ -673,11 +691,10 @@ fn two_thread_image_with_budget(source: &str, mode: u64, budget: u64) -> Inspect
         ("wait_budgets", a(vec![n(budget); 4])),
     ])
     .canonical();
-    let p = MachineProfile::reference();
     let words = crate::v1::assembly::assemble(source, Default::default()).unwrap();
     InspectedImage::parse(
-        &fixture::analysis_image(&words, b"[]", Some(&deployment), &p),
-        &p,
+        &fixture::analysis_image(&words, b"[]", Some(&deployment), p),
+        p,
     )
     .unwrap()
 }
@@ -2002,4 +2019,461 @@ fn second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states() {
     }
     assert!(recheck(&forged, &image).is_err());
     println!("V1_DOUBLE_FAULT_REQUIREMENT positives=1 ordinary_exclusions=1 forged_rejections=2");
+}
+
+#[test]
+fn independent_bundle_overlap_oracle_requires_cancellation_before_any_effect() {
+    // Literal byte sets, not the verifier's footprint/disjointness functions.
+    let mut cases = 0;
+    for (load, width) in [
+        ("ld.lsb.u", 1),
+        ("ld.lsh.u", 2),
+        ("ld.lsw.u", 4),
+        ("ld.lsd", 8),
+        ("vld", 32),
+    ] {
+        for offset in [0, 32, 64] {
+            for write in [false, true] {
+                for enabled in [false, true] {
+                    let left = if write {
+                        "st.lsd 0,0,0"
+                    } else {
+                        "ld.lsd 10,0,0"
+                    };
+                    let source = format!(
+                        "{{cmp.{} 2,0,0}}\n{{{left}; (p2) {load} 9,0,0 [0,{offset}]; movi 12,0,9}}\n{{nop.n 0,0,16}}\n{{halt 0,0,0}}",
+                        if enabled { "eq" } else { "ne" }
+                    );
+                    let image = fixture::state_model_image(&source, 0, false, 5);
+                    let p = MachineProfile::reference();
+                    let input = AnalysisInputs::new(&image, &p).unwrap();
+                    let mut budget = Budget::new(&Default::default()).unwrap();
+                    let mut names = Names::default();
+                    let cert = infer(&input, &mut budget, &mut names).unwrap();
+                    let checked = check(&cert, &input, &mut budget, &mut names).unwrap();
+                    let overlap =
+                        enabled && write && (offset..offset + width).any(|b| (0..8).contains(&b));
+                    let pc = 1;
+                    let mut cancelled = false;
+                    let mut succeeded = false;
+                    for state in checked.joint().filter(|s| {
+                        kernel::issuing_context(s, &input) == Some(ID) && s.contexts[&ID].pc == pc
+                    }) {
+                        for edge in
+                            kernel::successors(state, &input, &mut names, budget.working_limit)
+                                .unwrap()
+                        {
+                            let next = &edge.state.contexts[&ID];
+                            if let Some(saved) = &next.suspended {
+                                if saved.cause == crate::v1::diagnostic::Cause::Data {
+                                    cancelled = true;
+                                    assert_eq!(saved.bank.r(12).range.singleton(), Some(0));
+                                    assert!(!edge.state.cores[0].pending_words.contains_key(&0));
+                                    assert!(edge.evidence.dynamic.contains(&DynamicCheck {
+                                        context: ID,
+                                        pc,
+                                        kind: DynamicCheckKind::BundleMemoryOverlap,
+                                    }));
+                                }
+                            } else if next.pc == input.program().bundles()[&pc].end {
+                                succeeded = true;
+                            }
+                        }
+                    }
+                    assert_eq!(
+                        cancelled, overlap,
+                        "missing/unexpected Data cancellation: {source}"
+                    );
+                    assert_eq!(
+                        succeeded, !overlap,
+                        "forbidden/suppressed successful issue: {source}"
+                    );
+                    if overlap && load == "ld.lsb.u" {
+                        let mut forged = cert.clone();
+                        forged.facts.retain(|_, s| {
+                            s.contexts[&ID]
+                                .suspended
+                                .as_ref()
+                                .is_none_or(|u| u.origin_pc != pc)
+                        });
+                        assert!(
+                            recheck(&forged, &image).is_err(),
+                            "omitted overlap fault path passed checking"
+                        );
+                    }
+                    cases += 1;
+                }
+            }
+        }
+    }
+    println!("V1_BUNDLE_OVERLAP_ORACLE cases={cases} writes_cancelled_atomically=true");
+}
+
+#[test]
+fn possible_bundle_overlap_keeps_both_paths_but_complementary_guards_exclude_it() {
+    let p = MachineProfile::reference();
+    for complement in [false, true] {
+        let guard = if complement { 3 } else { 2 };
+        let source = format!(
+            "{{ldg.async 0,0,0}}\n{{ldg.wait 8,0,0}}\n{{cmp.eq 2,8,0}}\n{{(p2) st.lsd 0,0,0; (p{guard}) ld.lsd 9,0,0; movi 12,0,9}}\n{{nop.n 0,0,16}}\n{{halt 0,0,0}}"
+        );
+        let (image, cert) = graph(&source, 1, false, 3);
+        let report = analyze_v1(&image, &p, &Default::default()).unwrap();
+        assert_eq!(
+            report.dynamic_checks.contains(&DynamicCheck {
+                context: ID,
+                pc: 3,
+                kind: DynamicCheckKind::BundleMemoryOverlap,
+            }),
+            !complement
+        );
+        assert_eq!(
+            cert.facts.values().any(|s| {
+                s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+                    u.origin_pc == 3
+                        && u.cause == crate::v1::diagnostic::Cause::Data
+                        && u.bank.r(12).range.singleton() == Some(0)
+                })
+            }),
+            !complement
+        );
+        assert!(cert.facts.values().any(|s| {
+            let c = &s.contexts[&ID];
+            matches!(c.execution, Execution::Halted) && c.bank.r(12).range.singleton() == Some(9)
+        }));
+    }
+}
+
+#[test]
+fn special_waits_and_discards_emit_exact_generation_requirements() {
+    let p = MachineProfile::reference();
+    for (source, expected) in [
+        (
+            "{ldg.async 0,0,0}\n{fence 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}",
+            vec![0, 1, 2],
+        ),
+        (
+            "{movi 2,0,8}\n{dma.get 1,0,2 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}",
+            vec![1, 3],
+        ),
+        ("{fence 0,0,0}\n{halt 0,0,0}", vec![]),
+    ] {
+        let image = fixture::state_model_image(source, 1, false, 3);
+        let report = analyze_v1(&image, &p, &Default::default()).unwrap();
+        assert_eq!(
+            report
+                .dynamic_checks
+                .iter()
+                .filter(|d| d.kind == DynamicCheckKind::TagGeneration)
+                .map(|d| d.pc)
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+    let source = handler(
+        "{stg 0,0,0}\n{ldg.wait 8,0,0}",
+        "{tag.cancel 0,0,0}\n{halt 0,0,0}",
+    );
+    let image = fixture::state_model_image(&source, 0, true, 3);
+    // The symbolic fixture authors resume claims in the non-authoritative
+    // state-model path; this test measures the checked handler edge itself.
+    let report = analyze_state_model(
+        &AnalysisInputs::new(&image, &p).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(report.checked.dynamic_checks.contains(&DynamicCheck {
+        context: ID,
+        pc: 7,
+        kind: DynamicCheckKind::TagGeneration,
+    }));
+}
+
+#[test]
+fn issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle() {
+    use crate::v1::Opcode;
+    use DynamicCheckKind::*;
+    let p = MachineProfile::reference();
+    for (kind, at, source, excluded) in [
+        (
+            OperandPoison,
+            Opcode::LdLsd,
+            "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}",
+            Some("{(p1) ld.lsd 8,0,0}\n{halt 0,0,0}"),
+        ),
+        (
+            ParsingValidity,
+            Opcode::VarintE,
+            "{movi 1,0,0 [0,4194304]}\n{varint.e 8,1,0}\n{halt 0,0,0}",
+            Some("{varint.e 8,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}"),
+        ),
+        (
+            LocalBoundsAlignment,
+            Opcode::LdLsd,
+            "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}",
+            Some("{(p1) ld.lsd 8,0,0}\n{halt 0,0,0}"),
+        ),
+        (
+            GlobalBoundsAlignment,
+            Opcode::LdgAsync,
+            "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}",
+            Some("{br @end}\n{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\nend:\n{halt 0,0,0}"),
+        ),
+        (
+            ReturnMembership,
+            Opcode::BrRet,
+            "{br.call @callee}\n{halt 0,0,0}\ncallee:\n{br.ret 0,0,0}",
+            None,
+        ),
+        (
+            PreparedTargetMembership,
+            Opcode::BrReg,
+            "{bprep 1,@end}\n{nop.n 0,0,4}\n{br.reg 1,0,0}\nend:\n{halt 0,0,0}",
+            Some("{bprep 1,@end}\n{nop.n 0,0,4}\n{(p1) br.reg 1,0,0}\nend:\n{halt 0,0,0}"),
+        ),
+        (
+            ActIdentityAddressWidth,
+            Opcode::ChkA,
+            "{ld.a 8,0,0}\n{nop.n 0,0,2}\n{chk.a 8,@end}\nend:\n{halt 0,0,0}",
+            Some("{ld.a 8,0,0}\n{nop.n 0,0,2}\n{(p1) chk.a 8,@end}\nend:\n{halt 0,0,0}"),
+        ),
+        (
+            ParsingValidity,
+            Opcode::VarintD,
+            "{movi 1,0,63 [0xfffffff,0xfffffff]}\n{varint.d 8,1,1}\n{halt 0,0,0}",
+            Some("{varint.d 8,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}"),
+        ),
+        (
+            SupervisorAccess,
+            Opcode::MovSr,
+            "{mov.rs 23,0,0}\n{mov.sr 8,18,0}\n{halt 0,0,0}",
+            Some("{mov.sr 8,18,0}\n{halt 0,0,0}"),
+        ),
+        (
+            IssueValueConstraints,
+            Opcode::MovRs,
+            "{movi 1,0,0 [1]}\n{mov.rs 4,1,0}\n{halt 0,0,0}",
+            Some("{mov.rs 4,0,0}\n{halt 0,0,0}"),
+        ),
+    ] {
+        let has_check = |source: &str| {
+            let image = fixture::state_model_image(source, 0, false, 5);
+            let input = AnalysisInputs::new(&image, &p).unwrap();
+            let pc = *input
+                .program()
+                .bundles()
+                .iter()
+                .find(|(_, b)| b.instructions.iter().any(|i| i.opcode == at))
+                .unwrap()
+                .0;
+            analyze_v1(&image, &p, &Default::default())
+                .unwrap()
+                .dynamic_checks
+                .contains(&DynamicCheck {
+                    context: ID,
+                    pc,
+                    kind: kind.clone(),
+                })
+        };
+        assert!(has_check(source), "missing {kind:?}: {source}");
+        if let Some(source) = excluded {
+            assert!(!has_check(source), "invented {kind:?}: {source}");
+        }
+    }
+}
+
+#[test]
+fn invalid_native_return_cancels_before_transfer_and_preserves_b0() {
+    let p = MachineProfile::reference();
+    for corrupt in [false, true] {
+        let overwrite = if corrupt { "{bset 0,0,0}\n" } else { "" };
+        let source =
+            format!("{{br.call @callee}}\n{{halt 0,0,0}}\ncallee:\n{overwrite}{{br.ret 0,0,0}}");
+        let (image, cert) = graph(&source, 0, false, 5);
+        let report = analyze_v1(&image, &p, &Default::default()).unwrap();
+        assert!(report.dynamic_checks.contains(&DynamicCheck {
+            context: ID,
+            pc: if corrupt { 3 } else { 2 },
+            kind: DynamicCheckKind::ReturnMembership,
+        }));
+        assert_eq!(
+            cert.facts
+                .values()
+                .any(|s| matches!(s.contexts[&ID].execution, Execution::Halted)),
+            !corrupt
+        );
+        if corrupt {
+            assert!(
+                cert.facts
+                    .values()
+                    .any(|s| s.contexts[&ID].suspended.as_ref().is_some_and(|u| {
+                        u.origin_pc == 3
+                            && u.cause == crate::v1::diagnostic::Cause::Fetch
+                            && u.bank.registers.branch[0].range.singleton() == Some(0)
+                    }))
+            );
+        }
+    }
+}
+
+#[test]
+fn cross_core_timed_waits_cover_independent_external_response_orders() {
+    let p = MachineProfile::reference();
+    let other = ContextId { core: 1, thread: 0 };
+    let source = "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}\nsecond:\n{ldg.async 1,0,0}\n{ldg.wait 9,1,0}\n{halt 0,0,0}";
+    let mut schedules = 0;
+    for mode in [1, 3] {
+        let image = two_actor_image(source, mode, 2, &p, other);
+        let cert = image_graph(&image);
+        // Independent timelines start at each wait, not at allocation.
+        // Response 0 is already ready; response 2 meets the original deadline.
+        let choices: Vec<_> = (0..4)
+            .flat_map(|at| [false, true].into_iter().map(move |error| (at, error)))
+            .collect();
+        use boundary_oracle::{Latch, Observation, Response};
+        let matches_observation = |s: &AnalysisState, id, halt_pc, o: Observation| {
+            let c = &s.contexts[&id];
+            if o.consumed {
+                return c.pc == halt_pc
+                    && c.wait.is_none()
+                    && c.suspended.is_none()
+                    && c.bank.resources.tags.iter().all(Option::is_none);
+            }
+            let Some(w) = c.waiting() else {
+                return false;
+            };
+            let outcome = match o.latched {
+                Latch::Pending => Outcome::Pending,
+                Latch::Success => Outcome::Success,
+                Latch::Error => Outcome::External,
+                Latch::Deadline => Outcome::Deadline,
+            };
+            w.outcome == outcome
+                && w.original_budget == Some(2)
+                && w.deadline.is_some_and(|t| t.contains(o.remaining))
+                && c.suspended.is_some() == o.suspended
+                && s.request(id, w.request.unwrap())
+                    .is_some_and(|r| match o.response {
+                        Response::Pending => r.status.may_pending(),
+                        Response::Success => r.status.may_success(),
+                        Response::Error => r.status.may_error(),
+                    })
+        };
+        let wait_issue = if mode == 1 { 2 } else { 8 };
+        for &a in &choices {
+            for &b in &choices {
+                let left = boundary_oracle::wait(2, a.0, a.1, None);
+                let right = boundary_oracle::wait(2, b.0, b.1, None);
+                assert_eq!((left.len(), right.len()), (2, 2));
+                for (x, y) in left.into_iter().zip(right) {
+                    assert!(
+                        cert.facts.values().any(|s| s.stage == Stage::Issue(0)
+                            && s.phase as u64 == (wait_issue + x.cycle) % 4
+                            && matches_observation(s, ID, 2, x)
+                            && matches_observation(s, other, 5, y)),
+                        "missing joint boundary: mode={mode}, core0={a:?} {x:?}, core1={b:?} {y:?}"
+                    );
+                }
+                schedules += 1;
+            }
+        }
+    }
+    println!("V1_JOINT_WAIT_ORACLE schedules={schedules} schedulers=2");
+}
+
+#[test]
+fn wait_result_uses_its_dedicated_port_during_full_scalar_writeback() {
+    use crate::v1::metadata::{Json, parse_json};
+    let mut json = parse_json(MachineProfile::reference().bytes()).unwrap();
+    let Json::Object(ref mut fields) = json else {
+        unreachable!()
+    };
+    let Json::Object(ports) = fields.get_mut("writeback_ports").unwrap() else {
+        unreachable!()
+    };
+    ports.insert("scalar".into(), Json::Number(1));
+    let p = MachineProfile::parse(&json.canonical()).unwrap();
+    let other = ContextId { core: 0, thread: 1 };
+    // t0 async at c4, wait at c8, result at c9. t1's c5 mulhu
+    // also writes at c9, exhausting the sole ordinary scalar port.
+    let source = "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}\nsecond:\n{movi 9,0,1}\n{mulhu 10,9,9}\n{halt 0,0,0}";
+    let image = two_actor_image(source, 3, 1, &p, other);
+    let inputs = AnalysisInputs::new(&image, &p).unwrap();
+    let mut budget = Budget::new(&Default::default()).unwrap();
+    let mut names = Names::default();
+    let cert = infer(&inputs, &mut budget, &mut names).unwrap();
+    let checked = check(&cert, &inputs, &mut budget, &mut names).unwrap();
+    assert!(checked.joint().any(|s| {
+        let a = &s.contexts[&ID];
+        let b = &s.contexts[&other];
+        s.stage == Stage::Issue(0)
+            && s.phase == 1
+            && a.pc == 2
+            && a.wait.is_none()
+            && a.bank.resources.tags[0].is_none()
+            && a.suspended.is_none()
+            && b.bank.registers.ports[0][0] == 1
+    }));
+    let bad = source.replace("{mulhu 10,9,9}", "{mulhu 10,9,9; mulhu 11,9,9}");
+    let image = two_actor_image(&bad, 3, 1, &p, other);
+    assert!(
+        analyze_v1(&image, &p, &Default::default())
+            .unwrap_err()
+            .obligation
+            .contains("writeback")
+    );
+}
+
+#[test]
+fn commit_dma_and_ordinary_memory_use_separate_services_at_fixed_boundaries() {
+    let p = MachineProfile::reference();
+    let other = ContextId { core: 0, thread: 1 };
+    // t0 commit at c12, publishes at c28. t1 has a DMA allocation from
+    // c9, a disjoint ordinary load at c13, and its timed wait publishes at c28.
+    let source = "{movi 1,0,0 [512]}\n{st.s 0,1,0}\n{scommit 0,0,0}\n{nop.n 0,0,12}\n{ld.lsd 8,1,0}\n{nop.n 0,0,4}\n{halt 0,0,0}\nsecond:\n{movi 1,0,0 [1024]}\n{movi 2,0,8}\n{dma.get 1,0,2 [0]}\n{ld.lsd 9,1,0 [0,8]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    let image = two_actor_image(source, 3, 11, &p, other);
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let cert = image_graph(&image);
+    assert!(
+        cert.facts.values().any(|s| {
+            let c = &s.contexts[&other];
+            s.phase == 1
+                && kernel::issuing_context(s, &input) == Some(other)
+                && input.program().bundles()[&c.pc].instructions[0].opcode
+                    == crate::v1::Opcode::LdLsd
+                && s.cores[0].commit_used[0]
+                && c.bank.resources.dma[0].is_some()
+        }),
+        "no disjoint ordinary M issue with a live DMA request during commit"
+    );
+    assert!(
+        cert.facts.values().any(|s| {
+            let a = &s.contexts[&ID];
+            let b = &s.contexts[&other];
+            s.phase == 0
+                && kernel::issuing_context(s, &input) == Some(ID)
+                && input.program().bundles()[&a.pc].instructions[0].opcode
+                    == crate::v1::Opcode::LdLsd
+                && s.cores[0].commit_used[0]
+                && a.bank.resources.commit_remaining == 0
+                && s.cores[0].dma_available < 32
+                && b.suspended.is_none()
+                && b.wait.is_none()
+                && b.bank.resources.dma[0].is_none()
+        }),
+        "DMA publication and completed commit did not reach the same issue boundary"
+    );
+    let bad = two_actor_image(
+        &source.replace("{nop.n 0,0,12}", "{nop.n 0,0,8}"),
+        3,
+        11,
+        &p,
+        other,
+    );
+    assert!(
+        analyze_v1(&bad, &p, &Default::default())
+            .unwrap_err()
+            .obligation
+            .contains("commit")
+    );
 }

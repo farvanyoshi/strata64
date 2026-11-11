@@ -1,0 +1,1919 @@
+{
+  "format": 1,
+  "reviews": [
+    {
+      "id": "system:A:1",
+      "enforcement": [
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/proofs.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/resources.rs"
+      ],
+      "limits": "Conservative byte envelopes; unsupported variable/list geometry rejects. Ordinary dynamic alignment/bounds faults remain possible.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::memory_families_have_production_positive_lease_and_footprint_evidence",
+            "assertion": "Encoded memory families retain the specified byte and lease footprints."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::list_destinations_require_code_derived_words_and_retained_lease_protection",
+            "assertion": "Unknown list words and accesses against the retained receiver lease reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::disjoint_assertions_use_full_joint_geometry_and_known_lists",
+            "assertion": "Disjointness uses complete cache/DMA/list/local footprints and rejects false claims."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/faults.rs",
+            "test": "v1::verify::faults::address_oracle::exact_addresses_challenge_removed_impossible_fault_paths",
+            "assertion": "Enumerated aligned byte addresses and global endpoints challenge the abstract address-fault predicate."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:A:2",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/resources.rs"
+      ],
+      "limits": "Possible overlap keeps both success and Data cancellation; cache frame access and same-set reservations require static separation.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::possible_bundle_overlap_keeps_both_paths_but_complementary_guards_exclude_it",
+            "assertion": "Unknown same guards keep both paths; complementary guards remove the overlap check and fault."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Two disjoint sets issue; same-set conflict rejects even when both cache lookups would hit."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Two disjoint sets issue; same-set conflict rejects even when both cache lookups would hit."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:A:3",
+      "enforcement": [
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/ownership.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/resources.rs",
+        "src/v1/verify/checker/handoff.rs"
+      ],
+      "limits": "Receiver pointers and full owned footprints must be proved; unknown ownership never authorizes access.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::consuming_mailbox_handoffs_authorize_remote_leases_in_both_modes_and_cores",
+            "assertion": "Same-core and cross-core consumers acquire through successful waits and hold physical receiver leases in both modes."
+          },
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps",
+            "assertion": "All remote DMA families protect the physical receiver and ordered copy permits defined memmove overlap."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::receiver_access_without_acquire_or_with_live_write_lease_rejects",
+            "assertion": "Missing acquire and conflicting live write lease both reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::released_messages_and_receipts_are_nominal_and_independently_checked",
+            "assertion": "Release message and receipt identity mutations reject independently of inference."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:A:4",
+      "enforcement": [
+        "src/v1/verify/request.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/include.rs",
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/validate.rs"
+      ],
+      "limits": "Nominal request identities remain distinct from concrete hardware generation values; fences do not consume.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::special_waits_and_discards_emit_exact_generation_requirements",
+            "assertion": "Allocate, consuming wait, nonempty fence and completed discard name the exact check PC; empty fence has no generation check."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::alpha_names_and_stale_completion_rejection_survive_tag_reuse_loops",
+            "assertion": "Repeated allocation sites reach a fixed point and stale completions cannot select a reused allocation."
+          },
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "dma_leases_survive_fences_and_are_released_only_by_consuming_waits",
+            "assertion": "A fence cannot release a protected range; a consuming wait can."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::duplicate_generations_and_orders_are_not_repaired_by_normalization",
+            "assertion": "Forged duplicate request identities/orders fail independent structural and predecessor checks."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:A:5",
+      "enforcement": [
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Bounded DMA envelopes and code-derived list contents only. Progress retains permitted partial effects rather than assuming rollback.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "dma_2d_negative_stride_list_leases_and_zero_rows_are_checked",
+            "assertion": "Negative stride, initialized lists and zero-row cases pass with appropriate leases."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::zero_byte_dma_finishes_without_external_error_or_deadline",
+            "assertion": "Zero-byte DMA takes the completion path without external error/deadline."
+          }
+        ],
+        "negative": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "bounded_dma_ranges_do_not_invent_minimum_wait_delay_or_drop_short_success",
+            "assertion": "Unknown bounded sizes do not hide short successful completion or permit an early use."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::variable_extent_and_implicit_capture_claims_are_independently_checked",
+            "assertion": "Independent inclusion rejects forged DMA extent and missing captured inputs."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::fenced_errors_explore_each_tag_and_dma_errors_keep_progress_units",
+            "assertion": "All fenced errors retain their allocating tag and legal progress units."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:A:6",
+      "enforcement": [
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs",
+        "src/v1/verify/checker/validate.rs"
+      ],
+      "limits": "Unknown replacement/dirty outcomes retain conservative occupancy and work; unproved victim availability rejects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::physical_way_oracle_challenges_guaranteed_residents_and_occupancy_bounds",
+            "assertion": "Physical LRU/RR way simulations challenge occupancy and guaranteed residency."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::dirty_victim_writeback_and_failure_preserve_every_allowed_prefix",
+            "assertion": "Dirty victim writeback/fill success and error prefixes preserve old line state and possible irreversible work; erased work fails inclusion."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion",
+            "assertion": "Valid residents can be pinned; pinned-full possible victims reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include",
+            "assertion": "Strengthened resident/occupancy certificate claims reject; weakening includes."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::physical_way_oracle_challenges_guaranteed_residents_and_occupancy_bounds",
+            "assertion": "Physical LRU/RR way simulations challenge occupancy and guaranteed residency."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::dirty_victim_writeback_and_failure_preserve_every_allowed_prefix",
+            "assertion": "Dirty victim writeback/fill success and error prefixes preserve old line state and possible irreversible work; erased work fails inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:B:1",
+      "enforcement": [
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/relations.rs",
+        "src/v1/verify/proofs.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Builtin captured affine/bounds relationships only; no claim relies on a reused register or one favorable incoming edge.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::scaled_hoists_keep_captured_addresses_when_pointer_registers_change",
+            "assertion": "Captured scaled address remains distinct from a later register value; wrong bounds and changed provenance reject."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::nominal_generations_reach_a_loop_fixed_point_and_excess_live_origins_reject",
+            "assertion": "Reused issue sites reach a checked fixed point without conflating retained generations."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::checked_join_paths_must_all_validate_the_hoisted_chain",
+            "assertion": "A bypass path cannot use bounds proved only on another predecessor."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::every_added_origin_fact_is_checked_against_predecessors",
+            "assertion": "Speculation origin, captured bounds and validation mutations fail checked predecessors."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:B:3",
+      "enforcement": [
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/model.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Uncertain invalidation loses guarantees and retains recovery/reload paths; eviction does not stall.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap",
+            "assertion": "Encoded histories compare ordered ACT contents with an independent insertion/eviction/byte-overlap model."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::ldc_keeps_a_matching_age_and_reloads_after_definite_invalidation",
+            "assertion": "Matched ld.c retains data/age; definite invalidation causes reload."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::alias_validation_is_invalidated_after_a_check_and_not_transferred_by_moves",
+            "assertion": "Validation cannot survive a later overlap or be moved to another physical alias identity."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::every_added_origin_fact_is_checked_against_predecessors",
+            "assertion": "Speculation origin, captured bounds and validation mutations fail checked predecessors."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::shared_act_invalidation_scopes_affine_names_to_their_register_bank",
+            "assertion": "Cross-bank publication cannot use context-local affine symbols to invent disjointness."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap",
+            "assertion": "Encoded histories compare ordered ACT contents with an independent insertion/eviction/byte-overlap model."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:B:4",
+      "enforcement": [
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/forwarding.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs",
+        "src/v1/verify/checker/resources.rs"
+      ],
+      "limits": "Unknown byte data may be abstract, but ordering, dependencies, publication and protected ranges remain checked.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "ssb_capacity_commit_publication_and_guard_exclusion_are_checked",
+            "assertion": "16 entries and guarded commit/abort pass; capacity, early use and simultaneous commit/abort violations reject."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::production_store_values_are_checked_and_forwarded",
+            "assertion": "Encoded buffered stores forward to a later load; forged buffered data rejects."
+          }
+        ],
+        "negative": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "ssb_capacity_commit_publication_and_guard_exclusion_are_checked",
+            "assertion": "16 entries and guarded commit/abort pass; capacity, early use and simultaneous commit/abort violations reject."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::fault_cancellation_retains_user_bank_fixed_writes_commit_and_open_epoch",
+            "assertion": "Cancelled writes/preparation are absent, earlier results/commit drain and an open epoch survives suspension."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::commit_calendars_epoch_membership_and_ownership_are_inductive_obligations",
+            "assertion": "Erasing commit/epoch/ownership constraints fails the certificate check."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::ordered_forwarding_matches_independent_byte_arrays",
+            "assertion": "Independent byte arrays challenge newest-store forwarding over many footprints and widths."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:B:5",
+      "enforcement": [
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/relations.rs",
+        "src/v1/verify/recovery.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Separate poison, alias and bounds obligations survive recovery until replaced, proved or discarded.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "speculative_annotations_validate_bounds_and_matching_checks",
+            "assertion": "Valid poison/alias claims pass; wrong check destination, load kind and comparison reject."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::checked_origins_and_act_survive_fault_drain_in_all_modes",
+            "assertion": "Checked origins and physical ACT state survive drain in all modes."
+          }
+        ],
+        "negative": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "predication_cannot_launder_an_unchecked_speculative_value",
+            "assertion": "An unchecked value cannot authorize memory through a guarded result."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::a_new_issue_cannot_validate_a_retained_older_generation",
+            "assertion": "A new issue/check cannot clear a retained older origin."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::every_added_origin_fact_is_checked_against_predecessors",
+            "assertion": "Speculation origin, captured bounds and validation mutations fail checked predecessors."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:C:1",
+      "enforcement": [
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/state.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs",
+        "src/v1/verify/checker/resources.rs"
+      ],
+      "limits": "Long time ranges retain phase; uncertain wakeups keep possible ownership alternatives.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::full_two_core_four_context_deployment_preserves_idle_phases_and_wait_writes",
+            "assertion": "All eight contexts reach completion and a genuine wait across four modes."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::fixed_interleave_keeps_idle_opportunities_and_switch_wait_wakeup_does_not_preempt",
+            "assertion": "Fixed idle opportunities are preserved and waking cannot preempt a retained owner."
+          }
+        ],
+        "negative": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "independent_reduced_deployment_oracle_checks_actual_write_cycles",
+            "assertion": "48 two-context schedules compare verifier admission to an independent per-core write calendar, also using scoped images."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::joined_wait_readiness_covers_both_switch_owner_decisions",
+            "assertion": "Joined response masks preserve both permitted scheduling decisions."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "independent_reduced_deployment_oracle_checks_actual_write_cycles",
+            "assertion": "48 two-context schedules compare verifier admission to an independent per-core write calendar, also using scoped images."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:C:4",
+      "enforcement": [
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/ownership.rs",
+        "src/v1/verify/memory.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/handoff.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Release/acquire requires the same request and receipt identity; cache freshness is explicit.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::consuming_mailbox_handoffs_authorize_remote_leases_in_both_modes_and_cores",
+            "assertion": "Same-core and cross-core consumers acquire through successful waits and hold physical receiver leases in both modes."
+          },
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::different_images_share_one_checked_remote_handoff_protocol",
+            "assertion": "Different scoped images participate in one checked handoff."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::stale_equal_payload_and_enqueue_acknowledgement_cannot_acquire",
+            "assertion": "Equal bytes and enqueue acknowledgement cannot substitute for acquire."
+          },
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::re_acquisition_requires_invalidation_of_retained_cache_copies",
+            "assertion": "A retained cache copy requires invalidation before reacquisition."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::released_messages_and_receipts_are_nominal_and_independently_checked",
+            "assertion": "Release message and receipt identity mutations reject independently of inference."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::reduced_acquire_oracle_challenges_all_authorization_inputs",
+            "assertion": "128 release/receive/cache-freshness combinations admit only the valid acquisition."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:C:5",
+      "enforcement": [
+        "src/v1/verify/inputs.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/validate.rs"
+      ],
+      "limits": "Staging is nonexecutable; executable epoch changes remain installation-layer work.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::inactive_instruction_staging_never_creates_execution_permission",
+            "assertion": "A successful staged transfer changes no execute permission."
+          },
+          {
+            "file": "tests/v1_multi_image.rs",
+            "test": "same_pc_uses_assigned_instruction_and_proofs_in_both_modes",
+            "assertion": "The same PC resolves to its assigned image and proof scope in both schedulers."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::user_ifetch_faults_without_staging_or_new_permissions",
+            "assertion": "User ifetch faults without staging or publishing executable permission."
+          }
+        ],
+        "checker": [
+          {
+            "file": "tests/v1_multi_image.rs",
+            "test": "joint_handler_claims_have_no_digest_cycle_and_cannot_cross_cores",
+            "assertion": "A different core cannot substitute its handler/claim at the same PC."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:D:1",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/transfer.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Bundle faults cancel new effects, never earlier fixed effects; a second fault cannot allocate a second suspension.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::fault_cancellation_retains_user_bank_fixed_writes_commit_and_open_epoch",
+            "assertion": "Cancelled writes/preparation are absent, earlier results/commit drain and an open epoch survives suspension."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states",
+            "assertion": "Terminal second faults require a stop check and preserve the user bank; forged missing/changed banks reject."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::a_guaranteed_dynamic_fault_cannot_hide_later_static_obligations",
+            "assertion": "Guaranteed cancellation cannot bypass timing, destination or tag checks."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states",
+            "assertion": "Terminal second faults require a stop check and preserve the user bank; forged missing/changed banks reject."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:D:2",
+      "enforcement": [
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/state.rs",
+        "src/v1/verify/recovery.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Original wait identity/deadline and explicit delay remain distinct; no lost external progress or renewed deadline.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order",
+            "assertion": "48 concrete deadline/interrupt/response schedules remain covered, including completion at the deadline."
+          },
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::partial_external_error_recovery_matches_without_erasing_discard_history",
+            "assertion": "Partial irreversible external work and discarded-request history survive matching."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::wrong_epoch_phase_origin_and_saved_delay_do_not_survive_capture",
+            "assertion": "Wrong epoch, phase, origin and saved delay reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::original_waits_and_suspensions_are_checked_on_every_predecessor",
+            "assertion": "Changed deadline/suspension cannot strengthen a reachable certificate."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order",
+            "assertion": "48 concrete deadline/interrupt/response schedules remain covered, including completion at the deadline."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:D:3",
+      "enforcement": [
+        "src/v1/verify/handler.rs",
+        "src/v1/verify/recovery.rs",
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/resume/policy.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Only permitted handler instructions and authorized concrete repair/retry/discard/restart paths are admitted.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "tests/v1_handler_policy.rs",
+            "test": "allowed_arithmetic_local_stack_and_special_access_have_checked_policy_evidence",
+            "assertion": "Permitted handler arithmetic, trap-stack memory and special accesses get policy evidence."
+          },
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::host_retry_is_a_checked_fetch_transition_and_accepts_compatible_address_repair",
+            "assertion": "Checked host retry includes fetch timing and valid repair."
+          },
+          {
+            "file": "tests/v1_resume_contracts.rs",
+            "test": "alternate_contract_keeps_original_fault_pc_separate_from_requested_restart",
+            "assertion": "Alternate restart retains original fault PC and distinct authorized target."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::special_waits_and_discards_emit_exact_generation_requirements",
+            "assertion": "Allocate, consuming wait, nonempty fence and completed discard name the exact check PC; empty fence has no generation check."
+          }
+        ],
+        "negative": [
+          {
+            "file": "tests/v1_handler_policy.rs",
+            "test": "every_special_dispatch_rejects_forbidden_handler_commands_before_effects",
+            "assertion": "Forbidden operations reject before any special dispatch."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::discarded_suspended_waits_cannot_be_retried_or_reissued",
+            "assertion": "Discarded waits cannot be retried or receive a renewed deadline."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::return_provenance_is_checked_against_decoded_predecessors_and_fetch_state",
+            "assertion": "Missing and forged return-edge identities, EPCs, and restart origins reject."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:D:4",
+      "enforcement": [
+        "src/v1/verify/contracts/mod.rs",
+        "src/v1/verify/resume/mod.rs",
+        "src/v1/verify/resume/capture.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Trusted concrete captures must match one complete deployment alternative; no runtime backend is implemented here.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::literal_concrete_trap_snapshot_matches_without_using_inferred_runtime_values",
+            "assertion": "A literal concrete trap snapshot satisfies the complete contract; incompatible repairs and bindings reject."
+          },
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::concrete_joint_returns_bind_other_images_and_select_same_pc_handlers_by_core",
+            "assertion": "Same-PC handlers are core-scoped and captures bind other images in the deployment."
+          },
+          {
+            "file": "tests/v1_resume_contracts.rs",
+            "test": "metadata_is_derived_then_rechecked_without_a_digest_fixed_point",
+            "assertion": "Derived persisted claims recheck, and checked handler returns expose a ResumeContract requirement."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::one_joint_alternative_must_cover_other_contexts_and_ownership_too",
+            "assertion": "An individually plausible state cannot borrow another context or ownership alternative."
+          },
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::capture_rejects_abstract_values_and_forged_hardware_identity_maps",
+            "assertion": "Abstract values and forged hardware generation maps cannot pass concrete matching."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::return_provenance_is_checked_against_decoded_predecessors_and_fetch_state",
+            "assertion": "Missing and forged return-edge identities, EPCs, and restart origins reject."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:E:1",
+      "enforcement": [
+        "src/v1/verify/proofs.rs",
+        "src/v1/verify/relations.rs",
+        "src/v1/verify/domain.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/include.rs",
+        "src/v1/verify/checker/mod.rs"
+      ],
+      "limits": "Intervals/congruences refer to visible physical values and retain conservative wrapping and signed-edge semantics.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::literal_certificates_validate_range_claims_without_inference",
+            "assertion": "A hand-authored certificate validates the true reset range and rejects a forged claim without inference."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::range_claims_cover_signed_edges_and_scaled_congruences",
+            "assertion": "Signed refinements and scaled congruences substantiate valid claims."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::literal_certificates_validate_range_claims_without_inference",
+            "assertion": "A hand-authored certificate validates the true reset range and rejects a forged claim without inference."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::signed_predicate_logic_and_stale_conditions_are_asserted_independently",
+            "assertion": "A stale comparison cannot justify a changed register range."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::literal_certificates_validate_range_claims_without_inference",
+            "assertion": "A hand-authored certificate validates the true reset range and rejects a forged claim without inference."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::reduced_oracle_exhaustively_challenges_range_inclusion_and_wrapping",
+            "assertion": "Independent finite value sets challenge range inclusion and wrapping arithmetic."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:E:2",
+      "enforcement": [
+        "src/v1/verify/proofs.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/model.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/resources.rs"
+      ],
+      "limits": "Disjoint means byte-disjoint or proven guard exclusion, including harmless overlapping reads; unknown geometry rejects a claim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::disjoint_assertions_use_full_joint_geometry_and_known_lists",
+            "assertion": "Disjointness uses complete cache/DMA/list/local footprints and rejects false claims."
+          }
+        ],
+        "negative": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "disjoint_annotations_are_byte_proofs_and_cannot_override_overlap",
+            "assertion": "A false assertion cannot authorize overlapping local bytes."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::disjoint_assertions_use_full_joint_geometry_and_known_lists",
+            "assertion": "Disjointness uses complete cache/DMA/list/local footprints and rejects false claims."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:E:3",
+      "enforcement": [
+        "src/v1/verify/loop_proofs.rs",
+        "src/v1/verify/proofs.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Bounded counted and supported single-latch monotone loops only; no arbitrary nonlinear or multi-latch termination reasoning.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::natural_scalar_loop_annotations_prove_updates_limits_and_nonwrapping",
+            "assertion": "Signed/unsigned constant-step assertions check initialization and backedges, rejecting false bounds and wraparound."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::counted_calls_preserve_the_outer_counter_and_asserted_bound",
+            "assertion": "A checked call-containing counted loop preserves the outer counter and its bound."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::natural_scalar_loop_annotations_prove_updates_limits_and_nonwrapping",
+            "assertion": "Signed/unsigned constant-step assertions check initialization and backedges, rejecting false bounds and wraparound."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::counted_nested_preservation_has_a_checked_flow_bound",
+            "assertion": "Nested counter restoration must survive all checked backedges."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::natural_scalar_loop_annotations_prove_updates_limits_and_nonwrapping",
+            "assertion": "Signed/unsigned constant-step assertions check initialization and backedges, rejecting false bounds and wraparound."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:E:4",
+      "enforcement": [
+        "src/v1/verify/proofs.rs",
+        "src/v1/verify/relations.rs",
+        "src/v1/verify/transfer.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Annotations locate obligations; checked bounds, dependency generation and active recovery must already follow from code.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "speculative_annotations_validate_bounds_and_matching_checks",
+            "assertion": "Valid poison/alias claims pass; wrong check destination, load kind and comparison reject."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::scaled_hoists_keep_captured_addresses_when_pointer_registers_change",
+            "assertion": "Captured scaled address remains distinct from a later register value; wrong bounds and changed provenance reject."
+          }
+        ],
+        "negative": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "speculative_annotations_validate_bounds_and_matching_checks",
+            "assertion": "Valid poison/alias claims pass; wrong check destination, load kind and comparison reject."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::checked_join_paths_must_all_validate_the_hoisted_chain",
+            "assertion": "The unchecked join path rejects rather than inheriting the assertion."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::every_added_origin_fact_is_checked_against_predecessors",
+            "assertion": "Speculation origin, captured bounds and validation mutations fail checked predecessors."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:LocalBoundsAlignment",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs"
+      ],
+      "limits": "Concrete bounds/alignment may fault before effects; suppressed loads preserve defined poison behavior. Leases still require proof.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle",
+            "assertion": "A reachable active local load has its own bounds/alignment check."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::inactive_memory_and_nontrapping_arithmetic_do_not_invent_issue_faults",
+            "assertion": "Inactive accesses and address-suppressed loads do not invent Data faults."
+          }
+        ],
+        "checker": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "checked_transfers_and_dynamic_faults_have_separate_obligations",
+            "assertion": "Invalid addresses retain dynamic fault behavior but early register use rejects."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/faults.rs",
+            "test": "v1::verify::faults::address_oracle::exact_addresses_challenge_removed_impossible_fault_paths",
+            "assertion": "Enumerated aligned byte addresses and global endpoints challenge the abstract address-fault predicate."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:GlobalBoundsAlignment",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/resources.rs"
+      ],
+      "limits": "Global address values can be checked before allocation; accepted leases never depend on assuming validity.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle",
+            "assertion": "A reachable global request records the check at allocation, not at an unreachable instruction."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::known_address_faults_cannot_hide_reads_of_future_results",
+            "assertion": "Known invalid global/cache/DMA addresses cannot erase future-read scheduling obligations."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::disjoint_assertions_use_full_joint_geometry_and_known_lists",
+            "assertion": "Disjointness uses complete cache/DMA/list/local footprints and rejects false claims."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/faults.rs",
+            "test": "v1::verify::faults::address_oracle::exact_addresses_challenge_removed_impossible_fault_paths",
+            "assertion": "Enumerated aligned byte addresses and global endpoints challenge the abstract address-fault predicate."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:OperandPoison",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/transfer.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Poison checks apply to defined consumers and must not clear speculation dependencies.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle",
+            "assertion": "Local poison requirement is present at active issue and absent for inactive guard."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::suppressed_access_still_faults_on_a_poisoned_base",
+            "assertion": "Suppressed bounds fault does not suppress a poisoned base."
+          },
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "predication_cannot_launder_an_unchecked_speculative_value",
+            "assertion": "Predicate-derived values do not erase poison dependencies."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::poison_dependencies_preparations_and_pending_writes_cannot_be_erased",
+            "assertion": "Forged removal of poison/dependency facts fails inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:BundleMemoryOverlap",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/resources.rs"
+      ],
+      "limits": "Potential byte overlap adds Data cancellation without bypassing mandatory static conflicts; mutually exclusive guards remove the check.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::possible_bundle_overlap_keeps_both_paths_but_complementary_guards_exclude_it",
+            "assertion": "Unknown same guards keep both paths; complementary guards remove the overlap check and fault."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Two disjoint sets issue; same-set conflict rejects even when both cache lookups would hit."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect",
+            "assertion": "Concrete byte sets predict both successful disjoint/read-only issues and atomic Data cancellation; deleting fault states rejects."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:TagGeneration",
+      "enforcement": [
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/request.rs",
+        "src/v1/verify/memory.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs",
+        "src/v1/verify/checker/validate.rs"
+      ],
+      "limits": "Hardware generations are validated at request, completion, wait or discard; verifier identities remain symbolic.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::special_waits_and_discards_emit_exact_generation_requirements",
+            "assertion": "Allocate, consuming wait, nonempty fence and completed discard name the exact check PC; empty fence has no generation check."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::alpha_names_and_stale_completion_rejection_survive_tag_reuse_loops",
+            "assertion": "Repeated allocation sites reach a fixed point and stale completions cannot select a reused allocation."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::duplicate_generations_and_orders_are_not_repaired_by_normalization",
+            "assertion": "Forged duplicate request identities/orders fail independent structural and predecessor checks."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:WaitDeadlineAndExternalError",
+      "enforcement": [
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/wait.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "External events may choose outcomes but cannot renew the original timed wait or consume a suspended result.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order",
+            "assertion": "48 concrete deadline/interrupt/response schedules remain covered, including completion at the deadline."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::discarded_suspended_fences_never_gain_vacuous_success_or_a_new_deadline",
+            "assertion": "Discard cannot turn a suspended fence into success or reset its deadline."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::original_waits_and_suspensions_are_checked_on_every_predecessor",
+            "assertion": "Forged deadline and suspended-state changes reject."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order",
+            "assertion": "48 concrete deadline/interrupt/response schedules remain covered, including completion at the deadline."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:PreparedTargetMembership",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/model.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Prepared control requires current token provenance and a derived target. Uncertain transfer latency is overapproximated.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle",
+            "assertion": "An active prepared transfer requires target membership; a false guard contributes no check."
+          }
+        ],
+        "negative": [
+          {
+            "file": "tests/v1_structure.rs",
+            "test": "unknown_or_killed_preparation_is_rejected",
+            "assertion": "Unknown or overwritten token provenance rejects."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::poison_dependencies_preparations_and_pending_writes_cannot_be_erased",
+            "assertion": "Forged preparation facts cannot cover the checked predecessor."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:ActIdentityAddressWidth",
+      "enforcement": [
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/model.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Exact identity/address/width is required for guaranteed match; may-invalid identities retain recovery/reload.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle",
+            "assertion": "chk.a carries the ACT check at validation, separately from insertion; inactive check adds no requirement."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap",
+            "assertion": "Encoded histories compare ordered ACT contents with an independent insertion/eviction/byte-overlap model."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::ldc_keeps_a_matching_age_and_reloads_after_definite_invalidation",
+            "assertion": "Invalid identity cannot take the retain-data alternative."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::every_added_origin_fact_is_checked_against_predecessors",
+            "assertion": "Speculation origin, captured bounds and validation mutations fail checked predecessors."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap",
+            "assertion": "Encoded histories compare ordered ACT contents with an independent insertion/eviction/byte-overlap model."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:CacheHitMiss",
+      "enforcement": [
+        "src/v1/verify/memory.rs",
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Unknown hits do not establish data or permit resource conflict; both hit and miss preserve checked reservation bounds.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Two disjoint sets issue; same-set conflict rejects even when both cache lookups would hit."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::proven_cache_outcomes_preserve_miss_identity_and_do_not_dirty_absent_lines",
+            "assertion": "Known hit and miss results preserve poison/dirtiness semantics."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Two disjoint sets issue; same-set conflict rejects even when both cache lookups would hit."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include",
+            "assertion": "Invented cache residency and improved occupancy claims reject."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::physical_way_oracle_challenges_guaranteed_residents_and_occupancy_bounds",
+            "assertion": "Physical LRU/RR way simulations challenge occupancy and guaranteed residency."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:DoubleFaultStop",
+      "enforcement": [
+        "src/v1/verify/analysis.rs",
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/faults.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Terminal DoubleFault retains the original suspension; ordinary termination carries no stop requirement.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states",
+            "assertion": "Terminal second faults require a stop check and preserve the user bank; forged missing/changed banks reject."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states",
+            "assertion": "Terminal second faults require a stop check and preserve the user bank; forged missing/changed banks reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states",
+            "assertion": "Terminal second faults require a stop check and preserve the user bank; forged missing/changed banks reject."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:ParsingValidity",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs"
+      ],
+      "limits": "Invalid decode/encode values can fault; nontrapping parse helpers do not take a Varint edge.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle",
+            "assertion": "Invalid varint decode and encode require checks at their own PCs; valid inputs do not."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::known_first_fault_has_bundle_priority_and_cancels_later_parsing",
+            "assertion": "Earlier definite fault prevents later parse effects."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::parsing_faults_are_architectural_and_do_not_become_numeric_overflow_faults",
+            "assertion": "Checked graph retains Varint cancellation and excludes it for known valid data."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:SupervisorAccess",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/handler.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs"
+      ],
+      "limits": "Privilege faults are checked before effects; handler policy still rejects forbidden operations statically.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle",
+            "assertion": "User special access records the privilege check; legal supervisor read does not."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::user_ifetch_faults_without_staging_or_new_permissions",
+            "assertion": "User staging request faults without modifying executable permissions."
+          }
+        ],
+        "checker": [
+          {
+            "file": "tests/v1_handler_policy.rs",
+            "test": "every_special_dispatch_rejects_forbidden_handler_commands_before_effects",
+            "assertion": "Checked dispatch enforces handler restrictions separately from dynamic privilege."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:IssueValueConstraints",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/memory.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs"
+      ],
+      "limits": "Opcode value constraints that may fault retain cancellation; unsupported control values cannot authorize an unverified transition.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle",
+            "assertion": "A known invalid RRB write reports an issue-value obligation; a valid reset write does not."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::a_guaranteed_dynamic_fault_cannot_hide_later_static_obligations",
+            "assertion": "Faulting operand values cannot hide scheduling/resource conflicts."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::privilege_and_known_invalid_control_values_cancel_before_effects",
+            "assertion": "Checked graph records the appropriate Illegal or Privilege cause."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:ResumeContract",
+      "enforcement": [
+        "src/v1/verify/analysis.rs",
+        "src/v1/verify/contracts/mod.rs",
+        "src/v1/verify/resume/mod.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Runtime capture remains a future backend responsibility; a complete checked alternative must match before retry/eret.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "tests/v1_resume_contracts.rs",
+            "test": "metadata_is_derived_then_rechecked_without_a_digest_fixed_point",
+            "assertion": "Derived persisted claims recheck, and checked handler returns expose a ResumeContract requirement."
+          },
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::literal_concrete_trap_snapshot_matches_without_using_inferred_runtime_values",
+            "assertion": "A literal concrete trap snapshot satisfies the complete contract; incompatible repairs and bindings reject."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::one_joint_alternative_must_cover_other_contexts_and_ownership_too",
+            "assertion": "An individually plausible state cannot borrow another context or ownership alternative."
+          },
+          {
+            "file": "src/v1/verify/resume/tests.rs",
+            "test": "v1::verify::resume::tests::concrete_joint_returns_bind_other_images_and_select_same_pc_handlers_by_core",
+            "assertion": "Same-PC handlers are core-scoped and captures bind other images in the deployment."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::return_provenance_is_checked_against_decoded_predecessors_and_fetch_state",
+            "assertion": "Missing and forged return-edge identities, EPCs, and restart origins reject."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:A:7",
+      "enforcement": [
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/memory.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/resources.rs",
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Ordinary issue, per-context commit and DMA publication have independent service. Live ranges still require disjointness and unknown DMA progress remains conservative.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::commit_dma_and_ordinary_memory_use_separate_services_at_fixed_boundaries",
+            "assertion": "A disjoint load issues while a DMA request and commit are live. DMA and commit publication share cycle 28 with an ordinary load; an early commit access rejects."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::wait_result_uses_its_dedicated_port_during_full_scalar_writeback",
+            "assertion": "A wait result publishes at the fixed boundary alongside a fully used scalar writeback port; a second ordinary write rejects."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::commit_dma_and_ordinary_memory_use_separate_services_at_fixed_boundaries",
+            "assertion": "A disjoint load issues while a DMA request and commit are live. DMA and commit publication share cycle 28 with an ordinary load; an early commit access rejects."
+          },
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "independent_reduced_deployment_oracle_checks_actual_write_cycles",
+            "assertion": "48 two-context schedules compare verifier admission to an independent per-core write calendar, also using scoped images."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::commit_calendars_epoch_membership_and_ownership_are_inductive_obligations",
+            "assertion": "Dropping commit timing and resource state fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::commit_dma_and_ordinary_memory_use_separate_services_at_fixed_boundaries",
+            "assertion": "A disjoint load issues while a DMA request and commit are live. DMA and commit publication share cycle 28 with an ordinary load; an early commit access rejects."
+          },
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "independent_reduced_deployment_oracle_checks_actual_write_cycles",
+            "assertion": "48 two-context schedules compare verifier admission to an independent per-core write calendar, also using scoped images."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:B:2",
+      "enforcement": [
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/model.rs",
+        "src/v1/verify/relations.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Physical provenance survives rotation, extraction, counter aliases and bank suspension. Unsupported live generations reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::rotated_vector_provenance_reaches_the_saved_counter_without_laundering",
+            "assertion": "The same origin reaches the saved physical vector, extracted scalar and counter after rotation; early control and a forged dropped dependency reject."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::speculation_provenance_covers_scalar_float_vector_niche_and_control_banks",
+            "assertion": "Values retain dependencies through scalar, vector, control and niche operations."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::rotated_vector_provenance_reaches_the_saved_counter_without_laundering",
+            "assertion": "The same origin reaches the saved physical vector, extracted scalar and counter after rotation; early control and a forged dropped dependency reject."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::alpha_names_and_stale_completion_rejection_survive_tag_reuse_loops",
+            "assertion": "Repeated allocation sites reach a fixed point and stale completions cannot select a reused allocation."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::every_added_origin_fact_is_checked_against_predecessors",
+            "assertion": "Speculation origin, captured bounds and validation mutations fail checked predecessors."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::rotated_vector_provenance_reaches_the_saved_counter_without_laundering",
+            "assertion": "The same origin reaches the saved physical vector, extracted scalar and counter after rotation; early control and a forged dropped dependency reject."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:C:2",
+      "enforcement": [
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/wait.rs",
+        "src/v1/verify/state.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Finite relative time preserves deadline and phase. Uncertain responses or interrupt order retain all possible paths within the builtin limits.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::cross_core_timed_waits_cover_independent_external_response_orders",
+            "assertion": "128 pairs of bounded concrete response schedules cover both timed schedulers and compare the two wait observations at each boundary."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order",
+            "assertion": "48 concrete deadline/interrupt/response schedules remain covered, including completion at the deadline."
+          },
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::cross_core_interrupts_preserve_latched_release_and_original_wait",
+            "assertion": "Interrupted cross-core acquisition retains the latched release and original wait in both schedulers."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::discarded_suspended_fences_never_gain_vacuous_success_or_a_new_deadline",
+            "assertion": "Lost request identity cannot create a successful resumed fence."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/checker/tests.rs",
+            "test": "v1::verify::checker::tests::original_waits_and_suspensions_are_checked_on_every_predecessor",
+            "assertion": "Forged wait identity, timing or suspension facts fail inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::cross_core_timed_waits_cover_independent_external_response_orders",
+            "assertion": "128 pairs of bounded concrete response schedules cover both timed schedulers and compare the two wait observations at each boundary."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order",
+            "assertion": "48 concrete deadline/interrupt/response schedules remain covered, including completion at the deadline."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:C:3",
+      "enforcement": [
+        "src/v1/verify/kernel.rs",
+        "src/v1/verify/transfer.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/resources.rs",
+        "src/v1/verify/checker/mod.rs"
+      ],
+      "limits": "Wait result publication has a dedicated per-context path. Ordinary fixed writes reserve shared capacity across every active and suspended bank.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::wait_result_uses_its_dedicated_port_during_full_scalar_writeback",
+            "assertion": "A wait result publishes at the fixed boundary alongside a fully used scalar writeback port; a second ordinary write rejects."
+          },
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "independent_reduced_deployment_oracle_checks_actual_write_cycles",
+            "assertion": "48 two-context schedules compare verifier admission to an independent per-core write calendar, also using scoped images."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::wait_result_uses_its_dedicated_port_during_full_scalar_writeback",
+            "assertion": "A wait result publishes at the fixed boundary alongside a fully used scalar writeback port; a second ordinary write rejects."
+          },
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "independent_reduced_deployment_oracle_checks_actual_write_cycles",
+            "assertion": "48 two-context schedules compare verifier admission to an independent per-core write calendar, also using scoped images."
+          }
+        ],
+        "checker": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "independent_reduced_deployment_oracle_checks_actual_write_cycles",
+            "assertion": "48 two-context schedules compare verifier admission to an independent per-core write calendar, also using scoped images."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "independent_reduced_deployment_oracle_checks_actual_write_cycles",
+            "assertion": "48 two-context schedules compare verifier admission to an independent per-core write calendar, also using scoped images."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::wait_result_uses_its_dedicated_port_during_full_scalar_writeback",
+            "assertion": "A wait result publishes at the fixed boundary alongside a fully used scalar writeback port; a second ordinary write rejects."
+          }
+        ]
+      }
+    },
+    {
+      "id": "system:E:5",
+      "enforcement": [
+        "src/v1/verify/proofs.rs",
+        "src/v1/verify/analysis.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "All supplied claims are checked at reachable sites. PC-only references require unambiguous operation identity.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::unused_range_claims_on_unreachable_code_are_rejected_after_structural_inspection",
+            "assertion": "An unnecessary true claim passes on a live bundle; the same claim fails when a branch bypasses the bundle."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::pc_only_speculation_claim_cannot_choose_one_of_two_loads",
+            "assertion": "The unannotated two-load program passes; a true single-load claim passes and an ambiguous PC-only claim rejects."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::unused_range_claims_on_unreachable_code_are_rejected_after_structural_inspection",
+            "assertion": "An unnecessary true claim passes on a live bundle; the same claim fails when a branch bypasses the bundle."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::pc_only_speculation_claim_cannot_choose_one_of_two_loads",
+            "assertion": "The unannotated two-load program passes; a true single-load claim passes and an ambiguous PC-only claim rejects."
+          },
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "unnecessary_variable_dma_disjoint_claims_are_still_semantically_validated",
+            "assertion": "Even unnecessary DMA disjointness claims must be true."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::literal_certificates_validate_range_claims_without_inference",
+            "assertion": "A hand-authored certificate validates the true reset range and rejects a forged claim without inference."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dynamic:ReturnMembership",
+      "enforcement": [
+        "src/v1/verify/faults.rs",
+        "src/v1/verify/transfer.rs",
+        "src/v1/verify/kernel.rs"
+      ],
+      "independent_checking": [
+        "src/v1/verify/checker/mod.rs",
+        "src/v1/verify/checker/include.rs"
+      ],
+      "limits": "Membership authorizes only derived bundle-start continuations. A different legal continuation can still satisfy membership.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::invalid_native_return_cancels_before_transfer_and_preserves_b0",
+            "assertion": "A legal native return reaches its continuation; a forged zero address faults Fetch and preserves b0."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::invalid_native_return_cancels_before_transfer_and_preserves_b0",
+            "assertion": "A legal native return reaches its continuation; a forged zero address faults Fetch and preserves b0."
+          },
+          {
+            "file": "tests/v1_image.rs",
+            "test": "manifest_claims_cannot_add_targets_or_change_identity",
+            "assertion": "Untrusted metadata cannot extend the derived target set."
+          }
+        ],
+        "checker": [
+          {
+            "file": "tests/v1_verifier.rs",
+            "test": "native_and_prepared_control_targets_require_quiet_incoming_paths",
+            "assertion": "Checked predecessor paths enforce quiet entry independently of return membership."
+          }
+        ]
+      }
+    }
+  ],
+  "pending": {}
+}

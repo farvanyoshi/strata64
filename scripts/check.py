@@ -1,18 +1,64 @@
 #!/usr/bin/env python3
 """Run the reproducible offline software/RTL acceptance suite."""
 from pathlib import Path
-import hashlib,json,subprocess,time,sys
-from acceptance_runner import Runner
+import hashlib
+import sys
+from acceptance_runner import Runner, atomic_json, digest
+from audit_evidence import bound_rust_log, load_json, reviews
 root=Path(__file__).resolve().parents[1]
 paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
 def source_identity():
     return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 source_hashes=source_identity()
-steps=[['python3','-W','error','scripts/test_acceptance_runner.py'],['python3','scripts/generate_verifier_obligations.py','--check'],['python3','scripts/check_spec.py'],['python3','scripts/generate_v1.py','--check'],['python3','scripts/test_llvm_include_order.py'],['python3','scripts/build_llvm.py'],['python3','scripts/test_llvm.py'],['python3','scripts/test_regalloc.py'],['python3','scripts/test_llvm_rtl.py'],['python3','scripts/test_calls.py'],['python3','scripts/test_calls_rtl.py'],['python3','scripts/test_linkage.py'],['python3','scripts/test_units.py'],['python3','scripts/test_linkage_rtl.py'],['python3','scripts/test_division.py'],['python3','scripts/test_division_rtl.py'],['python3','scripts/test_native.py'],['python3','scripts/test_prepared.py'],['python3','scripts/test_prepared.py','--counted'],['python3','scripts/test_prepared.py','--counted','--full'],['python3','scripts/test_control_flow.py'],['python3','scripts/test_control_flow.py','--loop-exits','split'],['python3','scripts/test_loop_exits.py'],['python3','scripts/test_control_defaults.py'],['python3','scripts/test_global.py'],['python3','scripts/test_global_rtl.py'],['python3','scripts/generate_isa.py','--check'],['cargo','fmt','--check'],['cargo','clippy','--offline','--all-targets','--','-D','warnings'],['cargo','test','--offline','--','--nocapture'],['python3','scripts/test_v1_deployment_cli.py'],['python3','scripts/test_frontends.py'],['python3','scripts/test_rtl.py'],['python3','scripts/test_core.py'],['python3','scripts/audit_dot.py'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_i1','rtl/strata_i1.sv'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_scalar_core','rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv']]
+steps=[['python3','-W','error','scripts/test_acceptance_runner.py'],['python3','scripts/generate_verifier_obligations.py','--check'],['python3','-W','error','scripts/test_audit_evidence.py'],['python3','scripts/check_spec.py'],['python3','scripts/generate_v1.py','--check'],['python3','scripts/test_llvm_include_order.py'],['python3','scripts/build_llvm.py'],['python3','scripts/test_llvm.py'],['python3','scripts/test_regalloc.py'],['python3','scripts/test_llvm_rtl.py'],['python3','scripts/test_calls.py'],['python3','scripts/test_calls_rtl.py'],['python3','scripts/test_linkage.py'],['python3','scripts/test_units.py'],['python3','scripts/test_linkage_rtl.py'],['python3','scripts/test_division.py'],['python3','scripts/test_division_rtl.py'],['python3','scripts/test_native.py'],['python3','scripts/test_prepared.py'],['python3','scripts/test_prepared.py','--counted'],['python3','scripts/test_prepared.py','--counted','--full'],['python3','scripts/test_control_flow.py'],['python3','scripts/test_control_flow.py','--loop-exits','split'],['python3','scripts/test_loop_exits.py'],['python3','scripts/test_control_defaults.py'],['python3','scripts/test_global.py'],['python3','scripts/test_global_rtl.py'],['python3','scripts/generate_isa.py','--check'],['cargo','fmt','--check'],['cargo','clippy','--offline','--all-targets','--','-D','warnings'],['cargo','test','--offline','--','--nocapture'],['python3','scripts/test_v1_deployment_cli.py'],['python3','scripts/test_frontends.py'],['python3','scripts/test_rtl.py'],['python3','scripts/test_core.py'],['python3','scripts/audit_dot.py'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_i1','rtl/strata_i1.sv'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_scalar_core','rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv']]
 assert sys.argv[1:] in ([],['--resume']), 'usage: check.py [--resume]'
 runner=Runner(root,steps,resume=sys.argv[1:]==['--resume'])
 report=runner.run()
 assert source_identity()==source_hashes, 'analysis source changed during acceptance'
-(root/'build').mkdir(exist_ok=True)
-(root/'build/acceptance-report.json').write_text(json.dumps({'profiles':['reference-scalar','rtl-i1','rtl-scalar-core','rtl-scalar-core-test'],'full_plan_complete':False,'v1_phase_1_complete':False,'v1_partial_state_model_replaced':True,'v1_state_model_revision':10,'v1_checker_revision':13,'v1_static_handler_policy_complete':True,'v1_static_handler_policy_revision':1,'v1_canonical_resume_contracts_complete':True,'v1_runtime_resume_validation_complete':True,'v1_runtime_capture_adapters_implemented':False,'v1_resume_contract_format':6,'v1_independent_inferred_facts_complete':True,'v1_architectural_fault_behavior_complete':True,'v1_step_2_complete':True,'v1_step_3_complete':True,'v1_step_3_areas_complete':{'memory_dma_cache':True,'speculation_bounds':True,'deployment_resources':True,'handler_resume':True,'proof_annotations':True},'v1_step_4_implementation_complete':True,'v1_full_verifier_complete':False,'v1_verifier_approval_available':False,'v1_reference_engines_complete':False,'version':'0.12.0','loop_exits_default':'split','control_flow_default':'all','native_calls_opt_in':True,'allocator_default':'block-local','source_sha256':source_hashes,'acceptance_input_binding':runner.binding,'reused_stage_count':runner.reused,'checks':report},indent=2)+'\n')
+completed = {
+    'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test'],
+    'full_plan_complete': False,
+    'v1_phase_1_complete': False,
+    'v1_partial_state_model_replaced': True,
+    'v1_state_model_revision': 11,
+    'v1_checker_revision': 13,
+    'v1_static_handler_policy_complete': True,
+    'v1_static_handler_policy_revision': 1,
+    'v1_canonical_resume_contracts_complete': True,
+    'v1_runtime_resume_validation_complete': True,
+    'v1_runtime_capture_adapters_implemented': False,
+    'v1_resume_contract_format': 6,
+    'v1_independent_inferred_facts_complete': True,
+    'v1_architectural_fault_behavior_complete': True,
+    'v1_step_2_complete': True,
+    'v1_step_3_complete': True,
+    'v1_step_3_areas_complete': {'memory_dma_cache': True, 'speculation_bounds': True, 'deployment_resources': True, 'handler_resume': True, 'proof_annotations': True},
+    'v1_step_4_implementation_complete': True,
+    'v1_full_verifier_complete': False,
+    'v1_verifier_approval_available': False,
+    'v1_reference_engines_complete': False,
+    'version': '0.12.0',
+    'loop_exits_default': 'split',
+    'control_flow_default': 'all',
+    'native_calls_opt_in': True,
+    'allocator_default': 'block-local',
+    'source_sha256': source_hashes,
+    'acceptance_input_binding': runner.binding,
+    'acceptance_checkpoint_sha256': digest(runner.checkpoint),
+    'reused_stage_count': runner.reused,
+    'checks': report,
+}
+matrix = load_json(root / 'audits/verifier-obligations.json')
+system_evidence = load_json(root / 'audits/verifier-system-evidence.json')
+closed = reviews(root, matrix['rows'], system_evidence, bound_rust_log(root, completed))
+system_ids = {
+    row['id'] for row in matrix['rows']
+    if row['kind'] in {'system', 'required-dynamic-check'}
+}
+completed['v1_system_audit'] = {
+    'complete': system_ids == set(closed),
+    'reviewed_rows': len(closed),
+    'declared_rows': len(system_ids),
+}
+atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete; see STATUS.md.')

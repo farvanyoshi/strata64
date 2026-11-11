@@ -30,7 +30,7 @@ Both headers have exactly these fields:
 | `version` | 6 |
 | `execution_content_version` | 2 |
 | `execution_content_digest` | The derived execution-content identity |
-| `state_model_revision` | 10 |
+| `state_model_revision` | 11 |
 | `checker_revision` | 13 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
@@ -224,3 +224,7 @@ rechecked. See [the Step 4 contract and evidence matrix](v1-approval-design.md).
 
 Checker 13 additionally derives DoubleFaultStop requirements from sealed terminal
 states. See [the final audit](v1-final-acceptance.md); regenerate persisted claims.
+
+Model 11 includes the Data cancellation path for overlapping active local
+accesses in one bundle. Regenerate persisted resume claims when changing from
+model 10. Checker 13 and contract encoding format 6 are unchanged.
