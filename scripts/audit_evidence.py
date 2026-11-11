@@ -115,3 +115,84 @@ def checked_source(root, name, sources):
     full = root / path
     require(full.is_file() and full.resolve().is_relative_to(root.resolve()), f'missing audit source: {name}')
     return full
+
+
+REGISTER_ARTIFACT = 'build/v1-register-effect-report.json'
+REGISTER_TEST = (
+    'v1::verify::register_audit::'
+    'independently_expected_register_effects_pass_encoded_and_adversarial_cases'
+)
+
+
+def register_reviews(root, declaration, rust_log):
+    """Bind individual register effect assertions to their tested encodings."""
+    path = root / REGISTER_ARTIFACT
+    artifact = load_json(path)
+    checkpoint = load_json(root / 'build/acceptance-checkpoints/prefix.json')
+    fingerprint = digest(path)
+    require(checkpoint['artifacts'].get(REGISTER_ARTIFACT) == fingerprint,
+            'register effect evidence missing or changed')
+    return register_rows(declaration, artifact, rust_log, fingerprint)
+
+
+def register_rows(declaration, artifact, rust_log, fingerprint):
+    require(artifact['format'] == 1 and artifact['catalog_sha256'] == declaration['catalog_sha256'],
+            'register effect evidence catalog changed')
+    opcodes = artifact['opcodes']
+    require(opcodes, 'empty register effect evidence')
+    marker = (f'V1_REGISTER_EFFECT_AUDIT opcodes={len(opcodes)} '
+              f'cases={sum(map(len, opcodes.values()))} sha256={fingerprint}')
+    lines = set(rust_log.splitlines())
+    require(marker in lines and f'test {REGISTER_TEST} ... ok' in lines,
+            'missing passing register effect audit with this fingerprint')
+    rows = declaration['rows']
+    result = {}
+    for opcode, cases in opcodes.items():
+        parent = next((r for r in rows if r['id'] == f'opcode:{opcode}'), None)
+        require(parent is not None and cases, f'unknown or untested opcode: {opcode}')
+        effects = parent['declared_effects']
+        require(effects['reservations'] == ['class-slot@issue', 'destinations@latency'],
+                f'unsupported register reservations: {opcode}')
+        words = set()
+        for case in cases:
+            encoding = tuple(case['encoded_words'])
+            require(encoding and encoding not in words and 1 <= case['latency'] <= 16,
+                    f'duplicate or invalid register effect case: {opcode}')
+            words.add(encoding)
+            for direction in ('reads', 'writes'):
+                labels = [effect['effect'] for effect in case[direction]]
+                require(len(labels) == len(set(labels)) and set(labels) <= set(effects[direction]),
+                        f'undeclared {direction} in {opcode}')
+        for direction in ('reads', 'writes'):
+            actual = {effect['effect'] for case in cases for effect in case[direction]}
+            require(actual == set(effects[direction]), f'uncovered {direction} in {opcode}')
+
+        for row in rows:
+            kind, scope = row['kind'], row['scope']
+            if row['id'] == parent['id']:
+                indices = list(range(len(cases)))
+            elif kind == 'instruction-effect' and scope['opcode'] == opcode:
+                direction = scope['direction']
+                if direction == 'reservation':
+                    indices = list(range(len(cases)))
+                else:
+                    indices = [i for i, case in enumerate(cases)
+                               if any(e['effect'] == scope['effect'] for e in case[f'{direction}s'])]
+            elif kind == 'typed-mode' and scope['opcode'] == opcode:
+                indices = [i for i, case in enumerate(cases)
+                           if case.get('type') == scope['type'] and case.get('mode') == scope['mode']]
+            elif kind == 'conversion' and opcode == 'vcvt':
+                indices = [i for i, case in enumerate(cases)
+                           if case.get('source_type') == scope['source']
+                           and case.get('destination_type') == scope['destination']]
+            else:
+                continue
+            require(indices, f'uncovered register effect obligation: {row["id"]}')
+            result[row['id']] = {
+                'file': 'src/v1/verify/register_audit.rs',
+                'test': REGISTER_TEST,
+                'artifact': 'reports/v1-register-effect-report.json',
+                'opcode': opcode,
+                'case_indices': indices,
+            }
+    return result

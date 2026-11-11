@@ -112,3 +112,27 @@ ordinary load, and preservation of rotated vector provenance across suspension.
 The acceptance suite adds six evidence validation tests for a total of 38
 stages. System review completion is recorded separately from the instruction
 audit and public approval.
+
+
+## Register effects
+
+The register audit uses independent operand roles, rotating mappings and latency
+expectations. Its 479 encoded cases cover 94 opcodes, all typed modes and all
+100 conversion pairs. The fixtures check active issue, exact pending physical
+destinations, destination timing and port reservations. They also challenge
+early consumers, occupied destinations, overfull slots and writeback calendars,
+poison propagation, false guards and removed certificate facts. Comparisons
+check the predicate-pair truth table against literal operands.
+
+The audit exposed a lost speculative dependency in single predicate reductions.
+Model 12 retains the old dependency, rejects mixed writes to a reduction pair
+and excludes unused data from tbit and inactive unc comparisons. Existing
+resume claims must be regenerated.
+
+The acceptance checkpoint binds the register effect artifact and its passing
+test marker. The report covers 938 register obligations and 41 system and
+dynamic-check obligations. The remaining 486 obligations concern memory,
+resource operations, control and implicit effects. Run
+`python3 scripts/report_verifier_audit.py --qualify` after acceptance to require
+every obligation to pass. This is the qualification check before the enabled
+source regression.

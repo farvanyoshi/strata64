@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 from acceptance_runner import digest, source_files
-from audit_evidence import RUST_STAGE, bound_rust_log, load_json, reviews
+from audit_evidence import REGISTER_TEST, RUST_STAGE, bound_rust_log, load_json, register_rows, reviews
 
 
 class AuditEvidenceTests(unittest.TestCase):
@@ -99,6 +99,50 @@ class AuditEvidenceTests(unittest.TestCase):
         validated = reviews(root, declaration['rows'], manifest)
         tracked = {row['id'] for row in declaration['rows'] if row['kind'] in {'system', 'required-dynamic-check'}}
         self.assertEqual(set(validated) | set(manifest['pending']), tracked)
+
+
+class RegisterEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.declaration = {'catalog_sha256': 'fixture', 'rows': [
+            {'id': 'opcode:fadd', 'kind': 'opcode', 'scope': 'fadd',
+             'declared_effects': {'reads': ['r[ra]'], 'writes': ['r[rd]'],
+                                  'reservations': ['class-slot@issue', 'destinations@latency']}},
+            {'id': 'effect:fadd:read:0', 'kind': 'instruction-effect',
+             'scope': {'opcode': 'fadd', 'direction': 'read', 'effect': 'r[ra]'}},
+            {'id': 'typed:fadd:f32:0', 'kind': 'typed-mode',
+             'scope': {'opcode': 'fadd', 'type': 'f32', 'mode': 0}},
+        ]}
+        self.evidence = {'format': 1, 'catalog_sha256': 'fixture', 'opcodes': {'fadd': [
+            {'encoded_words': [1, 2], 'latency': 4, 'reads': [{'effect': 'r[ra]'}],
+             'writes': [{'effect': 'r[rd]'}], 'type': 'f32', 'mode': 0},
+        ]}}
+        self.log = (
+            'V1_REGISTER_EFFECT_AUDIT opcodes=1 cases=1 sha256=fingerprint\n'
+            f'test {REGISTER_TEST} ... ok\n'
+        )
+
+    def test_each_effect_and_type_must_have_measured_cases(self):
+        rows = register_rows(self.declaration, self.evidence, self.log, 'fingerprint')
+        self.assertEqual(set(rows), {r['id'] for r in self.declaration['rows']})
+        self.assertEqual(rows['typed:fadd:f32:0']['case_indices'], [0])
+        for change, reason in [
+            ({'reads': []}, 'uncovered reads'),
+            ({'mode': 7}, 'uncovered register effect obligation'),
+            ({'writes': [{'effect': 'v[rd]'}]}, 'undeclared writes'),
+        ]:
+            evidence = copy.deepcopy(self.evidence)
+            evidence['opcodes']['fadd'][0].update(change)
+            with self.assertRaisesRegex(ValueError, reason):
+                register_rows(self.declaration, evidence, self.log, 'fingerprint')
+
+    def test_inventory_or_stale_fingerprint_cannot_close_effects(self):
+        for log, fingerprint in [
+            ('V1_OPCODE_INVENTORY opcodes=163 active_opcodes=163', 'fingerprint'),
+            (self.log, 'stale'),
+            (self.log.replace('... ok', '... FAILED'), 'fingerprint'),
+        ]:
+            with self.assertRaisesRegex(ValueError, 'missing passing register effect audit'):
+                register_rows(self.declaration, self.evidence, log, fingerprint)
 
 
 if __name__ == '__main__':

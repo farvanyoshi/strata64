@@ -4,7 +4,7 @@ from pathlib import Path
 import hashlib
 import sys
 from acceptance_runner import Runner, atomic_json, digest
-from audit_evidence import bound_rust_log, load_json, reviews
+from audit_evidence import bound_rust_log, load_json, register_reviews, reviews
 root=Path(__file__).resolve().parents[1]
 paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
 def source_identity():
@@ -50,7 +50,10 @@ completed = {
 }
 matrix = load_json(root / 'audits/verifier-obligations.json')
 system_evidence = load_json(root / 'audits/verifier-system-evidence.json')
-closed = reviews(root, matrix['rows'], system_evidence, bound_rust_log(root, completed))
+rust_log = bound_rust_log(root, completed)
+closed = reviews(root, matrix['rows'], system_evidence, rust_log)
+register_closed = register_reviews(root, matrix, rust_log)
+completed['v1_register_audit_rows'] = len(register_closed)
 system_ids = {
     row['id'] for row in matrix['rows']
     if row['kind'] in {'system', 'required-dynamic-check'}

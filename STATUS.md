@@ -266,7 +266,8 @@ The [audit record](docs/v1-final-acceptance.md) and
 source counts while retaining the historical gates above. All 163 opcodes have
 active-issue fixtures across 535 candidates. The system audit covers 26 system
 obligations and 15 dynamic checks with source-bound evidence. Model 11 adds
-overlap cancellation and requires regenerating persisted resume claims. Opcode,
-typed-mode, conversion, per-effect and implicit-destination audit rows remain
-open. Production approval and Phase 1 remain closed. The suite has 38 resumable
+overlap cancellation and requires regenerating persisted resume claims. The register audit covers 938 rows across 94 opcodes, including every
+typed mode and conversion pair. Memory, resources, control and implicit-effect
+rows remain open. Model 12 preserves reduction dependencies and changes resume
+claim identities. Production approval and Phase 1 remain closed. The suite has 38 resumable
 stages.

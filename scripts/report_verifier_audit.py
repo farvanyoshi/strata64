@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Bind measured active-issue evidence to declared obligations; never close a gate."""
+"""Produce the source-bound audit report and check closed-gate qualification."""
 from pathlib import Path
+import argparse
 import hashlib,json,subprocess
-from audit_evidence import bound_rust_log, load_json, reviews
+from audit_evidence import bound_rust_log, load_json, register_reviews, reviews
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--qualify', action='store_true',
+                    help='exit unsuccessfully if any verifier audit obligation remains open')
+args = parser.parse_args()
 root=Path(__file__).resolve().parents[1]
 declaration=json.loads((root/'audits/verifier-obligations.json').read_text())
 inventory=json.loads((root/'build/v1-opcode-inventory.json').read_text())
@@ -13,6 +18,8 @@ assert all(c['passed'] for c in a['checks']) and len(a['checks'])>=36
 assert not a['v1_verifier_approval_available'] and not a['v1_full_verifier_complete']
 rust_log=bound_rust_log(root,a)
 reviewed=reviews(root,declaration['rows'],manifest,rust_log)
+register_reviewed=register_reviews(root,declaration,rust_log)
+assert len(register_reviewed)==a['v1_register_audit_rows']
 assert declaration['catalog_sha256']==inventory['catalog_sha256']
 marker=f"V1_OPCODE_INVENTORY opcodes=163 active_opcodes={inventory['active_opcodes']} cases={inventory['cases']} active_cases={inventory['active_cases']} final_gate=false".encode()
 assert marker.decode() in rust_log
@@ -41,9 +48,18 @@ for row in declaration['rows']:
                    conservative_limits=review['limits'], audit_complete=True)
         for role,evidence in review['evidence'].items():
             row[f'{role}_evidence']=evidence
+    elif row['id'] in register_reviewed:
+        ref=register_reviewed[row['id']]
+        row.update(
+            audit_complete=True,
+            positive_evidence=[dict(ref, assertion='Active encoded issue, exact physical destinations and cycle reservations with an earliest legal consumer')],
+            negative_evidence=[dict(ref, assertion='Unreadable operands, occupied destinations, excess slots or ports, and guard/poison alternatives')],
+            checker_evidence=[dict(ref, assertion='Independently checked reachable states reject omitted pending destinations or port reservations')],
+        )
     elif row['id'] in manifest['pending']:
         row['pending_review']=manifest['pending'][row['id']]
 
+pending = [row['id'] for row in declaration['rows'] if not row['audit_complete']]
 report={
  'scope':'final verifier acceptance in progress; active issue and reviewed system evidence',
  'full_verifier_complete':False,'production_approval_enabled':False,
@@ -55,10 +71,16 @@ report={
  'acceptance_log_sha256':hashlib.sha256(log).hexdigest(),
  'inventory_sha256':hashlib.sha256((root/'build/v1-opcode-inventory.json').read_bytes()).hexdigest(),
  'system_audit':a['v1_system_audit'],
+ 'register_audit_rows':len(register_reviewed),
+ 'qualification': {'passed': not pending, 'pending_rows': pending},
  'resume_stage_count':a['reused_stage_count'],'acceptance_stages':len(a['checks']),
- 'remaining':['complete opcode, typed-mode, conversion, instruction-effect and implicit-effect audits','enable and validate public approval against the complete audited matrix','Phase 1 executable production, installation and concrete replay/state interfaces','functional interpreter, then independent cycle/event engine, then conformance'],
+ 'remaining':['complete remaining memory, resource, control and implicit-effect audits','enable and validate public approval against the complete audited matrix','Phase 1 executable production, installation and concrete replay/state interfaces','functional interpreter, then independent cycle/event engine, then conformance'],
  'rows':declaration['rows'],
 }
 (root/'reports/v1-final-audit-progress.json').write_text(json.dumps(report,indent=2)+'\n')
 (root/'reports/v1-opcode-inventory.json').write_bytes((root/'build/v1-opcode-inventory.json').read_bytes())
+(root/'reports/v1-register-effect-report.json').write_bytes((root/'build/v1-register-effect-report.json').read_bytes())
 print(f"Final audit in progress: {inventory['active_opcodes']}/163 opcodes have active issue evidence; {report['audited_complete_obligations']}/{len(declaration['rows'])} audit rows closed; approval disabled")
+
+if args.qualify and pending:
+    parser.exit(1, f'Full verifier qualification pending: {len(pending)} obligations remain open.\n')

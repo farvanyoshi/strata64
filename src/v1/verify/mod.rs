@@ -224,3 +224,6 @@ mod be_tests;
 
 #[cfg(test)]
 mod coverage_tests;
+
+#[cfg(test)]
+mod register_audit;
