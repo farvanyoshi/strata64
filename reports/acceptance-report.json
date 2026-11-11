@@ -1,125 +1,194 @@
 {
-  "profiles": [
-    "reference-scalar",
-    "rtl-i1",
-    "rtl-scalar-core",
-    "rtl-scalar-core-test"
-  ],
-  "full_plan_complete": false,
-  "v1_phase_1_complete": false,
-  "v1_partial_state_model_replaced": true,
-  "v1_state_model_revision": 10,
-  "v1_checker_revision": 13,
-  "v1_static_handler_policy_complete": true,
-  "v1_static_handler_policy_revision": 1,
-  "v1_canonical_resume_contracts_complete": true,
-  "v1_runtime_resume_validation_complete": true,
-  "v1_runtime_capture_adapters_implemented": false,
-  "v1_resume_contract_format": 6,
-  "v1_independent_inferred_facts_complete": true,
-  "v1_architectural_fault_behavior_complete": true,
-  "v1_step_2_complete": true,
-  "v1_step_3_complete": true,
-  "v1_step_3_areas_complete": {
-    "memory_dma_cache": true,
-    "speculation_bounds": true,
-    "deployment_resources": true,
-    "handler_resume": true,
-    "proof_annotations": true
-  },
-  "v1_step_4_implementation_complete": true,
-  "v1_full_verifier_complete": false,
-  "v1_verifier_approval_available": false,
-  "v1_reference_engines_complete": false,
-  "version": "0.12.0",
-  "loop_exits_default": "split",
-  "control_flow_default": "all",
-  "native_calls_opt_in": true,
-  "allocator_default": "block-local",
-  "source_sha256": {
-    "Cargo.lock": "00c6e242b3aac89c77941935cf4ba36215972d5a4a7f39ef100c23f8084b87da",
-    "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
-    "isa/v1/isa.json": "bf008634f52f130e7e46026745021ac02237a02d0f3606e8a84106fa2939a61b",
-    "isa/v1/reference-profile.json": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
-    "scripts/check.py": "6ba76af6504246f54abd14cef9f755d7f485f90b55e6d31b1a44c7742f35f544",
-    "scripts/test_v1_deployment_cli.py": "fa13a1371107d15df64756f2e5fbb3277acc07b8f003fcc7b6ec87e0aec9a8e4",
-    "src/main.rs": "48c19fc9b324ed15f15f5f8aa060a5f370176f090438942141dac9d78df22015",
-    "src/v1/assembly.rs": "c114a041bbafb10f5deaf159db13f8d0fe1f376159f9e92bcc3d5a8871fda3cb",
-    "src/v1/catalog.rs": "2fbf7ac6c9d4bc0843d2cc91495c2116b0043ee50af71b67bd5b38ca5fa96f48",
-    "src/v1/decode.rs": "922417d792ae819a0e313ac2b3d6a6fd00c9dcaddc45584b1ca79194a88b32bd",
-    "src/v1/deployment.rs": "da450a763e0667bebcfdfdcf9ddf3648e36281df3af0d21d9c213172edd2e2fc",
-    "src/v1/deployment_image.rs": "98a492d4376eca01a35a595d73a91c22e675cf607c0d68d439c69c9e1aac10b3",
-    "src/v1/diagnostic.rs": "79b4558ec20897bddbfe293c44971a418d9e6a582cbd51333f848a9e231e30ff",
-    "src/v1/effects.rs": "074b96ea829548d3802ef9e4d93b3e401a3674b77a79ce8cc8b249244a132944",
-    "src/v1/image.rs": "63b97df85901c67c4f5e2247b1aa2f2cdce6b9d8ea926c31469b72956eda171a",
-    "src/v1/metadata.rs": "28848d91964335eb345273c9229ccf134b528ecb13a7af0e5a9a924d901fbfe6",
-    "src/v1/mod.rs": "89210bb02798aae703b331e1c75169e70a3d3c1ad72783d783d6fb7646d0b615",
-    "src/v1/profile.rs": "0aa5daf27c9628db7cc28244ee2ca580a3f2e06bcc6c69144d33fce76d22dba8",
-    "src/v1/structure.rs": "02875e7aac23d77ebb7d2f2f981e62ade44245a3bbae42687a0f826bc55477ce",
-    "src/v1/timing.rs": "40757bd475c7a27398e360c8d8d1105ffb1d855b9b39ec464b781cfc1a6013e1",
-    "src/v1/verify/ac_tests.rs": "fb1131a204fc623be5ff07e8541c4ff906ef4665cee77f3cd8438ae48d849f58",
-    "src/v1/verify/analysis.rs": "6d9bfe553cd109af134814983878a3f872f7fdc96d53d0289725935726594a62",
-    "src/v1/verify/approval.rs": "cffd95cc8282db4c9f03c56b565657b7799b8d16777d08fd1d3bbd3c8d4e0a70",
-    "src/v1/verify/be_tests.rs": "858fdb875fa504a49fb3e238c165890b6ecf9ad50b750c696191fa5ab1d581b7",
-    "src/v1/verify/binding.rs": "32990b23380a163c9c0f78d4e37ba34c9d9c3c212bf8e691e11139b746a85267",
-    "src/v1/verify/cache_tests.rs": "ab76817c2cd2b865b0d046125232dd6b747a9d69614a17a72b4fe5489b9b5b58",
-    "src/v1/verify/checker/bootstrap.rs": "bc3360c9c4f81fe0f54fe7ed3f02a68612300284f22f4721133b9af23205c801",
-    "src/v1/verify/checker/handoff.rs": "7a15aa48a9374f6bc40c32642fbce0c824c9e58942221cdbe968b2514b0591df",
-    "src/v1/verify/checker/include.rs": "f06b499d17937b81c2f6d2ce989ed9f744f32efca88a8c1249ae5759fddd71b2",
-    "src/v1/verify/checker/mod.rs": "44404d1f9936a5a34f6a58ac14fc3baf19149788a4f261144306d3b196ed2630",
-    "src/v1/verify/checker/resources.rs": "7ca04fb193d9c9a292f70886f4ea34415299ae87998fc7301be4899d45321199",
-    "src/v1/verify/checker/tests.rs": "d8130d7f73c0cb3c5c9148d6f0ac5aa1535674e5f204b66a8d4e406e2f7ef639",
-    "src/v1/verify/checker/validate.rs": "e2a184490c21fd3eb9dd4c191820ff17ddf1abaa5ab73407677fcaea3ff42a83",
-    "src/v1/verify/contracts/encode.rs": "302246eeae702476a7aa461a2a874ac7a2286d2f85f383fa84572f85dfb9a710",
-    "src/v1/verify/contracts/mod.rs": "4f8b7dce34978bbe8004b0211baf3b9935ba85f67b4960493a93035bb56c27ea",
-    "src/v1/verify/contracts/tests.rs": "7ae49a888b7e202c920fa54ba1fcef8665862c927acc2e97f8e3296f56c2a7b6",
-    "src/v1/verify/coverage_tests.rs": "029fd6f995075cb53df4a2b1d57479e2f3714f68bf76e5e0b40eb048c7b25f88",
-    "src/v1/verify/domain.rs": "66c8d59458ebdd922a67ecef564575c14ffb12f2daa19ea269538a41a64bbd58",
-    "src/v1/verify/entry.rs": "e2871a6b51717bfb5d6356ce14e174d14eee6d9290562f1726bc8418b783ae7c",
-    "src/v1/verify/faults.rs": "18c02bef6bb38b9cc380220f83f8c7dc80c59110cbbf5167c86271d3de813f70",
-    "src/v1/verify/forwarding.rs": "0221279208f64e8f1000b959c2041ef7bb2941d64e5464d85cc52d0d3097c2e9",
-    "src/v1/verify/handler.rs": "ea50eeb8cea2135cf7123559af48fe367c8ea197c63b4a203805fb1ef5aeba5a",
-    "src/v1/verify/inputs.rs": "5b39b60fdae0bb7c84d6e46084b1232c14d37008d66b2a1a692b30ec0d58c1d6",
-    "src/v1/verify/kernel.rs": "3173a4a1ecf180869678f0d62d27b794824d2df155c366f86e1943df1ea7ccc9",
-    "src/v1/verify/loop_proofs.rs": "e46c31f2288c685f16711e5484a3713e285f5b55707ef35adbb5700389dac9db",
-    "src/v1/verify/memory.rs": "ede7e76cc94c15f69431d32f8f0befb54a47652ba695b8a07a3687de718d1d38",
-    "src/v1/verify/mod.rs": "25b4c07ca1d15368226776716d15c9dfe31d47b9952893e2127e9f8730057e69",
-    "src/v1/verify/model.rs": "a6f3fe267afac5526306135ddf51edb900c3d3f47526bed37c44c29b0e771df0",
-    "src/v1/verify/ownership.rs": "03a930510931cdc460df56210a6e12921ac86a0c938040a13fca46d8a031323e",
-    "src/v1/verify/partition.rs": "b709a89da1d9be242dd0f599a5d40b2d593703682494580bab644d10cf68a409",
-    "src/v1/verify/proofs.rs": "fa572b544f0e51fb3847757bf904e3b60aa8cec3030ae70bf86711ae69b1e797",
-    "src/v1/verify/recovery.rs": "7e6ba104cd45e34414f1a3faf1f038a55e6bc8994bb563de4d3071fb14962355",
-    "src/v1/verify/relations.rs": "57240bc88ec6ab63871af3e752786b1e5a77f975f82618a345eb805a0463d8de",
-    "src/v1/verify/request.rs": "74f8237df11a989d63e326456a4c42ec1d0d021b1730bf1f505806fb740f624d",
-    "src/v1/verify/resume/capture.rs": "494a7a4e92c071a9dd6a5207393f95c572519ee5f8c953c80e9df5bf69bec6c0",
-    "src/v1/verify/resume/mod.rs": "f0a0f3616f2a5b4bd818c7b4a5d8cda7d71dbd51a20897b1714bd3413e2bacfd",
-    "src/v1/verify/resume/policy.rs": "3e5825b67eaa14a0c763f594ed8c485422f572e8830ae47e3d3fcaa65dd72f9b",
-    "src/v1/verify/resume/tests.rs": "ee603978727beb2b4320a138a7d82dc3dd77fdc5d6dec3927729f54da35303b5",
-    "src/v1/verify/state.rs": "a1c1518aa76b84808d2006070aa96a01a1903645cc9fc627ce9481b405c6ef5a",
-    "src/v1/verify/tests.rs": "80f736258243e55a6240d97033ae0faa8de6d16838796a42868208b983b053e6",
-    "src/v1/verify/time.rs": "5352e45bd84959c6f8cdf45247a110351078d2c44f69bcc1a21c00e57cf4b127",
-    "src/v1/verify/transfer.rs": "05b67f4286e91f14698c6f82e170b50e13a9091df850c58a917a55cdd1f18a5b",
-    "src/v1/verify/wait.rs": "01e99205ea1f02aebc252b9cd36ed1c95a58117ef5d8d695dc6eb39459fe5e62",
-    "tests/support/v1_boundary_oracle.rs": "624fae27f179f27d159af37aabb38c06007743f5b2f1daa09d103601424c91b1",
-    "tests/support/v1_image.rs": "0186c998c12a51f514ae266078a5cc87228d24698e29d276f4100fd83c683d17",
-    "tests/support/v1_oracle.rs": "fd8ce2dc54ec8847a7b4568aabcb671458171527d045109b9ff63b8503b9a264",
-    "tests/v1_assembly.rs": "ed58c07b28aa4990ac57e416e1c715070ee76766b58552f852a06b53eed82ee7",
-    "tests/v1_binding.rs": "90afdf1e80af31de7ddd0d7d6b9623646214334e84d03d28cb83d5351b7f368c",
-    "tests/v1_codec.rs": "f8aa7ef87ac8a859f7cad0616e9f94394c09c2ce90d9111824f84cac2120e6fa",
-    "tests/v1_deployment.rs": "43a2220a20345b66906ce20dd0626d8e2a5d62b78f6a3f2800827857f02ca1e1",
-    "tests/v1_diagnostic.rs": "8ef883f42a6d3487ada8b3e16223f01b0269c9108535fdbbed5733fe5bcf11a7",
-    "tests/v1_handler_policy.rs": "bb85bc1ae0f8eaf6da6378f0154253e6406287abc21be8df3ee3743a5de454ad",
-    "tests/v1_image.rs": "602ae56fa19d0e98a66b01956f30ad9c90b3b9469080fab89dc435542ae47afb",
-    "tests/v1_metadata.rs": "effb1d1b058c6d01a5207cf5370c4b84bd758e354c45ce4926319bcf155d180f",
-    "tests/v1_multi_image.rs": "11561eed74880222106df5315664bc9752e2e99f2b0b8b770e81d38c47713713",
-    "tests/v1_resume_contracts.rs": "17a5f4cf9ba477c18a400724b911b4417941c887db6dd84784a48199d470c993",
-    "tests/v1_state_model.rs": "3b1f5d845e8618a890b900e0b639483fc26a8104c1f905e5787e05a9c120b014",
-    "tests/v1_structure.rs": "1068bb96b3c7ee499559271d6bf9758faca7fcdfdfa4503fa89169fcb7bcad4c",
-    "tests/v1_timing.rs": "d5ce48cc373f756a0962621151b181b6db51d0be7c8a1f37fc432890b6e19b89",
-    "tests/v1_verifier.rs": "6753146336b2b9871ec3538459f2b5b9aa0fbd5b8fa8a2efceb8de25cdc02747",
-    "tests/v1_verifier_oracle.rs": "ad60a5f4885afa386373c32486340a012605125843058aedeb8263bfca193754"
-  },
+  "acceptance_checkpoint_sha256": "f0af19808f645c0710b44009bd7b20db0f90540a5fa7eaf3a2edd705d311bfd2",
   "acceptance_input_binding": {
+    "commands": [
+      [
+        "python3",
+        "-W",
+        "error",
+        "scripts/test_acceptance_runner.py"
+      ],
+      [
+        "python3",
+        "scripts/generate_verifier_obligations.py",
+        "--check"
+      ],
+      [
+        "python3",
+        "-W",
+        "error",
+        "scripts/test_audit_evidence.py"
+      ],
+      [
+        "python3",
+        "scripts/check_spec.py"
+      ],
+      [
+        "python3",
+        "scripts/generate_v1.py",
+        "--check"
+      ],
+      [
+        "python3",
+        "scripts/test_llvm_include_order.py"
+      ],
+      [
+        "python3",
+        "scripts/build_llvm.py"
+      ],
+      [
+        "python3",
+        "scripts/test_llvm.py"
+      ],
+      [
+        "python3",
+        "scripts/test_regalloc.py"
+      ],
+      [
+        "python3",
+        "scripts/test_llvm_rtl.py"
+      ],
+      [
+        "python3",
+        "scripts/test_calls.py"
+      ],
+      [
+        "python3",
+        "scripts/test_calls_rtl.py"
+      ],
+      [
+        "python3",
+        "scripts/test_linkage.py"
+      ],
+      [
+        "python3",
+        "scripts/test_units.py"
+      ],
+      [
+        "python3",
+        "scripts/test_linkage_rtl.py"
+      ],
+      [
+        "python3",
+        "scripts/test_division.py"
+      ],
+      [
+        "python3",
+        "scripts/test_division_rtl.py"
+      ],
+      [
+        "python3",
+        "scripts/test_native.py"
+      ],
+      [
+        "python3",
+        "scripts/test_prepared.py"
+      ],
+      [
+        "python3",
+        "scripts/test_prepared.py",
+        "--counted"
+      ],
+      [
+        "python3",
+        "scripts/test_prepared.py",
+        "--counted",
+        "--full"
+      ],
+      [
+        "python3",
+        "scripts/test_control_flow.py"
+      ],
+      [
+        "python3",
+        "scripts/test_control_flow.py",
+        "--loop-exits",
+        "split"
+      ],
+      [
+        "python3",
+        "scripts/test_loop_exits.py"
+      ],
+      [
+        "python3",
+        "scripts/test_control_defaults.py"
+      ],
+      [
+        "python3",
+        "scripts/test_global.py"
+      ],
+      [
+        "python3",
+        "scripts/test_global_rtl.py"
+      ],
+      [
+        "python3",
+        "scripts/generate_isa.py",
+        "--check"
+      ],
+      [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      [
+        "cargo",
+        "clippy",
+        "--offline",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      [
+        "cargo",
+        "test",
+        "--offline",
+        "--",
+        "--nocapture"
+      ],
+      [
+        "python3",
+        "scripts/test_v1_deployment_cli.py"
+      ],
+      [
+        "python3",
+        "scripts/test_frontends.py"
+      ],
+      [
+        "python3",
+        "scripts/test_rtl.py"
+      ],
+      [
+        "python3",
+        "scripts/test_core.py"
+      ],
+      [
+        "python3",
+        "scripts/audit_dot.py"
+      ],
+      [
+        "verilator",
+        "--lint-only",
+        "-Wall",
+        "-Wno-UNUSEDPARAM",
+        "-Irtl",
+        "--top-module",
+        "strata_i1",
+        "rtl/strata_i1.sv"
+      ],
+      [
+        "verilator",
+        "--lint-only",
+        "-Wall",
+        "-Wno-UNUSEDPARAM",
+        "-Irtl",
+        "--top-module",
+        "strata_scalar_core",
+        "rtl/strata_scalar_core.sv",
+        "rtl/strata_scalar_issue.sv"
+      ]
+    ],
     "format": 1,
     "inputs": {
       ".gitignore": "12699f2464480466a218c6dad07da19f787fb23a804e34e73c7a3d4d27502dde",
@@ -128,9 +197,10 @@
       "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
       "Makefile": "04e4b8607d6fc34bf83b9af6991bc81c4bce4895e39d16d29d0cf6a6364aa8c3",
       "README.md": "6e74fe57248663066e2fb5839e1fdbff2440ad6cbaadf7b95b22edec9a705c5d",
-      "STATUS.md": "2362f370f25f62d6b4a92f6407a6068721ab84f97c1bfdf08860aed947c9a273",
+      "STATUS.md": "554d1e2ebe54bd3c5f5b6fc656e44b36028d74191fb0afcb7f60dd259b0bfd36",
       "WORKLOG.md": "bbed8e691a45c43881aea5c4e36af48fa240357ab0b83cc0d0b4d91bcfef313e",
       "audits/verifier-obligations.json": "10d06b30bb64c493ce3c5f995840898047353658d103e9a9b1feedf79b40a6c5",
+      "audits/verifier-system-evidence.json": "4c00c35c372a48ecaabbe7f0a75c9180da2e896476c6d351c491aac2d1b643cb",
       "backend/control-emission.h": "f9baae06a75ed41347a38f1c5c3be25321a12b74bcd9204e3d834d271132ad38",
       "backend/strata-llc.cpp": "7f5fce5a65c2a7ccb962f593589cb07e3e654c9bc2c30c3e7dababc105c55272",
       "backend/verify-emission.h": "629cafb60c3634c3b3285bcf69420c8930f9307ed97ae04af2ce5ee7da64233d",
@@ -166,13 +236,13 @@
       "docs/v1-cache-analysis.md": "2a8fb888a5ed54943038eba4980645ce12d91bfbbb84b266e66634a42f9d9ae4",
       "docs/v1-execution-binding.md": "4565ce363eece8490648270b28751503618c42cd4e186071d7fd215b7388ef39",
       "docs/v1-fault-analysis.md": "f3a3cb9eb03d34ccd70cad048ffe11c54c74b7e3f92b2112ecc473101c68fa39",
-      "docs/v1-final-acceptance.md": "fadd69079cde010af2d0f062eb8baefcca3f16890780308d0c38fd6ce60cee13",
+      "docs/v1-final-acceptance.md": "8da31cd003a702862dc7d7480c89a42a381bb4c9a857150a65076686f725b3a1",
       "docs/v1-handler-policy.md": "8c787bc810a8458dd596a050b85caf5f429a3bb76bafc7179cf8447b366eab93",
       "docs/v1-handoff-proofs.md": "fb538adfcc512e5922436907094ee8cd222b89ffa7fe5e9fae503363cf5878e6",
       "docs/v1-invariant-checker.md": "d1cb9caddd73269ba6cb9d793e97f6118385435d56bdd1af0d25e47307eefd06",
       "docs/v1-recovery-evidence.md": "dc4c076b393b7b2288f894c9d62c9b4bd2028147d14e8164da957d5ec2b732e9",
       "docs/v1-resume-contract-design.md": "28d19bf5513388be597ab3ab6c20a070bfdb3fe2b2cff0b6facee3591167daea",
-      "docs/v1-resume-contract-format.md": "22d0afb843cfc19089ee2b6c1c658d4c0508c03a9ef8d8e0da978f65a4adf33c",
+      "docs/v1-resume-contract-format.md": "861275e4e4e3779a65b63e12b9d6eccfc5875be8b7805103cda56fb07d148191",
       "docs/v1-resume-contracts.md": "bf5cb206c41e9fc79412cce15a7a8de108b989d56d482376ae760d80fedb04d3",
       "docs/v1-runtime-resume.md": "4622bd45b721d590ac561feb2eebf1d20d73b37748f60610e208ac9a2036abdc",
       "docs/v1-state-model.md": "7b4697f4d8611bed263406e54e0d629fb87eb41aa9ec2d465f366b69fc314246",
@@ -211,15 +281,16 @@
       "runtime/strata.h": "9be5c11e992901772ef7b751940061f31c57cd74f724e8a76e0d29d4fe2a8dcd",
       "scripts/acceptance_runner.py": "c1993e5f311c3f4f76b9d21fec6db8ac1fc9ae9208b3d9bd7240f5e0534062f4",
       "scripts/audit_dot.py": "169bec2ab5023bbbbbac6b8849ce9f6718f53d10cef048212face8f990f0a4d6",
+      "scripts/audit_evidence.py": "b2321358905758c5844ee39da79fe558233458020e898d4f319e496f1b127e3c",
       "scripts/baseline.py": "f27567cdce13a7285f0d32e44c4eefd70ab4bc19e1fc5c4413d823eb9e1b08a4",
       "scripts/build_llvm.py": "9252242075af8ad0d7f57bc55eaecd0db070be7d18453f35f977dec1d85da4ee",
-      "scripts/check.py": "6ba76af6504246f54abd14cef9f755d7f485f90b55e6d31b1a44c7742f35f544",
+      "scripts/check.py": "026537f488997039cec7e1131671f680f07a939592599a65f46baec9b8beba46",
       "scripts/check_spec.py": "2ff6570175f64cbca9c08d0d93b0b0199364b54784d74dbce2d7b4b1ee2ec932",
       "scripts/counted_cases.py": "a519c31295603f765cbf4751316fbbdd6990b1c9c0e73cb0cfb000706cd275c6",
       "scripts/generate_isa.py": "61299b5af591aa2c4c88e3d2905743d46828085dc3c6027bca9c3ae7584dddef",
       "scripts/generate_v1.py": "ee4a6624fe833587fe308560ee17d8dffbc4e034aab7cdc5c267f11ef7124d0b",
       "scripts/generate_verifier_obligations.py": "b79987d1588d63d4c07fafb1f6dec4e5d1441fd2d0cfcebb7548135e50f81636",
-      "scripts/package.py": "634e12e0bba7d9fb2f990b99030c9b07015409aae3146591bb7054d2990112bf",
+      "scripts/package.py": "bcaf02951dda8a0f2644fe8ee41dba5be9399e7151638c567eb3bc1d31fd73ba",
       "scripts/record_v1_step2_gate.py": "3ccbe7b361d4f6038e862daf6b56f9b7935eaeb1b3676f04fd4bc6f3972e919c",
       "scripts/report_loop_exits.py": "c226c148956f84a6a6f754ee9682678dd94768dd47d03e0beffc5e89997ef756",
       "scripts/report_v1_ac.py": "74d434d1441b38f8d84817a594da2800a0572aec4f769d93aff553ef38b63a7d",
@@ -227,10 +298,11 @@
       "scripts/report_v1_foundation.py": "8e3111a4e4e4a7f8f0ecbc40bdee150869480bd878497b70b4c2e81015a756bf",
       "scripts/report_v1_step4.py": "61335815d85e405138dcde4a842dd086eee1bc73cadb67b3d31cd4ad71fe5d94",
       "scripts/report_v1_verifier.py": "a065a68e6b8bdd84117338352b7fd366ef56626fdeec1c52385633f1006cff7e",
-      "scripts/report_verifier_audit.py": "876eb1c8a6e68e4915637c2ec999767ee50d6e1c967fea3cf4c30a0c9c158d9c",
+      "scripts/report_verifier_audit.py": "4eedb80a3c5b6acfff4b0e7dc8bc269b601bc92d49504b0a78a80c087505260b",
       "scripts/synthesize.py": "43cdd44ea4f78afc005b8e1e5265855703e86b4da91c931e4fff798bdb0c5a7a",
       "scripts/synthesize_core.py": "b7a21b33172ec63c5be48d9eeb596cb4410097cc519bd240854d60c932955426",
       "scripts/test_acceptance_runner.py": "519314544e977437eeb3adf5b0266bd332618dc76a9ea22d6de8d3d0e36b787d",
+      "scripts/test_audit_evidence.py": "55a8c27e3fbd99f363869626a9ec11d2362f1bb87df4e0f6def61b822362a4dd",
       "scripts/test_calls.py": "3e891c154f268a333b6bebbcaf800ab73d31eb0ce93fc114fd7e9feb69cbaaf4",
       "scripts/test_calls_rtl.py": "5bca1e995f2496c9111ec28d5d7b2a394e205e8518775d03a4ba4cc90c97d07d",
       "scripts/test_control_defaults.py": "4c85f6637156d25b7da38c9dd47e4ab7e1bb7bbdb715ea147c4fcb90eca15ad9",
@@ -252,7 +324,7 @@
       "scripts/test_regalloc.py": "d634226ee3ea57eea6ba1f469c054d71544561b681d36b7d44ed58b50f220ee6",
       "scripts/test_rtl.py": "ba94906229cad97c144acc801bf0f222de8d37bdfca72b69f0a0c6383c3f9354",
       "scripts/test_units.py": "fa936a7167c3cfae15fcfaaeb06b82589b90cedd741cd86de2bb4605c9916372",
-      "scripts/test_v1_deployment_cli.py": "fa13a1371107d15df64756f2e5fbb3277acc07b8f003fcc7b6ec87e0aec9a8e4",
+      "scripts/test_v1_deployment_cli.py": "9400a2c3c7207591369687a8a09e477de2fa660d2013f4a9979b35fcce965fd2",
       "src/asm.rs": "a58c1b5172dd5a1ca586b7a3b59b993c51bf25c969ec34421e2c6d524299affc",
       "src/compiler.rs": "d0392650b99efd5a8ce64d81dfa3714159a7cc2ac930e2fc1dfa3d38560b9f53",
       "src/control.rs": "20003e7e88918691b3756eb5a377c1eb9b208af68b1f31881ebff6aa485440e5",
@@ -285,9 +357,9 @@
       "src/v1/verify/ac_tests.rs": "fb1131a204fc623be5ff07e8541c4ff906ef4665cee77f3cd8438ae48d849f58",
       "src/v1/verify/analysis.rs": "6d9bfe553cd109af134814983878a3f872f7fdc96d53d0289725935726594a62",
       "src/v1/verify/approval.rs": "cffd95cc8282db4c9f03c56b565657b7799b8d16777d08fd1d3bbd3c8d4e0a70",
-      "src/v1/verify/be_tests.rs": "858fdb875fa504a49fb3e238c165890b6ecf9ad50b750c696191fa5ab1d581b7",
+      "src/v1/verify/be_tests.rs": "1cea4193f3f34f37159a9c0c55ba9bc08153a29304458fab5113f6b35b69a72e",
       "src/v1/verify/binding.rs": "32990b23380a163c9c0f78d4e37ba34c9d9c3c212bf8e691e11139b746a85267",
-      "src/v1/verify/cache_tests.rs": "ab76817c2cd2b865b0d046125232dd6b747a9d69614a17a72b4fe5489b9b5b58",
+      "src/v1/verify/cache_tests.rs": "fe46d28f743384865da5c95b49a4ffd381b25abf14a2b3cc28d6ed3a07a2ad3b",
       "src/v1/verify/checker/bootstrap.rs": "bc3360c9c4f81fe0f54fe7ed3f02a68612300284f22f4721133b9af23205c801",
       "src/v1/verify/checker/handoff.rs": "7a15aa48a9374f6bc40c32642fbce0c824c9e58942221cdbe968b2514b0591df",
       "src/v1/verify/checker/include.rs": "f06b499d17937b81c2f6d2ce989ed9f744f32efca88a8c1249ae5759fddd71b2",
@@ -301,11 +373,11 @@
       "src/v1/verify/coverage_tests.rs": "029fd6f995075cb53df4a2b1d57479e2f3714f68bf76e5e0b40eb048c7b25f88",
       "src/v1/verify/domain.rs": "66c8d59458ebdd922a67ecef564575c14ffb12f2daa19ea269538a41a64bbd58",
       "src/v1/verify/entry.rs": "e2871a6b51717bfb5d6356ce14e174d14eee6d9290562f1726bc8418b783ae7c",
-      "src/v1/verify/faults.rs": "18c02bef6bb38b9cc380220f83f8c7dc80c59110cbbf5167c86271d3de813f70",
+      "src/v1/verify/faults.rs": "6365e91316309e7f81923472e71191441775c3c6b34e3d14a499275cad1b78fe",
       "src/v1/verify/forwarding.rs": "0221279208f64e8f1000b959c2041ef7bb2941d64e5464d85cc52d0d3097c2e9",
       "src/v1/verify/handler.rs": "ea50eeb8cea2135cf7123559af48fe367c8ea197c63b4a203805fb1ef5aeba5a",
       "src/v1/verify/inputs.rs": "5b39b60fdae0bb7c84d6e46084b1232c14d37008d66b2a1a692b30ec0d58c1d6",
-      "src/v1/verify/kernel.rs": "3173a4a1ecf180869678f0d62d27b794824d2df155c366f86e1943df1ea7ccc9",
+      "src/v1/verify/kernel.rs": "fb1ea16c943b46f05213ea06438cdcd2b76f9f65ca5b0fffdb6b00bacfc53944",
       "src/v1/verify/loop_proofs.rs": "e46c31f2288c685f16711e5484a3713e285f5b55707ef35adbb5700389dac9db",
       "src/v1/verify/memory.rs": "ede7e76cc94c15f69431d32f8f0befb54a47652ba695b8a07a3687de718d1d38",
       "src/v1/verify/mod.rs": "25b4c07ca1d15368226776716d15c9dfe31d47b9952893e2127e9f8730057e69",
@@ -320,10 +392,10 @@
       "src/v1/verify/resume/mod.rs": "f0a0f3616f2a5b4bd818c7b4a5d8cda7d71dbd51a20897b1714bd3413e2bacfd",
       "src/v1/verify/resume/policy.rs": "3e5825b67eaa14a0c763f594ed8c485422f572e8830ae47e3d3fcaa65dd72f9b",
       "src/v1/verify/resume/tests.rs": "ee603978727beb2b4320a138a7d82dc3dd77fdc5d6dec3927729f54da35303b5",
-      "src/v1/verify/state.rs": "a1c1518aa76b84808d2006070aa96a01a1903645cc9fc627ce9481b405c6ef5a",
-      "src/v1/verify/tests.rs": "80f736258243e55a6240d97033ae0faa8de6d16838796a42868208b983b053e6",
+      "src/v1/verify/state.rs": "fd1774b499df7e63e43f835d00545124ce8b53829a54f1a8ea4d5ccdb37f05bf",
+      "src/v1/verify/tests.rs": "52b923a931b0db436b014986d68c22863a8df57aa15b68f90b5191e2a57d8df4",
       "src/v1/verify/time.rs": "5352e45bd84959c6f8cdf45247a110351078d2c44f69bcc1a21c00e57cf4b127",
-      "src/v1/verify/transfer.rs": "05b67f4286e91f14698c6f82e170b50e13a9091df850c58a917a55cdd1f18a5b",
+      "src/v1/verify/transfer.rs": "b46ed760c76cb03215cf3d4caf0b4556c792132daf1c3d2bcb33f3e45edb960b",
       "src/v1/verify/wait.rs": "01e99205ea1f02aebc252b9cd36ed1c95a58117ef5d8d695dc6eb39459fe5e62",
       "src/verify.rs": "8764eea2510e7fdd5909f8764a77df9fede25ef6b0226a59f7b3f9161fdd8238",
       "tests/architecture.rs": "9c999d1c0742f7dd1d67bf81a56ecc88a69c2306ffb8b2a64b23604bdbe976f2",
@@ -351,122 +423,80 @@
       "tests/v1_metadata.rs": "effb1d1b058c6d01a5207cf5370c4b84bd758e354c45ce4926319bcf155d180f",
       "tests/v1_multi_image.rs": "11561eed74880222106df5315664bc9752e2e99f2b0b8b770e81d38c47713713",
       "tests/v1_resume_contracts.rs": "17a5f4cf9ba477c18a400724b911b4417941c887db6dd84784a48199d470c993",
-      "tests/v1_state_model.rs": "3b1f5d845e8618a890b900e0b639483fc26a8104c1f905e5787e05a9c120b014",
+      "tests/v1_state_model.rs": "544d8b50f5339f4e0bcc09cddfaceb8d30ff5fdf8d79ff44f8ca397978c9bb92",
       "tests/v1_structure.rs": "1068bb96b3c7ee499559271d6bf9758faca7fcdfdfa4503fa89169fcb7bcad4c",
       "tests/v1_timing.rs": "d5ce48cc373f756a0962621151b181b6db51d0be7c8a1f37fc432890b6e19b89",
       "tests/v1_verifier.rs": "6753146336b2b9871ec3538459f2b5b9aa0fbd5b8fa8a2efceb8de25cdc02747",
       "tests/v1_verifier_oracle.rs": "ad60a5f4885afa386373c32486340a012605125843058aedeb8263bfca193754"
     },
     "tools": {
-      "python3": {
-        "path": "/usr/bin/python3.14",
-        "binary_sha256": "44580a031f15af0c03db8f84299b1da4f9740df4467e30cf30bc2143084cf500",
+      "build_configuration_fingerprints": {
+        "RUST_LOG": "aa63925edf225e26d79eca9cebc7639de6dfe576d2d9e4183e162f99e38be7ee"
+      },
+      "c++": {
+        "binary_sha256": "ca48a2d27d0796399adc3387225eec4be62974e26fa299710edfde0c1af5aa63",
+        "path": "/usr/bin/c++",
         "status": 0,
-        "version": "Python 3.14.10\n"
+        "version": "c++ (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
       },
       "cargo": {
-        "path": "/home/njoshi/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
         "binary_sha256": "da77c8b33849312255ccde3179198ada4c8deb370488d050286146b1d1b27e14",
+        "path": "/home/njoshi/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
         "status": 0,
         "version": "cargo 1.98.1 (797e8a9bc 2026-08-05)\n"
       },
-      "rustc": {
-        "path": "/home/njoshi/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc",
-        "binary_sha256": "859254978c0a0402c32f949f6de0d99aee73be8d15f45aac00ae1448aac51e74",
-        "status": 0,
-        "version": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8\n"
-      },
-      "verilator": {
-        "path": "/usr/bin/verilator",
-        "binary_sha256": "9722b98811224914cf518c04b809be79bf071a88b99b43dde6960a6eb07eee12",
-        "status": 0,
-        "version": "Verilator 5.046 2026-02-28 rev fedora-5.046\n"
-      },
-      "yosys": {
-        "path": "/usr/bin/yosys",
-        "binary_sha256": "c021f3a9e060178b566361b4f22e759c0b3faf2ce1c955c33052b892083c1135",
-        "status": 0,
-        "version": "Yosys 0.67+post (git sha1 22c15a7ecd53437f18f67c72572bd693f78357ca, GNU /usr/bin/g++ 16.1.1)\n"
-      },
       "clang": {
-        "path": "/usr/bin/clang-22",
         "binary_sha256": "4ea85504401d9f5c05109d6cb05778b241aa8d56fde1da2e5bc7ba46cffd44f5",
+        "path": "/usr/bin/clang-22",
         "status": 0,
         "version": "clang version 22.1.8 (Fedora 22.1.8-4.fc44)\nTarget: x86_64-redhat-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin\nConfiguration file: /etc/clang/x86_64-redhat-linux-gnu-clang.cfg\n"
       },
       "clang++": {
-        "path": "/usr/bin/clang-22",
         "binary_sha256": "4ea85504401d9f5c05109d6cb05778b241aa8d56fde1da2e5bc7ba46cffd44f5",
+        "path": "/usr/bin/clang-22",
         "status": 0,
         "version": "clang version 22.1.8 (Fedora 22.1.8-4.fc44)\nTarget: x86_64-redhat-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin\nConfiguration file: /etc/clang/x86_64-redhat-linux-gnu-clang++.cfg\n"
       },
-      "gcc": {
-        "path": "/usr/bin/gcc",
-        "binary_sha256": "f71c9b95b020cd56378a766e7f1cbfecc9818a4e12db831579ee0d0a5d148154",
-        "status": 0,
-        "version": "gcc (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
+      "configuration": {
+        "CARGO_ENCODED_RUSTFLAGS": null,
+        "CARGO_TARGET_DIR": null,
+        "CC": null,
+        "CFLAGS": null,
+        "CXX": null,
+        "CXXFLAGS": null,
+        "LDFLAGS": null,
+        "LD_LIBRARY_PATH": null,
+        "LLVM_CONFIG": null,
+        "LLVM_INCLUDE_DIR": null,
+        "LLVM_LIB_DIR": null,
+        "PATH": "/home/njoshi/.local/bin:/home/njoshi/.nimble/bin:/home/njoshi/.codex/tmp/arg0-linux/codex-arg0WbJhgg:/home/njoshi/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/home/njoshi/.local/bin:/home/njoshi/.nimble/bin:/home/njoshi/.local/bin:/home/njoshi/.cargo/bin:/home/njoshi/.nimble/bin:/home/njoshi/.opam/default/bin:/home/njoshi/.local/bin:/home/njoshi/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/home/njoshi/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/usr/lib/chatgpt/resources",
+        "PYTHONPATH": null,
+        "RUSTFLAGS": null,
+        "RUSTUP_TOOLCHAIN": null
       },
       "g++": {
-        "path": "/usr/bin/g++",
         "binary_sha256": "ca48a2d27d0796399adc3387225eec4be62974e26fa299710edfde0c1af5aa63",
+        "path": "/usr/bin/g++",
         "status": 0,
         "version": "g++ (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
       },
-      "rustup": {
-        "path": "/home/njoshi/.cargo/bin/rustup",
-        "binary_sha256": "dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71",
+      "gcc": {
+        "binary_sha256": "f71c9b95b020cd56378a766e7f1cbfecc9818a4e12db831579ee0d0a5d148154",
+        "path": "/usr/bin/gcc",
         "status": 0,
-        "version": "rustup 1.29.1 (d95a37b6a 2026-08-13)\n\nThe Rust toolchain installer\n\nUsage: rustup[EXE] [OPTIONS] [+toolchain] [COMMAND]\n\nCommands:\n  install      Install or update the given toolchains, or by default the active toolchain\n  uninstall    Uninstall the given toolchains\n  toolchain    Install, uninstall, or list toolchains\n  default      Set the default toolchain\n  show         Show the active and installed toolchains or profiles\n  update       Update Rust toolchains and rustup\n  check        Check for updates to Rust toolchains and rustup\n  target       Modify a toolchain's supported targets\n  component    Modify a toolchain's installed components\n  override     Modify toolchain overrides for directories\n  run          Run a command with an environment configured for a given toolchain\n  which        Display which binary will be run for a given command\n  doc          Open the documentation for the current toolchain\n  man          View the man page for a given command\n  self         Modify the rustup installation\n  set          Alter rustup settings\n  completions  Generate tab-completion scripts for your shell\n  help         Print this message or the help of the given subcommand(s)\n\nArguments:\n  [+toolchain]  Release channel (e.g. +stable) or custom toolchain to set override\n\nOptions:\n  -v, --verbose  Set log level to 'DEBUG' if 'RUSTUP_LOG' is unset\n  -q, --quiet    Disable progress output, set log level to 'WARN' if 'RUSTUP_LOG' is unset\n  -h, --help     Print help\n  -V, --version  Print version\n\nDiscussion:\n  Rustup installs The Rust Programming Language from the official\n  release channels, enabling you to easily switch between stable,\n  beta, and nightly compilers and keep them updated. It makes\n  cross-compiling simpler with binary builds of the standard library\n  for common platforms.\n\n  If you are new to Rust consider running `rustup doc --book` to\n  learn Rust.\n\nCommon commands:\n\n  Update Rust toolchains and rustup\n\n    $ rustup update\n    \n  Install the current stable release of Rust for your host platform\n\n    $ rustup toolchain install stable\n"
-      },
-      "llvm-config": {
-        "path": "/usr/lib64/llvm22/bin/llvm-config",
-        "binary_sha256": "c0980af2dfe2dacc87a409c69b421554f7747c1dbf1bc266102824fa1dc8d662",
-        "status": 0,
-        "version": "22.1.8\n"
+        "version": "gcc (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
       },
       "iverilog": {
-        "path": "/usr/bin/iverilog",
         "binary_sha256": "d4e63072f471b051be9814de29f1ee935039e2fd2770b2eb0d74efa82d3f8255",
+        "path": "/usr/bin/iverilog",
         "status": 0,
         "version": "Icarus Verilog version 13.0 (stable) (v13_0)\n\nCopyright (c) 2000-2026 Stephen Williams (steve@icarus.com)\n\n  This program is free software; you can redistribute it and/or modify\n  it under the terms of the GNU General Public License as published by\n  the Free Software Foundation; either version 2 of the License, or\n  (at your option) any later version.\n\n  This program is distributed in the hope that it will be useful,\n  but WITHOUT ANY WARRANTY; without even the implied warranty of\n  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n  GNU General Public License for more details.\n\n  You should have received a copy of the GNU General Public License along\n  with this program; if not, write to the Free Software Foundation, Inc.,\n  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.\n\nIcarus Verilog Preprocessor version 13.0 (stable) (v13_0)\n\nCopyright (c) 1999-2026 Stephen Williams (steve@icarus.com)\n\n  This program is free software; you can redistribute it and/or modify\n  it under the terms of the GNU General Public License as published by\n  the Free Software Foundation; either version 2 of the License, or\n  (at your option) any later version.\n\n  This program is distributed in the hope that it will be useful,\n  but WITHOUT ANY WARRANTY; without even the implied warranty of\n  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n  GNU General Public License for more details.\n\n  You should have received a copy of the GNU General Public License along\n  with this program; if not, write to the Free Software Foundation, Inc.,\n  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.\n\nIcarus Verilog Parser/Elaborator version 13.0 (stable) (v13_0)\n\nCopyright (c) 1998-2026 Stephen Williams (steve@icarus.com)\n\n  This program is free software; you can redistribute it and/or modify\n  it under the terms of the GNU General Public License as published by\n  the Free Software Foundation; either version 2 of the License, or\n  (at your option) any later version.\n\n  This program is distributed in the hope that it will be useful,\n  but WITHOUT ANY WARRANTY; without even the implied warranty of\n  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n  GNU General Public License for more details.\n\n  You should have received a copy of the GNU General Public License along\n  with this program; if not, write to the Free Software Foundation, Inc.,\n  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.\n\n FLAGS DLL vvp.tgt\nvvp.tgt: Icarus Verilog VVP Code Generator 13.0 (stable) (v13_0)\n\nCopyright (c) 2001-2026 Stephen Williams (steve@icarus.com)\n\n  This program is free software; you can redistribute it and/or modify\n  it under the terms of the GNU General Public License as published by\n  the Free Software Foundation; either version 2 of the License, or\n  (at your option) any later version.\n\n  This program is distributed in the hope that it will be useful,\n  but WITHOUT ANY WARRANTY; without even the implied warranty of\n  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n  GNU General Public License for more details.\n\n  You should have received a copy of the GNU General Public License along\n  with this program; if not, write to the Free Software Foundation, Inc.,\n  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.\n\n"
       },
-      "vvp": {
-        "path": "/usr/bin/vvp",
-        "binary_sha256": "eedbcb64555c3331a1677f85ebd3782e17c01a3b238f9aed25e97b492247b68f",
+      "llvm-config": {
+        "binary_sha256": "c0980af2dfe2dacc87a409c69b421554f7747c1dbf1bc266102824fa1dc8d662",
+        "path": "/usr/lib64/llvm22/bin/llvm-config",
         "status": 0,
-        "version": "Icarus Verilog runtime version 13.0 (stable) (v13_0)\n\nCopyright (c) 2001-2026 Stephen Williams (steve@icarus.com)\n\n  This program is free software; you can redistribute it and/or modify\n  it under the terms of the GNU General Public License as published by\n  the Free Software Foundation; either version 2 of the License, or\n  (at your option) any later version.\n\n  This program is distributed in the hope that it will be useful,\n  but WITHOUT ANY WARRANTY; without even the implied warranty of\n  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n  GNU General Public License for more details.\n\n  You should have received a copy of the GNU General Public License along\n  with this program; if not, write to the Free Software Foundation, Inc.,\n  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.\n\n"
-      },
-      "c++": {
-        "path": "/usr/bin/c++",
-        "binary_sha256": "ca48a2d27d0796399adc3387225eec4be62974e26fa299710edfde0c1af5aa63",
-        "status": 0,
-        "version": "c++ (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
-      },
-      "make": {
-        "path": "/usr/bin/make",
-        "binary_sha256": "25544ed459e6f5c79daf61383d7ef1c83cd9e77f2dfbe2bdbeaa8defec9d0bc9",
-        "status": 0,
-        "version": "GNU Make 4.4.1\nBuilt for x86_64-redhat-linux-gnu\nCopyright (C) 1988-2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n"
-      },
-      "configuration": {
-        "PATH": "/home/njoshi/.local/bin:/home/njoshi/.nimble/bin:/home/njoshi/.codex/tmp/arg0-linux/codex-arg0WbJhgg:/home/njoshi/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/home/njoshi/.local/bin:/home/njoshi/.nimble/bin:/home/njoshi/.local/bin:/home/njoshi/.cargo/bin:/home/njoshi/.nimble/bin:/home/njoshi/.opam/default/bin:/home/njoshi/.local/bin:/home/njoshi/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/home/njoshi/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/usr/lib/chatgpt/resources",
-        "RUSTFLAGS": null,
-        "CARGO_ENCODED_RUSTFLAGS": null,
-        "RUSTUP_TOOLCHAIN": null,
-        "LLVM_CONFIG": null,
-        "CXX": null,
-        "CC": null,
-        "CFLAGS": null,
-        "CXXFLAGS": null,
-        "LDFLAGS": null,
-        "PYTHONPATH": null,
-        "CARGO_TARGET_DIR": null,
-        "LLVM_INCLUDE_DIR": null,
-        "LLVM_LIB_DIR": null,
-        "LD_LIBRARY_PATH": null
-      },
-      "build_configuration_fingerprints": {
-        "RUST_LOG": "aa63925edf225e26d79eca9cebc7639de6dfe576d2d9e4183e162f99e38be7ee"
+        "version": "22.1.8\n"
       },
       "llvm_build_dependencies": {
         "/etc/clang/i386-redhat-linux-gnu-clang++.cfg": "d45889a8c6a6661ef3683f1be018e2c089d1753d7a1980b7c7eb4d0a92ca760b",
@@ -676,6 +706,43 @@
         "/usr/include/arpa/nameser_compat.h": "0f9c0a6147e1cfb37345fc2693b03d29aa54cd88ad15157ce60a3da854cea867",
         "/usr/include/arpa/telnet.h": "cc79c73a94f4fcbabc71cda74c0fe8e159f6b2a5d1319378511e9036fde9eee0",
         "/usr/include/arpa/tftp.h": "61609794cfb342b22948ac530c65f3ac6057184e8b7f567bb4f3355b457c1e31",
+        "/usr/include/asm-generic/auxvec.h": "5cb37d9f62fff24b2cf57dbd5d319e5c42e2880d5b70d8b17e1288dbc11a3050",
+        "/usr/include/asm-generic/bitsperlong.h": "3a8e58cc67210c5a2b3bf24c84a96328e974dfe94206c74e5478d3142c991cf7",
+        "/usr/include/asm-generic/bpf_perf_event.h": "5e3779cf689728e3ef4a7151f3f3f60cf32939146b078365e19ec1381c7dde1c",
+        "/usr/include/asm-generic/errno-base.h": "2c148e92b8318deeb767fabd60822113e575ee664ff09a1873aed8f7a495793c",
+        "/usr/include/asm-generic/errno.h": "66a5ad60566fdd62e41701bcfc42bfeca5e5696ad1d47d78981575e0c51622be",
+        "/usr/include/asm-generic/fcntl.h": "b56fbe3b81f4670b85384e933b02b67bdfa95629c6686544e090eb14c99f09ba",
+        "/usr/include/asm-generic/hugetlb_encode.h": "5729768670c725f24359cea8da0e5520fbdff157c3303a54b1e00797a96aa943",
+        "/usr/include/asm-generic/int-l64.h": "9b13a73bb79a553d0e0bc01b0955c0f00fc6e079400a069a72d689ec59126cc8",
+        "/usr/include/asm-generic/int-ll64.h": "eb8b891e775ebb50af0353fdcbc625854fd98780399b3a57a404d36af6c29749",
+        "/usr/include/asm-generic/ioctl.h": "c61365a9b4282a9ac583ce3d417e09e8dfce75458b64d45179640c82eafa7eed",
+        "/usr/include/asm-generic/ioctls.h": "456d8d175500bae6f73a66a023a71044f9cb077ab17531a7bf8df1509cc8dae3",
+        "/usr/include/asm-generic/ipcbuf.h": "e827d13174fcc3957db6746c9994fadd1f308461310d9de9e19d52e7390595c9",
+        "/usr/include/asm-generic/kvm_para.h": "f8d4c35abae00f459017d39a7b0c3467752717f3d090f771492d139ac83743c5",
+        "/usr/include/asm-generic/mman-common.h": "52849c062488fdaaa877e7a491bec38643e732dc04baa2f6e15b365ab77eb504",
+        "/usr/include/asm-generic/mman.h": "bd9550ecdd91d875315f2c8965263e30b5457611526d7e0db69943843f536343",
+        "/usr/include/asm-generic/msgbuf.h": "c050a8fe538b0487af93eea2ffc220663bbf2df010062d8cbb3b000d8d81d914",
+        "/usr/include/asm-generic/param.h": "dad52dfb705c5b2b620708be42e3057405a50168ae23d288bbfc739aea42113b",
+        "/usr/include/asm-generic/poll.h": "3bab8b8553b1125950d516a8ec62b3be134cca91825c0ccd7fb77c3e45eca7e8",
+        "/usr/include/asm-generic/posix_types.h": "f9b2bcd020a7041ca71acdc66ed04113d37d4141eba74a26f9a9fd81286c14fe",
+        "/usr/include/asm-generic/resource.h": "c40ece4f669c11a4536e791777af66ddd5749cfc5404a8788ff76a7e741e9b60",
+        "/usr/include/asm-generic/sembuf.h": "3d66d1209baf500ef47f3dddf3ff06fa4322af9f2a80dbcdacfece4734302070",
+        "/usr/include/asm-generic/setup.h": "bb3949fbeb7daa963d8d329aea4a1a92b3ffa437d8561007321f68d161f6dfe0",
+        "/usr/include/asm-generic/shmbuf.h": "3f016cacf2912b6590be96104b0f3f85672e0ada4563a7aaa7dde7f27fe78238",
+        "/usr/include/asm-generic/siginfo.h": "ff3a2a8e4776f8e1ff669cd59e2ffaa3f935ffc37cf07d61a222c7b31d785774",
+        "/usr/include/asm-generic/signal-defs.h": "995f9348e369d9a047c10d8a1a3a543a998ed24717c1a068dfab5f061580ff18",
+        "/usr/include/asm-generic/signal.h": "77270d4b7ca7b0f85eaa922ef78c5cd6b574b2124825cc95378dccf353df4e18",
+        "/usr/include/asm-generic/socket.h": "e833d32d3d8d03732021da6968665431d693ab4effdd4d39965ff05115a4ed21",
+        "/usr/include/asm-generic/sockios.h": "3e46cdcb281f87f1b532901e6388eed77fa687c3c5c56f72aceb8640696a4ef9",
+        "/usr/include/asm-generic/stat.h": "8c8b66ab62a09ed42e8793c82edbf4a18ba4362891f1ed91026933e1a6c8cedf",
+        "/usr/include/asm-generic/statfs.h": "f530df64a1f223409defd494e75b17531959b940329a0ccd239646529ea64f24",
+        "/usr/include/asm-generic/swab.h": "e91b8a175cabbe3b9b1ca9cc2eab3588d122c15eeb2b8680b21cea785052f597",
+        "/usr/include/asm-generic/termbits-common.h": "b022fb7a77f70ad67237b4f2091d17e0189ea7cc6c7d6632c1030326f887949c",
+        "/usr/include/asm-generic/termbits.h": "6769d652b4178463ed74ac4848a851abe5e457ee0623eb56f331d77c1e1863b9",
+        "/usr/include/asm-generic/termios.h": "9aecdf2d11b8b8513c6687a0ac691b1a886dbb098465e5431ed010992db93286",
+        "/usr/include/asm-generic/types.h": "09b4477d655ddd2c5657e83a0761700d6706f012c7365f310a6b0a6696936a10",
+        "/usr/include/asm-generic/ucontext.h": "6d69ae18801e22b5642bdc9ed3ec44ba4f8e858fd298fdaa07693c58e5d49cbf",
+        "/usr/include/asm-generic/unistd.h": "9ec1faddab5c363614b166ee7eed3f7723529e3a32312aad14fc6d0df5204354",
         "/usr/include/asm/a.out.h": "4bf845389fc4ea3871dc8007e7b0fdbc0b8fc539564d884222d1e5bd1323c592",
         "/usr/include/asm/amd_hsmp.h": "c18a02ba907df4dee63eccfa603b6dc072e300be442ece66da554abc46c14f9f",
         "/usr/include/asm/auxvec.h": "f247d57ae25e88e616e19c4cad81e05626f3c9136fa36df1a81cca97ed1de0ac",
@@ -742,43 +809,6 @@
         "/usr/include/asm/vm86.h": "c58f6963f817cb8dae9cbe27542b58d8974c639c537d8eca61415ee79ad490d9",
         "/usr/include/asm/vmx.h": "f51801411942eeba7d045eb3e0c29de94ddf2a8db6d42de8de0582e529b6b1bb",
         "/usr/include/asm/vsyscall.h": "3c788108fb83ed76a25fce9ca5c700bd05d6dbea983adfb89a92c5c5f8acf7b8",
-        "/usr/include/asm-generic/auxvec.h": "5cb37d9f62fff24b2cf57dbd5d319e5c42e2880d5b70d8b17e1288dbc11a3050",
-        "/usr/include/asm-generic/bitsperlong.h": "3a8e58cc67210c5a2b3bf24c84a96328e974dfe94206c74e5478d3142c991cf7",
-        "/usr/include/asm-generic/bpf_perf_event.h": "5e3779cf689728e3ef4a7151f3f3f60cf32939146b078365e19ec1381c7dde1c",
-        "/usr/include/asm-generic/errno-base.h": "2c148e92b8318deeb767fabd60822113e575ee664ff09a1873aed8f7a495793c",
-        "/usr/include/asm-generic/errno.h": "66a5ad60566fdd62e41701bcfc42bfeca5e5696ad1d47d78981575e0c51622be",
-        "/usr/include/asm-generic/fcntl.h": "b56fbe3b81f4670b85384e933b02b67bdfa95629c6686544e090eb14c99f09ba",
-        "/usr/include/asm-generic/hugetlb_encode.h": "5729768670c725f24359cea8da0e5520fbdff157c3303a54b1e00797a96aa943",
-        "/usr/include/asm-generic/int-l64.h": "9b13a73bb79a553d0e0bc01b0955c0f00fc6e079400a069a72d689ec59126cc8",
-        "/usr/include/asm-generic/int-ll64.h": "eb8b891e775ebb50af0353fdcbc625854fd98780399b3a57a404d36af6c29749",
-        "/usr/include/asm-generic/ioctl.h": "c61365a9b4282a9ac583ce3d417e09e8dfce75458b64d45179640c82eafa7eed",
-        "/usr/include/asm-generic/ioctls.h": "456d8d175500bae6f73a66a023a71044f9cb077ab17531a7bf8df1509cc8dae3",
-        "/usr/include/asm-generic/ipcbuf.h": "e827d13174fcc3957db6746c9994fadd1f308461310d9de9e19d52e7390595c9",
-        "/usr/include/asm-generic/kvm_para.h": "f8d4c35abae00f459017d39a7b0c3467752717f3d090f771492d139ac83743c5",
-        "/usr/include/asm-generic/mman-common.h": "52849c062488fdaaa877e7a491bec38643e732dc04baa2f6e15b365ab77eb504",
-        "/usr/include/asm-generic/mman.h": "bd9550ecdd91d875315f2c8965263e30b5457611526d7e0db69943843f536343",
-        "/usr/include/asm-generic/msgbuf.h": "c050a8fe538b0487af93eea2ffc220663bbf2df010062d8cbb3b000d8d81d914",
-        "/usr/include/asm-generic/param.h": "dad52dfb705c5b2b620708be42e3057405a50168ae23d288bbfc739aea42113b",
-        "/usr/include/asm-generic/poll.h": "3bab8b8553b1125950d516a8ec62b3be134cca91825c0ccd7fb77c3e45eca7e8",
-        "/usr/include/asm-generic/posix_types.h": "f9b2bcd020a7041ca71acdc66ed04113d37d4141eba74a26f9a9fd81286c14fe",
-        "/usr/include/asm-generic/resource.h": "c40ece4f669c11a4536e791777af66ddd5749cfc5404a8788ff76a7e741e9b60",
-        "/usr/include/asm-generic/sembuf.h": "3d66d1209baf500ef47f3dddf3ff06fa4322af9f2a80dbcdacfece4734302070",
-        "/usr/include/asm-generic/setup.h": "bb3949fbeb7daa963d8d329aea4a1a92b3ffa437d8561007321f68d161f6dfe0",
-        "/usr/include/asm-generic/shmbuf.h": "3f016cacf2912b6590be96104b0f3f85672e0ada4563a7aaa7dde7f27fe78238",
-        "/usr/include/asm-generic/siginfo.h": "ff3a2a8e4776f8e1ff669cd59e2ffaa3f935ffc37cf07d61a222c7b31d785774",
-        "/usr/include/asm-generic/signal-defs.h": "995f9348e369d9a047c10d8a1a3a543a998ed24717c1a068dfab5f061580ff18",
-        "/usr/include/asm-generic/signal.h": "77270d4b7ca7b0f85eaa922ef78c5cd6b574b2124825cc95378dccf353df4e18",
-        "/usr/include/asm-generic/socket.h": "e833d32d3d8d03732021da6968665431d693ab4effdd4d39965ff05115a4ed21",
-        "/usr/include/asm-generic/sockios.h": "3e46cdcb281f87f1b532901e6388eed77fa687c3c5c56f72aceb8640696a4ef9",
-        "/usr/include/asm-generic/stat.h": "8c8b66ab62a09ed42e8793c82edbf4a18ba4362891f1ed91026933e1a6c8cedf",
-        "/usr/include/asm-generic/statfs.h": "f530df64a1f223409defd494e75b17531959b940329a0ccd239646529ea64f24",
-        "/usr/include/asm-generic/swab.h": "e91b8a175cabbe3b9b1ca9cc2eab3588d122c15eeb2b8680b21cea785052f597",
-        "/usr/include/asm-generic/termbits-common.h": "b022fb7a77f70ad67237b4f2091d17e0189ea7cc6c7d6632c1030326f887949c",
-        "/usr/include/asm-generic/termbits.h": "6769d652b4178463ed74ac4848a851abe5e457ee0623eb56f331d77c1e1863b9",
-        "/usr/include/asm-generic/termios.h": "9aecdf2d11b8b8513c6687a0ac691b1a886dbb098465e5431ed010992db93286",
-        "/usr/include/asm-generic/types.h": "09b4477d655ddd2c5657e83a0761700d6706f012c7365f310a6b0a6696936a10",
-        "/usr/include/asm-generic/ucontext.h": "6d69ae18801e22b5642bdc9ed3ec44ba4f8e858fd298fdaa07693c58e5d49cbf",
-        "/usr/include/asm-generic/unistd.h": "9ec1faddab5c363614b166ee7eed3f7723529e3a32312aad14fc6d0df5204354",
         "/usr/include/assert.h": "bedb320895856c94f58760831b05a86dc7230641c6697e76e1dc70eb864d6b4c",
         "/usr/include/bfd.h": "27b06c4ad03d090d2d4bf25d4b28191171281f772f1e26ae76ed4642e7e367e8",
         "/usr/include/bfdlink.h": "18f817485e34a2acb27d92dfd25fbc34d218c6b2518c404060141410dcf2533d",
@@ -951,6 +981,7 @@
         "/usr/include/bits/timerfd.h": "566ddcd0a7c207216e7025e125269d47b1561a7f9a889071c3e613ef76328f41",
         "/usr/include/bits/timesize.h": "9d075412fa9c84e68a59e22944daad36905cb2eb19c3a7613d652b85ece4f207",
         "/usr/include/bits/timex.h": "3e630d5280638ac300a05cf10d3e70e368c9738928550db550c1d6a1e639f194",
+        "/usr/include/bits/types.h": "3fcf066dbf9fac9c5a15ff6327ca6a437e955e9aa571de1c3347cd0f4da4f93d",
         "/usr/include/bits/types/FILE.h": "37515f78be386f2edad4746f2947c928f480728c56d9a94e25302ebbdaef3c96",
         "/usr/include/bits/types/__FILE.h": "26c909942e8a6bc82725e9c402f393aed9e32d94190257ddf71e1b5f819b4e5e",
         "/usr/include/bits/types/__fpos64_t.h": "8afae3abf006beb39fd9d4d4bae38745cdf08a91e6217ddf25833c8d4b04751b",
@@ -1000,7 +1031,6 @@
         "/usr/include/bits/types/time_t.h": "d1cc45e24a80009117f61ee4ae9cae5d12f69f38d691e0a933f989f7a1d27bb0",
         "/usr/include/bits/types/timer_t.h": "d96a2452da0d933941273d11d1048ea525f033306892835b0a7a0999b13853aa",
         "/usr/include/bits/types/wint_t.h": "7321a39e4baa04e5d730bfe4e52d00ce82f2ae62dbd8292a4a6a3073b6ae3593",
-        "/usr/include/bits/types.h": "3fcf066dbf9fac9c5a15ff6327ca6a437e955e9aa571de1c3347cd0f4da4f93d",
         "/usr/include/bits/typesizes.h": "a52fb9d6cca3d305618b036183fe11fbb1789afea64f5436197bbb058e5edf0f",
         "/usr/include/bits/uintn-identity.h": "9546f287d641234edb1dc1082032b7256f9dae76b2244cef63d0769d5b4d536b",
         "/usr/include/bits/uio-ext.h": "59928dd948876a021b99befa6389e7727f8f91a3f775eafdf9b4c5e1af0f679e",
@@ -1929,6 +1959,19 @@
         "/usr/include/cairo/cairo-xlib-xrender.h": "db5bf4c3c9db852bac533df54979e6b7cc7527324f348582cb669d940c834f93",
         "/usr/include/cairo/cairo-xlib.h": "c2dc8111eb4325a439d91192c66827e1e9c9ada4974d453f242dcd30abad6a05",
         "/usr/include/cairo/cairo.h": "222b9974837a2074a6e8919dd41e8a1ea56ff985f06fc3d341aa92658c43b859",
+        "/usr/include/clang-c/BuildSystem.h": "86499535ba7be756f76a2afdbe9249aed6ee85229c76832fd5db17480d7f1bf2",
+        "/usr/include/clang-c/CXCompilationDatabase.h": "38207d300ba333f08ef0c4eb75d265e2a85b0dff2376d1687a73f81e6cab4b76",
+        "/usr/include/clang-c/CXDiagnostic.h": "38ebaab016fd4faf9df6d2fc0c7e8dfffd8ae1740ae9126c077063a453b90afe",
+        "/usr/include/clang-c/CXErrorCode.h": "fbcc4225b3dd36e6cb1a90d26472522ccd9fe3d78e65b99d820181c9a624539b",
+        "/usr/include/clang-c/CXFile.h": "5c23551b7a08863501c992bda30d4fcc1b928a6881eca693a82f17b11a739e3c",
+        "/usr/include/clang-c/CXSourceLocation.h": "a1918b043df970ada2540d34cdbe7399f50d2c81bdc3c2cfd2296efc1c67622f",
+        "/usr/include/clang-c/CXString.h": "c82e38b8283c1f9d39ac0637d74f2ef4ead933fc344b880688e5ea2a7f321316",
+        "/usr/include/clang-c/Documentation.h": "5f61b503f4956ca0e5b3ef36149e12ebc13a411fbb2e69ce3e05948fc6a4775c",
+        "/usr/include/clang-c/ExternC.h": "d64d9d58750dc7d240a8c35b3192d8801672200f3df3d6417695ae5e59c12cbc",
+        "/usr/include/clang-c/FatalErrorHandler.h": "e2bc1b7fea90a98752afe4fae4a1d2f9605f5b0098dbdbc04856556a8678663f",
+        "/usr/include/clang-c/Index.h": "c6da7700c03512904ccabe919ce0e1a6f8c358697f4d547d53ef7c7f93d2e9ef",
+        "/usr/include/clang-c/Platform.h": "b2e246692d6cecea2c57aaef424fa9e35cd30a5dfcd4b0521e562fde059aaaa2",
+        "/usr/include/clang-c/Rewrite.h": "3ce45b1fd6f750376e4d23d29455de087f69043e8c14db50ca80a9c68d7fb8c1",
         "/usr/include/clang/APINotes/APINotesManager.h": "a212a982df44b7f2474eae37aa2a572ee78bf3adc4c25f35bef5446eb20a8a41",
         "/usr/include/clang/APINotes/APINotesOptions.h": "ec340c62e2ef280844e023a2566406f3bae378b3d6a2b4fe53c2c5ae9bb55af5",
         "/usr/include/clang/APINotes/APINotesReader.h": "30ead36d03dbea08f0ba7c57192e8939d0bf1c8751ed4856040bd7e4e3a31076",
@@ -2807,6 +2850,7 @@
         "/usr/include/clang/Tooling/Inclusions/IncludeStyle.h": "802e64fd09328c25cf20ad93f90b70c089d9cf3471f2934e8674c9c7a15e0c64",
         "/usr/include/clang/Tooling/Inclusions/StandardLibrary.h": "e32a2d27776f13a52d008863bc5939fb73e489a271775b6f7c8805f614a3f7cc",
         "/usr/include/clang/Tooling/JSONCompilationDatabase.h": "2ce2d7ccfe43fee6f981f3999a39c90b11411711f24afc4114468daac33ea2cc",
+        "/usr/include/clang/Tooling/Refactoring.h": "08cc0ca64baa6dc024a229f95772a7eb2e463e1fdec5bab0f490453dce39b1ac",
         "/usr/include/clang/Tooling/Refactoring/ASTSelection.h": "7e9ebf114f23dd1573ae27504a55f7e5e84e415dd90f6a0cc98050cadcb2cb2b",
         "/usr/include/clang/Tooling/Refactoring/AtomicChange.h": "fef7f49809a6c45ad0ef5d55b0ac709d072bbf1db362b4824ce23928bc2c6b65",
         "/usr/include/clang/Tooling/Refactoring/Extract/Extract.h": "d10078af698da6523d647af843018b34c8caf53dfd7452bf926b972ee7b55d05",
@@ -2830,7 +2874,6 @@
         "/usr/include/clang/Tooling/Refactoring/Rename/USRFinder.h": "721271c7700fa9753c3055ab6bad09f2095410315bb1594a814cdbee3f04c821",
         "/usr/include/clang/Tooling/Refactoring/Rename/USRFindingAction.h": "989cc8d171f437842bcaaa8a17a348586b6ba50604586308a5049877cdd19ce9",
         "/usr/include/clang/Tooling/Refactoring/Rename/USRLocFinder.h": "eb81ab4e1eab3224e9b409c3503cc450b3bc6e4c2da3024e7d56a00cc4227e9f",
-        "/usr/include/clang/Tooling/Refactoring.h": "08cc0ca64baa6dc024a229f95772a7eb2e463e1fdec5bab0f490453dce39b1ac",
         "/usr/include/clang/Tooling/RefactoringCallbacks.h": "adc58076e7a78db383554fa98824ee64a450275cee9494bcbd6ade5ec2c4f349",
         "/usr/include/clang/Tooling/ReplacementsYaml.h": "02f7cd09250e74869075e4e91980b3d5e3c843406684b0fe7962f6b741a057e8",
         "/usr/include/clang/Tooling/StandaloneExecution.h": "d7faa2d05c8fef8ec52f6c7ce32130a0aee01fec229376e942c40606db4edc82",
@@ -2853,19 +2896,6 @@
         "/usr/include/clang/Tooling/Transformer/SourceCodeBuilders.h": "baa05dd3f72c72a9570b736801af7853b396250936251062ebb61e76e02e25a1",
         "/usr/include/clang/Tooling/Transformer/Stencil.h": "2484a8b36b33ee1fe1f99a52a5d16a387c90d6d3324bf909a5eeded8aff595a0",
         "/usr/include/clang/Tooling/Transformer/Transformer.h": "399e949b91905e34a40c9188c301ea2489a733816b21977cc720453beb7fe032",
-        "/usr/include/clang-c/BuildSystem.h": "86499535ba7be756f76a2afdbe9249aed6ee85229c76832fd5db17480d7f1bf2",
-        "/usr/include/clang-c/CXCompilationDatabase.h": "38207d300ba333f08ef0c4eb75d265e2a85b0dff2376d1687a73f81e6cab4b76",
-        "/usr/include/clang-c/CXDiagnostic.h": "38ebaab016fd4faf9df6d2fc0c7e8dfffd8ae1740ae9126c077063a453b90afe",
-        "/usr/include/clang-c/CXErrorCode.h": "fbcc4225b3dd36e6cb1a90d26472522ccd9fe3d78e65b99d820181c9a624539b",
-        "/usr/include/clang-c/CXFile.h": "5c23551b7a08863501c992bda30d4fcc1b928a6881eca693a82f17b11a739e3c",
-        "/usr/include/clang-c/CXSourceLocation.h": "a1918b043df970ada2540d34cdbe7399f50d2c81bdc3c2cfd2296efc1c67622f",
-        "/usr/include/clang-c/CXString.h": "c82e38b8283c1f9d39ac0637d74f2ef4ead933fc344b880688e5ea2a7f321316",
-        "/usr/include/clang-c/Documentation.h": "5f61b503f4956ca0e5b3ef36149e12ebc13a411fbb2e69ce3e05948fc6a4775c",
-        "/usr/include/clang-c/ExternC.h": "d64d9d58750dc7d240a8c35b3192d8801672200f3df3d6417695ae5e59c12cbc",
-        "/usr/include/clang-c/FatalErrorHandler.h": "e2bc1b7fea90a98752afe4fae4a1d2f9605f5b0098dbdbc04856556a8678663f",
-        "/usr/include/clang-c/Index.h": "c6da7700c03512904ccabe919ce0e1a6f8c358697f4d547d53ef7c7f93d2e9ef",
-        "/usr/include/clang-c/Platform.h": "b2e246692d6cecea2c57aaef424fa9e35cd30a5dfcd4b0521e562fde059aaaa2",
-        "/usr/include/clang-c/Rewrite.h": "3ce45b1fd6f750376e4d23d29455de087f69043e8c14db50ca80a9c68d7fb8c1",
         "/usr/include/collectorAPI.h": "9851643803a86c1c59d8d81cf9b077c635488e9ca187f059b4f11aeb77e2ca29",
         "/usr/include/complex.h": "4f52c3cf070aedb8ef7989c93fddfc8c8b75991d9d5d8002928edca286b3414f",
         "/usr/include/cpio.h": "370b5c18fbf4de9f661a612f2be5f6f23ae1295e988bb73bb6b5299ec887a7d3",
@@ -3223,6 +3253,9 @@
         "/usr/include/glib-2.0/girepository/giunresolvedinfo.h": "386a17df6e4e67fb23096dee7f1623435be972340aa2eb2e849549c1a99cf798",
         "/usr/include/glib-2.0/girepository/givalueinfo.h": "3b23b6966565b047ce3ed4e0af2171c0ec0abe01e044d1fe94f792dc2a29b067",
         "/usr/include/glib-2.0/girepository/givfuncinfo.h": "ab706ac8f5dd7e32d4da74ee82acec294f5d63c55ebd57a7c017a82f7862c8f8",
+        "/usr/include/glib-2.0/glib-object.h": "060b79399c3828720d2265c22053e36f5ae30315fd1c0bd0a470901c90c0ee12",
+        "/usr/include/glib-2.0/glib-unix.h": "211963296a0660f357c8791a85ca3f6b859d64be70580eeaac26d9636d6c84a0",
+        "/usr/include/glib-2.0/glib.h": "39e27b80c444380f44063a3b24822c70416325c951b33b52a80e8d57d6fe6ca1",
         "/usr/include/glib-2.0/glib/deprecated/gallocator.h": "5fcfeedce2b1c72df6a9840534a32a57d9e13fd311d9020f6f58c91be5f5fee4",
         "/usr/include/glib-2.0/glib/deprecated/gcache.h": "4355a64befcf717950d4beac8c3b8642b1c884ccc8c8ec05c24b2b353cfc9a8f",
         "/usr/include/glib-2.0/glib/deprecated/gcompletion.h": "9b13a5a037e882a118de2a4009a8b5624ade22e2fa344a4d0f947c27169280ff",
@@ -3309,11 +3342,8 @@
         "/usr/include/glib-2.0/glib/gvarianttype.h": "16ffc548a6431617f38475b90d4bcf34e6ed0c34152f901bd9fc0918a50af2cf",
         "/usr/include/glib-2.0/glib/gversion.h": "554d6eb15172eb55a0133c8023b1e0a5fd68c0c9454a50a917fd18fa472d97fa",
         "/usr/include/glib-2.0/glib/gversionmacros.h": "68b701de110d033d2de71513672ceeec77e9386df50983d9939e022da042e0e2",
-        "/usr/include/glib-2.0/glib-object.h": "060b79399c3828720d2265c22053e36f5ae30315fd1c0bd0a470901c90c0ee12",
-        "/usr/include/glib-2.0/glib-unix.h": "211963296a0660f357c8791a85ca3f6b859d64be70580eeaac26d9636d6c84a0",
-        "/usr/include/glib-2.0/glib.h": "39e27b80c444380f44063a3b24822c70416325c951b33b52a80e8d57d6fe6ca1",
-        "/usr/include/glib-2.0/gmodule/gmodule-visibility.h": "41ce656691404103695b0af1a3c3bf73468f9ff9cf3ec4fcd5735c50e1c03894",
         "/usr/include/glib-2.0/gmodule.h": "9e8dd22a52233212862bb7a31f56282d0e0e53eeadb74f6326ffb586640d634e",
+        "/usr/include/glib-2.0/gmodule/gmodule-visibility.h": "41ce656691404103695b0af1a3c3bf73468f9ff9cf3ec4fcd5735c50e1c03894",
         "/usr/include/glib-2.0/gobject/gbinding.h": "90db4a489a1048c2907ad8106674d45dea4d60138f742983b59d1aff4d86477c",
         "/usr/include/glib-2.0/gobject/gbindinggroup.h": "d4c92a76c3db6aa58ef34cb45bc5683e0043f5737100718abf1a08a89e1572c8",
         "/usr/include/glib-2.0/gobject/gboxed.h": "0d6b74a09608aba7697816575aa8e030a488cbefc893f300ed8a0bab48831631",
@@ -3347,12 +3377,12 @@
         "/usr/include/gmp-x86_64.h": "753fb791202641af2b62b97a6cea59aa38a52e4da4bba29e6e1667fd94d3a597",
         "/usr/include/gmp.h": "89965abdd588f81d261a573c54d4d91115d02baba75521ef36dda73da83efad5",
         "/usr/include/gmpxx.h": "b287e1197a745582acb9c4aa0d2f2ffa16fabaeeabd0dee836553771556a00ea",
+        "/usr/include/gnu-versions.h": "33b6dbf9692643d9b59c0c0dd3b51998f7b1549c5d499d269a3d90b287651eb4",
         "/usr/include/gnu/lib-names-64.h": "25589f828010723a7f97d2e815445b81d74013dc10f7fda335ac98cd7661055d",
         "/usr/include/gnu/lib-names.h": "8dac643de94fca728867862466c959272fd5cf4ff8c74abd6e17e9068a4ca115",
         "/usr/include/gnu/libc-version.h": "42f8b40601829209b23b82953268eddc0d55f9bbe88185ca77e29f6ac528652c",
         "/usr/include/gnu/stubs-64.h": "3836bee19ddace5e06e967be88015d8492335daa08ce39a236618f520ccc40db",
         "/usr/include/gnu/stubs.h": "ef444295a0a9e8f5c40918399a00cc91ba0bd79774110cdf6e652baa6cfadb2e",
-        "/usr/include/gnu-versions.h": "33b6dbf9692643d9b59c0c0dd3b51998f7b1549c5d499d269a3d90b287651eb4",
         "/usr/include/gnumake.h": "3e38df96688ba32938ece2070219684616bd157750c8ba5042ccb790a49dcacc",
         "/usr/include/graphite2/Font.h": "287a7c8c0a0fc91e76af0ead1e18fd5fcc803f25183de8a5f2398ed59539e466",
         "/usr/include/graphite2/Log.h": "0e9e60eee1465a14eafcf7a78b90a03aab4c12748cd3f8c006586d8e5efeba60",
@@ -3532,6 +3562,7 @@
         "/usr/include/linux/byteorder/big_endian.h": "2412f122a25793636272c76c5c0c7c3a629c1981de9f59ec0d02f07462d189b8",
         "/usr/include/linux/byteorder/little_endian.h": "0afc3ed752c1d676dc14abc06ecb9aad19a3f833b3119ff82400329c81763e35",
         "/usr/include/linux/cachefiles.h": "478bdf4bdc3e0c47f1796a50cf6141ce9b27283028bf76fdc1694b6850a1f296",
+        "/usr/include/linux/can.h": "e68304389d1e07fc26306caf9e63ec775490a696020eebaf86ccac3b0f9dd816",
         "/usr/include/linux/can/bcm.h": "48006bf0377f8e687db2b6cbf4ef63ddd04f4815a6c0e8f764f2d20f9adb5f34",
         "/usr/include/linux/can/error.h": "6b9441f5bf441e75e59cdb4caf165d93a15cba03e15934b802d32c1ba05c20eb",
         "/usr/include/linux/can/gw.h": "807fc3201b886a14514d044539f61647d9d5affdc34fa3c5ea0a5b50e6b98b5d",
@@ -3540,7 +3571,6 @@
         "/usr/include/linux/can/netlink.h": "9d95bcd9737178bda5db3664a38edacc0f27850d06a001bba9c960733a58732c",
         "/usr/include/linux/can/raw.h": "a58ec706cc0e108a48f6522bdd3f6b0edc3a94eb2ac52c159f714d1cccb94d52",
         "/usr/include/linux/can/vxcan.h": "c98889f5609905bef2e2b33bc8eed712e82e5b88a302c3733de2b00e6f147370",
-        "/usr/include/linux/can.h": "e68304389d1e07fc26306caf9e63ec775490a696020eebaf86ccac3b0f9dd816",
         "/usr/include/linux/capability.h": "7b351dd906edb3609e1242cdcc23c8cf490bf7118e1c2a1938cfb623034f6114",
         "/usr/include/linux/cciss_defs.h": "b1e8154cc4e0ecc2e444bbff1699cee779282ff148fb21a33a45723bc721a600",
         "/usr/include/linux/cciss_ioctl.h": "9fb06598cdde48deba15403c895fc4683a14ed0e186b590931c1d5805fb40a29",
@@ -3562,8 +3592,8 @@
         "/usr/include/linux/const.h": "d87001710642a0ba31c84d7349d7546af1e19d4be940b187d95a1bc719b886fe",
         "/usr/include/linux/coredump.h": "e0ed4c6d3bb4e0604c58dce9760e84f18747a612c41d1df6eea16b5d5d674570",
         "/usr/include/linux/coresight-stm.h": "81ca4e16a8d91b490d824277cbdcd73394dc07ce77688b07ecf0c0d86d7165a0",
-        "/usr/include/linux/counter/microchip-tcb-capture.h": "c133e3f23e4590cb0f414d56f875694cdfb5fb1ed33c13418e8b9a9bbee36399",
         "/usr/include/linux/counter.h": "5bdf4a2f8efa859d106be90dda2c5a8939724aa4c2f1591c11f9719465f42b2f",
+        "/usr/include/linux/counter/microchip-tcb-capture.h": "c133e3f23e4590cb0f414d56f875694cdfb5fb1ed33c13418e8b9a9bbee36399",
         "/usr/include/linux/cramfs_fs.h": "b6fa4f7b1fbc3f9dd3e4acf3e3329862ba62e92b689e91c4db39b17f61e16a1e",
         "/usr/include/linux/cryptouser.h": "fb904daca7d329723566b83bed6496c2b304f64e1e35d4467e7af6480bfc7da1",
         "/usr/include/linux/cuda.h": "df7d2e2df938ba2c42ed8d3426432a0b3b4fc644240c1df5939131bf0956992c",
@@ -3648,8 +3678,8 @@
         "/usr/include/linux/gtp.h": "16363123f323465dd197e0f2d71a5be979cfbcbcc764ea5795ad96f5e66a463e",
         "/usr/include/linux/handshake.h": "c195f444a5562932ff9e8641e7c30cebfb57898a0232c9f518b814f6f9c07958",
         "/usr/include/linux/hash_info.h": "239663aeaa9dbb7e220a2c39b0c873cb3454c286f05a2236fca08c1d4fa49235",
-        "/usr/include/linux/hdlc/ioctl.h": "882ca3cef2371c5c770ba9225ad457b40eab3a022205925cc6c9c60dc5c9c983",
         "/usr/include/linux/hdlc.h": "0c23f544496253cbd04b6cadc17e5cf9af802f6885388f80cbc290f3fcffbfcd",
+        "/usr/include/linux/hdlc/ioctl.h": "882ca3cef2371c5c770ba9225ad457b40eab3a022205925cc6c9c60dc5c9c983",
         "/usr/include/linux/hdreg.h": "02537b2911c8c8362ff7f035241bc7d5ce0936789e32032932bdb06df8e68828",
         "/usr/include/linux/hid.h": "3972eb94c5948287601e0566ae530bdd9524b66d1469883e67e42cd8c3d152da",
         "/usr/include/linux/hiddev.h": "6a7e0f8c3c24f23a2c4716157e3e0572bb7ebc259991f1416daa13a4ecb0eac8",
@@ -3710,11 +3740,11 @@
         "/usr/include/linux/inotify.h": "a810114d8d98360cea7faae43a91646972a6ee511c9200a8974c45f7e046cfc2",
         "/usr/include/linux/input-event-codes.h": "ab968a3396f61fc674af9b796a212c98edf5331d0ef1c25734668491d090495a",
         "/usr/include/linux/input.h": "b897ee97661da7f134a6ea8cc62f9592bbfae43cdf3335c2ad6e8d3b7312d4d1",
+        "/usr/include/linux/io_uring.h": "8488b223988fe798a9c1c81d13a550a27cac1f096bdd016ef9eb5e51adaf46a7",
         "/usr/include/linux/io_uring/bpf_filter.h": "252f81a9524c95f6eb96787d10ca5c1a322578caccb33348d657b96d19932b5f",
         "/usr/include/linux/io_uring/mock_file.h": "60bdc0cbef179d9c556608b14c4de2b861c02f3441d758e43278852550ac0394",
         "/usr/include/linux/io_uring/query.h": "155b969826b3d3777835028dacbd1d38127c6f5152dafe2f53d0a3d5e34c461b",
         "/usr/include/linux/io_uring/zcrx.h": "35287ae6d5c63467e68df51283709e1d6d43e6bc0a5f65db4cd284564326c053",
-        "/usr/include/linux/io_uring.h": "8488b223988fe798a9c1c81d13a550a27cac1f096bdd016ef9eb5e51adaf46a7",
         "/usr/include/linux/ioam6.h": "94d1d5aa660f2c3a9bd7f12fed37aa63b14b6fc839743a120f134dd00f1ae243",
         "/usr/include/linux/ioam6_genl.h": "ad5c71230f48eb8ea75c1940866b705261e54ed6fd84e2b6682df09a18556938",
         "/usr/include/linux/ioam6_iptunnel.h": "32e6736ebe2ed8089d99903d4db1a85fd115a84eb49eae063553447dc724649d",
@@ -3775,6 +3805,8 @@
         "/usr/include/linux/max2175.h": "079ab3734ce4b529e2a22914764618c811de4fee589213650495596e1b21e6ef",
         "/usr/include/linux/mctp.h": "5f36425bc7e069c3352287f01651a13d676f5a2076d935272de535905a2b5876",
         "/usr/include/linux/mdio.h": "4bcd4d4c6984df866e7ceeed3f3f67a969f19f313bfdbc45cafd443a8ca201d2",
+        "/usr/include/linux/media-bus-format.h": "f2931410fac752d66cee5d0c2bd9822107da55592f63a3968ea5f1bddb3f2f45",
+        "/usr/include/linux/media.h": "716d2d8f5c3879f70817b4d5f499bf3e2b29bc2a1b49a7429875de3d7f191be4",
         "/usr/include/linux/media/amlogic/c3-isp-config.h": "f9b96686f88d1a401c7f7e455b865b2c9b65a39a15659fc2226380cfc3631b8a",
         "/usr/include/linux/media/arm/mali-c55-config.h": "3708baa3d26488d2d59ab3d36c569499a3cce41f9a5ee002a78089c5159990b9",
         "/usr/include/linux/media/raspberrypi/pisp_be_config.h": "a01849b3529294392d1d5688ae4fe3e451df8eedce64dba32d28e7ec166aeb93",
@@ -3782,8 +3814,6 @@
         "/usr/include/linux/media/raspberrypi/pisp_fe_config.h": "83b3c6bdbf542c823f7d7f5c85dbb379c887bc7f22502197d72171117ca151b1",
         "/usr/include/linux/media/raspberrypi/pisp_fe_statistics.h": "672abc6ccd25316dd3b9e2e08fa0e32dcc0eaba723cfc0f1d4932a2724061697",
         "/usr/include/linux/media/v4l2-isp.h": "7031bdb4eb280c32cb6dd8ef2e92ca7733cf30ed6ba0cfa77bb20aeca7384eac",
-        "/usr/include/linux/media-bus-format.h": "f2931410fac752d66cee5d0c2bd9822107da55592f63a3968ea5f1bddb3f2f45",
-        "/usr/include/linux/media.h": "716d2d8f5c3879f70817b4d5f499bf3e2b29bc2a1b49a7429875de3d7f191be4",
         "/usr/include/linux/mei.h": "0648683ead984c854e97a2859a6528ac8b6b447bf250756100737ab573c0563d",
         "/usr/include/linux/mei_uuid.h": "a7178115b4d5a85347752eb434b879ec413bd97d7a8cc2722e3bcf13e66f3d34",
         "/usr/include/linux/membarrier.h": "138e30501d671c8d2679d2e3f9acdb9adf86b63fee7f61823b15f8a8b0d9af6c",
@@ -3823,6 +3853,7 @@
         "/usr/include/linux/netconf.h": "289c831d1f26f7f73d409706fa8e41422e5ec697e3dbb9c0a48cca602cc173c8",
         "/usr/include/linux/netdev.h": "85df785d8054e8e579083ce91a1f8e98aae9602b48213656662aa7d4afd46e3c",
         "/usr/include/linux/netdevice.h": "d214e0a5596e1df711bd3531923c589ca8a4e8bd32a7b70b8c55004323914bb7",
+        "/usr/include/linux/netfilter.h": "963ef62fcb3bf36b5c469e14023e229c681eacb70c7500cc359e5928da439afe",
         "/usr/include/linux/netfilter/ipset/ip_set.h": "f5128625b3f70147b0c8486627581d8b00e8c76c0fae1b82eff831b5ffdb17e6",
         "/usr/include/linux/netfilter/ipset/ip_set_bitmap.h": "76cd0f830958792185b625100a21c930fcf1ea3f27c1010e75bc33f1920e8070",
         "/usr/include/linux/netfilter/ipset/ip_set_hash.h": "4b659fa5405a50c710cfe702d5f9cdfe02f5cd3f387fe658bde3503ef6f535d2",
@@ -3917,10 +3948,10 @@
         "/usr/include/linux/netfilter/xt_tcpudp.h": "419648f64f462d1523387d425e4fc8c98081f8692a1547548929551fa06a21c0",
         "/usr/include/linux/netfilter/xt_time.h": "cb6654311c28b9e0ddec01666c35d9e0a73f02dd7044415604240d4e57c52423",
         "/usr/include/linux/netfilter/xt_u32.h": "bb39f580f608417c82dcd9b370b7f33b2dc2c4e74f8e74ea7416a9d1bf5c1b44",
-        "/usr/include/linux/netfilter.h": "963ef62fcb3bf36b5c469e14023e229c681eacb70c7500cc359e5928da439afe",
+        "/usr/include/linux/netfilter_arp.h": "1a9701711c0e8b29cc338744eec00a47408e05cc353446fe1d86a74678e97e2d",
         "/usr/include/linux/netfilter_arp/arp_tables.h": "6c740192eb05bc78235580a73ac139dfb61b671c36665619f945c616df1559da",
         "/usr/include/linux/netfilter_arp/arpt_mangle.h": "9d0f25d446fd20b24b8a23649ac683c246839c2a91fed8325d2d93562fadf4d6",
-        "/usr/include/linux/netfilter_arp.h": "1a9701711c0e8b29cc338744eec00a47408e05cc353446fe1d86a74678e97e2d",
+        "/usr/include/linux/netfilter_bridge.h": "4003c6c4dc8a9be285b617f876c26775c4ed3992381eaaef4724071845696e90",
         "/usr/include/linux/netfilter_bridge/ebt_802_3.h": "b4a91c254d65fa4b12432b59191fe8e92d1252b65db4d7a056db6dbd8d09c33d",
         "/usr/include/linux/netfilter_bridge/ebt_among.h": "221baffd3da9dc9487daf697cb68b0ab22140f5f96980e3a26933d37e17d61d7",
         "/usr/include/linux/netfilter_bridge/ebt_arp.h": "ea35bf47656a9b73f209535c04336e672dd6125cc24a9c8156ed40a28329289f",
@@ -3938,7 +3969,7 @@
         "/usr/include/linux/netfilter_bridge/ebt_stp.h": "fe1ddf8a6017fe4ca07a465ac8e8f075051b002b022fa9bdb67a6b07174f8216",
         "/usr/include/linux/netfilter_bridge/ebt_vlan.h": "22376ae58470fc2beddbe97be56a4101153323ff1904d7dfba5063aa5c490adb",
         "/usr/include/linux/netfilter_bridge/ebtables.h": "5cc5b049a96383b733dcbc972524457f9a8cc7f8182e707a2fa0d4a9a3cca048",
-        "/usr/include/linux/netfilter_bridge.h": "4003c6c4dc8a9be285b617f876c26775c4ed3992381eaaef4724071845696e90",
+        "/usr/include/linux/netfilter_ipv4.h": "3974cd1ce2a3b9aace7015e37a2fa404b9a38c2037cbf34c14fa6da75c26cbe7",
         "/usr/include/linux/netfilter_ipv4/ip_tables.h": "81847c6cca63e724fff7e522ed307f6aa83ac3f646981bbb2297a74f9893ed12",
         "/usr/include/linux/netfilter_ipv4/ipt_CLUSTERIP.h": "db3618082815c68a4997d1321e136fb9f06e3e9b390971fbfcae62e2e518f78c",
         "/usr/include/linux/netfilter_ipv4/ipt_ECN.h": "0be3d696de201a826d7c7042754bb5a702cf9c38f960a04902b95b1be0750139",
@@ -3948,7 +3979,7 @@
         "/usr/include/linux/netfilter_ipv4/ipt_ah.h": "03c58d00d3a54c9a7708e87dbe4d284cbc4420c03eb6f104b57f7aff1cb7ce1e",
         "/usr/include/linux/netfilter_ipv4/ipt_ecn.h": "45bc9787ce575fc4b7ed4b980f3c6e304f255d706ac18ad4fcd77b32a575e323",
         "/usr/include/linux/netfilter_ipv4/ipt_ttl.h": "4a65de567a2b659c32538b0b07da545caf2b30e2cf026c20680c006bd951df72",
-        "/usr/include/linux/netfilter_ipv4.h": "3974cd1ce2a3b9aace7015e37a2fa404b9a38c2037cbf34c14fa6da75c26cbe7",
+        "/usr/include/linux/netfilter_ipv6.h": "59117a27aa986c3e4cd14bf9ccf1e2b0b347788c343a454096f56078cb1dcdb8",
         "/usr/include/linux/netfilter_ipv6/ip6_tables.h": "f840b0a986db3445c7310515c8fa8ce3eca5e994d1d7d657d1721c682c12a81a",
         "/usr/include/linux/netfilter_ipv6/ip6t_HL.h": "6a87f3bd765a1d5e73de80c92897872adde8baad2953d6e9339fe6aa30e72f07",
         "/usr/include/linux/netfilter_ipv6/ip6t_LOG.h": "00280db2ebe27ccc071f15a5006034d00776ed0131771ab20fe18d5c81192bb4",
@@ -3962,7 +3993,6 @@
         "/usr/include/linux/netfilter_ipv6/ip6t_opts.h": "a23f2bdcb91679eedaf5c0b0d8ea93b3ef0720c88ceba91b52d666a98e04bd8b",
         "/usr/include/linux/netfilter_ipv6/ip6t_rt.h": "688484a44caef7cf70ac862e8dca6b7d1834f1602849d98418f99ab805bc064a",
         "/usr/include/linux/netfilter_ipv6/ip6t_srh.h": "ad2a04138ed4d5d4d3641836febc0aac46c4610f34f274be684251d856d61c77",
-        "/usr/include/linux/netfilter_ipv6.h": "59117a27aa986c3e4cd14bf9ccf1e2b0b347788c343a454096f56078cb1dcdb8",
         "/usr/include/linux/netlink.h": "4da259993aa6a1d7a28333f05670333bd48fa0a29beebab386e67a12b999037e",
         "/usr/include/linux/netlink_diag.h": "638d1363305b04a32630e9d93b0d11c42728e6951e86ef207edaa4850a1bacd8",
         "/usr/include/linux/nexthop.h": "49527f25e6281382deb861ac29243ddee6ca3dc0cfe4879e3cd57b58223a7741",
@@ -4067,8 +4097,8 @@
         "/usr/include/linux/rtc.h": "85b95abc43edfee63d5b3b7a119e15ddf2410239c6467fbe00f114bc3feaf32f",
         "/usr/include/linux/rtnetlink.h": "0cb29e8c16510db4b40b2dfa1650d813339022e76246610b6a0a494a7252ad37",
         "/usr/include/linux/rxrpc.h": "4b0809908ced28fd460d0dc3e5b71ebd6ca98d10f3a1920e2bd2630cb2798e5b",
-        "/usr/include/linux/sched/types.h": "560858184f6052b4b8b6cb4c079e66e06f55049b23e6f08a36d977eef880d851",
         "/usr/include/linux/sched.h": "badc9841aa1eed19b34ddafb7447105608960c97e8113656e6cbf88c9313eb5f",
+        "/usr/include/linux/sched/types.h": "560858184f6052b4b8b6cb4c079e66e06f55049b23e6f08a36d977eef880d851",
         "/usr/include/linux/scif_ioctl.h": "a674fc71a2cf6b25626efc1cce865b215c3b03ee44e395b9c163ad5a4aac5e21",
         "/usr/include/linux/screen_info.h": "7dd83c6e0b85ea7ab73cab7f5a6df22b5202e8fe37164722dba23ab2859a5bbc",
         "/usr/include/linux/sctp.h": "55cd010ba64e6357a0b999faca8017b1b35e63e70d588de45545ecb1676118ed",
@@ -4274,6 +4304,77 @@
         "/usr/include/linux/xilinx-v4l2-controls.h": "ba991a613c7a9d8316e93e9bff6e4f9abbde361c73de671137852def97093841",
         "/usr/include/linux/zorro.h": "a17c93c9b217c1abcdbc1e58171d1fcb30e75731a8ceab596a56871135fb52ee",
         "/usr/include/linux/zorro_ids.h": "85c2419845fdfeaad9d6557f1059fbb7da5f30e3f6bb417821dd8298e6b3c2bb",
+        "/usr/include/llvm-c/Analysis.h": "b822af9c7ceb7efc92fa5a467e526c18e7a3fce427ec190d1eae906f85a22b50",
+        "/usr/include/llvm-c/BitReader.h": "fefdeb693257ed85e1971048f6526ee30c934e9a92c8b4db87b644499de195dc",
+        "/usr/include/llvm-c/BitWriter.h": "d51d5b87e3bb5e95d4f399f7c3cc6077e3fe7b88e7e8ab1cc36ea104d5fc494a",
+        "/usr/include/llvm-c/Comdat.h": "21821baaae10c4079a244558d248fd6363c6489d194d63371afd18f815aa9310",
+        "/usr/include/llvm-c/Core.h": "1dc17fcb91c751ee2fc2211d0b53add643ab7e840707401127afe4a35a7572b2",
+        "/usr/include/llvm-c/DataTypes.h": "443a1142ba0ec4bf930b07b593ad95208ae954b7eb936894300ead8729770be7",
+        "/usr/include/llvm-c/DebugInfo.h": "27f662ca1d6d297175023b84eaf1680f58efb66cb9f42b96a17c5edf65f0055d",
+        "/usr/include/llvm-c/Deprecated.h": "dc0131614ca423510877f1605ae79cc33e3c02bed067e021cf7f46576643c7ae",
+        "/usr/include/llvm-c/Disassembler.h": "2fa4d58acbabb7846e624980c04926414db343dba0438d2da54495a082b92e61",
+        "/usr/include/llvm-c/DisassemblerTypes.h": "b74f03d648988a2ef87a4fa138dfcb956ba61b92efd8cafb2f627909aa5390bf",
+        "/usr/include/llvm-c/Error.h": "b8025e3dff1375fade4507d14dc3076abcfb162134a305ec84f93902d19d761b",
+        "/usr/include/llvm-c/ErrorHandling.h": "a056bf231ea9df04500fe17e16c2c273f120e5bca0b52e81fcf02fe6b23b6a66",
+        "/usr/include/llvm-c/ExecutionEngine.h": "1888c50048c5a14b34ba88b14c710570a53bd02ca3adf132ad7acad147a5b3c8",
+        "/usr/include/llvm-c/ExternC.h": "2fdcf3619c57d9cd7916ae1530045e4c85866613daf44759807dada94449f857",
+        "/usr/include/llvm-c/IRReader.h": "57b77355c69b76e4e6805c7bd7ae9053db91cc2534a00965f2fe1a1d2f5a8eef",
+        "/usr/include/llvm-c/LLJIT.h": "a4305c0addf7890d84ba67d154a1054d513269170b0d9438ddb4dffbef544e3b",
+        "/usr/include/llvm-c/LLJITUtils.h": "01345a0cb4cdf688ee1349eb6ec38b265ebd576227c875b17b23ea4b07e39e71",
+        "/usr/include/llvm-c/Linker.h": "671876029cb735fc9dca8eaa325c1f548844291acc11bfa8a9af522df018a24e",
+        "/usr/include/llvm-c/Object.h": "0abe8439d739f86ec6db0fe6f809d1a56dffbed231cbe94ece3c01b2bfbd5ba3",
+        "/usr/include/llvm-c/Orc.h": "784cff6848eae37a7ccac4d7d0b2eb2c402b150ffa8ca35439bb63dcb4d3ad38",
+        "/usr/include/llvm-c/OrcEE.h": "7dac80ed18fa0881f860e8489b28f1a91122c2dacccbce06e7dc1623a279f48b",
+        "/usr/include/llvm-c/Remarks.h": "ea39f46f281430cb69be515f47e530ead43fcec07b4613625eb4052271fe8f20",
+        "/usr/include/llvm-c/Support.h": "100a77cdff3770f6e63718d8dee4955789c3b347a3fb5a957a10449d44f464a2",
+        "/usr/include/llvm-c/Target.h": "d88db9be749a73266e9a2936335f2f512bd50bef08f3bcd13a0d68f6a577c199",
+        "/usr/include/llvm-c/TargetMachine.h": "3cef6abafa88b536b4fd2698d085548c61e38ff97b3be336082b12190db43a84",
+        "/usr/include/llvm-c/Transforms/PassBuilder.h": "42bc1d65b43ce602866a7b6b5445cd19c31bf5be9e48d8828987277280de8d91",
+        "/usr/include/llvm-c/Types.h": "c84f1c5043bb828f121a1914fbbea57cf8ff50b0353b553a835606ba41052bf0",
+        "/usr/include/llvm-c/Visibility.h": "98b41b3b378f68fd345b9de6ff730c068e78a4880fe9c6a5b293b8ea5dce019e",
+        "/usr/include/llvm-c/blake3.h": "6b88109a29982301663048d3584ef2b913b48a6fd34d8b2c17ea3f161123e81e",
+        "/usr/include/llvm-c/lto.h": "87484f6ab68dcfe323a7979612233c0bc95d4ab71c12ca8ca4bd4d667e221b5b",
+        "/usr/include/llvm-gmock/gmock/gmock-actions.h": "ba67150de5d135f1523787df5c43b56882c8505d80058d8e1ed975dbe380317b",
+        "/usr/include/llvm-gmock/gmock/gmock-cardinalities.h": "a565787f3e15f81e1873d1ff9d97888ab1e37466165258cfffd6d4bafc086214",
+        "/usr/include/llvm-gmock/gmock/gmock-function-mocker.h": "84a14b251a9257f24553e150075232668b7ff9b52076bda397e8b4035fce3036",
+        "/usr/include/llvm-gmock/gmock/gmock-matchers.h": "c479376fc181d7933ae5af3b514c6229912be4c89a946c5f3243892b6d0b4a7f",
+        "/usr/include/llvm-gmock/gmock/gmock-more-actions.h": "38ce5dd7d723f088bd07e08fe64cb251d69a1347d7627bf9650ecac41aff1969",
+        "/usr/include/llvm-gmock/gmock/gmock-more-matchers.h": "b5dfa602f4f05a92000fffe06236cbbadb20bda8e1a4e55b1cddf27ba586232f",
+        "/usr/include/llvm-gmock/gmock/gmock-nice-strict.h": "75324d2f796da7d611fb5d1da610c905f53e74247b02982ca63f5dcb91f4c33c",
+        "/usr/include/llvm-gmock/gmock/gmock-spec-builders.h": "443dc5c5db218483514abcdbdb61c6d40cec81645d3d842fe23a1e7d6eeb8d8d",
+        "/usr/include/llvm-gmock/gmock/gmock.h": "a4cce830e85ce888f41b098e1b32fda744b21adc97f7abb1eea2e072a261fbdf",
+        "/usr/include/llvm-gmock/gmock/internal/custom/README.md": "1ecdc0c1b9a6b4ce7a9411dfb50c3b8aced2aa03d42e67ee0377a7a201d5ff64",
+        "/usr/include/llvm-gmock/gmock/internal/custom/gmock-generated-actions.h": "8efd16064b3e19d98726a15f8bc40daa593576e4a190b2e8b95a6fee7242c36f",
+        "/usr/include/llvm-gmock/gmock/internal/custom/gmock-matchers.h": "b6d245e95f0649a85aa7e29457f437da4c2f1fbadb0402cfc40f680159de510f",
+        "/usr/include/llvm-gmock/gmock/internal/custom/gmock-port.h": "ee2cc87202e75759cfd98a5d657c69ee864e492a2c63584586938da81ab84995",
+        "/usr/include/llvm-gmock/gmock/internal/gmock-internal-utils.h": "01ff320294320a50e834268aeaee161c15d6a9a92a0143033e3ccd494209765e",
+        "/usr/include/llvm-gmock/gmock/internal/gmock-port.h": "36c98608b21019c3ef995a6be05d620c7f8e7ee593347f123a166aa0a375e9cf",
+        "/usr/include/llvm-gmock/gmock/internal/gmock-pp.h": "5fcdad1707b172f8000d9f419f41d44318558600b00916785516eae49843bb4f",
+        "/usr/include/llvm-gtest/gtest/gtest-assertion-result.h": "d6562e22c316e831bfbc2cde3b158f06380a22e7e1c6c1e180689abee5c5b972",
+        "/usr/include/llvm-gtest/gtest/gtest-death-test.h": "8decbb86ebbfa142fd78a83cfbeb4c5e73e98179058ce70fcc279935c497429a",
+        "/usr/include/llvm-gtest/gtest/gtest-matchers.h": "d637dd188944433c62d96a062f9b1adab851574c537d7021270c7a52a2759a90",
+        "/usr/include/llvm-gtest/gtest/gtest-message.h": "d12a1a922139441f32e53942937d0fc22c525915af7ac4a3349d392ea8204286",
+        "/usr/include/llvm-gtest/gtest/gtest-param-test.h": "1adb46e17e47fc2f40dc5b8e9acec4f01efa389a19bbea25d32aea28b94e32e6",
+        "/usr/include/llvm-gtest/gtest/gtest-printers.h": "7b91ae56828c5c25d4283f5c02dbdcf6facd957d300c7a5ce25993b5feccadaa",
+        "/usr/include/llvm-gtest/gtest/gtest-spi.h": "fc0bbebaeb211b81a2ec3df388e5e5f25a7c22e90186839854d2e5b26ce226e6",
+        "/usr/include/llvm-gtest/gtest/gtest-test-part.h": "2279b9bfd08aff7c0f764a2716bde0d3a61dc12573687a2cff91256b17681bf0",
+        "/usr/include/llvm-gtest/gtest/gtest-typed-test.h": "d56313830bf30d6271d7c1f8ca57dc52d95a10b97e4ace6efa0f085ae519303a",
+        "/usr/include/llvm-gtest/gtest/gtest.h": "93da03ddf6d5b9bdf40ae4ded9939067c9ed0b6de93f787f7e8d187609b6b02d",
+        "/usr/include/llvm-gtest/gtest/gtest_pred_impl.h": "85e850e735a42ebb5f9a01a018708c1c0b9b7d83c94b14b7d5d29512c00b6ffd",
+        "/usr/include/llvm-gtest/gtest/gtest_prod.h": "3c6301ef533db8686e474dd5a0de4d98a31cbb630e2273f712472d1be25aa261",
+        "/usr/include/llvm-gtest/gtest/internal/custom/README.md": "608ec5ac574a6e64e4fc2f4bce2cfc7ff753a04d6822d6ff96e43fff51c6ccc1",
+        "/usr/include/llvm-gtest/gtest/internal/custom/gtest-port.h": "dec8c8019c2b2b6700d5e38d7f5d37d3c97155024591639956dadfe28d7198f9",
+        "/usr/include/llvm-gtest/gtest/internal/custom/gtest-printers.h": "42ae9b182cc984109061c95eadce63ab1083b7adaf06e1999a8192d9dd096172",
+        "/usr/include/llvm-gtest/gtest/internal/custom/gtest.h": "21d20a1c64ea38c20c4b12337c261a1a18989d2a30710a83dfb5cd9a3bb3c55e",
+        "/usr/include/llvm-gtest/gtest/internal/custom/raw-ostream.h": "fbff62f26bd8542a026dc232efc77a46fa0092e55e7badde66487132ab38938e",
+        "/usr/include/llvm-gtest/gtest/internal/gtest-death-test-internal.h": "a70d1174ef668639c7af21764442f8e487b0fc70c237a70f90e3161a8e8262d6",
+        "/usr/include/llvm-gtest/gtest/internal/gtest-filepath.h": "544ce95d2e1e4b7ae17ee170f482aaa09e17d0056999c4ce7e7a6097c3a755cf",
+        "/usr/include/llvm-gtest/gtest/internal/gtest-internal.h": "a33806c8e6ca5eb6f839b8e015bdf8eae848641035f9499834f9d402b823d5fe",
+        "/usr/include/llvm-gtest/gtest/internal/gtest-param-util.h": "effa1b3e6a3554aae8fc82fbe88c1c3215f723bb3e2e444bf424f688c476a030",
+        "/usr/include/llvm-gtest/gtest/internal/gtest-port-arch.h": "37f6d5c70322ee5f4f84fafcb4e8e2f4bbf08a5afc64a6636cf6a9f45d442198",
+        "/usr/include/llvm-gtest/gtest/internal/gtest-port.h": "dddcf918272855bb0a263434aca2ed5455f5c172fea67c54359c524179cdf90d",
+        "/usr/include/llvm-gtest/gtest/internal/gtest-string.h": "0cc08c746bceb2b101c61ffbc905c598eb62fee3c262c4585c21b10d8a3e6508",
+        "/usr/include/llvm-gtest/gtest/internal/gtest-type-util.h": "c1cf53463579025a7b25466e9680a778d74beff52d8a64b6e83fcb6dd99e4bb7",
         "/usr/include/llvm/ABI/Types.h": "a45fc9dfc1ae9a768fcff4bf39d004c0a848355a48417f98941983e913becaed",
         "/usr/include/llvm/ADT/ADL.h": "6aae67dd004bd58a39556fda21abe0627ec4c0f39f1d9bf853c21c474c61261d",
         "/usr/include/llvm/ADT/APFixedPoint.h": "ead04bdc256a7d17943c782266501a0d3cda053b8cc29f8acdfa6eaea50924c9",
@@ -5978,8 +6079,8 @@
         "/usr/include/llvm/Support/Extension.def": "cd8b6704eb0e88c73e2ba4ac82957ed214dfd78ee607edecbde0f7db33ac84eb",
         "/usr/include/llvm/Support/FileCollector.h": "533e8200a4f01812593f5f0ad202799d460073c7f0c3ec4ccb76c65d7b75bd20",
         "/usr/include/llvm/Support/FileOutputBuffer.h": "f5ace3c0214b2beb4dc483529095650fde0e9312989c7f23246216cf198cfae1",
-        "/usr/include/llvm/Support/FileSystem/UniqueID.h": "486ac141aa6265e212b612a8d6e66954a0c5daed2a887f5f060a64914204503c",
         "/usr/include/llvm/Support/FileSystem.h": "5ef2e2a9da01944792686a8abe50ce7f27e2f6a7e86941da883c77ec8261bbfb",
+        "/usr/include/llvm/Support/FileSystem/UniqueID.h": "486ac141aa6265e212b612a8d6e66954a0c5daed2a887f5f060a64914204503c",
         "/usr/include/llvm/Support/FileUtilities.h": "b8c0b12fe93907124e3aa291a056c9d72b2d6e6433a65809ac7e16d908befc5c",
         "/usr/include/llvm/Support/Format.h": "b8579a5574fe62ef1e22a78846a5a1bf45fa2f1726deb4c1355f524a72e4265f",
         "/usr/include/llvm/Support/FormatAdapters.h": "56488ea0f8ace83dc9265df79e2e87f2e7be3ab40bef41545236abd0f740d3d0",
@@ -6226,6 +6327,7 @@
         "/usr/include/llvm/Transforms/Coroutines/SpillUtils.h": "ed1a8a6c0d61c68b7b3df8ca5159d2599fa3daf3019d9d83b66014fc1b0fa9d2",
         "/usr/include/llvm/Transforms/Coroutines/SuspendCrossingInfo.h": "5bda73e548828b00656e9b83c24c4ab68ff899302564a3eab2ff1e0370fb8627",
         "/usr/include/llvm/Transforms/HipStdPar/HipStdPar.h": "a1699fb075ab947079c4b38eb2a6983d25855a06e9cd57b093d4abe8edc65bda",
+        "/usr/include/llvm/Transforms/IPO.h": "d2950be7159e7ffb1dfdabfb0573055d8f1d3c7b7db9a988d22e21dff2f04c37",
         "/usr/include/llvm/Transforms/IPO/AlwaysInliner.h": "39f46fe324d9ff06751ac225050d4f91544f764b3e862d3750448ac198158c82",
         "/usr/include/llvm/Transforms/IPO/Annotation2Metadata.h": "2c6cc08834f23adf4c42ed606214997d877196c1addca4361dff5a879c014d8f",
         "/usr/include/llvm/Transforms/IPO/ArgumentPromotion.h": "82ea7186464a6bbf87eb31643a624cfd0eca55fec3306e7d3b3ca61aa0a417ea",
@@ -6269,7 +6371,6 @@
         "/usr/include/llvm/Transforms/IPO/StripSymbols.h": "63134ea5a89f7000e46366b76f882b2801eadd1b8d8ddc540fcae17cd1765a3e",
         "/usr/include/llvm/Transforms/IPO/ThinLTOBitcodeWriter.h": "69b34afabc22fdb203edea7d1487b6c53bb45cd1d700ad48aea5b9ed3c4ecc80",
         "/usr/include/llvm/Transforms/IPO/WholeProgramDevirt.h": "e69ef923be2dbef35f0c4013269a0f6c0295b7de9beb12c23eda9649d5ecf82f",
-        "/usr/include/llvm/Transforms/IPO.h": "d2950be7159e7ffb1dfdabfb0573055d8f1d3c7b7db9a988d22e21dff2f04c37",
         "/usr/include/llvm/Transforms/InstCombine/InstCombine.h": "0236592efe1bc715aca78f89f8e0ee6a69ac9cfc7c2d13cd2f48567bf8c918cb",
         "/usr/include/llvm/Transforms/InstCombine/InstCombiner.h": "dd2bc45154fd6ca2f4fb5dede84ea4bcafb49449a7c3c406c3a3e2d14274692c",
         "/usr/include/llvm/Transforms/Instrumentation/AddressSanitizer.h": "0e0b81e649af1c0950e08a9af9c24aa750295e4947543a4b0e129f7ebf5c4513",
@@ -6301,6 +6402,7 @@
         "/usr/include/llvm/Transforms/Instrumentation/ThreadSanitizer.h": "ae9cbde73d214ac2ec63eb29936ae1751401e876cf9b9fc2f13f5ad8a4bfc92e",
         "/usr/include/llvm/Transforms/Instrumentation/TypeSanitizer.h": "c8957f0d24d5c185c77cacdd685b03841e53215abfd1940d50374f2496cea54f",
         "/usr/include/llvm/Transforms/ObjCARC.h": "11e073acb19448968e5d3227f3e50e343f349c59d3c8f38b399f54fbb56180c5",
+        "/usr/include/llvm/Transforms/Scalar.h": "ef9d7d66fe366f893cd7c82ad0b017fc99fb7ef6beb1bf8bc2f1e0fb6aa55fd1",
         "/usr/include/llvm/Transforms/Scalar/ADCE.h": "1cf9c009251b34b14bb6b0458bcf02dbf647046f04a3b8373324ca66d5a89bf4",
         "/usr/include/llvm/Transforms/Scalar/AlignmentFromAssumptions.h": "c1da2ecdf1101bf945d7f2260fa18afe0374909f0969efaf2e2fa870b8e39a4a",
         "/usr/include/llvm/Transforms/Scalar/AnnotationRemarks.h": "93009e12f110dd1d94c9624ef70009cd82bc0a081286be6bd6661808c201b0ba",
@@ -6380,7 +6482,7 @@
         "/usr/include/llvm/Transforms/Scalar/StructurizeCFG.h": "679a39b5b44c753b16569c78af0d603f23e23698a17d13ca6c5d168aafee567b",
         "/usr/include/llvm/Transforms/Scalar/TailRecursionElimination.h": "a4c08e3e339f406f936b0fe2f6aa6eccb26c0ee5d0a87a189fafbd9de7f476a6",
         "/usr/include/llvm/Transforms/Scalar/WarnMissedTransforms.h": "ae4a9c4916ee1169bcfbe9bf3576e502127eb93a9e671c52e9b225a35874b963",
-        "/usr/include/llvm/Transforms/Scalar.h": "ef9d7d66fe366f893cd7c82ad0b017fc99fb7ef6beb1bf8bc2f1e0fb6aa55fd1",
+        "/usr/include/llvm/Transforms/Utils.h": "3ad311b8eba649a1d3d92295803d5cf87854e4bb9db71089aee646c3a852259f",
         "/usr/include/llvm/Transforms/Utils/AMDGPUEmitPrintf.h": "f92017b2eec784e09d4743795919315c7d6a536c7be94606e9bca3888647af58",
         "/usr/include/llvm/Transforms/Utils/ASanStackFrameLayout.h": "7f44936682eb1fa2dff7396e448cbc7b2cfd7974388e762c2124ccd289ea8de5",
         "/usr/include/llvm/Transforms/Utils/AddDiscriminators.h": "89fdc6f667a7335ce14b46146852af4f01291f79676a0d9cbe4d48e23967dae6",
@@ -6474,7 +6576,6 @@
         "/usr/include/llvm/Transforms/Utils/UnrollLoop.h": "fbffd5d1dc0dbc9dba917da3af95de8557befb85be3887a9ab7024d3fd5e5972",
         "/usr/include/llvm/Transforms/Utils/VNCoercion.h": "44ce7bfdd62e3d25e6214ced2991bdd4af377735d530004b71ef9e71a7175ab1",
         "/usr/include/llvm/Transforms/Utils/ValueMapper.h": "953e36c832a1283391b0d4c8b08f845818e7434a975d625d4dd48c09b2ee8256",
-        "/usr/include/llvm/Transforms/Utils.h": "3ad311b8eba649a1d3d92295803d5cf87854e4bb9db71089aee646c3a852259f",
         "/usr/include/llvm/Transforms/Vectorize/LoadStoreVectorizer.h": "ea17685d866844d94ed0f67e6d61b66a910988e5bf288e2153dca527589dc2b6",
         "/usr/include/llvm/Transforms/Vectorize/LoopIdiomVectorize.h": "4726387ec28a47d74dfc56f77038fcaad99a73924fe565782017698de5f12c4a",
         "/usr/include/llvm/Transforms/Vectorize/LoopVectorizationLegality.h": "9ec8ba301d11a379886e1272a7102afe8bb77fd3ffd09c266bfc67aff7d9f58d",
@@ -6526,78 +6627,8 @@
         "/usr/include/llvm/XRay/Trace.h": "ad01dc1439b95162498004312a5764258cc7b6d60d63c1bbb0ab129ae6987064",
         "/usr/include/llvm/XRay/XRayRecord.h": "f7e8af28cd65612e51ead5f450fa5a73e0d243348d13dcf5c6f8e45dc02ea068",
         "/usr/include/llvm/XRay/YAMLXRayRecord.h": "ff7c595b6b4542374dbe8f451134ccbc27a0b29ba48b6099ab413c49bc444fdf",
-        "/usr/include/llvm-c/Analysis.h": "b822af9c7ceb7efc92fa5a467e526c18e7a3fce427ec190d1eae906f85a22b50",
-        "/usr/include/llvm-c/BitReader.h": "fefdeb693257ed85e1971048f6526ee30c934e9a92c8b4db87b644499de195dc",
-        "/usr/include/llvm-c/BitWriter.h": "d51d5b87e3bb5e95d4f399f7c3cc6077e3fe7b88e7e8ab1cc36ea104d5fc494a",
-        "/usr/include/llvm-c/Comdat.h": "21821baaae10c4079a244558d248fd6363c6489d194d63371afd18f815aa9310",
-        "/usr/include/llvm-c/Core.h": "1dc17fcb91c751ee2fc2211d0b53add643ab7e840707401127afe4a35a7572b2",
-        "/usr/include/llvm-c/DataTypes.h": "443a1142ba0ec4bf930b07b593ad95208ae954b7eb936894300ead8729770be7",
-        "/usr/include/llvm-c/DebugInfo.h": "27f662ca1d6d297175023b84eaf1680f58efb66cb9f42b96a17c5edf65f0055d",
-        "/usr/include/llvm-c/Deprecated.h": "dc0131614ca423510877f1605ae79cc33e3c02bed067e021cf7f46576643c7ae",
-        "/usr/include/llvm-c/Disassembler.h": "2fa4d58acbabb7846e624980c04926414db343dba0438d2da54495a082b92e61",
-        "/usr/include/llvm-c/DisassemblerTypes.h": "b74f03d648988a2ef87a4fa138dfcb956ba61b92efd8cafb2f627909aa5390bf",
-        "/usr/include/llvm-c/Error.h": "b8025e3dff1375fade4507d14dc3076abcfb162134a305ec84f93902d19d761b",
-        "/usr/include/llvm-c/ErrorHandling.h": "a056bf231ea9df04500fe17e16c2c273f120e5bca0b52e81fcf02fe6b23b6a66",
-        "/usr/include/llvm-c/ExecutionEngine.h": "1888c50048c5a14b34ba88b14c710570a53bd02ca3adf132ad7acad147a5b3c8",
-        "/usr/include/llvm-c/ExternC.h": "2fdcf3619c57d9cd7916ae1530045e4c85866613daf44759807dada94449f857",
-        "/usr/include/llvm-c/IRReader.h": "57b77355c69b76e4e6805c7bd7ae9053db91cc2534a00965f2fe1a1d2f5a8eef",
-        "/usr/include/llvm-c/LLJIT.h": "a4305c0addf7890d84ba67d154a1054d513269170b0d9438ddb4dffbef544e3b",
-        "/usr/include/llvm-c/LLJITUtils.h": "01345a0cb4cdf688ee1349eb6ec38b265ebd576227c875b17b23ea4b07e39e71",
-        "/usr/include/llvm-c/Linker.h": "671876029cb735fc9dca8eaa325c1f548844291acc11bfa8a9af522df018a24e",
-        "/usr/include/llvm-c/Object.h": "0abe8439d739f86ec6db0fe6f809d1a56dffbed231cbe94ece3c01b2bfbd5ba3",
-        "/usr/include/llvm-c/Orc.h": "784cff6848eae37a7ccac4d7d0b2eb2c402b150ffa8ca35439bb63dcb4d3ad38",
-        "/usr/include/llvm-c/OrcEE.h": "7dac80ed18fa0881f860e8489b28f1a91122c2dacccbce06e7dc1623a279f48b",
-        "/usr/include/llvm-c/Remarks.h": "ea39f46f281430cb69be515f47e530ead43fcec07b4613625eb4052271fe8f20",
-        "/usr/include/llvm-c/Support.h": "100a77cdff3770f6e63718d8dee4955789c3b347a3fb5a957a10449d44f464a2",
-        "/usr/include/llvm-c/Target.h": "d88db9be749a73266e9a2936335f2f512bd50bef08f3bcd13a0d68f6a577c199",
-        "/usr/include/llvm-c/TargetMachine.h": "3cef6abafa88b536b4fd2698d085548c61e38ff97b3be336082b12190db43a84",
-        "/usr/include/llvm-c/Transforms/PassBuilder.h": "42bc1d65b43ce602866a7b6b5445cd19c31bf5be9e48d8828987277280de8d91",
-        "/usr/include/llvm-c/Types.h": "c84f1c5043bb828f121a1914fbbea57cf8ff50b0353b553a835606ba41052bf0",
-        "/usr/include/llvm-c/Visibility.h": "98b41b3b378f68fd345b9de6ff730c068e78a4880fe9c6a5b293b8ea5dce019e",
-        "/usr/include/llvm-c/blake3.h": "6b88109a29982301663048d3584ef2b913b48a6fd34d8b2c17ea3f161123e81e",
-        "/usr/include/llvm-c/lto.h": "87484f6ab68dcfe323a7979612233c0bc95d4ab71c12ca8ca4bd4d667e221b5b",
-        "/usr/include/llvm-gmock/gmock/gmock-actions.h": "ba67150de5d135f1523787df5c43b56882c8505d80058d8e1ed975dbe380317b",
-        "/usr/include/llvm-gmock/gmock/gmock-cardinalities.h": "a565787f3e15f81e1873d1ff9d97888ab1e37466165258cfffd6d4bafc086214",
-        "/usr/include/llvm-gmock/gmock/gmock-function-mocker.h": "84a14b251a9257f24553e150075232668b7ff9b52076bda397e8b4035fce3036",
-        "/usr/include/llvm-gmock/gmock/gmock-matchers.h": "c479376fc181d7933ae5af3b514c6229912be4c89a946c5f3243892b6d0b4a7f",
-        "/usr/include/llvm-gmock/gmock/gmock-more-actions.h": "38ce5dd7d723f088bd07e08fe64cb251d69a1347d7627bf9650ecac41aff1969",
-        "/usr/include/llvm-gmock/gmock/gmock-more-matchers.h": "b5dfa602f4f05a92000fffe06236cbbadb20bda8e1a4e55b1cddf27ba586232f",
-        "/usr/include/llvm-gmock/gmock/gmock-nice-strict.h": "75324d2f796da7d611fb5d1da610c905f53e74247b02982ca63f5dcb91f4c33c",
-        "/usr/include/llvm-gmock/gmock/gmock-spec-builders.h": "443dc5c5db218483514abcdbdb61c6d40cec81645d3d842fe23a1e7d6eeb8d8d",
-        "/usr/include/llvm-gmock/gmock/gmock.h": "a4cce830e85ce888f41b098e1b32fda744b21adc97f7abb1eea2e072a261fbdf",
-        "/usr/include/llvm-gmock/gmock/internal/custom/README.md": "1ecdc0c1b9a6b4ce7a9411dfb50c3b8aced2aa03d42e67ee0377a7a201d5ff64",
-        "/usr/include/llvm-gmock/gmock/internal/custom/gmock-generated-actions.h": "8efd16064b3e19d98726a15f8bc40daa593576e4a190b2e8b95a6fee7242c36f",
-        "/usr/include/llvm-gmock/gmock/internal/custom/gmock-matchers.h": "b6d245e95f0649a85aa7e29457f437da4c2f1fbadb0402cfc40f680159de510f",
-        "/usr/include/llvm-gmock/gmock/internal/custom/gmock-port.h": "ee2cc87202e75759cfd98a5d657c69ee864e492a2c63584586938da81ab84995",
-        "/usr/include/llvm-gmock/gmock/internal/gmock-internal-utils.h": "01ff320294320a50e834268aeaee161c15d6a9a92a0143033e3ccd494209765e",
-        "/usr/include/llvm-gmock/gmock/internal/gmock-port.h": "36c98608b21019c3ef995a6be05d620c7f8e7ee593347f123a166aa0a375e9cf",
-        "/usr/include/llvm-gmock/gmock/internal/gmock-pp.h": "5fcdad1707b172f8000d9f419f41d44318558600b00916785516eae49843bb4f",
-        "/usr/include/llvm-gtest/gtest/gtest-assertion-result.h": "d6562e22c316e831bfbc2cde3b158f06380a22e7e1c6c1e180689abee5c5b972",
-        "/usr/include/llvm-gtest/gtest/gtest-death-test.h": "8decbb86ebbfa142fd78a83cfbeb4c5e73e98179058ce70fcc279935c497429a",
-        "/usr/include/llvm-gtest/gtest/gtest-matchers.h": "d637dd188944433c62d96a062f9b1adab851574c537d7021270c7a52a2759a90",
-        "/usr/include/llvm-gtest/gtest/gtest-message.h": "d12a1a922139441f32e53942937d0fc22c525915af7ac4a3349d392ea8204286",
-        "/usr/include/llvm-gtest/gtest/gtest-param-test.h": "1adb46e17e47fc2f40dc5b8e9acec4f01efa389a19bbea25d32aea28b94e32e6",
-        "/usr/include/llvm-gtest/gtest/gtest-printers.h": "7b91ae56828c5c25d4283f5c02dbdcf6facd957d300c7a5ce25993b5feccadaa",
-        "/usr/include/llvm-gtest/gtest/gtest-spi.h": "fc0bbebaeb211b81a2ec3df388e5e5f25a7c22e90186839854d2e5b26ce226e6",
-        "/usr/include/llvm-gtest/gtest/gtest-test-part.h": "2279b9bfd08aff7c0f764a2716bde0d3a61dc12573687a2cff91256b17681bf0",
-        "/usr/include/llvm-gtest/gtest/gtest-typed-test.h": "d56313830bf30d6271d7c1f8ca57dc52d95a10b97e4ace6efa0f085ae519303a",
-        "/usr/include/llvm-gtest/gtest/gtest.h": "93da03ddf6d5b9bdf40ae4ded9939067c9ed0b6de93f787f7e8d187609b6b02d",
-        "/usr/include/llvm-gtest/gtest/gtest_pred_impl.h": "85e850e735a42ebb5f9a01a018708c1c0b9b7d83c94b14b7d5d29512c00b6ffd",
-        "/usr/include/llvm-gtest/gtest/gtest_prod.h": "3c6301ef533db8686e474dd5a0de4d98a31cbb630e2273f712472d1be25aa261",
-        "/usr/include/llvm-gtest/gtest/internal/custom/README.md": "608ec5ac574a6e64e4fc2f4bce2cfc7ff753a04d6822d6ff96e43fff51c6ccc1",
-        "/usr/include/llvm-gtest/gtest/internal/custom/gtest-port.h": "dec8c8019c2b2b6700d5e38d7f5d37d3c97155024591639956dadfe28d7198f9",
-        "/usr/include/llvm-gtest/gtest/internal/custom/gtest-printers.h": "42ae9b182cc984109061c95eadce63ab1083b7adaf06e1999a8192d9dd096172",
-        "/usr/include/llvm-gtest/gtest/internal/custom/gtest.h": "21d20a1c64ea38c20c4b12337c261a1a18989d2a30710a83dfb5cd9a3bb3c55e",
-        "/usr/include/llvm-gtest/gtest/internal/custom/raw-ostream.h": "fbff62f26bd8542a026dc232efc77a46fa0092e55e7badde66487132ab38938e",
-        "/usr/include/llvm-gtest/gtest/internal/gtest-death-test-internal.h": "a70d1174ef668639c7af21764442f8e487b0fc70c237a70f90e3161a8e8262d6",
-        "/usr/include/llvm-gtest/gtest/internal/gtest-filepath.h": "544ce95d2e1e4b7ae17ee170f482aaa09e17d0056999c4ce7e7a6097c3a755cf",
-        "/usr/include/llvm-gtest/gtest/internal/gtest-internal.h": "a33806c8e6ca5eb6f839b8e015bdf8eae848641035f9499834f9d402b823d5fe",
-        "/usr/include/llvm-gtest/gtest/internal/gtest-param-util.h": "effa1b3e6a3554aae8fc82fbe88c1c3215f723bb3e2e444bf424f688c476a030",
-        "/usr/include/llvm-gtest/gtest/internal/gtest-port-arch.h": "37f6d5c70322ee5f4f84fafcb4e8e2f4bbf08a5afc64a6636cf6a9f45d442198",
-        "/usr/include/llvm-gtest/gtest/internal/gtest-port.h": "dddcf918272855bb0a263434aca2ed5455f5c172fea67c54359c524179cdf90d",
-        "/usr/include/llvm-gtest/gtest/internal/gtest-string.h": "0cc08c746bceb2b101c61ffbc905c598eb62fee3c262c4585c21b10d8a3e6508",
-        "/usr/include/llvm-gtest/gtest/internal/gtest-type-util.h": "c1cf53463579025a7b25466e9680a778d74beff52d8a64b6e83fcb6dd99e4bb7",
         "/usr/include/locale.h": "625d2d71d1a5972e9f3308fda3fe7a7fda1860b52fcbdb96e3c406df4bc08bfc",
+        "/usr/include/lzma.h": "6829350ef1ee35fae25481cc87a4f4b17c4b6c2a3df26f2b34dc1804df75c0d9",
         "/usr/include/lzma/base.h": "e6de2ae8c447f98dfb12d7fbdd7510ed2c5c0d9a7a52ba2fabab10b638b3171d",
         "/usr/include/lzma/bcj.h": "7420ecbd1bd0e7ed726ccb4b771c92c5e99366fd98f725b57055ddd90cd6384b",
         "/usr/include/lzma/block.h": "c99bf801dc0d771196f318f0eb2db454c8ba007fb516c1e83ece91ac079e3440",
@@ -6612,7 +6643,6 @@
         "/usr/include/lzma/stream_flags.h": "192f8e6fdedcc26fabf2751128eab1f41fd6fbf976eea0d3d225a1d57b6a459c",
         "/usr/include/lzma/version.h": "504a3ace4e5a4420bac57648ac3d0afc27aec79018c8f8cfe43d431f771de5df",
         "/usr/include/lzma/vli.h": "16a498e75b0f5136de11e205e36ce9641277cfddad538fff5b22b6991f4110f7",
-        "/usr/include/lzma.h": "6829350ef1ee35fae25481cc87a4f4b17c4b6c2a3df26f2b34dc1804df75c0d9",
         "/usr/include/lzo/lzo1.h": "b155c510a68447c11c8a181c9f99753f07e193d6a66f1b428d9a47f4e4e4ab1b",
         "/usr/include/lzo/lzo1a.h": "4acdb37a85da89e1a34f774e87b61ee7b5526068bc53e0f81882e9b9fbb306e4",
         "/usr/include/lzo/lzo1b.h": "015c4448b0331e7605e4121a5848d675c564ea90d1171b56e5384cb94581bd27",
@@ -6649,11 +6679,6 @@
         "/usr/include/mtd/nftl-user.h": "fb31268f045d1099024d8ed60379e4dc533d945456a608a0aad7206ad3cc7d92",
         "/usr/include/mtd/ubi-user.h": "d963ca416abac49ca7d24ea14e7ada4ed4d42570851eace8262efd159212e1b9",
         "/usr/include/ncurses_dll.h": "8ce112a66482f18fa5e0378b46a4f028b21a80f8e6c43815c562ad0d6b7ed727",
-        "/usr/include/panel.h": "3a7006d91c9dafdd6cb367058bd182f1a7fca6e9a0ff7e28b98396ae3ab26c5d",
-        "/usr/include/term.h": "234bc1ba9d78a2718246da5670ea5222af692fcb89cbdb1551c49327a18100cd",
-        "/usr/include/term_entry.h": "21e0319263f943a3d90f33d13d9567afdde2b6c8e57ee900e8b08602ed957c9c",
-        "/usr/include/termcap.h": "87201081d24e840a292c9139953d2bcd1940f33be5b5b70ccb16404f72e44b27",
-        "/usr/include/unctrl.h": "0619493e74ccfbbf9af89cb7ac87aeed2ad4363f774212f22b686e8b359b34f5",
         "/usr/include/net/ethernet.h": "deb10d16039ecbfd2731f1e5cca4b725599036756555f844813c4626443eac64",
         "/usr/include/net/if.h": "5aa2f4ebcea40e81e01856f16c9ed2f17f8f807abba6a7b87696366ce0e6f58d",
         "/usr/include/net/if_arp.h": "0473cb70cd5f754264d0c3fd963aa2e2f5ae945e2bfde272987d613e0d0e4689",
@@ -6909,6 +6934,7 @@
         "/usr/include/openssl/x509err.h": "be93ee6c9d58aadb5f836d5e293ec93c94ffc603c46a1d8d1c8b31cf83959fb9",
         "/usr/include/openssl/x509v3.h": "f51142998519410cae007ad2601cd7a93698d14da625b8110822af23811c9f2d",
         "/usr/include/openssl/x509v3err.h": "b9be8b0429bfaefb973531e81d598e40779b3788e129c4cc9e33651d2308b990",
+        "/usr/include/panel.h": "3a7006d91c9dafdd6cb367058bd182f1a7fca6e9a0ff7e28b98396ae3ab26c5d",
         "/usr/include/paths.h": "24fd9beb531c7f6a6f0bb548dd4626fd4236b722eee6ecdd7d90838d20c8deda",
         "/usr/include/pcp/builddefs": "a1699835c9726fe0d93cf8a9ccb62c403ce28fd7d817cb65d2ecb16578db2885",
         "/usr/include/pcp/buildrules": "e68b0cc9169866421efb868aa4c746759f88f66fcc226727d64e324bd57f0a92",
@@ -6929,12 +6955,12 @@
         "/usr/include/pipewire-0.3/pipewire/extensions/profiler.h": "ab9f3dcd7816c0bbdb09af2a45d6f2c503bf82aa71f4f7c8339fe311981ccf98",
         "/usr/include/pipewire-0.3/pipewire/extensions/protocol-native.h": "76df16179938069aa26531b46af893877ecd3f8f7dda496840731b7445d7560b",
         "/usr/include/pipewire-0.3/pipewire/extensions/security-context.h": "d55fe25fca8d1c4e7a73364b00d05d086c34fd826bb1872714f14680775332a0",
+        "/usr/include/pipewire-0.3/pipewire/extensions/session-manager.h": "7fbc5213249c7b38a9bdc6ff7e6155bc8c220c3bbeb93f586654386016f26499",
         "/usr/include/pipewire-0.3/pipewire/extensions/session-manager/impl-interfaces.h": "056903ed62dce94d46bfae0fedf8ce5b89d474c76f20cb3003fbe21f3334422b",
         "/usr/include/pipewire-0.3/pipewire/extensions/session-manager/interfaces.h": "af67fca93c7d3c5a0a5b048ca5af5cf95f061ca7c8e033fee8dba98b5b78c7a4",
         "/usr/include/pipewire-0.3/pipewire/extensions/session-manager/introspect-funcs.h": "6474a28a63dcdf6bea43a064b4092ce4578e5f2fa427df7fbccccdd95f2be8d0",
         "/usr/include/pipewire-0.3/pipewire/extensions/session-manager/introspect.h": "694e6d09a6034f0a2469cb6d4c832960c94ddc46d962e72c0f0926890d11660f",
         "/usr/include/pipewire-0.3/pipewire/extensions/session-manager/keys.h": "b352c6181675f15ef8056f5cdda0732967f6915a91079e8ecac5e2d02123f146",
-        "/usr/include/pipewire-0.3/pipewire/extensions/session-manager.h": "7fbc5213249c7b38a9bdc6ff7e6155bc8c220c3bbeb93f586654386016f26499",
         "/usr/include/pipewire-0.3/pipewire/factory.h": "7b4a302c6dce7ff0b217ee0a2462bb99298148620228d624ed93b7552d5a5aab",
         "/usr/include/pipewire-0.3/pipewire/filter.h": "3de54d29f1a62831c77bbd3f3101fc53a9011b08ac771ae4bb0d416fa2b4ef64",
         "/usr/include/pipewire-0.3/pipewire/global.h": "674a331427eebbc95842b24fe38b96fd26c288e20321579dcceb4445b3ff16cb",
@@ -7101,6 +7127,7 @@
         "/usr/include/sepol/module_to_cil.h": "b491b341a52682baef08a9df38caa5876613e5a6d15fab422e79cb420c99e441",
         "/usr/include/sepol/node_record.h": "baa11dfc3ea1d9079e848f28a37583fb7f40ca73e56e43ff2876a1c9c03365e2",
         "/usr/include/sepol/nodes.h": "0fbd46551a0140845fad1bac7c8a4b81523694786767b0a562ca0fe17c8b9fa9",
+        "/usr/include/sepol/policydb.h": "280f674f66326e355447a5b395e0be042c2faee10547229d571d661e97835da0",
         "/usr/include/sepol/policydb/avrule_block.h": "c90c0ad095ec95593824d015fc317cd43aa1a954b0cf230a70c9f04c66526836",
         "/usr/include/sepol/policydb/avtab.h": "6222c6657d1c285d4394cd950cbee6129f03dd8001d831be28b07e2345462686",
         "/usr/include/sepol/policydb/conditional.h": "c36300f40080e4a396a3a335b08b1122f8292565b23756d71ab05628c3a691c0",
@@ -7120,7 +7147,6 @@
         "/usr/include/sepol/policydb/sidtab.h": "eddb7ee605d1c9ce15becb506ea56b596903fcfac8533011cc440fc392c921df",
         "/usr/include/sepol/policydb/symtab.h": "9e9a3009955ecbd17eff2282e81e26c54370e6e3ea39fba8c2d48d7441644bec",
         "/usr/include/sepol/policydb/util.h": "4090dd17bb15f1c7806af50f3307dd8bf149be64ae31c6bb9b22e1737c0c14a2",
-        "/usr/include/sepol/policydb.h": "280f674f66326e355447a5b395e0be042c2faee10547229d571d661e97835da0",
         "/usr/include/sepol/port_record.h": "41d02a776e39dfa287336fa8078cf3f24277c961abdcac6dbc6791ae16a58dd3",
         "/usr/include/sepol/ports.h": "1dc93f03180050f68fac29132fa78776e32ec74bc974e5e16070370139c296fb",
         "/usr/include/sepol/sepol.h": "f6413e21df18a4e347eecddeafea748b1288b571e97a828c06f66d44a5d1150e",
@@ -7457,6 +7483,9 @@
         "/usr/include/sysprof-6/sysprof-version-macros.h": "e3fd5f1ef2f8017536cc3f163c8d3c7f7a43af4c9bae7416b11f6d5e6ab45921",
         "/usr/include/sysprof-6/sysprof-version.h": "86d5cb399517ec9f03b39e46d1040940b2b6b1315e88432aabe954298b412952",
         "/usr/include/tar.h": "5f5637f5a169aed22a6aaf5831a26f83c3a88d0db61549f4e36559c823479f80",
+        "/usr/include/term.h": "234bc1ba9d78a2718246da5670ea5222af692fcb89cbdb1551c49327a18100cd",
+        "/usr/include/term_entry.h": "21e0319263f943a3d90f33d13d9567afdde2b6c8e57ee900e8b08602ed957c9c",
+        "/usr/include/termcap.h": "87201081d24e840a292c9139953d2bcd1940f33be5b5b70ccb16404f72e44b27",
         "/usr/include/termios.h": "33da7ec0b7075ddb0bffaed73e7b2d145b151e49f3eac67e7c7bc4dcc9d444be",
         "/usr/include/tgmath.h": "794f4b159bfc005cd9c010a575ae57d90f628b05ce52ecd501ae740f90f648cd",
         "/usr/include/thread_db.h": "529ce1974a7a9769b0cdccf47a2fae67565baa5c2c766b78a4abb333b32d1dbc",
@@ -7466,6 +7495,7 @@
         "/usr/include/uchar.h": "72e23e2fc1376c896084e6bb74d8cd7b347b984530db033e14bcd872e366da6b",
         "/usr/include/ucontext.h": "4d79965cf785d2e8fc4b3f65ecfdb32e086552dfbb5561203c66961041df0b63",
         "/usr/include/ulimit.h": "23b1deac754cc5cff5c0ebdf8be78b0792ea6bf28a45a174184d61c2e08e0aa1",
+        "/usr/include/unctrl.h": "0619493e74ccfbbf9af89cb7ac87aeed2ad4363f774212f22b686e8b359b34f5",
         "/usr/include/unicode/alphaindex.h": "e4ebb410e0d86d5506f686574e7e6a57e9a3f911e94e2fd6fed85fa1d245d8d6",
         "/usr/include/unicode/appendable.h": "fe3468123be9d08fd4bf3d7673cd8c1721c3271cf7752139ba7d719c9f002f89",
         "/usr/include/unicode/basictz.h": "c2bbbdbd0e332099aab50c8f6461a7c279b0394480a5b0548fb7c2a73d45b713",
@@ -8193,192 +8223,52 @@
         "/usr/lib/clang/22/share/hwasan_ignorelist.txt": "8c8c825b6dfd86244147a3d4a15cd3abc6bd3b0eebe6c6a2c16b9b78d458e460",
         "/usr/lib/clang/22/share/msan_ignorelist.txt": "b90693478acf1b7ea4180eccbc31a9d9badc55c58d49e406eddd47eb00e8fe21",
         "/usr/lib64/libLLVM.so.22.1": "aec1ccf02e5cc4d161920d76dce31dbbb22efebf62da71ec3180b70ff15d77bb"
+      },
+      "make": {
+        "binary_sha256": "25544ed459e6f5c79daf61383d7ef1c83cd9e77f2dfbe2bdbeaa8defec9d0bc9",
+        "path": "/usr/bin/make",
+        "status": 0,
+        "version": "GNU Make 4.4.1\nBuilt for x86_64-redhat-linux-gnu\nCopyright (C) 1988-2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n"
+      },
+      "python3": {
+        "binary_sha256": "44580a031f15af0c03db8f84299b1da4f9740df4467e30cf30bc2143084cf500",
+        "path": "/usr/bin/python3.14",
+        "status": 0,
+        "version": "Python 3.14.10\n"
+      },
+      "rustc": {
+        "binary_sha256": "859254978c0a0402c32f949f6de0d99aee73be8d15f45aac00ae1448aac51e74",
+        "path": "/home/njoshi/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc",
+        "status": 0,
+        "version": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\nLLVM version: 22.1.8\n"
+      },
+      "rustup": {
+        "binary_sha256": "dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71",
+        "path": "/home/njoshi/.cargo/bin/rustup",
+        "status": 0,
+        "version": "rustup 1.29.1 (d95a37b6a 2026-08-13)\n\nThe Rust toolchain installer\n\nUsage: rustup[EXE] [OPTIONS] [+toolchain] [COMMAND]\n\nCommands:\n  install      Install or update the given toolchains, or by default the active toolchain\n  uninstall    Uninstall the given toolchains\n  toolchain    Install, uninstall, or list toolchains\n  default      Set the default toolchain\n  show         Show the active and installed toolchains or profiles\n  update       Update Rust toolchains and rustup\n  check        Check for updates to Rust toolchains and rustup\n  target       Modify a toolchain's supported targets\n  component    Modify a toolchain's installed components\n  override     Modify toolchain overrides for directories\n  run          Run a command with an environment configured for a given toolchain\n  which        Display which binary will be run for a given command\n  doc          Open the documentation for the current toolchain\n  man          View the man page for a given command\n  self         Modify the rustup installation\n  set          Alter rustup settings\n  completions  Generate tab-completion scripts for your shell\n  help         Print this message or the help of the given subcommand(s)\n\nArguments:\n  [+toolchain]  Release channel (e.g. +stable) or custom toolchain to set override\n\nOptions:\n  -v, --verbose  Set log level to 'DEBUG' if 'RUSTUP_LOG' is unset\n  -q, --quiet    Disable progress output, set log level to 'WARN' if 'RUSTUP_LOG' is unset\n  -h, --help     Print help\n  -V, --version  Print version\n\nDiscussion:\n  Rustup installs The Rust Programming Language from the official\n  release channels, enabling you to easily switch between stable,\n  beta, and nightly compilers and keep them updated. It makes\n  cross-compiling simpler with binary builds of the standard library\n  for common platforms.\n\n  If you are new to Rust consider running `rustup doc --book` to\n  learn Rust.\n\nCommon commands:\n\n  Update Rust toolchains and rustup\n\n    $ rustup update\n    \n  Install the current stable release of Rust for your host platform\n\n    $ rustup toolchain install stable\n"
+      },
+      "verilator": {
+        "binary_sha256": "9722b98811224914cf518c04b809be79bf071a88b99b43dde6960a6eb07eee12",
+        "path": "/usr/bin/verilator",
+        "status": 0,
+        "version": "Verilator 5.046 2026-02-28 rev fedora-5.046\n"
+      },
+      "vvp": {
+        "binary_sha256": "eedbcb64555c3331a1677f85ebd3782e17c01a3b238f9aed25e97b492247b68f",
+        "path": "/usr/bin/vvp",
+        "status": 0,
+        "version": "Icarus Verilog runtime version 13.0 (stable) (v13_0)\n\nCopyright (c) 2001-2026 Stephen Williams (steve@icarus.com)\n\n  This program is free software; you can redistribute it and/or modify\n  it under the terms of the GNU General Public License as published by\n  the Free Software Foundation; either version 2 of the License, or\n  (at your option) any later version.\n\n  This program is distributed in the hope that it will be useful,\n  but WITHOUT ANY WARRANTY; without even the implied warranty of\n  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n  GNU General Public License for more details.\n\n  You should have received a copy of the GNU General Public License along\n  with this program; if not, write to the Free Software Foundation, Inc.,\n  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.\n\n"
+      },
+      "yosys": {
+        "binary_sha256": "c021f3a9e060178b566361b4f22e759c0b3faf2ce1c955c33052b892083c1135",
+        "path": "/usr/bin/yosys",
+        "status": 0,
+        "version": "Yosys 0.67+post (git sha1 22c15a7ecd53437f18f67c72572bd693f78357ca, GNU /usr/bin/g++ 16.1.1)\n"
       }
-    },
-    "commands": [
-      [
-        "python3",
-        "-W",
-        "error",
-        "scripts/test_acceptance_runner.py"
-      ],
-      [
-        "python3",
-        "scripts/generate_verifier_obligations.py",
-        "--check"
-      ],
-      [
-        "python3",
-        "scripts/check_spec.py"
-      ],
-      [
-        "python3",
-        "scripts/generate_v1.py",
-        "--check"
-      ],
-      [
-        "python3",
-        "scripts/test_llvm_include_order.py"
-      ],
-      [
-        "python3",
-        "scripts/build_llvm.py"
-      ],
-      [
-        "python3",
-        "scripts/test_llvm.py"
-      ],
-      [
-        "python3",
-        "scripts/test_regalloc.py"
-      ],
-      [
-        "python3",
-        "scripts/test_llvm_rtl.py"
-      ],
-      [
-        "python3",
-        "scripts/test_calls.py"
-      ],
-      [
-        "python3",
-        "scripts/test_calls_rtl.py"
-      ],
-      [
-        "python3",
-        "scripts/test_linkage.py"
-      ],
-      [
-        "python3",
-        "scripts/test_units.py"
-      ],
-      [
-        "python3",
-        "scripts/test_linkage_rtl.py"
-      ],
-      [
-        "python3",
-        "scripts/test_division.py"
-      ],
-      [
-        "python3",
-        "scripts/test_division_rtl.py"
-      ],
-      [
-        "python3",
-        "scripts/test_native.py"
-      ],
-      [
-        "python3",
-        "scripts/test_prepared.py"
-      ],
-      [
-        "python3",
-        "scripts/test_prepared.py",
-        "--counted"
-      ],
-      [
-        "python3",
-        "scripts/test_prepared.py",
-        "--counted",
-        "--full"
-      ],
-      [
-        "python3",
-        "scripts/test_control_flow.py"
-      ],
-      [
-        "python3",
-        "scripts/test_control_flow.py",
-        "--loop-exits",
-        "split"
-      ],
-      [
-        "python3",
-        "scripts/test_loop_exits.py"
-      ],
-      [
-        "python3",
-        "scripts/test_control_defaults.py"
-      ],
-      [
-        "python3",
-        "scripts/test_global.py"
-      ],
-      [
-        "python3",
-        "scripts/test_global_rtl.py"
-      ],
-      [
-        "python3",
-        "scripts/generate_isa.py",
-        "--check"
-      ],
-      [
-        "cargo",
-        "fmt",
-        "--check"
-      ],
-      [
-        "cargo",
-        "clippy",
-        "--offline",
-        "--all-targets",
-        "--",
-        "-D",
-        "warnings"
-      ],
-      [
-        "cargo",
-        "test",
-        "--offline",
-        "--",
-        "--nocapture"
-      ],
-      [
-        "python3",
-        "scripts/test_v1_deployment_cli.py"
-      ],
-      [
-        "python3",
-        "scripts/test_frontends.py"
-      ],
-      [
-        "python3",
-        "scripts/test_rtl.py"
-      ],
-      [
-        "python3",
-        "scripts/test_core.py"
-      ],
-      [
-        "python3",
-        "scripts/audit_dot.py"
-      ],
-      [
-        "verilator",
-        "--lint-only",
-        "-Wall",
-        "-Wno-UNUSEDPARAM",
-        "-Irtl",
-        "--top-module",
-        "strata_i1",
-        "rtl/strata_i1.sv"
-      ],
-      [
-        "verilator",
-        "--lint-only",
-        "-Wall",
-        "-Wno-UNUSEDPARAM",
-        "-Irtl",
-        "--top-module",
-        "strata_scalar_core",
-        "rtl/strata_scalar_core.sv",
-        "rtl/strata_scalar_issue.sv"
-      ]
-    ]
+    }
   },
-  "reused_stage_count": 37,
+  "allocator_default": "block-local",
   "checks": [
     {
       "command": [
@@ -8388,7 +8278,7 @@
         "scripts/test_acceptance_runner.py"
       ],
       "passed": true,
-      "seconds": 4.047
+      "seconds": 5.079
     },
     {
       "command": [
@@ -8397,7 +8287,17 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.241
+      "seconds": 0.256
+    },
+    {
+      "command": [
+        "python3",
+        "-W",
+        "error",
+        "scripts/test_audit_evidence.py"
+      ],
+      "passed": true,
+      "seconds": 0.629
     },
     {
       "command": [
@@ -8405,7 +8305,7 @@
         "scripts/check_spec.py"
       ],
       "passed": true,
-      "seconds": 0.161
+      "seconds": 0.201
     },
     {
       "command": [
@@ -8414,7 +8314,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.202
+      "seconds": 0.264
     },
     {
       "command": [
@@ -8422,7 +8322,7 @@
         "scripts/test_llvm_include_order.py"
       ],
       "passed": true,
-      "seconds": 0.66
+      "seconds": 0.788
     },
     {
       "command": [
@@ -8430,7 +8330,7 @@
         "scripts/build_llvm.py"
       ],
       "passed": true,
-      "seconds": 15.364
+      "seconds": 17.997
     },
     {
       "command": [
@@ -8438,7 +8338,7 @@
         "scripts/test_llvm.py"
       ],
       "passed": true,
-      "seconds": 2.984
+      "seconds": 11.226
     },
     {
       "command": [
@@ -8446,7 +8346,7 @@
         "scripts/test_regalloc.py"
       ],
       "passed": true,
-      "seconds": 4.319
+      "seconds": 5.733
     },
     {
       "command": [
@@ -8454,7 +8354,7 @@
         "scripts/test_llvm_rtl.py"
       ],
       "passed": true,
-      "seconds": 7.233
+      "seconds": 7.71
     },
     {
       "command": [
@@ -8462,7 +8362,7 @@
         "scripts/test_calls.py"
       ],
       "passed": true,
-      "seconds": 1.71
+      "seconds": 2.146
     },
     {
       "command": [
@@ -8470,7 +8370,7 @@
         "scripts/test_calls_rtl.py"
       ],
       "passed": true,
-      "seconds": 3.637
+      "seconds": 4.082
     },
     {
       "command": [
@@ -8478,7 +8378,7 @@
         "scripts/test_linkage.py"
       ],
       "passed": true,
-      "seconds": 1.186
+      "seconds": 1.557
     },
     {
       "command": [
@@ -8486,7 +8386,7 @@
         "scripts/test_units.py"
       ],
       "passed": true,
-      "seconds": 3.49
+      "seconds": 4.261
     },
     {
       "command": [
@@ -8494,7 +8394,7 @@
         "scripts/test_linkage_rtl.py"
       ],
       "passed": true,
-      "seconds": 4.346
+      "seconds": 5.182
     },
     {
       "command": [
@@ -8502,7 +8402,7 @@
         "scripts/test_division.py"
       ],
       "passed": true,
-      "seconds": 6.405
+      "seconds": 9.859
     },
     {
       "command": [
@@ -8510,7 +8410,7 @@
         "scripts/test_division_rtl.py"
       ],
       "passed": true,
-      "seconds": 4.375
+      "seconds": 4.767
     },
     {
       "command": [
@@ -8518,7 +8418,7 @@
         "scripts/test_native.py"
       ],
       "passed": true,
-      "seconds": 11.843
+      "seconds": 13.915
     },
     {
       "command": [
@@ -8526,7 +8426,7 @@
         "scripts/test_prepared.py"
       ],
       "passed": true,
-      "seconds": 3.642
+      "seconds": 4.565
     },
     {
       "command": [
@@ -8535,7 +8435,7 @@
         "--counted"
       ],
       "passed": true,
-      "seconds": 4.781
+      "seconds": 5.737
     },
     {
       "command": [
@@ -8545,7 +8445,7 @@
         "--full"
       ],
       "passed": true,
-      "seconds": 14.309
+      "seconds": 14.712
     },
     {
       "command": [
@@ -8553,7 +8453,7 @@
         "scripts/test_control_flow.py"
       ],
       "passed": true,
-      "seconds": 140.988
+      "seconds": 148.634
     },
     {
       "command": [
@@ -8563,7 +8463,7 @@
         "split"
       ],
       "passed": true,
-      "seconds": 143.769
+      "seconds": 147.435
     },
     {
       "command": [
@@ -8571,7 +8471,7 @@
         "scripts/test_loop_exits.py"
       ],
       "passed": true,
-      "seconds": 0.516
+      "seconds": 0.548
     },
     {
       "command": [
@@ -8579,7 +8479,7 @@
         "scripts/test_control_defaults.py"
       ],
       "passed": true,
-      "seconds": 3.643
+      "seconds": 3.697
     },
     {
       "command": [
@@ -8587,7 +8487,7 @@
         "scripts/test_global.py"
       ],
       "passed": true,
-      "seconds": 20.783
+      "seconds": 22.071
     },
     {
       "command": [
@@ -8595,7 +8495,7 @@
         "scripts/test_global_rtl.py"
       ],
       "passed": true,
-      "seconds": 39.949
+      "seconds": 41.253
     },
     {
       "command": [
@@ -8604,7 +8504,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.067
+      "seconds": 0.092
     },
     {
       "command": [
@@ -8613,7 +8513,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 1.237
+      "seconds": 1.332
     },
     {
       "command": [
@@ -8626,7 +8526,7 @@
         "warnings"
       ],
       "passed": true,
-      "seconds": 0.207
+      "seconds": 0.237
     },
     {
       "command": [
@@ -8637,7 +8537,7 @@
         "--nocapture"
       ],
       "passed": true,
-      "seconds": 679.812
+      "seconds": 703.861
     },
     {
       "command": [
@@ -8645,7 +8545,7 @@
         "scripts/test_v1_deployment_cli.py"
       ],
       "passed": true,
-      "seconds": 0.366
+      "seconds": 0.356
     },
     {
       "command": [
@@ -8653,7 +8553,7 @@
         "scripts/test_frontends.py"
       ],
       "passed": true,
-      "seconds": 1.316
+      "seconds": 1.508
     },
     {
       "command": [
@@ -8661,7 +8561,7 @@
         "scripts/test_rtl.py"
       ],
       "passed": true,
-      "seconds": 1.495
+      "seconds": 1.682
     },
     {
       "command": [
@@ -8669,7 +8569,7 @@
         "scripts/test_core.py"
       ],
       "passed": true,
-      "seconds": 7.806
+      "seconds": 7.96
     },
     {
       "command": [
@@ -8677,7 +8577,7 @@
         "scripts/audit_dot.py"
       ],
       "passed": true,
-      "seconds": 0.059
+      "seconds": 0.073
     },
     {
       "command": [
@@ -8691,7 +8591,7 @@
         "rtl/strata_i1.sv"
       ],
       "passed": true,
-      "seconds": 0.243
+      "seconds": 0.248
     },
     {
       "command": [
@@ -8706,7 +8606,132 @@
         "rtl/strata_scalar_issue.sv"
       ],
       "passed": true,
-      "seconds": 0.355
+      "seconds": 0.381
     }
-  ]
+  ],
+  "control_flow_default": "all",
+  "full_plan_complete": false,
+  "loop_exits_default": "split",
+  "native_calls_opt_in": true,
+  "profiles": [
+    "reference-scalar",
+    "rtl-i1",
+    "rtl-scalar-core",
+    "rtl-scalar-core-test"
+  ],
+  "reused_stage_count": 38,
+  "source_sha256": {
+    "Cargo.lock": "00c6e242b3aac89c77941935cf4ba36215972d5a4a7f39ef100c23f8084b87da",
+    "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
+    "isa/v1/isa.json": "bf008634f52f130e7e46026745021ac02237a02d0f3606e8a84106fa2939a61b",
+    "isa/v1/reference-profile.json": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
+    "scripts/check.py": "026537f488997039cec7e1131671f680f07a939592599a65f46baec9b8beba46",
+    "scripts/test_v1_deployment_cli.py": "9400a2c3c7207591369687a8a09e477de2fa660d2013f4a9979b35fcce965fd2",
+    "src/main.rs": "48c19fc9b324ed15f15f5f8aa060a5f370176f090438942141dac9d78df22015",
+    "src/v1/assembly.rs": "c114a041bbafb10f5deaf159db13f8d0fe1f376159f9e92bcc3d5a8871fda3cb",
+    "src/v1/catalog.rs": "2fbf7ac6c9d4bc0843d2cc91495c2116b0043ee50af71b67bd5b38ca5fa96f48",
+    "src/v1/decode.rs": "922417d792ae819a0e313ac2b3d6a6fd00c9dcaddc45584b1ca79194a88b32bd",
+    "src/v1/deployment.rs": "da450a763e0667bebcfdfdcf9ddf3648e36281df3af0d21d9c213172edd2e2fc",
+    "src/v1/deployment_image.rs": "98a492d4376eca01a35a595d73a91c22e675cf607c0d68d439c69c9e1aac10b3",
+    "src/v1/diagnostic.rs": "79b4558ec20897bddbfe293c44971a418d9e6a582cbd51333f848a9e231e30ff",
+    "src/v1/effects.rs": "074b96ea829548d3802ef9e4d93b3e401a3674b77a79ce8cc8b249244a132944",
+    "src/v1/image.rs": "63b97df85901c67c4f5e2247b1aa2f2cdce6b9d8ea926c31469b72956eda171a",
+    "src/v1/metadata.rs": "28848d91964335eb345273c9229ccf134b528ecb13a7af0e5a9a924d901fbfe6",
+    "src/v1/mod.rs": "89210bb02798aae703b331e1c75169e70a3d3c1ad72783d783d6fb7646d0b615",
+    "src/v1/profile.rs": "0aa5daf27c9628db7cc28244ee2ca580a3f2e06bcc6c69144d33fce76d22dba8",
+    "src/v1/structure.rs": "02875e7aac23d77ebb7d2f2f981e62ade44245a3bbae42687a0f826bc55477ce",
+    "src/v1/timing.rs": "40757bd475c7a27398e360c8d8d1105ffb1d855b9b39ec464b781cfc1a6013e1",
+    "src/v1/verify/ac_tests.rs": "fb1131a204fc623be5ff07e8541c4ff906ef4665cee77f3cd8438ae48d849f58",
+    "src/v1/verify/analysis.rs": "6d9bfe553cd109af134814983878a3f872f7fdc96d53d0289725935726594a62",
+    "src/v1/verify/approval.rs": "cffd95cc8282db4c9f03c56b565657b7799b8d16777d08fd1d3bbd3c8d4e0a70",
+    "src/v1/verify/be_tests.rs": "1cea4193f3f34f37159a9c0c55ba9bc08153a29304458fab5113f6b35b69a72e",
+    "src/v1/verify/binding.rs": "32990b23380a163c9c0f78d4e37ba34c9d9c3c212bf8e691e11139b746a85267",
+    "src/v1/verify/cache_tests.rs": "fe46d28f743384865da5c95b49a4ffd381b25abf14a2b3cc28d6ed3a07a2ad3b",
+    "src/v1/verify/checker/bootstrap.rs": "bc3360c9c4f81fe0f54fe7ed3f02a68612300284f22f4721133b9af23205c801",
+    "src/v1/verify/checker/handoff.rs": "7a15aa48a9374f6bc40c32642fbce0c824c9e58942221cdbe968b2514b0591df",
+    "src/v1/verify/checker/include.rs": "f06b499d17937b81c2f6d2ce989ed9f744f32efca88a8c1249ae5759fddd71b2",
+    "src/v1/verify/checker/mod.rs": "44404d1f9936a5a34f6a58ac14fc3baf19149788a4f261144306d3b196ed2630",
+    "src/v1/verify/checker/resources.rs": "7ca04fb193d9c9a292f70886f4ea34415299ae87998fc7301be4899d45321199",
+    "src/v1/verify/checker/tests.rs": "d8130d7f73c0cb3c5c9148d6f0ac5aa1535674e5f204b66a8d4e406e2f7ef639",
+    "src/v1/verify/checker/validate.rs": "e2a184490c21fd3eb9dd4c191820ff17ddf1abaa5ab73407677fcaea3ff42a83",
+    "src/v1/verify/contracts/encode.rs": "302246eeae702476a7aa461a2a874ac7a2286d2f85f383fa84572f85dfb9a710",
+    "src/v1/verify/contracts/mod.rs": "4f8b7dce34978bbe8004b0211baf3b9935ba85f67b4960493a93035bb56c27ea",
+    "src/v1/verify/contracts/tests.rs": "7ae49a888b7e202c920fa54ba1fcef8665862c927acc2e97f8e3296f56c2a7b6",
+    "src/v1/verify/coverage_tests.rs": "029fd6f995075cb53df4a2b1d57479e2f3714f68bf76e5e0b40eb048c7b25f88",
+    "src/v1/verify/domain.rs": "66c8d59458ebdd922a67ecef564575c14ffb12f2daa19ea269538a41a64bbd58",
+    "src/v1/verify/entry.rs": "e2871a6b51717bfb5d6356ce14e174d14eee6d9290562f1726bc8418b783ae7c",
+    "src/v1/verify/faults.rs": "6365e91316309e7f81923472e71191441775c3c6b34e3d14a499275cad1b78fe",
+    "src/v1/verify/forwarding.rs": "0221279208f64e8f1000b959c2041ef7bb2941d64e5464d85cc52d0d3097c2e9",
+    "src/v1/verify/handler.rs": "ea50eeb8cea2135cf7123559af48fe367c8ea197c63b4a203805fb1ef5aeba5a",
+    "src/v1/verify/inputs.rs": "5b39b60fdae0bb7c84d6e46084b1232c14d37008d66b2a1a692b30ec0d58c1d6",
+    "src/v1/verify/kernel.rs": "fb1ea16c943b46f05213ea06438cdcd2b76f9f65ca5b0fffdb6b00bacfc53944",
+    "src/v1/verify/loop_proofs.rs": "e46c31f2288c685f16711e5484a3713e285f5b55707ef35adbb5700389dac9db",
+    "src/v1/verify/memory.rs": "ede7e76cc94c15f69431d32f8f0befb54a47652ba695b8a07a3687de718d1d38",
+    "src/v1/verify/mod.rs": "25b4c07ca1d15368226776716d15c9dfe31d47b9952893e2127e9f8730057e69",
+    "src/v1/verify/model.rs": "a6f3fe267afac5526306135ddf51edb900c3d3f47526bed37c44c29b0e771df0",
+    "src/v1/verify/ownership.rs": "03a930510931cdc460df56210a6e12921ac86a0c938040a13fca46d8a031323e",
+    "src/v1/verify/partition.rs": "b709a89da1d9be242dd0f599a5d40b2d593703682494580bab644d10cf68a409",
+    "src/v1/verify/proofs.rs": "fa572b544f0e51fb3847757bf904e3b60aa8cec3030ae70bf86711ae69b1e797",
+    "src/v1/verify/recovery.rs": "7e6ba104cd45e34414f1a3faf1f038a55e6bc8994bb563de4d3071fb14962355",
+    "src/v1/verify/relations.rs": "57240bc88ec6ab63871af3e752786b1e5a77f975f82618a345eb805a0463d8de",
+    "src/v1/verify/request.rs": "74f8237df11a989d63e326456a4c42ec1d0d021b1730bf1f505806fb740f624d",
+    "src/v1/verify/resume/capture.rs": "494a7a4e92c071a9dd6a5207393f95c572519ee5f8c953c80e9df5bf69bec6c0",
+    "src/v1/verify/resume/mod.rs": "f0a0f3616f2a5b4bd818c7b4a5d8cda7d71dbd51a20897b1714bd3413e2bacfd",
+    "src/v1/verify/resume/policy.rs": "3e5825b67eaa14a0c763f594ed8c485422f572e8830ae47e3d3fcaa65dd72f9b",
+    "src/v1/verify/resume/tests.rs": "ee603978727beb2b4320a138a7d82dc3dd77fdc5d6dec3927729f54da35303b5",
+    "src/v1/verify/state.rs": "fd1774b499df7e63e43f835d00545124ce8b53829a54f1a8ea4d5ccdb37f05bf",
+    "src/v1/verify/tests.rs": "52b923a931b0db436b014986d68c22863a8df57aa15b68f90b5191e2a57d8df4",
+    "src/v1/verify/time.rs": "5352e45bd84959c6f8cdf45247a110351078d2c44f69bcc1a21c00e57cf4b127",
+    "src/v1/verify/transfer.rs": "b46ed760c76cb03215cf3d4caf0b4556c792132daf1c3d2bcb33f3e45edb960b",
+    "src/v1/verify/wait.rs": "01e99205ea1f02aebc252b9cd36ed1c95a58117ef5d8d695dc6eb39459fe5e62",
+    "tests/support/v1_boundary_oracle.rs": "624fae27f179f27d159af37aabb38c06007743f5b2f1daa09d103601424c91b1",
+    "tests/support/v1_image.rs": "0186c998c12a51f514ae266078a5cc87228d24698e29d276f4100fd83c683d17",
+    "tests/support/v1_oracle.rs": "fd8ce2dc54ec8847a7b4568aabcb671458171527d045109b9ff63b8503b9a264",
+    "tests/v1_assembly.rs": "ed58c07b28aa4990ac57e416e1c715070ee76766b58552f852a06b53eed82ee7",
+    "tests/v1_binding.rs": "90afdf1e80af31de7ddd0d7d6b9623646214334e84d03d28cb83d5351b7f368c",
+    "tests/v1_codec.rs": "f8aa7ef87ac8a859f7cad0616e9f94394c09c2ce90d9111824f84cac2120e6fa",
+    "tests/v1_deployment.rs": "43a2220a20345b66906ce20dd0626d8e2a5d62b78f6a3f2800827857f02ca1e1",
+    "tests/v1_diagnostic.rs": "8ef883f42a6d3487ada8b3e16223f01b0269c9108535fdbbed5733fe5bcf11a7",
+    "tests/v1_handler_policy.rs": "bb85bc1ae0f8eaf6da6378f0154253e6406287abc21be8df3ee3743a5de454ad",
+    "tests/v1_image.rs": "602ae56fa19d0e98a66b01956f30ad9c90b3b9469080fab89dc435542ae47afb",
+    "tests/v1_metadata.rs": "effb1d1b058c6d01a5207cf5370c4b84bd758e354c45ce4926319bcf155d180f",
+    "tests/v1_multi_image.rs": "11561eed74880222106df5315664bc9752e2e99f2b0b8b770e81d38c47713713",
+    "tests/v1_resume_contracts.rs": "17a5f4cf9ba477c18a400724b911b4417941c887db6dd84784a48199d470c993",
+    "tests/v1_state_model.rs": "544d8b50f5339f4e0bcc09cddfaceb8d30ff5fdf8d79ff44f8ca397978c9bb92",
+    "tests/v1_structure.rs": "1068bb96b3c7ee499559271d6bf9758faca7fcdfdfa4503fa89169fcb7bcad4c",
+    "tests/v1_timing.rs": "d5ce48cc373f756a0962621151b181b6db51d0be7c8a1f37fc432890b6e19b89",
+    "tests/v1_verifier.rs": "6753146336b2b9871ec3538459f2b5b9aa0fbd5b8fa8a2efceb8de25cdc02747",
+    "tests/v1_verifier_oracle.rs": "ad60a5f4885afa386373c32486340a012605125843058aedeb8263bfca193754"
+  },
+  "v1_architectural_fault_behavior_complete": true,
+  "v1_canonical_resume_contracts_complete": true,
+  "v1_checker_revision": 13,
+  "v1_full_verifier_complete": false,
+  "v1_independent_inferred_facts_complete": true,
+  "v1_partial_state_model_replaced": true,
+  "v1_phase_1_complete": false,
+  "v1_reference_engines_complete": false,
+  "v1_resume_contract_format": 6,
+  "v1_runtime_capture_adapters_implemented": false,
+  "v1_runtime_resume_validation_complete": true,
+  "v1_state_model_revision": 11,
+  "v1_static_handler_policy_complete": true,
+  "v1_static_handler_policy_revision": 1,
+  "v1_step_2_complete": true,
+  "v1_step_3_areas_complete": {
+    "deployment_resources": true,
+    "handler_resume": true,
+    "memory_dma_cache": true,
+    "proof_annotations": true,
+    "speculation_bounds": true
+  },
+  "v1_step_3_complete": true,
+  "v1_step_4_implementation_complete": true,
+  "v1_system_audit": {
+    "complete": true,
+    "declared_rows": 41,
+    "reviewed_rows": 41
+  },
+  "v1_verifier_approval_available": false,
+  "version": "0.12.0"
 }
