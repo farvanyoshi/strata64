@@ -2,9 +2,9 @@
   "architecture": "strata64-v1",
   "status": "shared foundation in progress; no V1 execution approval",
   "partial_state_model_replaced": true,
-  "state_model_revision": 13,
+  "state_model_revision": 14,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 13,
+  "checker_revision": 14,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
@@ -28,9 +28,9 @@
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 282,
+  "new_rust_tests": 291,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 365,
+  "total_rust_tests": 374,
   "step_4_implementation_complete": true,
   "acceptance_stages_passed": 38,
   "negative_evidence": {
