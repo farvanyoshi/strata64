@@ -9,8 +9,8 @@ import unittest
 
 from acceptance_runner import digest, source_files
 from audit_evidence import (
-    LOCAL_MEMORY_TEST, REGISTER_TEST, RUST_STAGE, bound_rust_log, load_json,
-    local_memory_rows, register_rows, reviews, speculation_reviews,
+    LOCAL_MEMORY_TEST, REGISTER_TEST, RUST_STAGE, approval_mode, bound_rust_log, load_json,
+    local_memory_rows, register_rows, resource_control_reviews, reviews, speculation_reviews,
 )
 
 
@@ -219,6 +219,38 @@ class SpeculationEvidenceTests(unittest.TestCase):
                 'gather_audit_matches_lane_geometry_readiness_and_cancellation ... ok',
                 'gather_audit_matches_lane_geometry_readiness_and_cancellation ... FAILED',
             ))
+
+
+class FinalQualificationTests(unittest.TestCase):
+    def test_resource_control_reviews_cover_each_explicit_effect_once(self):
+        root = Path(__file__).resolve().parents[1]
+        declaration = load_json(root / 'audits/verifier-obligations.json')
+        manifest = load_json(root / 'audits/verifier-resource-control-evidence.json')
+        log = '\n'.join(f'test {ref["test"]} ... ok' for review in manifest['opcodes']
+                        for refs in review['evidence'].values() for ref in refs)
+        self.assertEqual(len(resource_control_reviews(root, declaration, manifest, log)), 302)
+        manifest['opcodes'].append(manifest['opcodes'][0])
+        with self.assertRaisesRegex(ValueError, 'duplicate instruction review'):
+            resource_control_reviews(root, declaration, manifest, log)
+
+    def test_approval_requires_matching_bound_cli_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            artifact = 'build/v1-joint-cli/cli-report.json'
+            cli = root / artifact
+            cli.parent.mkdir(parents=True)
+            checkpoint = root / 'build/acceptance-checkpoints/prefix.json'
+            checkpoint.parent.mkdir()
+            marker = 'V1_APPROVAL_SEAL positives=1 budget_solver_rejections=4 production_gate=true'
+            cli.write_text('{"approval_available":false}')
+            checkpoint.write_text(json.dumps({'artifacts': {artifact: digest(cli)}}))
+            with self.assertRaisesRegex(ValueError, 'did not demonstrate'):
+                approval_mode(root, marker)
+            cli.write_text('{"approval_available":true}')
+            with self.assertRaisesRegex(ValueError, 'missing or changed'):
+                approval_mode(root, marker)
+            checkpoint.write_text(json.dumps({'artifacts': {artifact: digest(cli)}}))
+            self.assertTrue(approval_mode(root, marker))
 
 
 if __name__ == '__main__':

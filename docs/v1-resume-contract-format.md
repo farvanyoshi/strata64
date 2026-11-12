@@ -30,8 +30,8 @@ Both headers have exactly these fields:
 | `version` | 6 |
 | `execution_content_version` | 2 |
 | `execution_content_digest` | The derived execution-content identity |
-| `state_model_revision` | 14 |
-| `checker_revision` | 14 |
+| `state_model_revision` | 15 |
+| `checker_revision` | 15 |
 | `solver` | `builtin` |
 | `tool` | `strata64-` followed by the Cargo package version |
 

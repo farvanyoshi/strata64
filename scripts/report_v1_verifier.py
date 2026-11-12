@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Publish measured verifier-increment evidence without opening the approval gate."""
+"""Publish source-bound verifier evidence from the measured acceptance run."""
 from pathlib import Path
 import hashlib,json,re,subprocess,sys
 root=Path(__file__).resolve().parents[1]
 acceptance=json.loads((root/'build/acceptance-report.json').read_text())
 assert all(item['passed'] for item in acceptance['checks'])
 assert acceptance['v1_phase_1_complete'] is False
-assert acceptance['v1_full_verifier_complete'] is False
-assert acceptance['v1_verifier_approval_available'] is False
+assert acceptance['v1_full_verifier_complete'] == acceptance['v1_verifier_approval_available']
 paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
 source_hashes={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 assert sys.argv[1:] in ([],['--reuse-checked-oracle'],['--from-acceptance-log'])
@@ -151,12 +150,12 @@ mcases,maccepted,mrejected=map(int,mutations.groups())
 assert cases==512 and accepted>=256 and rejected>=50 and schedules==accepted*9
 assert mcases==256 and maccepted>=50 and mrejected>=50
 report={
- 'scope':'tested unified V1 analysis increment; not full verifier completion',
+ 'scope':'static V1 verifier acceptance' if acceptance['v1_full_verifier_complete'] else 'V1 verifier qualification',
  'partial_state_model_replaced':acceptance['v1_partial_state_model_replaced'],'state_model_revision':acceptance['v1_state_model_revision'],
  'independent_inferred_facts_complete':acceptance['v1_independent_inferred_facts_complete'],'checker_revision':acceptance['v1_checker_revision'],
  'architectural_fault_behavior_complete':acceptance['v1_architectural_fault_behavior_complete'],'step_2_complete':acceptance['v1_step_2_complete'],'step_3_areas_complete':acceptance['v1_step_3_areas_complete'],
  'step_3_complete':acceptance['v1_step_3_complete'],'step_4_implementation_complete':acceptance['v1_step_4_implementation_complete'],
- 'full_verifier_complete':False,'phase_1_complete':False,'execution_approval_available':False,
+ 'full_verifier_complete':acceptance['v1_full_verifier_complete'],'phase_1_complete':False,'execution_approval_available':acceptance['v1_verifier_approval_available'],
  'functional_v1_engine_started':False,'cycle_v1_engine_started':False,
  'supported_solver':'builtin','external_solver_adapter_available':False,'reserved_cargo_feature_only_documented':'external-proof-solver',
  'analysis_limits':{'expansions_default':1000000,'partitions_per_context':4096,'guard_alternatives_per_bundle':256,'speculative_origins_per_value':64,'origins_per_state':64,'dependency_atoms_per_state':4096,'retained_state_bytes_default':512*1024*1024,'transition_working_bytes_default':32*1024*1024},
@@ -184,12 +183,14 @@ report={
  'memory_deployment_gate':{'complete':acceptance['v1_step_3_areas_complete']['memory_dma_cache'] and acceptance['v1_step_3_areas_complete']['deployment_resources'],'checkpoint':'reports/v1-step3-ac-gate.json','evidence':{name:list(expected) for name,(_,expected) in ac_markers.items()},'complex_fixture_budgets':{'max_expansions':4000000,'max_retained_bytes':2147483648},'defaults_unchanged':True,'grants_image_approval':False},
  'encoded_operand_mutations':{'seed':'0x4d55544154455631','cases':mcases,'accepted_and_oracle_checked':maccepted,'rejected':mrejected},
  'speculation_assertion_gate':{'complete':acceptance['v1_step_3_complete'],'evidence':{name:list(expected) for name,(_,expected) in be_markers.items()},'checkpoint':'reports/v1-step3-be-gate.json','grants_image_approval':False},
- 'remaining':['engine capture adapters and return-boundary enforcement (subsequent execution phases)','final full-verifier acceptance before enabling the implemented immutable approval API','all-family/system transition oracle and complete final gate'],
+ 'remaining':['verified executable production and installation','concrete execution and replay interfaces','engine capture adapters and return-boundary enforcement'],
  'regression_stages_passed':len(acceptance['checks']),
  'legacy_compiler_defaults_unchanged':True,'legacy_execution_semantics_unchanged':True,'rtl_unchanged':True,
  'oracle_log_sha256':hashlib.sha256(log.encode()).hexdigest(),
  'source_sha256':source_hashes,
 }
+if not acceptance['v1_full_verifier_complete']:
+    report['remaining'].insert(0,'final full-verifier acceptance')
 (root/'reports/v1-verifier-progress.json').write_text(json.dumps(report,indent=2)+'\n')
 (root/'reports/v1-verifier-oracle.log').write_text(log)
-print(f'Verifier increment: {schedules} independent schedules and {mcases} mutations; approval gate remains closed')
+print(f'Verifier evidence: {schedules} independent schedules and {mcases} mutations')

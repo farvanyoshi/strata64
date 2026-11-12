@@ -1,8 +1,10 @@
-# Final verifier acceptance work record
+# Final verifier acceptance
 
-Step 4 is the implementation baseline, not final verifier acceptance. Production
-approval stays disabled until the measured opcode/effect and system obligation
-matrix, independent challenges and complete enabled-source regression all pass.
+Qualification requires measured evidence for every declared instruction effect,
+system property and dynamic check. The closed-gate suite establishes qualification.
+The enabled-source suite reruns the complete regression and exercises public
+approval through both the Rust API and CLI. Only its passing result establishes
+full static verifier acceptance.
 
 Every opcode needs reachable, active, non-cancelled issue evidence through the
 production driver and independent checker. Decoder coverage, false guards and
@@ -55,12 +57,10 @@ faults, with positive ordinary/handler cases and forged suspended-bank challenge
 Checker revision 13 changes contract digests; regenerate persisted resume claims.
 State model 10 and contract format 6 remain unchanged.
 
-`report_verifier_audit.py` binds the measured inventory and declarations to a
-complete acceptance run and all current inputs. Its progress report preserves
-pending rows and closes only individually validated audit obligations. Production
-approval, the full-verifier completion flag, Phase 1 completion and both V1 engine
-flags remain false. The per-effect and implicit-destination audits precede the enabled-source
-final gate. Shared loading, installation and replay interfaces follow that gate.
+`report_verifier_audit.py` binds the measured inventory and declarations to the
+complete acceptance run and exact source inputs. It closes only individually
+validated obligations. Phase 1 installation and replay interfaces follow the
+static verifier gate.
 
 Current reproduction: `python3 scripts/check.py --resume > build/check-v02.log 2>&1`,
 then sequentially `python3 scripts/report_v1_foundation.py`,
@@ -178,8 +178,26 @@ partitions. The independent checker rejects changed countdowns, reordered
 store data and forged ACT destinations. Verifier model and checker revision 14
 require regeneration of persisted resume claims.
 
-The [qualification report](../reports/v1-final-audit-progress.json) tracks
-1,163 reviewed rows and the 302 remaining resource and control obligations. Run
+## Request, cache and control effects
+
+The [resource and control review](../audits/verifier-resource-control-evidence.json)
+covers 116 request and DMA obligations, 82 cache obligations, and 104 control and
+special-register obligations. Active encoded cases check request snapshots and
+completion order, zero work, leases, both wait modes and both schedulers, atomic
+mailbox delivery, tag discard, cache hits and misses, residency, dirty writeback,
+prepared branches, native calls and returns, counted rotation, trap drain and
+authorized restart. Existing independent resource, cache-way and boundary
+oracles challenge the new cases and the checker rejects forged facts.
+
+Model 15 preserves local zero-work completion while an older fabric request is
+pending. Uncertain cache lookups retain aliases that a miss may preserve. Quiet
+entry checks run before all special dispatch, including waits and traps. Mature
+prepared transfers use the proven one-cycle timing. A privileged state update
+requires its speculative source to be checked. Model and checker revision 15
+require regeneration of persisted resume claims.
+
+The [qualification report](../reports/v1-final-audit-progress.json) records
+all 1,465 obligations and the enabled-source result. Run
 `python3 scripts/report_verifier_audit.py --qualify` after acceptance to require
-every obligation to pass. This is the qualification check before the enabled
-source regression.
+every obligation to pass. The report writer checks API and CLI approval evidence
+against the same source, logs and artifacts before recording completion.

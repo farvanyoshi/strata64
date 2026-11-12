@@ -12,12 +12,17 @@ def call(path,*options):
 def reject(path,reason,*options):
     p=call(path,*options)
     assert p.returncode!=0 and reason in p.stderr,(reason,p.stdout,p.stderr)
-    assert '"execution_approval":true' not in p.stdout
+    assert '"verified":true' not in p.stdout
 p=call(manifest)
-assert p.returncode!=0 and 'completion gate' in p.stderr
 summary=json.loads(p.stdout)
+enabled=summary.get('verified') is True
+if enabled:
+    assert p.returncode==0 and not p.stderr
+    assert len(bytes.fromhex(summary['approval_digest']))==32
+else:
+    assert p.returncode!=0 and 'completion gate' in p.stderr
 assert summary['execution_approval'] is False and len(summary['images'])==2
-assert summary['state_model_revision']==14 and summary['checker_revision']==14
+assert summary['state_model_revision']==15 and summary['checker_revision']==15
 cases=0
 for flag,word in [('--max-expansions','budget'),('--max-retained-bytes','memory'),('--max-transition-bytes','memory')]:
     reject(manifest,word,flag,'1');cases+=1
@@ -46,6 +51,6 @@ j=json.loads(raw)
 j['images'][0]['path']='copy.elf'
 path=work/'relocated.json';path.write_text(json.dumps(j,sort_keys=True,separators=(',',':')))
 again=call(path)
-assert json.loads(again.stdout)['identity']==summary['identity']
-print(f'V1_DEPLOYMENT_CLI mutations={cases} locator_equivalence=1 production_gate=false')
-(work/'cli-report.json').write_text(json.dumps({'mutations':cases,'locator_equivalence':1,'approval_available':False,'manifest_sha256':hashlib.sha256(raw).hexdigest()},indent=2)+'\n')
+assert again.returncode==p.returncode and json.loads(again.stdout)==summary
+print(f'V1_DEPLOYMENT_CLI mutations={cases} locator_equivalence=1 production_gate={str(enabled).lower()}')
+(work/'cli-report.json').write_text(json.dumps({'mutations':cases,'locator_equivalence':1,'approval_available':enabled,'manifest_sha256':hashlib.sha256(raw).hexdigest()},indent=2)+'\n')

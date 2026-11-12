@@ -274,28 +274,43 @@ def register_rows(declaration, artifact, rust_log, fingerprint):
 
 
 def speculation_reviews(root, declaration, manifest, rust_log):
+    return instruction_reviews(
+        root, declaration, manifest, rust_log, {'src/v1/verify/speculation_audit.rs'},
+        lambda effects: effects['feature'] == 'speculation' or effects['format'] == 'gather',
+    )
+
+
+def resource_control_reviews(root, declaration, manifest, rust_log):
+    return instruction_reviews(
+        root, declaration, manifest, rust_log,
+        {'src/v1/verify/request_audit.rs', 'src/v1/verify/cache_tests.rs',
+         'src/v1/verify/control_audit.rs'},
+        lambda effects: True,
+    )
+
+
+def instruction_reviews(root, declaration, manifest, rust_log, positive_sources, eligible):
     """Bind reviewed effects and explicit absent effects to active encoded tests."""
     require(set(manifest) == {'format', 'opcodes'} and manifest['format'] == 1,
-            'unsupported speculation audit format')
+            'unsupported instruction audit format')
     sources = source_files(root)
     passed = set(re.findall(r'^test ([\w:]+) \.\.\. ok\s*$', rust_log, re.M))
     rows = {row['id']: row for row in declaration['rows']}
     result = {}
     for review in manifest['opcodes']:
         require(set(review) == {'opcode', 'effects', 'limits', 'evidence'},
-                'unknown speculation review fields')
+                'unknown instruction review fields')
         opcode = review['opcode']
         parent_id = f'opcode:{opcode}'
         require(parent_id in rows and parent_id not in result,
-                f'unknown or duplicate speculation review: {opcode}')
+                f'unknown or duplicate instruction review: {opcode}')
         parent = rows[parent_id]
         effects = parent['declared_effects']
-        require(effects['feature'] == 'speculation' or effects['format'] == 'gather',
-                f'not a gather or speculation operation: {opcode}')
+        require(eligible(effects), f'operation is outside this review scope: {opcode}')
         require(isinstance(review['limits'], str) and review['limits'].strip(),
                 f'missing conservative limits: {opcode}')
         checked_refs(root, parent_id, review['evidence'], sources, passed)
-        require(any(ref['file'] == 'src/v1/verify/speculation_audit.rs'
+        require(any(ref['file'] in positive_sources
                     for ref in review['evidence']['positive']),
                 f'missing encoded effect audit: {opcode}')
         covered = {parent_id}
@@ -319,3 +334,36 @@ def speculation_reviews(root, declaration, manifest, rust_log):
                 'effect_assertion': detail,
             }
     return result
+
+
+def collect_audits(root, declaration, rust_log):
+    manifests = root / 'audits'
+    groups = {
+        'system': reviews(root, declaration['rows'],
+                          load_json(manifests / 'verifier-system-evidence.json'), rust_log),
+        'register': register_reviews(root, declaration, rust_log),
+        'local_memory': local_memory_reviews(root, declaration, rust_log),
+        'speculation': speculation_reviews(root, declaration,
+                                           load_json(manifests / 'verifier-speculation-evidence.json'), rust_log),
+        'resource_control': resource_control_reviews(root, declaration,
+                                                     load_json(manifests / 'verifier-resource-control-evidence.json'), rust_log),
+    }
+    seen = set()
+    for group in groups.values():
+        require(not seen.intersection(group), 'duplicate qualification rows across audits')
+        seen.update(group)
+    return groups
+
+
+def approval_mode(root, rust_log):
+    marker = re.findall(r'V1_APPROVAL_SEAL positives=1 budget_solver_rejections=4 production_gate=(true|false)',
+                        rust_log)
+    require(len(marker) == 1, 'missing unique public approval test result')
+    enabled = marker[0] == 'true'
+    artifact = 'build/v1-joint-cli/cli-report.json'
+    checkpoint = load_json(root / 'build/acceptance-checkpoints/prefix.json')
+    require(checkpoint['artifacts'].get(artifact) == digest(root / artifact),
+            'approval CLI evidence missing or changed')
+    require(load_json(root / artifact)['approval_available'] is enabled,
+            'CLI did not demonstrate the tested approval mode')
+    return enabled

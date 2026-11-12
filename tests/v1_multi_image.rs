@@ -369,7 +369,8 @@ fn deployment_cli_checks_relative_paths_and_never_exports_authority() {
             .unwrap()
     };
     let out = run("verify-v1");
-    assert!(!out.status.success());
+    let enabled = strata64::v1::verify::approval::PRODUCTION_APPROVAL_ENABLED;
+    assert_eq!(out.status.success(), enabled);
     let summary = parse_json(&out.stdout).unwrap();
     assert!(
         !summary
@@ -379,7 +380,21 @@ fn deployment_cli_checks_relative_paths_and_never_exports_authority() {
             .unwrap()
     );
     assert_eq!(summary.get("images").unwrap().array().unwrap().len(), 2);
-    assert!(String::from_utf8_lossy(&out.stderr).contains("completion gate"));
+    if enabled {
+        assert!(summary.get("verified").unwrap().boolean().unwrap());
+        assert_eq!(
+            summary
+                .get("approval_digest")
+                .unwrap()
+                .string()
+                .unwrap()
+                .len(),
+            64
+        );
+        assert!(out.stderr.is_empty());
+    } else {
+        assert!(String::from_utf8_lossy(&out.stderr).contains("completion gate"));
+    }
     let out = run("resume-contracts-v1");
     assert!(
         out.status.success(),

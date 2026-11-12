@@ -1,0 +1,1974 @@
+{
+  "format": 1,
+  "opcodes": [
+    {
+      "opcode": "ldg.async",
+      "effects": {
+        "effect:ldg.async:read:0": "Capture the scalar address or route from the old issue bank.",
+        "effect:ldg.async:write:0": "Allocate the exact async tag generation in pending state.",
+        "effect:ldg.async:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:ldg.async:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "External service order and results remain abstract. The verifier keeps every permitted completion and external error, including possible irreversible effects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Active encoded issue checks captured operands, live nominal tag, zero initial progress and terminal alternatives."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Tag reuse rejects. Misaligned global words cancel without allocating a tag."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Changing captured source data fails independent inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "stg",
+      "effects": {
+        "effect:stg:read:0": "Capture the scalar address or route from the old issue bank.",
+        "effect:stg:read:1": "Capture the store/atomic data or message payload from the old issue bank.",
+        "effect:stg:read:2": "CAS captures its extension-named expected operand. Other members of this group have no expected operand.",
+        "effect:stg:write:0": "Allocate the exact async tag generation in pending state.",
+        "effect:stg:write:1": "The possible external effect stores eight bytes at its fabric event. Issue reserves the request and leaves confirmed progress zero.",
+        "effect:stg:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:stg:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "External service order and results remain abstract. The verifier keeps every permitted completion and external error, including possible irreversible effects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Active encoded issue checks captured operands, live nominal tag, zero initial progress and terminal alternatives."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Tag reuse rejects. Misaligned global words cancel without allocating a tag."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Changing captured source data fails independent inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "amo.add",
+      "effects": {
+        "effect:amo.add:read:0": "Capture the scalar address or route from the old issue bank.",
+        "effect:amo.add:read:1": "Capture the store/atomic data or message payload from the old issue bank.",
+        "effect:amo.add:read:2": "CAS captures its extension-named expected operand. Other members of this group have no expected operand.",
+        "effect:amo.add:write:0": "Allocate the exact async tag generation in pending state.",
+        "effect:amo.add:write:1": "The possible external effect performs a wrapping atomic addition at its fabric event. Issue reserves the request and leaves confirmed progress zero.",
+        "effect:amo.add:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:amo.add:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "External service order and results remain abstract. The verifier keeps every permitted completion and external error, including possible irreversible effects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Active encoded issue checks captured operands, live nominal tag, zero initial progress and terminal alternatives."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Tag reuse rejects. Misaligned global words cancel without allocating a tag."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Changing captured source data fails independent inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "amo.cas",
+      "effects": {
+        "effect:amo.cas:read:0": "Capture the scalar address or route from the old issue bank.",
+        "effect:amo.cas:read:1": "Capture the store/atomic data or message payload from the old issue bank.",
+        "effect:amo.cas:read:2": "CAS captures its extension-named expected operand. Other members of this group have no expected operand.",
+        "effect:amo.cas:write:0": "Allocate the exact async tag generation in pending state.",
+        "effect:amo.cas:write:1": "The possible external effect compares and conditionally replaces the old word at its fabric event. Issue reserves the request and leaves confirmed progress zero.",
+        "effect:amo.cas:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:amo.cas:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "External service order and results remain abstract. The verifier keeps every permitted completion and external error, including possible irreversible effects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Active encoded issue checks captured operands, live nominal tag, zero initial progress and terminal alternatives."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::cas_expected_operand_is_captured_before_its_source_is_rewritten",
+            "assertion": "The expected value remains bound to the request after its source register is rewritten."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Tag reuse rejects. Misaligned global words cancel without allocating a tag."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Changing captured source data fails independent inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "amo.swap",
+      "effects": {
+        "effect:amo.swap:read:0": "Capture the scalar address or route from the old issue bank.",
+        "effect:amo.swap:read:1": "Capture the store/atomic data or message payload from the old issue bank.",
+        "effect:amo.swap:read:2": "CAS captures its extension-named expected operand. Other members of this group have no expected operand.",
+        "effect:amo.swap:write:0": "Allocate the exact async tag generation in pending state.",
+        "effect:amo.swap:write:1": "The possible external effect exchanges a full word at its fabric event. Issue reserves the request and leaves confirmed progress zero.",
+        "effect:amo.swap:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:amo.swap:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "External service order and results remain abstract. The verifier keeps every permitted completion and external error, including possible irreversible effects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Active encoded issue checks captured operands, live nominal tag, zero initial progress and terminal alternatives."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Tag reuse rejects. Misaligned global words cancel without allocating a tag."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Changing captured source data fails independent inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "mbox.send",
+      "effects": {
+        "effect:mbox.send:read:0": "Capture the scalar address or route from the old issue bank.",
+        "effect:mbox.send:read:1": "Capture the store/atomic data or message payload from the old issue bank.",
+        "effect:mbox.send:write:0": "Allocate the exact async tag generation in pending state.",
+        "effect:mbox.send:write:1": "The possible external effect enqueues the captured payload at its fabric event. Issue reserves the request and leaves confirmed progress zero.",
+        "effect:mbox.send:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:mbox.send:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "External service order and results remain abstract. The verifier keeps every permitted completion and external error, including possible irreversible effects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Active encoded issue checks captured operands, live nominal tag, zero initial progress and terminal alternatives."
+          },
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "The self-send retains its distinct payload through enqueue, acknowledgment and receive."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Tag reuse rejects. Misaligned global words cancel without allocating a tag."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result",
+            "assertion": "Changing captured source data fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::send_errors_preserve_atomic_enqueues_and_acquire_authority",
+            "assertion": "Atomic error-prefix paths retain the delivered message and its checked release."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "dma.get",
+      "effects": {
+        "effect:dma.get:read:0": "Capture every named scalar and extension operand before service.",
+        "effect:dma.get:write:0": "Allocate the captured DMA generation with no architectural data result at issue.",
+        "effect:dma.get:write:1": "Reserve a writable packed local destination; enforce permissions and service lifetime through the consuming wait.",
+        "effect:dma.get:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:dma.get:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "DMA uses nonwrapping captured envelopes and explicit publication. Unproved variable extents, list words and receiver ownership reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "An active captured command establishes a writable packed local destination, with the expected extent, progress unit and local leases."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Reuse before consumption rejects. Zero-work requests allocate without touching invalid endpoints."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Dropping a live lease fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps",
+            "assertion": "Cross-core lease geometry includes both access directions, negative stride and overlap within one ordered copy."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "dma.get2d",
+      "effects": {
+        "effect:dma.get2d:read:0": "Capture every named scalar and extension operand before service.",
+        "effect:dma.get2d:write:0": "Allocate the captured DMA generation with no architectural data result at issue.",
+        "effect:dma.get2d:write:1": "Reserve packed rows with a captured row size and a signed negative source stride; enforce permissions and service lifetime through the consuming wait.",
+        "effect:dma.get2d:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:dma.get2d:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "DMA uses nonwrapping captured envelopes and explicit publication. Unproved variable extents, list words and receiver ownership reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "An active captured command establishes packed rows with a captured row size and a signed negative source stride, with the expected extent, progress unit and local leases."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Reuse before consumption rejects. Zero-work requests allocate without touching invalid endpoints."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Dropping a live lease fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps",
+            "assertion": "Cross-core lease geometry includes both access directions, negative stride and overlap within one ordered copy."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "dma.put",
+      "effects": {
+        "effect:dma.put:read:0": "Capture every named scalar and extension operand before service.",
+        "effect:dma.put:write:0": "Allocate the captured DMA generation with no architectural data result at issue.",
+        "effect:dma.put:write:1": "Reserve a stable read-leased local source and a captured global destination; enforce permissions and service lifetime through the consuming wait.",
+        "effect:dma.put:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:dma.put:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "DMA uses nonwrapping captured envelopes and explicit publication. Unproved variable extents, list words and receiver ownership reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "An active captured command establishes a stable read-leased local source and a captured global destination, with the expected extent, progress unit and local leases."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Reuse before consumption rejects. Zero-work requests allocate without touching invalid endpoints."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Dropping a live lease fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps",
+            "assertion": "Cross-core lease geometry includes both access directions, negative stride and overlap within one ordered copy."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "dma.copy",
+      "effects": {
+        "effect:dma.copy:read:0": "Capture every named scalar and extension operand before service.",
+        "effect:dma.copy:write:0": "Allocate the captured DMA generation with no architectural data result at issue.",
+        "effect:dma.copy:write:1": "Reserve captured global endpoints and internal snapshot ordering for possible overlap; enforce permissions and service lifetime through the consuming wait.",
+        "effect:dma.copy:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:dma.copy:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "DMA uses nonwrapping captured envelopes and explicit publication. Unproved variable extents, list words and receiver ownership reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "An active captured command establishes captured global endpoints and internal snapshot ordering for possible overlap, with the expected extent, progress unit and local leases."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Reuse before consumption rejects. Zero-work requests allocate without touching invalid endpoints."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Dropping a live lease fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps",
+            "assertion": "Cross-core lease geometry includes both access directions, negative stride and overlap within one ordered copy."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "dma.gather",
+      "effects": {
+        "effect:dma.gather:read:0": "Capture every named scalar and extension operand before service.",
+        "effect:dma.gather:write:0": "Allocate the captured DMA generation with no architectural data result at issue.",
+        "effect:dma.gather:write:1": "Reserve an immutable list, packed writable payload and block-count progress; enforce permissions and service lifetime through the consuming wait.",
+        "effect:dma.gather:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:dma.gather:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "DMA uses nonwrapping captured envelopes and explicit publication. Unproved variable extents, list words and receiver ownership reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "An active captured command establishes an immutable list, packed writable payload and block-count progress, with the expected extent, progress unit and local leases."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Reuse before consumption rejects. Zero-work requests allocate without touching invalid endpoints."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Dropping a live lease fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps",
+            "assertion": "Cross-core lease geometry includes both access directions, negative stride and overlap within one ordered copy."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "dma.scatter",
+      "effects": {
+        "effect:dma.scatter:read:0": "Capture every named scalar and extension operand before service.",
+        "effect:dma.scatter:write:0": "Allocate the captured DMA generation with no architectural data result at issue.",
+        "effect:dma.scatter:write:1": "Reserve an immutable list, a stable local payload and ordered block-count progress; enforce permissions and service lifetime through the consuming wait.",
+        "effect:dma.scatter:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:dma.scatter:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "DMA uses nonwrapping captured envelopes and explicit publication. Unproved variable extents, list words and receiver ownership reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "An active captured command establishes an immutable list, a stable local payload and ordered block-count progress, with the expected extent, progress unit and local leases."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Reuse before consumption rejects. Zero-work requests allocate without touching invalid endpoints."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Dropping a live lease fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps",
+            "assertion": "Cross-core lease geometry includes both access directions, negative stride and overlap within one ordered copy."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "ifetch",
+      "effects": {
+        "effect:ifetch:read:0": "Capture the instruction-store byte destination.",
+        "effect:ifetch:read:1": "Capture the global source address.",
+        "effect:ifetch:read:2": "Capture the byte count.",
+        "effect:ifetch:write:0": "Allocate the captured DMA generation with no architectural data result at issue.",
+        "effect:ifetch:write:1": "Reserve an aligned nonexecutable instruction-store byte range with a captured global source; enforce permissions and service lifetime through the consuming wait.",
+        "effect:ifetch:reservation:0": "Each accepted command occupies one M slot and uses a free checked tag.",
+        "effect:ifetch:reservation:1": "Allocation captures operands at issue and reserves no ordinary register writeback."
+      },
+      "limits": "DMA uses nonwrapping captured envelopes and explicit publication. Unproved variable extents, list words and receiver ownership reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "An active captured command establishes an aligned nonexecutable instruction-store byte range with a captured global source, with the expected extent, progress unit and local leases."
+          },
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::inactive_instruction_staging_never_creates_execution_permission",
+            "assertion": "A consuming wait completes staging with unchanged executable permissions."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Reuse before consumption rejects. Zero-work requests allocate without touching invalid endpoints."
+          },
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::user_ifetch_faults_without_staging_or_new_permissions",
+            "assertion": "Unprivileged issue creates no allocation or executable authority."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes",
+            "assertion": "Dropping a live lease fails independent inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "ldg.wait",
+      "effects": {
+        "effect:ldg.wait:read:0": "Bind the indicated live async allocation.",
+        "effect:ldg.wait:write:0": "Publish an unpoisoned value through the dedicated result path.",
+        "effect:ldg.wait:write:1": "Consume only that generation on success.",
+        "effect:ldg.wait:reservation:0": "The wait occupies a standalone bundle and starts at its own issue boundary.",
+        "effect:ldg.wait:reservation:1": "Publication uses the wait result path only when the opcode has a destination."
+      },
+      "limits": "External service order and results remain abstract. The verifier keeps every permitted completion and external error, including possible irreversible effects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "Wait captures its live generation and rotated physical result destination in both wait modes and schedulers."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "Waiting on a free tag rejects and completion errors preserve the request."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::wait_result_uses_its_dedicated_port_during_full_scalar_writeback",
+            "assertion": "A full ordinary writeback calendar cannot absorb or delay a dedicated wait result."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "The existing wait-boundary oracle checks interruption and publication order."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order",
+            "assertion": "The independent boundary oracle checks deadlines, interrupts and consumption."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "dma.wait",
+      "effects": {
+        "effect:dma.wait:read:0": "Bind the indicated live DMA allocation.",
+        "effect:dma.wait:write:0": "Consume the generation on success and keep it on error.",
+        "effect:dma.wait:write:1": "Publish staged bytes, cache data or inactive code after separate DMA service.",
+        "effect:dma.wait:reservation:0": "The wait occupies a standalone bundle and starts at its own issue boundary.",
+        "effect:dma.wait:reservation:1": "Publication uses the wait result path only when the opcode has a destination."
+      },
+      "limits": "DMA uses nonwrapping captured envelopes and explicit publication. Unproved variable extents, list words and receiver ownership reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "Both DMA and async tags survive fence. DMA wait publishes inbound data and releases the captured allocation in all four mode combinations."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::local_no_work_completion_does_not_require_an_older_fabric_response",
+            "assertion": "Local no-work completion survives an older pending fabric allocation."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "Free-tag wait rejects, and local no-work completion remains possible with an older pending request."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "The generation and original deadline remain associated with the checked wait."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order",
+            "assertion": "The independent oracle checks retained generation and publication ordering."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "fence",
+      "effects": {
+        "effect:fence:read:0": "Capture the live prefix of prior commands in issue order.",
+        "effect:fence:write:0": "Establish external completion of the prefix without consuming tags or publishing inbound data.",
+        "effect:fence:reservation:0": "The wait occupies a standalone bundle and starts at its own issue boundary.",
+        "effect:fence:reservation:1": "Publication uses the wait result path only when the opcode has a destination."
+      },
+      "limits": "External service order and results remain abstract. The verifier keeps every permitted completion and external error, including possible irreversible effects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "Fence covers the prior async and DMA allocations and keeps both live with inbound data still staged."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "Halt after fence with a live tag rejects at the quiet point."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::fenced_errors_explore_each_tag_and_dma_errors_keep_progress_units",
+            "assertion": "Either failed allocation can be the reported fence error."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "The checker preserves distinct terminal/error alternatives and exact prefix generations."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::independent_status_oracle_covers_later_completions_after_merged_prefixes",
+            "assertion": "The independent status oracle enumerates possible completion orders for a joined prefix."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "mbox.recv",
+      "effects": {
+        "effect:mbox.recv:read:0": "Read and latch the current head of this context\u2019s FIFO.",
+        "effect:mbox.recv:write:0": "Publish the captured unpoisoned payload at the explicit boundary.",
+        "effect:mbox.recv:write:1": "Pop exactly the latched message and consume its acquire receipt once.",
+        "effect:mbox.recv:reservation:0": "The wait occupies a standalone bundle and starts at its own issue boundary.",
+        "effect:mbox.recv:reservation:1": "Publication uses the wait result path only when the opcode has a destination."
+      },
+      "limits": "Routing and acquisition require a checked finite destination and verified release identity.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "The receive latches the exact FIFO message while preserving the destination and pops it only when publishing the payload."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "An external/expired wait cannot invent consumption or a new budget."
+          },
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::stale_equal_payload_and_enqueue_acknowledgement_cannot_acquire",
+            "assertion": "A stale equal payload cannot authorize acquisition."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries",
+            "assertion": "Checked transitions preserve the nominal message and matching ownership receipt."
+          },
+          {
+            "file": "src/v1/verify/ac_tests.rs",
+            "test": "v1::verify::ac_tests::released_messages_and_receipts_are_nominal_and_independently_checked",
+            "assertion": "Forged message, release and receipt identities reject."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "tag.cancel",
+      "effects": {
+        "effect:tag.cancel:read:0": "Read the selected saved terminal tag status and generation.",
+        "effect:tag.cancel:write:0": "Free that allocation and release its leases without publishing staged data.",
+        "effect:tag.cancel:reservation:0": "The discard consumes one M slot at the handler boundary.",
+        "effect:tag.cancel:reservation:1": "The discard changes saved resources with no data-register writeback."
+      },
+      "limits": "Discard requires an admitted handler and a proven terminal allocation. External effects and the original wait record remain retained.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::tag_cancel_discards_the_saved_generation_and_retains_error_history",
+            "assertion": "Both async and DMA handler discards free the exact suspended generation and retain failure/progress history."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::tag_cancel_discards_the_saved_generation_and_retains_error_history",
+            "assertion": "Discarding a free or pending allocation and retrying a discarded wait reject."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::tag_discard_releases_only_a_completed_or_error_allocation",
+            "assertion": "A pending allocation cannot be discarded."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/request_audit.rs",
+            "test": "v1::verify::request_audit::tag_cancel_discards_the_saved_generation_and_retains_error_history",
+            "assertion": "Adversarial failure/receipt mutations reject after discard."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::external_failure_evidence_survives_discard_and_keeps_generation_bits_unknown",
+            "assertion": "Mutated retained identity, tag or irreversible progress rejects."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.ldw",
+      "effects": {
+        "effect:sc.ldw:read:0": "Capture the old scalar global address.",
+        "effect:sc.ldw:read:1": "Check possible tags and the private cache data envelope for the 4-byte access.",
+        "effect:sc.ldw:read:2": "The store consumes the scalar data operand; the load uses that field as its conditional destination.",
+        "effect:sc.ldw:write:0": "Reserve and write the issue-bound miss predicate at cycle four.",
+        "effect:sc.ldw:write:1": "A hit changes load data or writes the selected store bytes. A miss keeps the prior data destination or line.",
+        "effect:sc.ldw:write:2": "A store hit dirties its set. Residency and replacement are represented by safe way bounds.",
+        "effect:sc.ldw:reservation:0": "Use one M slot with independent per-set arbitration.",
+        "effect:sc.ldw:reservation:1": "Reserve the rotated physical predicate and the load destination for cycle four.",
+        "effect:sc.ldw:reservation:2": "Retain the set reservation for four core cycles including misses."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "An active 4-byte hit and miss check the private set envelope, predicate and physical result reservations."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "An early predicate consumer and same-set overlap reject. A dirty hit blocks invalidation."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Same-set dual issue rejects even for resident lines."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::uncertain_cache_lookup_cannot_erase_a_miss_preserved_alias",
+            "assertion": "Unknown outcome keeps the possible alias check after a miss."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "Dropping the cache set reservation fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::physical_way_oracle_challenges_guaranteed_residents_and_occupancy_bounds",
+            "assertion": "Physical way traces independently challenge occupancy and residency bounds."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.ldd",
+      "effects": {
+        "effect:sc.ldd:read:0": "Capture the old scalar global address.",
+        "effect:sc.ldd:read:1": "Check possible tags and the private cache data envelope for the 8-byte access.",
+        "effect:sc.ldd:read:2": "The store consumes the scalar data operand; the load uses that field as its conditional destination.",
+        "effect:sc.ldd:write:0": "Reserve and write the issue-bound miss predicate at cycle four.",
+        "effect:sc.ldd:write:1": "A hit changes load data or writes the selected store bytes. A miss keeps the prior data destination or line.",
+        "effect:sc.ldd:write:2": "A store hit dirties its set. Residency and replacement are represented by safe way bounds.",
+        "effect:sc.ldd:reservation:0": "Use one M slot with independent per-set arbitration.",
+        "effect:sc.ldd:reservation:1": "Reserve the rotated physical predicate and the load destination for cycle four.",
+        "effect:sc.ldd:reservation:2": "Retain the set reservation for four core cycles including misses."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "An active 8-byte hit and miss check the private set envelope, predicate and physical result reservations."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "An early predicate consumer and same-set overlap reject. A dirty hit blocks invalidation."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Same-set dual issue rejects even for resident lines."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::uncertain_cache_lookup_cannot_erase_a_miss_preserved_alias",
+            "assertion": "Unknown outcome keeps the possible alias check after a miss."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "Dropping the cache set reservation fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::physical_way_oracle_challenges_guaranteed_residents_and_occupancy_bounds",
+            "assertion": "Physical way traces independently challenge occupancy and residency bounds."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.stw",
+      "effects": {
+        "effect:sc.stw:read:0": "Capture the old scalar global address.",
+        "effect:sc.stw:read:1": "Check possible tags and the private cache data envelope for the 4-byte access.",
+        "effect:sc.stw:read:2": "The store consumes the scalar data operand; the load uses that field as its conditional destination.",
+        "effect:sc.stw:write:0": "Reserve and write the issue-bound miss predicate at cycle four.",
+        "effect:sc.stw:write:1": "A hit changes load data or writes the selected store bytes. A miss keeps the prior data destination or line.",
+        "effect:sc.stw:write:2": "A store hit dirties its set. Residency and replacement are represented by safe way bounds.",
+        "effect:sc.stw:reservation:0": "Use one M slot with independent per-set arbitration.",
+        "effect:sc.stw:reservation:1": "Reserve the rotated physical predicate and the load destination for cycle four.",
+        "effect:sc.stw:reservation:2": "Retain the set reservation for four core cycles including misses."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "An active 4-byte hit and miss check the private set envelope, predicate and physical result reservations."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "An early predicate consumer and same-set overlap reject. A dirty hit blocks invalidation."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Same-set dual issue rejects even for resident lines."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "Dropping the cache set reservation fails independent inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.std",
+      "effects": {
+        "effect:sc.std:read:0": "Capture the old scalar global address.",
+        "effect:sc.std:read:1": "Check possible tags and the private cache data envelope for the 8-byte access.",
+        "effect:sc.std:read:2": "The store consumes the scalar data operand; the load uses that field as its conditional destination.",
+        "effect:sc.std:write:0": "Reserve and write the issue-bound miss predicate at cycle four.",
+        "effect:sc.std:write:1": "A hit changes load data or writes the selected store bytes. A miss keeps the prior data destination or line.",
+        "effect:sc.std:write:2": "A store hit dirties its set. Residency and replacement are represented by safe way bounds.",
+        "effect:sc.std:reservation:0": "Use one M slot with independent per-set arbitration.",
+        "effect:sc.std:reservation:1": "Reserve the rotated physical predicate and the load destination for cycle four.",
+        "effect:sc.std:reservation:2": "Retain the set reservation for four core cycles including misses."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "An active 8-byte hit and miss check the private set envelope, predicate and physical result reservations."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "An early predicate consumer and same-set overlap reject. A dirty hit blocks invalidation."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident",
+            "assertion": "Same-set dual issue rejects even for resident lines."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports",
+            "assertion": "Dropping the cache set reservation fails independent inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.cfg",
+      "effects": {
+        "effect:sc.cfg:read:0": "Read the local cache frame base.",
+        "effect:sc.cfg:read:1": "Read the checked packed line/set/way configuration.",
+        "effect:sc.cfg:read:2": "Require closed, clean, unpinned old cache state.",
+        "effect:sc.cfg:write:0": "Install the verified private geometry with empty tags, or disable it at the quiet boundary.",
+        "effect:sc.cfg:reservation:0": "Use one M slot and check configuration/set availability before issue.",
+        "effect:sc.cfg:reservation:1": "Preserve the one-cycle metadata or tag-held boundary with no data-register result."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "The encoded configuration installs one private 64-byte way and disable removes the configuration after all resources close."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "A live reservation blocks same-set management and dirty or pinned lines cannot be invalidated."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion",
+            "assertion": "Pinned and unavailable victims reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "Dropping a live cache allocation fails independent inclusion."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include",
+            "assertion": "Forged occupancy or set identities reject against actual incoming states."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.fill",
+      "effects": {
+        "effect:sc.fill:read:0": "Read cache geometry, resident state and victim exclusions.",
+        "effect:sc.fill:read:1": "Capture the global line address before service.",
+        "effect:sc.fill:write:0": "Reserve its set until consuming wait installs a clean line.",
+        "effect:sc.fill:write:1": "Allocate the exact fill generation and its private data lease.",
+        "effect:sc.fill:reservation:0": "Use one M slot and check configuration/set availability before issue.",
+        "effect:sc.fill:reservation:1": "Preserve the one-cycle metadata or tag-held boundary with no data-register result."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "An active fill holds the set and writable lease until the consuming wait installs the line."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "A live reservation blocks same-set management and dirty or pinned lines cannot be invalidated."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion",
+            "assertion": "Pinned and unavailable victims reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "Dropping a live cache allocation fails independent inclusion."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include",
+            "assertion": "Forged occupancy or set identities reject against actual incoming states."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::dirty_victim_writeback_and_failure_preserve_every_allowed_prefix",
+            "assertion": "The independent dirty-victim prefix oracle preserves every possible completed writeback on failure."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.pin",
+      "effects": {
+        "effect:sc.pin:read:0": "Read current geometry, set and pinned/resident identities.",
+        "effect:sc.pin:read:1": "Read the requested global line address.",
+        "effect:sc.pin:write:0": "Pin the proven resident line and hold its set for one cycle.",
+        "effect:sc.pin:write:1": "The address-only instruction allocates no DMA tag.",
+        "effect:sc.pin:reservation:0": "Use one M slot and check configuration/set availability before issue.",
+        "effect:sc.pin:reservation:1": "Preserve the one-cycle metadata or tag-held boundary with no data-register result."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "The active pin marks the proven resident and blocks invalidation."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "A live reservation blocks same-set management and dirty or pinned lines cannot be invalidated."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion",
+            "assertion": "Pinned and unavailable victims reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "Dropping a live cache allocation fails independent inclusion."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include",
+            "assertion": "Forged occupancy or set identities reject against actual incoming states."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.unpin",
+      "effects": {
+        "effect:sc.unpin:read:0": "Read the cache geometry and candidate pinned line.",
+        "effect:sc.unpin:read:1": "Read the global line address.",
+        "effect:sc.unpin:write:0": "Remove the checked pin and reserve its set for one cycle.",
+        "effect:sc.unpin:write:1": "The address-only instruction allocates no DMA tag.",
+        "effect:sc.unpin:reservation:0": "Use one M slot and check configuration/set availability before issue.",
+        "effect:sc.unpin:reservation:1": "Preserve the one-cycle metadata or tag-held boundary with no data-register result."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "The active unpin releases the selected pin before the following cache store."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "A live reservation blocks same-set management and dirty or pinned lines cannot be invalidated."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion",
+            "assertion": "Pinned and unavailable victims reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "Dropping a live cache allocation fails independent inclusion."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include",
+            "assertion": "Forged occupancy or set identities reject against actual incoming states."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.flush",
+      "effects": {
+        "effect:sc.flush:read:0": "Read possible dirty state and hold the cache while writing back.",
+        "effect:sc.flush:read:1": "Flush reserves the whole cache and has no address operand.",
+        "effect:sc.flush:write:0": "Retain resident tags and clear dirty facts after consuming successful completion.",
+        "effect:sc.flush:write:1": "Allocate the flush generation and its private data read lease.",
+        "effect:sc.flush:reservation:0": "Use one M slot and check configuration/set availability before issue.",
+        "effect:sc.flush:reservation:1": "Preserve the one-cycle metadata or tag-held boundary with no data-register result."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "An active dirty flush retains its line and lease until the consuming wait establishes cleanliness."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "A live reservation blocks same-set management and dirty or pinned lines cannot be invalidated."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion",
+            "assertion": "Pinned and unavailable victims reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "Dropping a live cache allocation fails independent inclusion."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include",
+            "assertion": "Forged occupancy or set identities reject against actual incoming states."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::dirty_victim_writeback_and_failure_preserve_every_allowed_prefix",
+            "assertion": "The independent dirty-victim prefix oracle preserves every possible completed writeback on failure."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sc.inv",
+      "effects": {
+        "effect:sc.inv:read:0": "Read selected cache state and reject possible dirty or pinned lines.",
+        "effect:sc.inv:read:1": "Read the requested global line address.",
+        "effect:sc.inv:write:0": "Remove the clean line and record absence with a one-cycle reservation.",
+        "effect:sc.inv:write:1": "The address-only instruction allocates no DMA tag.",
+        "effect:sc.inv:reservation:0": "Use one M slot and check configuration/set availability before issue.",
+        "effect:sc.inv:reservation:1": "Preserve the one-cycle metadata or tag-held boundary with no data-register result."
+      },
+      "limits": "Possible sets, occupied ways, dirtiness and tag residency are conservative. The verifier can reject unknown geometry or lifetimes instead of assuming a favorable hit or victim.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "An active invalidate removes the clean unpinned resident, records absence and permits quiet disable."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "A live reservation blocks same-set management and dirty or pinned lines cannot be invalidated."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion",
+            "assertion": "Pinned and unavailable victims reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication",
+            "assertion": "Dropping a live cache allocation fails independent inclusion."
+          },
+          {
+            "file": "src/v1/verify/cache_tests.rs",
+            "test": "v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include",
+            "assertion": "Forged occupancy or set identities reject against actual incoming states."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "bget",
+      "effects": {
+        "effect:bget:read:0": "Read the old branch value before a same-bundle bset.",
+        "effect:bget:write:0": "Write the issue-bound scalar destination after one cycle.",
+        "effect:bget:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:bget:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "The verifier uses physical pre-issue values and conservative readiness. Unsupported privileged values or mapping changes reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "A coissued branch read observes the old value while the write captures a distinct value."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Early reads, conflicting branch destinations and unvalidated supervisor updates reject. Possible poison retains cancellation."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::privilege_and_known_invalid_control_values_cancel_before_effects",
+            "assertion": "Invalid privilege and control values cancel before publication."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Removing a pending branch-register write fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change",
+            "assertion": "Both slot orders use the old guard and preserve the correct special read result."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "bset",
+      "effects": {
+        "effect:bset:read:0": "Read the rotated scalar source and enforce poison handling.",
+        "effect:bset:write:0": "Write the physical branch destination after one cycle.",
+        "effect:bset:write:1": "Invalidate the affected preparation token before a later transfer.",
+        "effect:bset:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:bset:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "The verifier uses physical pre-issue values and conservative readiness. Unsupported privileged values or mapping changes reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "The branch write reserves its port and invalidates the old token while the concurrent reader sees the old value."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Early reads, conflicting branch destinations and unvalidated supervisor updates reject. Possible poison retains cancellation."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::privilege_and_known_invalid_control_values_cancel_before_effects",
+            "assertion": "Invalid privilege and control values cancel before publication."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Removing a pending branch-register write fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change",
+            "assertion": "Both slot orders use the old guard and preserve the correct special read result."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "lc.get",
+      "effects": {
+        "effect:lc.get:read:0": "Read the old counter before same-bundle lc.set.",
+        "effect:lc.get:write:0": "Write the issue-bound scalar destination after one cycle.",
+        "effect:lc.get:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:lc.get:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "The verifier uses physical pre-issue values and conservative readiness. Unsupported privileged values or mapping changes reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "A coissued counter read samples the old LC and reserves the rotated scalar destination."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Early reads, conflicting branch destinations and unvalidated supervisor updates reject. Possible poison retains cancellation."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::privilege_and_known_invalid_control_values_cancel_before_effects",
+            "assertion": "Invalid privilege and control values cancel before publication."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Removing a pending branch-register write fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change",
+            "assertion": "Both slot orders use the old guard and preserve the correct special read result."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "lc.set",
+      "effects": {
+        "effect:lc.set:read:0": "Read the checked old scalar source.",
+        "effect:lc.set:write:0": "Write LC at the fixed one-cycle boundary.",
+        "effect:lc.set:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:lc.set:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "The verifier uses physical pre-issue values and conservative readiness. Unsupported privileged values or mapping changes reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "The counter write reserves LC independently from the coissued scalar read."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Early reads, conflicting branch destinations and unvalidated supervisor updates reject. Possible poison retains cancellation."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::privilege_and_known_invalid_control_values_cancel_before_effects",
+            "assertion": "Invalid privilege and control values cancel before publication."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Removing a pending branch-register write fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change",
+            "assertion": "Both slot orders use the old guard and preserve the correct special read result."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "mov.sr",
+      "effects": {
+        "effect:mov.sr:read:0": "Read the old aliased branch or special field from the issue snapshot.",
+        "effect:mov.sr:write:0": "Write the physical scalar result at latency one.",
+        "effect:mov.sr:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:mov.sr:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "The verifier uses physical pre-issue values and conservative readiness. Unsupported privileged values or mapping changes reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "The branch-register alias read uses the checked value and scalar port."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Early reads, conflicting branch destinations and unvalidated supervisor updates reject. Possible poison retains cancellation."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::privilege_and_known_invalid_control_values_cancel_before_effects",
+            "assertion": "Invalid privilege and control values cancel before publication."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Removing a pending branch-register write fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change",
+            "assertion": "Both slot orders use the old guard and preserve the correct special read result."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "mov.rs",
+      "effects": {
+        "effect:mov.rs:read:0": "Read an unpoisoned source at a quiet point.",
+        "effect:mov.rs:write:0": "Write the checked special or branch alias at one cycle.",
+        "effect:mov.rs:write:1": "Branch alias writes invalidate tokens; saved-bank repairs apply their separately checked invalidations.",
+        "effect:mov.rs:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:mov.rs:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration.",
+        "implicit:mov.rs": "Physical branch alias invalidation and protected trap/scheduler state updates are both checked."
+      },
+      "limits": "The verifier uses physical pre-issue values and conservative readiness. Unsupported privileged values or mapping changes reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "A branch alias write invalidates its token and reserves the actual branch register."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Early reads, conflicting branch destinations and unvalidated supervisor updates reject. Possible poison retains cancellation."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::privilege_and_known_invalid_control_values_cancel_before_effects",
+            "assertion": "Invalid privilege and control values cancel before publication."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility",
+            "assertion": "Removing a pending branch-register write fails independent inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change",
+            "assertion": "Both slot orders use the old guard and preserve the correct special read result."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "br",
+      "effects": {
+        "effect:br:write:0": "Choose the decoded direct target with three-cycle timing; false guard falls through in one cycle.",
+        "effect:br:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:br:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "A proved mature token uses one cycle. When readiness or provenance is uncertain the verifier retains possible fastest and fallback timing or rejects unproved register targets.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "Literal active and inactive guards check target, fallthrough and transfer delay."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "An indirect entry with outstanding resources rejects, and halt with pending work fails quietness."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::indirect_entry_checks_quietness_before_wait_or_trap_dispatch",
+            "assertion": "Quiet-entry proof is mandatory even before wait or trap dispatch."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "Forged branch targets and a premature ready preparation fail inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "nop.n",
+      "effects": {
+        "effect:nop.n:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:nop.n:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "A proved mature token uses one cycle. When readiness or provenance is uncertain the verifier retains possible fastest and fallback timing or rejects unproved register targets.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "The extended 64-cycle count and false-guard one-cycle path are independently checked."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "An indirect entry with outstanding resources rejects, and halt with pending work fails quietness."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::indirect_entry_checks_quietness_before_wait_or_trap_dispatch",
+            "assertion": "Quiet-entry proof is mandatory even before wait or trap dispatch."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "Forged branch targets and a premature ready preparation fail inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "halt",
+      "effects": {
+        "effect:halt:write:0": "Stop the current context and release scheduler ownership at the quiet boundary.",
+        "effect:halt:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:halt:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "The verifier uses physical pre-issue values and conservative readiness. Unsupported privileged values or mapping changes reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "The quiet halt changes only its context and releases the owner."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "An indirect entry with outstanding resources rejects, and halt with pending work fails quietness."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::indirect_entry_checks_quietness_before_wait_or_trap_dispatch",
+            "assertion": "Quiet-entry proof is mandatory even before wait or trap dispatch."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "Forged branch targets and a premature ready preparation fail inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "bprep",
+      "effects": {
+        "effect:bprep:write:0": "Write the exact literal branch target at one cycle.",
+        "effect:bprep:write:1": "Install the target token at age zero.",
+        "effect:bprep:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:bprep:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "A proved mature token uses one cycle. When readiness or provenance is uncertain the verifier retains possible fastest and fallback timing or rejects unproved register targets.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "An encoded extended target coissues with integer work and installs a zero-age preparation."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "An indirect entry with outstanding resources rejects, and halt with pending work fails quietness."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::indirect_entry_checks_quietness_before_wait_or_trap_dispatch",
+            "assertion": "Quiet-entry proof is mandatory even before wait or trap dispatch."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "Forged branch targets and a premature ready preparation fail inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "br.reg",
+      "effects": {
+        "effect:br.reg:read:0": "Read the old branch target.",
+        "effect:br.reg:read:1": "Require the pre-issue token and independently derived legal indirect destination.",
+        "effect:br.reg:write:0": "Transfer through the target while preserving the pre-issue decision across same-bundle invalidation.",
+        "effect:br.reg:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:br.reg:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "A proved mature token uses one cycle. When readiness or provenance is uncertain the verifier retains possible fastest and fallback timing or rejects unproved register targets.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "The transfer uses the old preparation while a coissued bset invalidates it, including the exact mature timing."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "An indirect entry with outstanding resources rejects, and halt with pending work fails quietness."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::indirect_entry_checks_quietness_before_wait_or_trap_dispatch",
+            "assertion": "Quiet-entry proof is mandatory even before wait or trap dispatch."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot",
+            "assertion": "Forged branch targets and a premature ready preparation fail inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "br.call",
+      "effects": {
+        "effect:br.call:read:0": "Use the pre-issue token set to choose fast or fallback timing.",
+        "effect:br.call:write:0": "Write the actual continuation into physical b0.",
+        "effect:br.call:write:1": "Invalidate the previous b0 token after the transfer decision.",
+        "effect:br.call:write:2": "Transfer to the encoded callee only from a quiet native mapping.",
+        "effect:br.call:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:br.call:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "All derived legal return continuations are checked. The whitelist provides scheduling and membership guarantees; exact call nesting is outside its scope.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::native_audit_checks_b0_returns_and_fast_cost_from_old_preparation",
+            "assertion": "The call uses its ready b0 token then writes the continuation and invalidates that token."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::native_audit_checks_b0_returns_and_fast_cost_from_old_preparation",
+            "assertion": "Nonquiet or rotated native entry rejects, and a nonmember b0 faults before transfer."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::invalid_native_return_cancels_before_transfer_and_preserves_b0",
+            "assertion": "An invalid return cancels and preserves the original b0."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::native_audit_checks_b0_returns_and_fast_cost_from_old_preparation",
+            "assertion": "Independent metadata inspection and checked incoming edges bind every continuation."
+          },
+          {
+            "file": "tests/v1_structure.rs",
+            "test": "derive_calls_returns_and_full_zero_bitmap",
+            "assertion": "Native metadata comes from exact decoded bundles."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "br.ret",
+      "effects": {
+        "effect:br.ret:read:0": "Read b0 and enforce membership in the exact derived return map.",
+        "effect:br.ret:read:1": "Use old preparation entries to derive transfer timing.",
+        "effect:br.ret:write:0": "Reach all permitted continuations through the checked return relation.",
+        "effect:br.ret:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:br.ret:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "All derived legal return continuations are checked. The whitelist provides scheduling and membership guarantees; exact call nesting is outside its scope.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::native_audit_checks_b0_returns_and_fast_cost_from_old_preparation",
+            "assertion": "The ready continuation token supports a one-cycle return through the actual legal b0 continuation."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::native_audit_checks_b0_returns_and_fast_cost_from_old_preparation",
+            "assertion": "Nonquiet or rotated native entry rejects, and a nonmember b0 faults before transfer."
+          },
+          {
+            "file": "src/v1/verify/tests.rs",
+            "test": "v1::verify::tests::invalid_native_return_cancels_before_transfer_and_preserves_b0",
+            "assertion": "An invalid return cancels and preserves the original b0."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::native_audit_checks_b0_returns_and_fast_cost_from_old_preparation",
+            "assertion": "Independent metadata inspection and checked incoming edges bind every continuation."
+          },
+          {
+            "file": "tests/v1_structure.rs",
+            "test": "derive_calls_returns_and_full_zero_bitmap",
+            "assertion": "Native metadata comes from exact decoded bundles."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "br.cloop",
+      "effects": {
+        "effect:br.cloop:read:0": "Read LC from the pre-issue bank.",
+        "effect:br.cloop:write:0": "On a taken edge decrement LC; the zero edge preserves zero.",
+        "effect:br.cloop:write:1": "Choose backedge or fallthrough in one cycle.",
+        "effect:br.cloop:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:br.cloop:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "Finite physical mappings and fixed-point bounds prove the loop. Unknown trip counts remain abstract; exhausted or incompatible proofs reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "Independent sequences compare zero and repeated counted branches with exact counter facts."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::counted_calls_preserve_the_outer_counter_and_asserted_bound",
+            "assertion": "A checked call-containing loop preserves its outer counter."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "A pending physical multiply remains unreadable after rotation under its new logical name."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "Independent sequences compare the counter values, rotation and physical stage predicates."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "loop.set",
+      "effects": {
+        "effect:loop.set:read:0": "Read the old scalar count at a quiet point.",
+        "effect:loop.set:write:0": "Initialize LC at one cycle.",
+        "effect:loop.set:write:1": "Initialize EC from the decoded immediate.",
+        "effect:loop.set:write:2": "Reset RRB to zero.",
+        "effect:loop.set:write:3": "Write every physical stage predicate with p8 set and the rest clear.",
+        "effect:loop.set:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:loop.set:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "Finite physical mappings and fixed-point bounds prove the loop. Unknown trip counts remain abstract; exhausted or incompatible proofs reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "The loop initializer reserves all three control destinations and eight physical predicate bits."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::counted_calls_preserve_the_outer_counter_and_asserted_bound",
+            "assertion": "A checked call-containing loop preserves its outer counter."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "A pending physical multiply remains unreadable after rotation under its new logical name."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "Independent sequences compare the counter values, rotation and physical stage predicates."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "br.ctop",
+      "effects": {
+        "effect:br.ctop:read:0": "Read LC before issue.",
+        "effect:br.ctop:read:1": "Read EC for epilogue alternatives.",
+        "effect:br.ctop:read:2": "Read the old physical rotation mapping.",
+        "effect:br.ctop:read:3": "Require all stage predicates ready under that mapping.",
+        "effect:br.ctop:write:0": "Decrement the active counter and preserve the other.",
+        "effect:br.ctop:write:1": "Rotate only on a taken branch.",
+        "effect:br.ctop:write:2": "Bind injection to the old physical p15 slot and choose the stage value from the active phase.",
+        "effect:br.ctop:write:3": "Choose the encoded backward/self target or fallthrough.",
+        "effect:br.ctop:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:br.ctop:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "Finite physical mappings and fixed-point bounds prove the loop. Unknown trip counts remain abstract; exhausted or incompatible proofs reject.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "An independent rotation sequence checks LC, EC, mapping and every physical stage-predicate mask through body, epilogue and fallthrough."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::counted_calls_preserve_the_outer_counter_and_asserted_bound",
+            "assertion": "A checked call-containing loop preserves its outer counter."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "A pending physical multiply remains unreadable after rotation under its new logical name."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences",
+            "assertion": "Independent sequences compare the counter values, rotation and physical stage predicates."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "trap",
+      "effects": {
+        "effect:trap:write:0": "Capture the original fault PC, cause and suspended bank before draining.",
+        "effect:trap:write:1": "Dispatch through the checked handler root after drain and fetch.",
+        "effect:trap:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:trap:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "The verifier checks drained bank and resume contracts. Runtime adapters must enforce concrete matching and the exact execution epoch.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::trap_and_eret_audit_preserves_drained_state_and_checked_restart",
+            "assertion": "Explicit trap reaches the handler with the prior multiply drained and separate register banks."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::trap_and_eret_audit_preserves_drained_state_and_checked_restart",
+            "assertion": "A missing alternate authorization rejects before eret."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::trap_and_eret_audit_preserves_drained_state_and_checked_restart",
+            "assertion": "Changing the suspended restart PC fails independent inclusion."
+          },
+          {
+            "file": "tests/v1_resume_contracts.rs",
+            "test": "alternate_contract_keeps_original_fault_pc_separate_from_requested_restart",
+            "assertion": "Canonical contracts bind original and alternate PCs separately."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "eret",
+      "effects": {
+        "effect:eret:read:0": "Read the retained suspended bank and independently checked restart intent.",
+        "effect:eret:write:0": "Restore the checked user bank and preserve its register contents.",
+        "effect:eret:write:1": "Resume at the authorized bundle after the one-cycle fetch boundary.",
+        "effect:eret:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
+        "effect:eret:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
+      },
+      "limits": "The verifier checks drained bank and resume contracts. Runtime adapters must enforce concrete matching and the exact execution epoch.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::trap_and_eret_audit_preserves_drained_state_and_checked_restart",
+            "assertion": "An authorized alternate resumes at the checked PC after drain and exactly one retry fetch."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::trap_and_eret_audit_preserves_drained_state_and_checked_restart",
+            "assertion": "A missing alternate authorization rejects before eret."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/control_audit.rs",
+            "test": "v1::verify::control_audit::trap_and_eret_audit_preserves_drained_state_and_checked_restart",
+            "assertion": "Changing the suspended restart PC fails independent inclusion."
+          },
+          {
+            "file": "tests/v1_resume_contracts.rs",
+            "test": "alternate_contract_keeps_original_fault_pc_separate_from_requested_restart",
+            "assertion": "Canonical contracts bind original and alternate PCs separately."
+          }
+        ]
+      }
+    }
+  ]
+}

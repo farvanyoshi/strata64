@@ -311,11 +311,27 @@ fn go() -> Result<()> {
                 println!("{}", std::str::from_utf8(&output.canonical()).unwrap());
                 return Ok(());
             }
-            let report = strata64::v1::verify::approval::check_v1(&inputs, &options)
-                .map_err(|e| e.to_string())?;
-            let summary = strata64::v1::verify::approval::summary(&inputs, &report).canonical();
+            use strata64::v1::{
+                metadata::{Json, hex},
+                verify::approval,
+            };
+            if !approval::PRODUCTION_APPROVAL_ENABLED {
+                let report = approval::check_v1(&inputs, &options).map_err(|e| e.to_string())?;
+                let summary = approval::summary(&inputs, &report).canonical();
+                println!("{}", std::str::from_utf8(&summary).unwrap());
+                return Err("V1 full-verifier completion gate remains closed. No execution approval was generated.".into());
+            }
+            let verified = approval::verify_v1(&inputs, &options).map_err(|e| e.to_string())?;
+            let Json::Object(mut summary) = approval::summary(&inputs, verified.evidence()) else {
+                unreachable!("verification summary is an object");
+            };
+            summary.insert("verified".into(), Json::Bool(true));
+            summary.insert(
+                "approval_digest".into(),
+                Json::String(hex(&verified.digest())),
+            );
+            let summary = Json::Object(summary).canonical();
             println!("{}", std::str::from_utf8(&summary).unwrap());
-            return Err("V1 full-verifier completion gate remains closed: checked deployment summary only; no execution approval generated. Final verifier acceptance remains; see docs/v1-approval-design.md".into());
         }
         "inspect-v1" => {
             if a.len() != 2 && !(a.len() == 4 && a[2] == "--profile") {
@@ -331,7 +347,7 @@ fn go() -> Result<()> {
                 &p,
             )?;
             println!(
-                "STRATA04 integrity/structure inspected: {} regions, {} bundles, {} calls, {} returns; full deployment approval pending",
+                "STRATA04 integrity/structure inspected: {} regions, {} bundles, {} calls, {} returns. Use verify-v1 for deployment verification.",
                 image.regions().len(),
                 image.structure().bundles().len(),
                 image.structure().control().calls.len(),

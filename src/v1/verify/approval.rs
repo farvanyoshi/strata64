@@ -67,8 +67,8 @@ impl VerifiedDeployment {
         FORMAT_VERSION
     }
 }
-/// Authoritative verification entry. Construction remains unavailable until the
-/// separately recorded final full-verifier acceptance gate is opened.
+/// Authoritative verification entry. A successful result owns the exact
+/// inspected images, profile and freshly checked joint-deployment evidence.
 pub fn verify_v1(
     inputs: &AnalysisInputs<'_>,
     options: &VerificationOptions,
@@ -261,7 +261,7 @@ mod tests {
     use super::*;
     use crate::v1::verify::tests::fixture;
     #[test]
-    fn private_constructor_seals_checked_bytes_and_production_gate_stays_closed() {
+    fn private_constructor_and_public_verifier_seal_checked_bytes() {
         let p = MachineProfile::reference();
         let image = fixture::state_model_image("{movi 8,0,7}\n{halt 0,0,0}", 0, false, 5);
         let input = AnalysisInputs::new(&image, &p).unwrap();
@@ -272,12 +272,18 @@ mod tests {
             candidate.evidence().resume_contracts.identity(),
             candidate.identity()
         );
-        assert_eq!(
-            verify_v1(&input, &Default::default())
-                .unwrap_err()
-                .obligation,
-            "approval gate"
-        );
+        let public = verify_v1(&input, &Default::default());
+        if PRODUCTION_APPROVAL_ENABLED {
+            assert_eq!(public.unwrap().digest(), candidate.digest());
+            let changed = fixture::state_model_image("{movi 8,0,8}\n{halt 0,0,0}", 0, false, 5);
+            let changed_input = AnalysisInputs::new(&changed, &p).unwrap();
+            let changed_approval = verify_v1(&changed_input, &Default::default()).unwrap();
+            assert_ne!(changed_approval.identity(), candidate.identity());
+            assert_ne!(changed_approval.digest(), candidate.digest());
+            assert_eq!(changed_approval.profile().hash(), p.hash());
+        } else {
+            assert_eq!(public.unwrap_err().obligation, "approval gate");
+        }
         for options in [
             VerificationOptions {
                 max_expansions: 1,
@@ -296,9 +302,14 @@ mod tests {
                 ..Default::default()
             },
         ] {
-            assert!(construct(&input, &options).is_err());
+            let Err(err) = verify_v1(&input, &options) else {
+                panic!("invalid options approved");
+            };
+            assert_ne!(err.obligation, "approval gate");
         }
-        println!("V1_APPROVAL_SEAL positives=1 budget_solver_rejections=4 production_gate=false");
+        println!(
+            "V1_APPROVAL_SEAL positives=1 budget_solver_rejections=4 production_gate={PRODUCTION_APPROVAL_ENABLED}"
+        );
     }
     #[test]
     fn approval_keeps_dynamic_fault_checks_and_rejects_undischarged_installation() {
@@ -310,11 +321,13 @@ mod tests {
                 false,
                 5,
             );
-            construct(
-                &AnalysisInputs::new(&image, &p).unwrap(),
-                &Default::default(),
-            )
-            .unwrap()
+            let input = AnalysisInputs::new(&image, &p).unwrap();
+            let admit = if PRODUCTION_APPROVAL_ENABLED {
+                verify_v1
+            } else {
+                construct
+            };
+            admit(&input, &Default::default()).unwrap()
         };
         assert!(
             stable
@@ -344,7 +357,7 @@ mod tests {
         let image = InspectedImage::parse(&bytes, &p).unwrap();
         let input = AnalysisInputs::new(&image, &p).unwrap();
         assert_eq!(
-            construct(&input, &Default::default())
+            verify_v1(&input, &Default::default())
                 .unwrap_err()
                 .obligation,
             "unsupported obligation"
@@ -352,7 +365,7 @@ mod tests {
         let image =
             fixture::state_model_image("{mul 8,0,0}\n{mov 9,8,0}\n{halt 0,0,0}", 0, false, 5);
         assert!(
-            construct(
+            verify_v1(
                 &AnalysisInputs::new(&image, &p).unwrap(),
                 &Default::default()
             )

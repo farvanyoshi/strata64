@@ -3,9 +3,7 @@
 from pathlib import Path
 import argparse
 import hashlib,json,subprocess
-from audit_evidence import (
-    bound_rust_log, load_json, local_memory_reviews, register_reviews, reviews, speculation_reviews,
-)
+from audit_evidence import approval_mode, bound_rust_log, collect_audits, load_json
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--qualify', action='store_true',
                     help='exit unsuccessfully if any verifier audit obligation remains open')
@@ -17,20 +15,13 @@ log=(root/'build/check-v02.log').read_bytes()
 manifest=load_json(root/'audits/verifier-system-evidence.json')
 a=json.loads((root/'build/acceptance-report.json').read_text())
 assert all(c['passed'] for c in a['checks']) and len(a['checks'])>=36
-assert not a['v1_verifier_approval_available'] and not a['v1_full_verifier_complete']
 rust_log=bound_rust_log(root,a)
-reviewed=reviews(root,declaration['rows'],manifest,rust_log)
-register_reviewed=register_reviews(root,declaration,rust_log)
-assert len(register_reviewed)==a['v1_register_audit_rows']
-memory_reviewed=local_memory_reviews(root,declaration,rust_log)
-assert len(memory_reviewed)==a['v1_local_memory_audit_rows']
-assert not (set(memory_reviewed) & (set(register_reviewed) | set(reviewed)))
-speculation_reviewed=speculation_reviews(
-    root,declaration,load_json(root/'audits/verifier-speculation-evidence.json'),rust_log,
-)
-assert len(speculation_reviewed)==a['v1_speculation_audit_rows']
-assert not (set(speculation_reviewed) & (set(memory_reviewed) | set(register_reviewed) | set(reviewed)))
-reviewed.update(speculation_reviewed)
+audits=collect_audits(root,declaration,rust_log)
+for group in ('register','local_memory','speculation','resource_control'):
+    assert len(audits[group])==a[f'v1_{group}_audit_rows']
+reviewed={**audits['system'], **audits['speculation'], **audits['resource_control']}
+register_reviewed=audits['register']
+memory_reviewed=audits['local_memory']
 assert declaration['catalog_sha256']==inventory['catalog_sha256']
 marker=f"V1_OPCODE_INVENTORY opcodes=163 active_opcodes={inventory['active_opcodes']} cases={inventory['cases']} active_cases={inventory['active_cases']} final_gate=false".encode()
 assert marker.decode() in rust_log
@@ -81,9 +72,22 @@ for row in declaration['rows']:
         row['pending_review']=manifest['pending'][row['id']]
 
 pending = [row['id'] for row in declaration['rows'] if not row['audit_complete']]
+enabled=approval_mode(root,rust_log)
+assert enabled==a['v1_verifier_approval_available']
+assert (not pending)==a['v1_verifier_qualified']
+complete=enabled and not pending
+assert complete==a['v1_full_verifier_complete']
+remaining=[
+ 'Phase 1 executable production, installation and concrete replay/state interfaces',
+ 'functional interpreter, then independent cycle/event engine, then conformance',
+]
+if not complete:
+    remaining.insert(0, 'enable and validate public approval against the complete audited matrix')
+if pending:
+    remaining.insert(0, 'complete pending verifier obligation audits')
 report={
- 'scope':'final verifier acceptance in progress; system, register, local memory and speculation evidence',
- 'full_verifier_complete':False,'production_approval_enabled':False,
+ 'scope':'full static verifier acceptance' if complete else 'static verifier qualification',
+ 'full_verifier_complete':complete,'production_approval_enabled':enabled,
  'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),
  'declared_obligations':len(declaration['rows']),'audited_complete_obligations':sum(r['audit_complete'] for r in declaration['rows']),
  'opcodes':163,'active_opcodes':inventory['active_opcodes'],'cases':inventory['cases'],'active_cases':inventory['active_cases'],
@@ -94,17 +98,20 @@ report={
  'system_audit':a['v1_system_audit'],
  'register_audit_rows':len(register_reviewed),
  'local_memory_audit_rows':len(memory_reviewed),
- 'speculation_audit_rows':len(speculation_reviewed),
+ 'speculation_audit_rows':len(audits['speculation']),
+ 'resource_control_audit_rows':len(audits['resource_control']),
  'qualification': {'passed': not pending, 'pending_rows': pending},
  'resume_stage_count':a['reused_stage_count'],'acceptance_stages':len(a['checks']),
- 'remaining':['complete remaining memory, resource, control and implicit-effect audits','enable and validate public approval against the complete audited matrix','Phase 1 executable production, installation and concrete replay/state interfaces','functional interpreter, then independent cycle/event engine, then conformance'],
+ 'remaining':remaining,
  'rows':declaration['rows'],
 }
 (root/'reports/v1-final-audit-progress.json').write_text(json.dumps(report,indent=2)+'\n')
 (root/'reports/v1-opcode-inventory.json').write_bytes((root/'build/v1-opcode-inventory.json').read_bytes())
 (root/'reports/v1-register-effect-report.json').write_bytes((root/'build/v1-register-effect-report.json').read_bytes())
 (root/'reports/v1-local-memory-effect-report.json').write_bytes((root/'build/v1-local-memory-effect-report.json').read_bytes())
-print(f"Final audit in progress: {inventory['active_opcodes']}/163 opcodes have active issue evidence; {report['audited_complete_obligations']}/{len(declaration['rows'])} audit rows closed; approval disabled")
+print(f"Verifier audit: {inventory['active_opcodes']}/163 active opcodes, "
+      f"{report['audited_complete_obligations']}/{len(declaration['rows'])} obligations closed, "
+      f"public approval {'enabled' if enabled else 'disabled'}")
 
 if args.qualify and pending:
     parser.exit(1, f'Full verifier qualification pending: {len(pending)} obligations remain open.\n')

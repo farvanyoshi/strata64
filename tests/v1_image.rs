@@ -210,7 +210,9 @@ fn inspection_cli_never_reports_full_verification() {
         .output()
         .unwrap();
     assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("full deployment approval pending"));
+    let summary = String::from_utf8_lossy(&out.stdout);
+    assert!(summary.contains("integrity/structure inspected"));
+    assert!(!summary.contains("approval_digest"));
     assert!(
         !Command::new(cmd)
             .arg("verify")

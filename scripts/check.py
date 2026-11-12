@@ -4,9 +4,7 @@ from pathlib import Path
 import hashlib
 import sys
 from acceptance_runner import Runner, atomic_json, digest
-from audit_evidence import (
-    bound_rust_log, load_json, local_memory_reviews, register_reviews, reviews, speculation_reviews,
-)
+from audit_evidence import approval_mode, bound_rust_log, collect_audits, load_json, require
 root=Path(__file__).resolve().parents[1]
 paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
 def source_identity():
@@ -22,8 +20,8 @@ completed = {
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
-    'v1_state_model_revision': 14,
-    'v1_checker_revision': 14,
+    'v1_state_model_revision': 15,
+    'v1_checker_revision': 15,
     'v1_static_handler_policy_complete': True,
     'v1_static_handler_policy_revision': 1,
     'v1_canonical_resume_contracts_complete': True,
@@ -36,8 +34,6 @@ completed = {
     'v1_step_3_complete': True,
     'v1_step_3_areas_complete': {'memory_dma_cache': True, 'speculation_bounds': True, 'deployment_resources': True, 'handler_resume': True, 'proof_annotations': True},
     'v1_step_4_implementation_complete': True,
-    'v1_full_verifier_complete': False,
-    'v1_verifier_approval_available': False,
     'v1_reference_engines_complete': False,
     'version': '0.12.0',
     'loop_exits_default': 'split',
@@ -51,25 +47,31 @@ completed = {
     'checks': report,
 }
 matrix = load_json(root / 'audits/verifier-obligations.json')
-system_evidence = load_json(root / 'audits/verifier-system-evidence.json')
 rust_log = bound_rust_log(root, completed)
-closed = reviews(root, matrix['rows'], system_evidence, rust_log)
-register_closed = register_reviews(root, matrix, rust_log)
-completed['v1_register_audit_rows'] = len(register_closed)
-memory_closed = local_memory_reviews(root, matrix, rust_log)
-completed['v1_local_memory_audit_rows'] = len(memory_closed)
-speculation_closed = speculation_reviews(
-    root, matrix, load_json(root / 'audits/verifier-speculation-evidence.json'), rust_log,
-)
-completed['v1_speculation_audit_rows'] = len(speculation_closed)
+audits = collect_audits(root, matrix, rust_log)
+for group in ('register', 'local_memory', 'speculation', 'resource_control'):
+    completed[f'v1_{group}_audit_rows'] = len(audits[group])
 system_ids = {
     row['id'] for row in matrix['rows']
     if row['kind'] in {'system', 'required-dynamic-check'}
 }
 completed['v1_system_audit'] = {
-    'complete': system_ids == set(closed),
-    'reviewed_rows': len(closed),
+    'complete': system_ids == set(audits['system']),
+    'reviewed_rows': len(audits['system']),
     'declared_rows': len(system_ids),
 }
+covered = set().union(*audits.values())
+qualified = covered == {row['id'] for row in matrix['rows']}
+enabled = approval_mode(root, rust_log)
+if enabled:
+    require(qualified, 'public verifier approval requires every declared obligation')
+if qualified:
+    inventory = load_json(root / 'build/v1-opcode-inventory.json')
+    require(inventory['catalog_sha256'] == matrix['catalog_sha256']
+            and inventory['active_opcodes'] == matrix['opcode_count'],
+            'qualification requires active final-byte evidence across the catalog')
+completed['v1_verifier_qualified'] = qualified
+completed['v1_full_verifier_complete'] = qualified and enabled
+completed['v1_verifier_approval_available'] = enabled
 atomic_json(root / 'build/acceptance-report.json', completed)
-print('All subset acceptance checks passed. Full platform remains incomplete; see STATUS.md.')
+print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')

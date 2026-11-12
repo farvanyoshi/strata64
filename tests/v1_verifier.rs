@@ -652,12 +652,33 @@ fn verification_cli_never_turns_partial_analysis_or_external_requests_into_appro
         .arg(&path)
         .output()
         .unwrap();
-    assert!(!out.status.success());
-    let diagnostic = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        diagnostic.contains("completion gate") && diagnostic.contains("no execution approval"),
-        "{diagnostic}"
-    );
+    let enabled = strata64::v1::verify::approval::PRODUCTION_APPROVAL_ENABLED;
+    assert_eq!(out.status.success(), enabled);
+    if enabled {
+        let summary = parse_json(&out.stdout).unwrap();
+        assert!(summary.get("verified").unwrap().boolean().unwrap());
+        assert!(
+            !summary
+                .get("execution_approval")
+                .unwrap()
+                .boolean()
+                .unwrap()
+        );
+        let forged = dir.join("report.json");
+        fs::write(&forged, &out.stdout).unwrap();
+        assert!(
+            !Command::new(exe)
+                .arg("verify-v1")
+                .arg(forged)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    } else {
+        let diagnostic = String::from_utf8_lossy(&out.stderr);
+        assert!(diagnostic.contains("completion gate"), "{diagnostic}");
+    }
     let out = Command::new(exe)
         .args([
             "verify-v1",
@@ -683,7 +704,7 @@ fn verification_cli_never_turns_partial_analysis_or_external_requests_into_appro
         .output()
         .unwrap();
     assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("approval pending"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("integrity/structure inspected"));
     let out = Command::new(exe).arg("verify").arg(&path).output().unwrap();
     assert!(!out.status.success());
     fs::remove_dir_all(dir).unwrap();

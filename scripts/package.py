@@ -41,7 +41,15 @@ with tarfile.open(archive) as tar:
     step4=json.loads((reports/'v1-step4-gate.json').read_text())
     assert step4['implementation_complete'] and not step4['production_approval_enabled']
     audit=json.loads((reports/'v1-final-audit-progress.json').read_text())
-    assert audit['source_sha256']==acceptance['source_sha256'] and not audit['full_verifier_complete'] and not audit['production_approval_enabled']
+    assert audit['source_sha256']==acceptance['source_sha256']
+    assert audit['acceptance_checkpoint_sha256']==acceptance['acceptance_checkpoint_sha256']
+    assert audit['full_verifier_complete']==acceptance['v1_full_verifier_complete']
+    assert audit['production_approval_enabled']==acceptance['v1_verifier_approval_available']
+    if audit['full_verifier_complete']:
+        assert audit['qualification']['passed'] and not audit['qualification']['pending_rows']
+        assert audit['audited_complete_obligations']==audit['declared_obligations']
+        for required in ['reports/v1-qualification-checkpoint.json','reports/v1-final-verifier-checkpoint.json','audits/verifier-resource-control-evidence.json']:
+            assert 'strata64/'+required in names
     for required in ['audits/verifier-obligations.json','audits/verifier-system-evidence.json','scripts/audit_evidence.py','scripts/test_audit_evidence.py','src/v1/verify/coverage_tests.rs','src/v1/verify/register_audit.rs','reports/v1-register-effect-report.json','scripts/acceptance_runner.py','scripts/test_acceptance_runner.py','docs/v1-final-acceptance.md','reports/v1-final-audit-progress.json','reports/v1-opcode-inventory.json']:
         assert 'strata64/'+required in names
     assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)
