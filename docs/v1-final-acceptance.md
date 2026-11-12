@@ -131,8 +131,32 @@ resume claims must be regenerated.
 
 The acceptance checkpoint binds the register effect artifact and its passing
 test marker. The report covers 938 register obligations and 41 system and
-dynamic-check obligations. The remaining 486 obligations concern memory,
-resource operations, control and implicit effects. Run
+dynamic-check obligations.
+
+## Ordinary local memory effects
+
+104 active encoded cases cover thirteen ordinary scalar and contiguous vector
+load/store opcodes. Each opcode exercises zero-offset, signed offset, compact
+post-increment, signed extended post-increment and extended zero-increment forms.
+Independent expectations check byte footprints, rotated destinations, separate
+base and data visibility, scalar extension, and pending versus committed store
+facts. Adversarial cases check false guards, misalignment or bounds, same-bundle
+overlap, duplicate post destinations and early load consumers. Removing pending
+destinations or their writeback reservations fails the independent checker.
+
+Three encoded regressions exposed legal alias-check fallthroughs that the
+verifier omitted. Model 13 uses each guard alternative's writes and defers
+inbound DMA and commit invalidation to publication. Possible external writes
+clear guaranteed alias validity while preserving the possibility of a check
+succeeding. Buffering a speculative store invalidates aliases and retains
+committed byte facts for later forwarding or abort. Existing persisted resume
+claims must be regenerated.
+
+The ordinary memory evidence closes another 104 obligations. Gather, speculation,
+global/cache/DMA resource behavior and control/special instructions account for
+the remaining 382 rows. The published
+[qualification report](../reports/v1-final-audit-progress.json) lists each row.
+Run
 `python3 scripts/report_verifier_audit.py --qualify` after acceptance to require
 every obligation to pass. This is the qualification check before the enabled
 source regression.

@@ -12,6 +12,9 @@ pub(crate) struct Edge {
     pub pc: usize,
     pub state: BankFacts,
     pub duration: super::time::Countdown,
+    /// Accesses on this successful guard alternative, before evidence is
+    /// aggregated for reporting.
+    pub accesses: Vec<(usize, usize, Footprint)>,
 }
 pub(crate) fn issue(
     b: &Bundle,
@@ -1840,6 +1843,7 @@ fn successors(
                 pc,
                 state: s.clone(),
                 duration: super::time::Countdown::exact(cost),
+                accesses: e.accesses.clone(),
             });
         }
     }

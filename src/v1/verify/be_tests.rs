@@ -132,6 +132,71 @@ fn alias_validation_is_invalidated_after_a_check_and_not_transferred_by_moves() 
     println!("V1_BE_ALIAS positives=2 rejections=3");
 }
 #[test]
+fn alias_check_can_succeed_before_commit_publication() {
+    // st.s precedes ld.a, so only publication of the older store can invalidate
+    // the newly captured identity. scommit itself only reserves the range.
+    let safe = chain(
+        "{st.s 0,1,0}\n{ld.a 8,1,0}",
+        "{chk.a 8,@abort}\n{scommit 0,0,0}\n{chk.a 8,@recovery}",
+        "{mul 10,0,0}\n{nop.n 0,0,14}\n{mov 11,10,0}",
+        "{nop.n 0,0,16}\n{movi 8,0,0}",
+    ) + "\nabort:\n{sabort 0,0,0}\n{halt 0,0,0}";
+    result(&safe).unwrap();
+    let early = safe.replace(
+        "{nop.n 0,0,14}\n{mov 11,10,0}",
+        "{mov 11,10,0}\n{nop.n 0,0,14}",
+    );
+    match result(&early) {
+        Err(err) => assert!(err.to_string().contains("register readiness"), "{err}"),
+        Ok(_) => panic!("a possible successful alias check hid an early read"),
+    }
+    let published = safe
+        .replace(
+            "{chk.a 8,@recovery}\n{mul",
+            "{nop.n 0,0,15}\n{chk.a 8,@recovery}\n{mul",
+        )
+        .replace("{nop.n 0,0,14}\n{mov 11,10,0}", "{mov 11,10,0}");
+    result(&published).unwrap();
+}
+
+#[test]
+fn predicated_store_keeps_the_unwritten_alias_alternative() {
+    let safe = chain(
+        "{ld.a 8,1,0}",
+        "{chk.a 8,@recovery}\n{ldg.async 0,0,0}\n{ldg.wait 9,0,0}\n{cmp.eq 4,9,0}\n{(p4) st.lsd 0,1,0}\n{chk.a 8,@recovery}",
+        "{mul 10,0,0}\n{nop.n 0,0,2}\n{mov 11,10,0}",
+        "{movi 8,0,0}",
+    );
+    result(&safe).unwrap();
+    let early = safe.replace("{nop.n 0,0,2}\n{mov 11,10,0}", "{mov 11,10,0}");
+    match result(&early) {
+        Err(err) => assert!(err.to_string().contains("register readiness"), "{err}"),
+        Ok(_) => panic!("the false store guard hid an early read"),
+    }
+}
+
+#[test]
+fn inbound_dma_keeps_the_alias_until_the_consuming_wait_publishes() {
+    let safe = chain(
+        "{ld.a 8,1,0}",
+        "{chk.a 8,@stop}\n{movi 3,0,8}\n{dma.get 1,0,3 [0]}\n{chk.a 8,@recovery}",
+        "{mul 10,0,0}\n{nop.n 0,0,2}\n{mov 11,10,0}\n{dma.wait 0,0,0}",
+        "{dma.wait 0,0,0}\n{movi 8,0,0}",
+    ) + "\nstop:\n{halt 0,0,0}";
+    result(&safe).unwrap();
+    let early = safe.replace("{nop.n 0,0,2}\n{mov 11,10,0}", "{mov 11,10,0}");
+    match result(&early) {
+        Err(err) => assert!(err.to_string().contains("register readiness"), "{err}"),
+        Ok(_) => panic!("an inbound reservation hid an early read before publication"),
+    }
+    let published = safe.replace(
+        "{mov 11,10,0}\n{dma.wait 0,0,0}",
+        "{mov 11,10,0}\n{dma.wait 0,0,0}\n{chk.a 8,@stop}\n{mul 10,0,0}\n{mov 11,10,0}",
+    );
+    result(&published).unwrap();
+}
+
+#[test]
 fn ordered_forwarding_matches_independent_byte_arrays() {
     let mut seed = 0x535342u64;
     let mut cases = 0;

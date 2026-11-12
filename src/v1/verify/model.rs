@@ -779,6 +779,11 @@ impl BankFacts {
         }
     }
     pub fn invalidate(&mut self, f: &Footprint) {
+        self.invalidate_on_write(f, true);
+    }
+    /// A possible write removes guaranteed validation, but cannot rule out a
+    /// successful alias check on executions where the write does not occur.
+    pub fn invalidate_on_write(&mut self, f: &Footprint, guaranteed: bool) {
         for s in self.resources.speculation.values_mut() {
             if s.alias && !s.footprint.disjoint(f) {
                 s.checked = false;
@@ -787,7 +792,7 @@ impl BankFacts {
         for a in &mut self.resources.act {
             if !a.footprint.disjoint(f) {
                 a.valid = false;
-                if a.footprint.definitely_overlaps(f) {
+                if guaranteed && a.footprint.definitely_overlaps(f) {
                     self.resources.act_possible.remove(&a.destination);
                 }
             }

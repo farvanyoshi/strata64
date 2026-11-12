@@ -174,7 +174,19 @@ fn check_ports(s: &mut AnalysisState, inputs: &AnalysisInputs<'_>) -> Result<()>
     Ok(())
 }
 pub(crate) fn invalidate_memory(s: &mut AnalysisState, source: (ContextId, bool), f: &Footprint) {
-    if let Space::Local(core) = f.space {
+    invalidate_write(s, source, f, true, true);
+}
+fn invalidate_write(
+    s: &mut AnalysisState,
+    source: (ContextId, bool),
+    f: &Footprint,
+    guaranteed: bool,
+    visible: bool,
+) {
+    if f.empty() {
+        return;
+    }
+    if visible && let Space::Local(core) = f.space {
         s.cores[core as usize].words.retain(|address, _| {
             *address as u128 + 8 <= f.starts.min() as u128
                 || *address as u128 >= f.starts.max() as u128 + f.bytes as u128
@@ -194,7 +206,7 @@ pub(crate) fn invalidate_memory(s: &mut AnalysisState, source: (ContextId, bool)
             }
             // The receiving record's affine name is also bank-local. Removing
             // the writer's name prevents an accidental cross-bank equality.
-            bank.invalidate(&write);
+            bank.invalidate_on_write(&write, guaranteed);
         }
     }
 }
@@ -510,6 +522,12 @@ fn externally_writing(r: &Request) -> bool {
             | Opcode::MboxSend
     )
 }
+fn external_writes(r: &Request) -> Vec<Footprint> {
+    if !externally_writing(r) || r.progress.confirmed.max() == 0 {
+        return vec![];
+    }
+    r.leases.iter().filter(|f| f.write).cloned().collect()
+}
 /// Exact nominal identity check. A retired token is never resolved by tag index.
 pub(crate) fn complete(
     s: &mut AnalysisState,
@@ -546,6 +564,13 @@ pub(crate) fn complete(
     };
     r.progress.confirmed = progress;
     r.progress.irreversible |= externally_writing(r) && progress.max() != 0;
+    let writes = external_writes(r);
+    let saved = s.contexts[&context].suspended.is_some();
+    for f in writes {
+        // Error prefixes, conditional atomics and victim envelopes do not
+        // establish a write to every reserved byte.
+        invalidate_write(s, (context, saved), &f, false, true);
+    }
     Ok(())
 }
 fn external(
@@ -570,6 +595,11 @@ fn external(
                 super::domain::WordRange::new(r.progress.confirmed.min(), r.progress_bound(), 1)
                     .unwrap();
             r.progress.irreversible |= externally_writing(r) && r.bytes != 0;
+            let writes = external_writes(r);
+            let saved = none.contexts[&id].suspended.is_some();
+            for f in writes {
+                invalidate_write(&mut none, (id, saved), &f, false, true);
+            }
         }
     }
     out.push(edge(format!("external-none:{id:?}"), none));
@@ -1063,8 +1093,8 @@ fn publish(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<V
             c.wait = None;
             c.execution = Execution::Running;
             c.entry = EntryKind::ControlFlow;
-            for f in writes {
-                invalidate_memory(&mut next, (id, false), &f);
+            for (f, guaranteed) in writes {
+                invalidate_write(&mut next, (id, false), &f, guaranteed, true);
             }
         }
     }
@@ -1944,7 +1974,7 @@ fn issue(
             c.bank = e.state;
             c.entry = EntryKind::ControlFlow;
             c.execution = Execution::Delay(e.duration);
-            for (_, _, f) in &evidence.accesses {
+            for (_, _, f) in &e.accesses {
                 if matches!(f.space, Space::Local(_)) && !f.empty() {
                     let owned = next.ownership.iter().any(|o| {
                         Some(o.core)
@@ -1972,16 +2002,24 @@ fn issue(
             }
             next.bind_new_requests(names)?;
             super::ownership::capture_release(&base, &mut next, id, b.pc)?;
-            // Eager invalidation is conservative for delayed stores and cache
-            // hits/misses; it never invents validation before visibility.
-            for f in evidence
-                .accesses
-                .iter()
-                .map(|(_, _, f)| f)
-                .chain(evidence.leases.iter().map(|(_, f)| f))
-            {
+            // A reservation is not a write. Inbound data and speculative
+            // commit invalidate at their respective publication boundaries.
+            for (_, syllable, f) in &e.accesses {
                 if f.write {
-                    invalidate_memory(&mut next, (id, false), f);
+                    let i = b
+                        .instructions
+                        .iter()
+                        .find(|i| i.syllable == *syllable)
+                        .unwrap();
+                    if matches!(i.opcode, Opcode::ScStw | Opcode::ScStd) {
+                        if memory::cache_hit(i, &base.contexts[&id].bank) != Some(false) {
+                            invalidate_write(&mut next, (id, false), f, false, true);
+                        }
+                    } else {
+                        // Buffering invalidates aliases but does not alter
+                        // committed local bytes or unforwarded load data.
+                        invalidate_write(&mut next, (id, false), f, true, i.opcode != Opcode::StS);
+                    }
                 }
             }
             for i in &b.instructions {

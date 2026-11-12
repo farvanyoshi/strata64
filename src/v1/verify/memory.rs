@@ -1100,8 +1100,9 @@ fn cache_effects(
             };
             env.lease_safe(&f, before)?;
             e.accesses.push((b.pc, i.syllable, f.clone()));
-            if write {
-                after.invalidate(&f);
+            if write && cache_hit(i, before) != Some(false) {
+                // The lease covers the entire set, not the selected word.
+                after.invalidate_on_write(&f, false);
             }
         }
         let c = after.resources.cache.as_mut().unwrap();
@@ -1311,7 +1312,11 @@ fn cache_effects(
     Ok(())
 }
 
-pub(crate) fn consume_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<Vec<Footprint>> {
+pub(crate) fn consume_request(
+    bank: &mut BankFacts,
+    dma: bool,
+    k: u8,
+) -> Result<Vec<(Footprint, bool)>> {
     let table = if dma {
         &mut bank.resources.dma[..]
     } else {
@@ -1324,15 +1329,21 @@ pub(crate) fn consume_request(bank: &mut BankFacts, dma: bool, k: u8) -> Result<
             "reserve the matching request first",
         )
     })?;
-    let writes = request
-        .leases
-        .iter()
-        .filter(|f| f.write && request.bytes != 0)
-        .cloned()
-        .collect();
-    for f in &request.leases {
-        if f.write && request.bytes != 0 {
-            bank.invalidate(f);
+    let mut writes = vec![];
+    if request.publication_extent().max() != 0 {
+        for f in request.leases.iter().filter(|f| f.write) {
+            if matches!(
+                request.operation,
+                Opcode::DmaGet | Opcode::DmaGet2d | Opcode::DmaGather
+            ) {
+                // Only the minimum inbound prefix is certain to be published.
+                let mut prefix = f.clone();
+                prefix.bytes = request.extent.min();
+                bank.invalidate(&prefix);
+                writes.push((prefix, true));
+            }
+            bank.invalidate_on_write(f, false);
+            writes.push((f.clone(), false));
         }
     }
     match request.action {

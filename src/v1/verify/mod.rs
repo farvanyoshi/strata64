@@ -226,4 +226,6 @@ mod be_tests;
 mod coverage_tests;
 
 #[cfg(test)]
+mod local_memory_audit;
+#[cfg(test)]
 mod register_audit;

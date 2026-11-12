@@ -54,11 +54,14 @@ See [the state-model contract](docs/v1-state-model.md) and
 These analyses do not grant execution approval.
 
 The current source-bound acceptance report records the Rust test count and all
-34 regression stages (the original 33 plus deployment CLI mutations), strict linting, compiler/runtime/RTL comparisons and both
+38 regression stages, strict linting, compiler/runtime/RTL comparisons and both
 RTL lints. The A/C checkpoint records the completed memory/deployment gate.
 The historical Step 2 checkpoint records 203 tests. Current source-bound evidence
 is recorded in the acceptance and verifier reports.
 Full-verifier approval is still unavailable pending the final verifier gate.
+The [qualification audit](docs/v1-final-acceptance.md) covers system behavior,
+register effects and ordinary local memory. The local memory audit adds 104
+rows and exposes alias invalidation before the architectural write boundary.
 [Step 4's implementation](docs/v1-approval-design.md) provides joint multi-image
 analysis and private immutable approval construction, with source-bound evidence
 in the [Step 4 checkpoint](reports/v1-step4-gate.json). Production approval remains

@@ -122,6 +122,11 @@ REGISTER_TEST = (
     'v1::verify::register_audit::'
     'independently_expected_register_effects_pass_encoded_and_adversarial_cases'
 )
+LOCAL_MEMORY_ARTIFACT = 'build/v1-local-memory-effect-report.json'
+LOCAL_MEMORY_TEST = (
+    'v1::verify::local_memory_audit::'
+    'ordinary_memory_effects_match_encoded_footprints_and_visibility'
+)
 
 
 def register_reviews(root, declaration, rust_log):
@@ -133,6 +138,73 @@ def register_reviews(root, declaration, rust_log):
     require(checkpoint['artifacts'].get(REGISTER_ARTIFACT) == fingerprint,
             'register effect evidence missing or changed')
     return register_rows(declaration, artifact, rust_log, fingerprint)
+
+
+def local_memory_reviews(root, declaration, rust_log):
+    path = root / LOCAL_MEMORY_ARTIFACT
+    checkpoint = load_json(root / 'build/acceptance-checkpoints/prefix.json')
+    fingerprint = digest(path)
+    require(checkpoint['artifacts'].get(LOCAL_MEMORY_ARTIFACT) == fingerprint,
+            'local memory effect evidence missing or changed')
+    return local_memory_rows(declaration, load_json(path), rust_log, fingerprint)
+
+
+def local_memory_rows(declaration, artifact, rust_log, fingerprint):
+    require(artifact['format'] == 1 and artifact['catalog_sha256'] == declaration['catalog_sha256'],
+            'local memory effect evidence catalog changed')
+    opcodes = artifact['opcodes']
+    require(opcodes, 'empty local memory effect evidence')
+    marker = (f'V1_LOCAL_MEMORY_EFFECT_AUDIT opcodes={len(opcodes)} '
+              f'cases={sum(map(len, opcodes.values()))} sha256={fingerprint}')
+    lines = set(rust_log.splitlines())
+    require(marker in lines and f'test {LOCAL_MEMORY_TEST} ... ok' in lines,
+            'missing passing local memory effect audit with this fingerprint')
+    rows = {row['id']: row for row in declaration['rows']}
+    result = {}
+    for opcode, cases in opcodes.items():
+        parent = rows[f'opcode:{opcode}']
+        effects = parent['declared_effects']
+        data = 'v[rd]' if effects['format'] == 'vmem' else 'r[rd]'
+        store = 'local bytes' in effects['writes']
+        require(effects['format'] in ('mem', 'vmem')
+                and effects['reads'] == ['r[ra]', data if store else 'local bytes']
+                and effects['writes'] == ['local bytes' if store else data, 'r[ra] if post']
+                and effects['write_latencies'] == {'data_result': 'latency', 'post_base': 1}
+                and effects['reservations'] == ['class-slot@issue', 'destinations@latency'],
+                f'unsupported local memory effects: {opcode}')
+        encodings = set()
+        forms = {}
+        lengths = {'direct': 1, 'compact-post': 1, 'extended-post': 2, 'offset': 3}
+        for index, case in enumerate(cases):
+            form, words = case['form'], tuple(case['encoded_words'])
+            require(form in lengths and len(words) == lengths[form] and words not in encodings
+                    and case['latency'] == effects['latency'] and case['write'] is store
+                    and case['post'] is form.endswith('post')
+                    and case['width'] in (1, 2, 4, 8, 32),
+                    f'invalid local memory evidence: {opcode} case {index}')
+            encodings.add(words)
+            forms.setdefault(form, []).append(index)
+        require(set(forms) == set(lengths), f'missing addressing form evidence: {opcode}')
+        post = forms['compact-post'] + forms['extended-post']
+        for row_id, indices in {
+            f'opcode:{opcode}': list(range(len(cases))),
+            f'effect:{opcode}:read:0': list(range(len(cases))),
+            f'effect:{opcode}:read:1': list(range(len(cases))),
+            f'effect:{opcode}:write:0': list(range(len(cases))),
+            f'effect:{opcode}:write:1': post,
+            f'effect:{opcode}:reservation:0': list(range(len(cases))),
+            f'effect:{opcode}:reservation:1': post if store else list(range(len(cases))),
+            f'implicit:{opcode}': post,
+        }.items():
+            require(row_id in rows, f'missing declared obligation: {row_id}')
+            result[row_id] = {
+                'file': 'src/v1/verify/local_memory_audit.rs',
+                'test': LOCAL_MEMORY_TEST,
+                'artifact': 'reports/v1-local-memory-effect-report.json',
+                'opcode': opcode,
+                'case_indices': indices,
+            }
+    return result
 
 
 def register_rows(declaration, artifact, rust_log, fingerprint):

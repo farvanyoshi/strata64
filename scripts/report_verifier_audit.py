@@ -3,7 +3,7 @@
 from pathlib import Path
 import argparse
 import hashlib,json,subprocess
-from audit_evidence import bound_rust_log, load_json, register_reviews, reviews
+from audit_evidence import bound_rust_log, load_json, local_memory_reviews, register_reviews, reviews
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--qualify', action='store_true',
                     help='exit unsuccessfully if any verifier audit obligation remains open')
@@ -20,6 +20,9 @@ rust_log=bound_rust_log(root,a)
 reviewed=reviews(root,declaration['rows'],manifest,rust_log)
 register_reviewed=register_reviews(root,declaration,rust_log)
 assert len(register_reviewed)==a['v1_register_audit_rows']
+memory_reviewed=local_memory_reviews(root,declaration,rust_log)
+assert len(memory_reviewed)==a['v1_local_memory_audit_rows']
+assert not (set(memory_reviewed) & (set(register_reviewed) | set(reviewed)))
 assert declaration['catalog_sha256']==inventory['catalog_sha256']
 marker=f"V1_OPCODE_INVENTORY opcodes=163 active_opcodes={inventory['active_opcodes']} cases={inventory['cases']} active_cases={inventory['active_cases']} final_gate=false".encode()
 assert marker.decode() in rust_log
@@ -56,12 +59,20 @@ for row in declaration['rows']:
             negative_evidence=[dict(ref, assertion='Unreadable operands, occupied destinations, excess slots or ports, and guard/poison alternatives')],
             checker_evidence=[dict(ref, assertion='Independently checked reachable states reject omitted pending destinations or port reservations')],
         )
+    elif row['id'] in memory_reviewed:
+        ref=memory_reviewed[row['id']]
+        row.update(
+            audit_complete=True,
+            positive_evidence=[dict(ref, assertion='Active encoded memory issue with exact byte footprint and physical post/load destinations at independent latencies')],
+            negative_evidence=[dict(ref, assertion='False guards suppress effects; overlap and invalid addresses cancel both memory and base updates; illegal schedules and encodings reject')],
+            checker_evidence=[dict(ref, assertion='Checked transitions preserve exact readiness and port reservations; certificates that drop them reject')],
+        )
     elif row['id'] in manifest['pending']:
         row['pending_review']=manifest['pending'][row['id']]
 
 pending = [row['id'] for row in declaration['rows'] if not row['audit_complete']]
 report={
- 'scope':'final verifier acceptance in progress; active issue and reviewed system evidence',
+ 'scope':'final verifier acceptance in progress; system, register and local memory evidence',
  'full_verifier_complete':False,'production_approval_enabled':False,
  'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),
  'declared_obligations':len(declaration['rows']),'audited_complete_obligations':sum(r['audit_complete'] for r in declaration['rows']),
@@ -72,6 +83,7 @@ report={
  'inventory_sha256':hashlib.sha256((root/'build/v1-opcode-inventory.json').read_bytes()).hexdigest(),
  'system_audit':a['v1_system_audit'],
  'register_audit_rows':len(register_reviewed),
+ 'local_memory_audit_rows':len(memory_reviewed),
  'qualification': {'passed': not pending, 'pending_rows': pending},
  'resume_stage_count':a['reused_stage_count'],'acceptance_stages':len(a['checks']),
  'remaining':['complete remaining memory, resource, control and implicit-effect audits','enable and validate public approval against the complete audited matrix','Phase 1 executable production, installation and concrete replay/state interfaces','functional interpreter, then independent cycle/event engine, then conformance'],
@@ -80,6 +92,7 @@ report={
 (root/'reports/v1-final-audit-progress.json').write_text(json.dumps(report,indent=2)+'\n')
 (root/'reports/v1-opcode-inventory.json').write_bytes((root/'build/v1-opcode-inventory.json').read_bytes())
 (root/'reports/v1-register-effect-report.json').write_bytes((root/'build/v1-register-effect-report.json').read_bytes())
+(root/'reports/v1-local-memory-effect-report.json').write_bytes((root/'build/v1-local-memory-effect-report.json').read_bytes())
 print(f"Final audit in progress: {inventory['active_opcodes']}/163 opcodes have active issue evidence; {report['audited_complete_obligations']}/{len(declaration['rows'])} audit rows closed; approval disabled")
 
 if args.qualify and pending:

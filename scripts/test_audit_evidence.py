@@ -8,7 +8,10 @@ import tempfile
 import unittest
 
 from acceptance_runner import digest, source_files
-from audit_evidence import REGISTER_TEST, RUST_STAGE, bound_rust_log, load_json, register_rows, reviews
+from audit_evidence import (
+    LOCAL_MEMORY_TEST, REGISTER_TEST, RUST_STAGE, bound_rust_log, load_json,
+    local_memory_rows, register_rows, reviews,
+)
 
 
 class AuditEvidenceTests(unittest.TestCase):
@@ -143,6 +146,51 @@ class RegisterEvidenceTests(unittest.TestCase):
         ]:
             with self.assertRaisesRegex(ValueError, 'missing passing register effect audit'):
                 register_rows(self.declaration, self.evidence, log, fingerprint)
+
+
+class LocalMemoryEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.declaration = {'catalog_sha256': 'fixture', 'rows': [
+            {'id': 'opcode:st.lsd', 'declared_effects': {
+                'format': 'mem', 'latency': 1, 'reads': ['r[ra]', 'r[rd]'],
+                'writes': ['local bytes', 'r[ra] if post'],
+                'write_latencies': {'data_result': 'latency', 'post_base': 1},
+                'reservations': ['class-slot@issue', 'destinations@latency'],
+            }},
+            {'id': 'implicit:st.lsd'},
+            *({'id': f'effect:st.lsd:{direction}:{index}'}
+              for direction in ('read', 'write', 'reservation') for index in (0, 1)),
+        ]}
+        self.cases = [
+            dict(form=form, encoded_words=words, post=form.endswith('post'),
+                 write=True, latency=1, width=8)
+            for form, words in [
+                ('direct', [1]), ('compact-post', [2]),
+                ('extended-post', [3, 4]), ('offset', [5, 6, 7]),
+            ]
+        ]
+
+    def validate(self, fingerprint='fingerprint'):
+        evidence = {'format': 1, 'catalog_sha256': 'fixture', 'opcodes': {'st.lsd': self.cases}}
+        log = (f'V1_LOCAL_MEMORY_EFFECT_AUDIT opcodes=1 cases={len(self.cases)} sha256=fingerprint\n'
+               f'test {LOCAL_MEMORY_TEST} ... ok\n')
+        return local_memory_rows(self.declaration, evidence, log, fingerprint)
+
+    def test_post_reservation_uses_only_post_encodings(self):
+        rows = self.validate()
+        self.assertEqual(set(rows), {r['id'] for r in self.declaration['rows']})
+        for row in ('implicit:st.lsd', 'effect:st.lsd:write:1', 'effect:st.lsd:reservation:1'):
+            self.assertEqual(rows[row]['case_indices'], [1, 2])
+        with self.assertRaisesRegex(ValueError, 'missing passing local memory'):
+            self.validate(fingerprint='stale')
+        self.cases.pop(2)
+        with self.assertRaisesRegex(ValueError, 'missing addressing form evidence'):
+            self.validate()
+
+    def test_direct_encoding_cannot_claim_post_effect(self):
+        self.cases[0]['post'] = True
+        with self.assertRaisesRegex(ValueError, 'invalid local memory evidence'):
+            self.validate()
 
 
 if __name__ == '__main__':
