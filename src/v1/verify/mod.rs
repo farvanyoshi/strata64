@@ -226,8 +226,12 @@ mod be_tests;
 mod coverage_tests;
 
 #[cfg(test)]
+mod control_audit;
+#[cfg(test)]
 mod local_memory_audit;
 #[cfg(test)]
 mod register_audit;
+#[cfg(test)]
+mod request_audit;
 #[cfg(test)]
 mod speculation_audit;

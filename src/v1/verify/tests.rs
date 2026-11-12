@@ -1033,6 +1033,27 @@ fn zero_byte_dma_finishes_without_external_error_or_deadline() {
     );
 }
 #[test]
+fn local_no_work_completion_does_not_require_an_older_fabric_response() {
+    // A zero-byte command has no fabric linearization event. Its consuming
+    // wait can finish while an unrelated older async request is still pending.
+    let source =
+        "{ldg.async 0,0,0}\n{dma.get 0,0,0 [0]}\n{dma.wait 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}";
+    for mode in 0..4 {
+        let (_, cert) = graph(source, mode, false, 1);
+        assert!(
+            cert.facts.values().any(|state| {
+                let c = &state.contexts[&ID];
+                c.pc == 4
+                    && c.bank.resources.dma[0].is_none()
+                    && c.bank.resources.tags[0]
+                        .as_ref()
+                        .is_some_and(|r| r.status.may_pending())
+            }),
+            "mode {mode} lost the local no-work completion path"
+        );
+    }
+}
+#[test]
 fn discarded_suspended_waits_cannot_be_retried_or_reissued() {
     let source = handler(
         "{stg 0,0,0}\n{ldg.wait 8,0,0}",
@@ -2316,6 +2337,20 @@ fn invalid_native_return_cancels_before_transfer_and_preserves_b0() {
     }
 }
 
+#[test]
+fn indirect_entry_checks_quietness_before_wait_or_trap_dispatch() {
+    let p = MachineProfile::reference();
+    for tail in ["{dma.wait 0,0,0}\n{halt 0,0,0}", "{trap 0,0,0}"] {
+        let source = format!(
+            "{{bprep 1,@target}}\n{{movi 2,0,8}}\n{{dma.get 1,0,2 [0]}}\n{{br.reg 1,0,0}}\ntarget:\n{tail}"
+        );
+        let image = fixture::state_model_image(&source, 0, false, 5);
+        let Err(err) = analyze_v1(&image, &p, &Default::default()) else {
+            panic!("nonquiet indirect entry accepted");
+        };
+        assert_eq!(err.obligation, "quiet entry");
+    }
+}
 #[test]
 fn cross_core_timed_waits_cover_independent_external_response_orders() {
     let p = MachineProfile::reference();

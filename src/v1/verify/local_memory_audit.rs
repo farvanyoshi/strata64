@@ -124,19 +124,25 @@ pub(super) fn check_issue(
     inspect: impl FnOnce(&[kernel::Transition]),
 ) {
     let image = fixture::state_model_image(source, 0, false, 5);
-    let inputs = AnalysisInputs::new(&image, profile).unwrap();
+    check_image_issue(&AnalysisInputs::new(&image, profile).unwrap(), pc, inspect);
+}
+
+pub(super) fn check_image_issue(
+    inputs: &AnalysisInputs<'_>,
+    pc: usize,
+    inspect: impl FnOnce(&[kernel::Transition]),
+) {
     let mut budget = Budget::new(&Default::default()).unwrap();
     let mut names = Names::default();
-    let certificate =
-        infer(&inputs, &mut budget, &mut names).unwrap_or_else(|e| panic!("{source}: {e}"));
-    let checked = checker::check(&certificate, &inputs, &mut budget, &mut names).unwrap();
+    let certificate = infer(inputs, &mut budget, &mut names).unwrap_or_else(|e| panic!("{e}"));
+    let checked = checker::check(&certificate, inputs, &mut budget, &mut names).unwrap();
     let state = checked
         .joint()
         .find(|state| {
-            state.contexts[&ID].pc == pc && kernel::issuing_context(state, &inputs) == Some(ID)
+            state.contexts[&ID].pc == pc && kernel::issuing_context(state, inputs) == Some(ID)
         })
         .expect("checked issue");
-    let edges = kernel::successors(state, &inputs, &mut names, budget.working_limit).unwrap();
+    let edges = kernel::successors(state, inputs, &mut names, budget.working_limit).unwrap();
     inspect(&edges);
 }
 fn audit_case(op: Operation, form: Form, profile: &MachineProfile) -> Json {

@@ -282,10 +282,11 @@ fn bank(
             for v in &q.operands {
                 value(v, input, &mut atoms)?;
                 need(
-                    v.dependencies
-                        .iter()
-                        .all(|id| x.speculation.contains_key(id)),
-                    "dangling captured dependency",
+                    !v.poison
+                        && v.dependencies
+                            .iter()
+                            .all(|id| x.speculation.contains_key(id)),
+                    "captured operand poison/dependency",
                 )?;
             }
             range(q.work)?;

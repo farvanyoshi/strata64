@@ -107,6 +107,15 @@ impl Environment<'_> {
         })
     }
     pub fn global(&self, value: &Value, bytes: u64, write: bool) -> Result<Vec<Footprint>> {
+        self.global_aligned(value, bytes, 1, write)
+    }
+    fn global_aligned(
+        &self,
+        value: &Value,
+        bytes: u64,
+        alignment: u64,
+        write: bool,
+    ) -> Result<Vec<Footprint>> {
         if bytes == 0 {
             return Ok(vec![]);
         }
@@ -115,9 +124,7 @@ impl Environment<'_> {
             (Space::Dram, 0, self.profile.dram_bytes),
             (Space::Shared, 1u64 << 60, self.profile.shared_bytes),
         ] {
-            if bytes <= size
-                && let Some(r) = value.range.intersect(base, base + size - bytes)
-            {
+            if let Some(r) = global_starts(value.range, base, size, bytes, alignment) {
                 out.push(Footprint {
                     space,
                     starts: WordRange::new(r.min() - base, r.max() - base, r.stride()).unwrap(),
@@ -130,11 +137,13 @@ impl Environment<'_> {
         for core in 0..self.profile.cores() {
             for thread in 0..4 {
                 let base = (2u64 << 60) | ((core as u64) << 48) | ((thread as u64) << 46);
-                if bytes <= self.profile.local_bytes
-                    && let Some(r) = value
-                        .range
-                        .intersect(base, base + self.profile.local_bytes - bytes)
-                {
+                if let Some(r) = global_starts(
+                    value.range,
+                    base,
+                    self.profile.local_bytes,
+                    bytes,
+                    alignment,
+                ) {
                     let f = Footprint {
                         space: Space::Local(core),
                         starts: WordRange::new(r.min() - base, r.max() - base, r.stride()).unwrap(),
@@ -305,7 +314,10 @@ pub(crate) fn capture_registers(i: &Instruction) -> Vec<u8> {
 fn capture(i: &Instruction, s: &BankFacts) -> Vec<Value> {
     capture_registers(i)
         .into_iter()
-        .map(|r| s.r(r).clone())
+        .map(|r| Value {
+            poison: false,
+            ..s.r(r).clone()
+        })
         .collect()
 }
 fn byte_product(count: WordRange, block: WordRange, maximum: u64) -> Result<WordRange> {
@@ -451,6 +463,17 @@ fn aligned_starts(starts: WordRange, width: u64) -> Option<WordRange> {
     })
 }
 
+fn global_starts(
+    range: WordRange,
+    base: u64,
+    size: u64,
+    bytes: u64,
+    alignment: u64,
+) -> Option<WordRange> {
+    let last = base + size.checked_sub(bytes)?;
+    aligned_starts(range.intersect(base, last)?, alignment)
+}
+
 pub(crate) fn local_access(
     i: &Instruction,
     s: &BankFacts,
@@ -580,7 +603,7 @@ pub(crate) fn memory_effects(
             }
             if i.opcode != MboxSend {
                 env.check(e, pc, DynamicCheckKind::GlobalBoundsAlignment);
-                let fs = env.global(before.r(i.ra), 8, i.opcode != LdgAsync)?;
+                let fs = env.global_aligned(before.r(i.ra), 8, 8, i.opcode != LdgAsync)?;
                 if fs.is_empty() {
                     return Ok(false);
                 }
@@ -645,8 +668,12 @@ pub(crate) fn memory_effects(
             let block = block_range.max();
             let mut leases = vec![];
             if i.opcode == Ifetch {
-                let destination = amount(before.r(i.rd))?;
                 let bytes = amount(before.r(i.rb))?;
+                let destination = if bytes == 0 {
+                    before.r(i.rd).range.singleton().unwrap_or(0)
+                } else {
+                    amount(before.r(i.rd))?
+                };
                 if bytes != 0
                     && (!destination.is_multiple_of(4)
                         || !bytes.is_multiple_of(4)
@@ -1126,12 +1153,17 @@ fn cache_effects(
             affine: None,
             ..address.clone()
         };
-        backing = env.global(
+        backing = env.global_aligned(
             if lookup { address } else { &aligned },
             if lookup {
                 i.opcode.spec().width as u64
             } else {
                 c.line
+            },
+            if lookup {
+                i.opcode.spec().width as u64
+            } else {
+                1
             },
             write,
         )?;

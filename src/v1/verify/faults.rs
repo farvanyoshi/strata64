@@ -367,8 +367,23 @@ pub(crate) fn issue(
                 }
             }
             Policy::Indirect => {
-                causes.push(Cause::Fetch);
-                if i.opcode == Opcode::BrRet {
+                if i.opcode == Opcode::BrReg {
+                    let k = i.rd as usize;
+                    let token_matches = s.registers.branch[k]
+                        .range
+                        .singleton()
+                        .and_then(|v| usize::try_from(v).ok())
+                        .is_some_and(|pc| {
+                            input.program().control().indirect.contains(&pc)
+                                && s.registers.preparations[k].as_ref().is_some_and(|prep| {
+                                    prep.targets.len() == 1 && prep.targets.contains(&pc)
+                                })
+                        });
+                    if !token_matches {
+                        causes.push(Cause::Fetch);
+                    }
+                } else {
+                    causes.push(Cause::Fetch);
                     must = s.registers.branch[0].range.singleton().is_some_and(|t| {
                         usize::try_from(t)
                             .ok()

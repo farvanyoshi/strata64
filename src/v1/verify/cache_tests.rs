@@ -498,3 +498,240 @@ fn two_cache_slots_require_separate_sets_even_when_both_lines_are_resident() {
     let error = analyze_v1(&image(&bad), &p, &Default::default()).unwrap_err();
     assert_eq!(error.obligation, "cache set reservation");
 }
+
+#[test]
+fn uncertain_cache_lookup_cannot_erase_a_miss_preserved_alias() {
+    let p = MachineProfile::reference();
+    let mut source = setup(1);
+    fill(&mut source, 0);
+    source += "{ld.a 8,0,0}\n{ldg.async 0,0,0}\n{ldg.wait 9,0,0}\n{movi 3,0,0 [1]}\n{and 3,9,3}\n{sc.ldd 8,3,2}\n{nop.n 0,0,3}\n{chk.a 8,@recover}\n{mul 10,0,0}\n{mov 11,10,0}\n{halt 0,0,0}\nrecover:\n{halt 0,0,0}";
+    let safe = source.replace("{mov 11,10,0}", "{nop.n 0,0,2}\n{mov 11,10,0}");
+    analyze_v1(&image(&safe), &p, &Default::default()).unwrap();
+    let Err(err) = analyze_v1(&image(&source), &p, &Default::default()) else {
+        panic!("lookup erased a reachable early read");
+    };
+    assert_eq!(err.obligation, "register readiness");
+}
+
+#[test]
+fn cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports() {
+    use super::domain::WordRange;
+    use crate::v1::{Bank, Register};
+    let p = MachineProfile::reference();
+    for (op, load, width) in [
+        ("sc.ldw", true, 4),
+        ("sc.ldd", true, 8),
+        ("sc.stw", false, 4),
+        ("sc.std", false, 8),
+    ] {
+        for hit in [false, true] {
+            let mut prefix = setup(1);
+            if hit {
+                fill(&mut prefix, 0);
+            }
+            prefix += "{movi 3,0,1}\n{mov.rs 4,3,0}\n{movi 32,0,21}\n";
+            let pc = assembly::assemble(&prefix, Default::default())
+                .unwrap()
+                .len();
+            let command = format!("{{{op} 32,0,8}}");
+            let source =
+                format!("{prefix}{command}\n{{nop.n 0,0,3}}\n{{(p8) movi 7,0,9}}\n{{halt 0,0,0}}");
+            let fixture_image = image(&source);
+            let input = AnalysisInputs::new(&fixture_image, &p).unwrap();
+            super::local_memory_audit::check_image_issue(&input, pc, |edges| {
+                let [edge] = edges else {
+                    panic!("expected one checked active lookup")
+                };
+                let bank = &edge.state.contexts[&ID].bank;
+                let cache = bank.resources.cache.as_ref().unwrap();
+                assert_eq!(cache.busy.get(&0), Some(&4));
+                assert_eq!(cache.dirty.contains(&0), hit && !load);
+                let pred = Register::new(Bank::Predicate, 9);
+                let scalar = Register::new(Bank::Scalar, 33);
+                assert_eq!(bank.registers.ready.get(&pred), Some(&4));
+                assert_eq!(bank.registers.ports[2][4], 1);
+                assert_eq!(bank.registers.ready.get(&scalar), load.then_some(&4));
+                assert_eq!(bank.registers.ports[0][4], u8::from(load));
+                assert_eq!(bank.registers.predicates[9].truth, if hit { 1 } else { 2 });
+                let expected = if !load || !hit {
+                    WordRange::constant(21)
+                } else if width == 4 {
+                    WordRange::new(0, u32::MAX as u64, 1).unwrap()
+                } else {
+                    WordRange::TOP
+                };
+                assert_eq!(bank.r(32).range, expected);
+                let [(_, _, f)] = edge.evidence.accesses.as_slice() else {
+                    panic!("expected a cache-data footprint")
+                };
+                assert_eq!(f.space, super::model::Space::Local(0));
+                assert_eq!(
+                    (f.starts.singleton(), f.bytes, f.write),
+                    (Some(4096), 64, !load)
+                );
+                let mut forged = edge.state.clone();
+                forged
+                    .contexts
+                    .get_mut(&ID)
+                    .unwrap()
+                    .bank
+                    .resources
+                    .cache
+                    .as_mut()
+                    .unwrap()
+                    .busy
+                    .clear();
+                assert!(super::checker::test_inclusion(&edge.state, &forged).is_err());
+            });
+            let early = source.replace("nop.n 0,0,3", "nop.n 0,0,2");
+            let bad = image(&early);
+            assert!(
+                analyze_v1(&bad, &p, &Default::default())
+                    .err()
+                    .unwrap()
+                    .obligation
+                    .contains("readiness")
+            );
+            if !load && hit {
+                let pinned_or_dirty =
+                    format!("{prefix}{command}\n{{nop.n 0,0,3}}\n{{sc.inv 0,0,0}}\n{{halt 0,0,0}}");
+                let bad = image(&pinned_or_dirty);
+                assert_eq!(
+                    analyze_v1(&bad, &p, &Default::default())
+                        .err()
+                        .unwrap()
+                        .obligation,
+                    "cache invalidate"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication() {
+    use super::{
+        model::{Space, TagAction},
+        request::RequestStatus,
+        state::Execution,
+    };
+    let p = MachineProfile::reference();
+    let mut source = setup(1);
+    let fill_site = assembly::assemble(&source, Default::default())
+        .unwrap()
+        .len();
+    let cfg = fill_site - 1;
+    source += "{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n";
+    let pin = assembly::assemble(&source, Default::default())
+        .unwrap()
+        .len();
+    source += "{sc.pin 0,0,0}\n";
+    let unpin = pin + 1;
+    source += "{sc.unpin 0,0,0}\n";
+    let store = unpin + 1;
+    source += "{sc.std 0,0,2}\n{nop.n 0,0,3}\n";
+    let flush = store + 2;
+    source += "{sc.flush 0,0,0 [1]}\n{dma.wait 1,0,0}\n";
+    let inv = flush + 3;
+    source += "{sc.inv 0,0,0}\n{sc.cfg 0,0,0}\n{halt 0,0,0}";
+    let i = image(&source);
+    let input = AnalysisInputs::new(&i, &p).unwrap();
+    let c = graph(&i);
+    let mut issued = BTreeSet::new();
+    for state in c.facts.values() {
+        let ctx = &state.contexts[&ID];
+        if ctx.suspended.is_some() {
+            continue;
+        }
+        let Some(cache) = ctx.bank.resources.cache.as_ref() else {
+            if matches!(ctx.execution, Execution::Halted) {
+                issued.insert(inv + 2);
+            }
+            continue;
+        };
+        assert_eq!(
+            (cache.base, cache.line, cache.sets, cache.ways),
+            (4096, 64, 1, 1)
+        );
+        if kernel::issuing_context(state, &input) == Some(ID) {
+            match ctx.pc {
+                site if site == fill_site => {
+                    assert!(cache.resident.is_empty());
+                    assert!(cache.dirty.is_empty());
+                    issued.insert(cfg);
+                }
+                site if site == pin => {
+                    assert!(cache.resident.contains(&0));
+                    assert!(cache.busy.is_empty());
+                    issued.insert(fill_site);
+                }
+                site if site == unpin => {
+                    assert!(cache.pinned.contains(&0));
+                    issued.insert(pin);
+                }
+                site if site == store => {
+                    assert!(cache.pinned.is_empty());
+                    issued.insert(unpin);
+                }
+                site if site == inv => {
+                    assert!(cache.dirty.is_empty());
+                    assert!(cache.resident.contains(&0));
+                    issued.insert(flush);
+                }
+                site if site == inv + 1 => {
+                    assert!(cache.resident.is_empty() && cache.absent.contains(&0));
+                    issued.insert(inv);
+                }
+                _ => {}
+            }
+        }
+        for (slot, site, expected) in [(0, fill_site, 64), (1, flush, 0)] {
+            let Some(q) = &ctx.bank.resources.dma[slot] else {
+                continue;
+            };
+            assert_eq!(q.site, site);
+            assert_eq!(q.extent.singleton(), Some(expected));
+            assert_eq!(cache.busy.get(&0), Some(&255));
+            let [f] = q.leases.as_slice() else {
+                panic!("expected exact private data lease")
+            };
+            assert_eq!(
+                (f.space, f.starts.singleton(), f.bytes, f.write),
+                (Space::Local(0), Some(4096), 64, slot == 0)
+            );
+            if slot == 0 {
+                assert!(matches!(q.action, TagAction::Fill { line: Some(0), .. }));
+                assert!(cache.resident.is_empty());
+            } else {
+                assert!(matches!(q.action, TagAction::Flush));
+                assert!(cache.dirty.contains(&0));
+                assert!(cache.resident.contains(&0));
+            }
+            if q.status == RequestStatus::SUCCESS {
+                let mut forged = state.clone();
+                forged.contexts.get_mut(&ID).unwrap().bank.resources.dma[slot] = None;
+                assert!(super::checker::test_inclusion(state, &forged).is_err());
+            }
+        }
+    }
+    assert_eq!(
+        issued,
+        BTreeSet::from([cfg, fill_site, pin, unpin, flush, inv, inv + 2])
+    );
+    let bad = source.replace("{dma.wait 1,0,0}", "{sc.inv 0,0,0}\n{dma.wait 1,0,0}");
+    assert_eq!(
+        analyze_v1(&image(&bad), &p, &Default::default())
+            .err()
+            .unwrap()
+            .obligation,
+        "cache set reservation"
+    );
+    let bad = source.replace("{sc.unpin 0,0,0}", "{sc.inv 0,0,0}");
+    assert_eq!(
+        analyze_v1(&image(&bad), &p, &Default::default())
+            .err()
+            .unwrap()
+            .obligation,
+        "cache invalidate"
+    );
+}

@@ -841,7 +841,9 @@ fn latch(s: &AnalysisState, n: usize, inputs: &AnalysisInputs<'_>) -> Result<Vec
             let mut next = s.clone();
             let completed =
                 failure.or_else(|| (outcome == Outcome::Success).then_some(w.request).flatten());
-            if let Some(request) = completed {
+            // A zero-work DMA/cache/staging command can become ready locally.
+            // Only a fabric response implies that its external prefix ended.
+            if let Some(request) = completed.filter(|r| s.request(id, *r).unwrap().bytes != 0) {
                 let order = s.request(id, request).unwrap().order;
                 let prefix: Option<Vec<_>> = request_slots(s, id)
                     .into_iter()
@@ -1755,6 +1757,7 @@ fn issue(
     privilege(c.pc, &c.bank, inputs)?;
     // Mandatory policy precedes every special dispatcher and fault shortcut.
     super::handler::check_issue(b, c)?;
+    transfer::check_entry(b.pc, &c.bank, inputs.program())?;
     let guards: BTreeSet<_> = b
         .instructions
         .iter()
@@ -1964,7 +1967,15 @@ fn issue(
         c.entry = EntryKind::ControlFlow;
         c.execution = Execution::Delay(Countdown::exact(1));
         next_stage(&mut special, inputs);
-        out.push(edge(format!("special:{id:?}:{}", last.rd), special));
+        let mut t = edge(format!("special:{id:?}:{}", last.rd), special);
+        t.actor = Some(id);
+        t.issue_pc = Some(b.pc);
+        t.evidence.dynamic.insert(DynamicCheck {
+            context: id,
+            pc: b.pc,
+            kind: DynamicCheckKind::OperandPoison,
+        });
+        out.push(t);
     } else {
         let (edges, evidence) = transfer::issue(b, &c.bank, inputs.program(), &env)?;
         for e in edges {

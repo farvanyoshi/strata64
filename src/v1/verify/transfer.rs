@@ -74,6 +74,26 @@ fn check_predicate_reductions(b: &Bundle, input: &BankFacts) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn check_entry(pc: usize, input: &BankFacts, program: &ProgramStructure) -> Result<()> {
+    let native = program.control().calls.contains(&pc) || program.control().returns.contains(&pc);
+    let quiet_entry = native || program.control().indirect.contains(&pc);
+    if quiet_entry && !input.quiet() {
+        return Err(error(
+            "quiet entry",
+            "incoming state retains writes, tags, leases or a store epoch",
+            "close resources on every predecessor, including ordinary branches",
+        ));
+    }
+    if native && input.registers.rrb != 0 {
+        return Err(error(
+            "native ABI",
+            "native entry has nonzero RRB",
+            "save rotating state and reset RRB before the call/return",
+        ));
+    }
+    Ok(())
+}
+
 fn checked_issue(
     b: &Bundle,
     input: &BankFacts,
@@ -84,6 +104,7 @@ fn checked_issue(
     input.check_size()?;
     super::handler::check_bank(b, input)?;
     check_predicate_reductions(b, input)?;
+    check_entry(b.pc, input, program)?;
 
     for i in &b.instructions {
         let guard = input.physical(Bank::Predicate, i.guard);
@@ -97,25 +118,6 @@ fn checked_issue(
     }
 
     let mut accumulated = Evidence::default();
-    let quiet_entry = program.control().calls.contains(&b.pc)
-        || program.control().returns.contains(&b.pc)
-        || program.control().indirect.contains(&b.pc);
-    if quiet_entry && !input.quiet() {
-        return Err(error(
-            "quiet entry",
-            "incoming state retains writes, tags, leases or a store epoch",
-            "close resources on every predecessor, including ordinary branches",
-        ));
-    }
-    if (program.control().calls.contains(&b.pc) || program.control().returns.contains(&b.pc))
-        && input.registers.rrb != 0
-    {
-        return Err(error(
-            "native ABI",
-            "native entry has nonzero RRB",
-            "save rotating state and reset RRB before the call/return",
-        ));
-    }
     let mut guards: BTreeSet<u8> = b.instructions.iter().map(|i| input.p(i.guard)).collect();
     for i in &b.instructions {
         if let Descriptor::Predicate(p) = i.descriptor {
@@ -381,10 +383,20 @@ fn checked_issue(
             match r.bank {
                 Bank::Scalar => {
                     let saved = after.resources.act.clone();
-                    let cache_miss = group.len() == 1
+                    if group.len() == 1
                         && matches!(group[0].0.opcode, Opcode::ScLdw | Opcode::ScLdd)
-                        && cache_hit(group[0].0, &before) == Some(false);
-                    if !cache_miss {
+                    {
+                        match cache_hit(group[0].0, &before) {
+                            Some(false) => {} // A miss preserves the old destination and ACT.
+                            None if after.resources.act_possible.contains(&r.index) => {
+                                // A hit forgets this identity and a miss preserves it.
+                                // Forget guaranteed ages as well: the optional removal
+                                // would change which subsequent insertion evicts first.
+                                after.forget_act_guarantees();
+                            }
+                            _ => after.forget_scalar(r.index),
+                        }
+                    } else {
                         after.forget_scalar(r.index);
                     }
                     if group.len() == 1 && group[0].0.opcode == Opcode::LdC {
@@ -733,6 +745,22 @@ pub(crate) fn check_issue_contract(b: &Bundle, before: &BankFacts) -> Result<()>
         ));
     }
     for i in &b.instructions {
+        if i.opcode == Opcode::MovRs
+            && !matches!(i.rd, 2 | 3 | 8..=15)
+            && before.r(i.ra).dependencies.iter().any(|id| {
+                before
+                    .resources
+                    .speculation
+                    .get(id)
+                    .is_none_or(|s| !s.checked || !s.bounded)
+            })
+        {
+            return Err(error(
+                "speculative control",
+                "special-state update has an unvalidated source",
+                "validate the source before changing mapping, privilege or supervisor state",
+            ));
+        }
         let active = before.registers.predicates[before.p(i.guard) as usize].truth & 2 != 0;
         for access in i.accesses() {
             if let Access::Read(r) = access
@@ -1721,6 +1749,18 @@ fn successors(
         last.target(b.end)
             .map_err(|s| error("control target", &s, "fix the relocated target"))
     };
+    let native_costs =
+        |target| {
+            if before.registers.preparations.iter().flatten().any(|prep| {
+                prep.age == 4 && prep.targets.len() == 1 && prep.targets.contains(&target)
+            }) {
+                vec![1]
+            } else {
+                // The proof records minimum ages and guaranteed tokens. Lost
+                // provenance at a join can hide either a hit or a fallback.
+                vec![1, 3]
+            }
+        };
     match last.opcode {
         Halt | Trap => {}
         Eret => {
@@ -1732,6 +1772,7 @@ fn successors(
         }
         Br if active => raw.push((direct()?, after, vec![3])),
         BrReg if active => {
+            env.check(e, b.pc, DynamicCheckKind::PreparedTargetMembership);
             let prep = before.registers.preparations[last.rd as usize]
                 .as_ref()
                 .ok_or_else(|| {
@@ -1749,14 +1790,18 @@ fn successors(
                         "rebuild final-byte control metadata",
                     ));
                 }
-                raw.push((*target, after.clone(), vec![1, 3]));
+                let costs = if prep.age == 4 { vec![1] } else { vec![1, 3] };
+                raw.push((*target, after.clone(), costs));
             }
         }
-        BrCall => raw.push((direct()?, after, vec![1, 3])),
+        BrCall => {
+            let target = direct()?;
+            raw.push((target, after, native_costs(target)));
+        }
         BrRet => {
             env.check(e, b.pc, DynamicCheckKind::ReturnMembership);
             for target in &program.control().returns {
-                raw.push((*target, after.clone(), vec![1, 3]));
+                raw.push((*target, after.clone(), native_costs(*target)));
             }
         }
         ChkS | ChkA if active => {
