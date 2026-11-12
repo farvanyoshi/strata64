@@ -1,10 +1,10 @@
 {
   "architecture": "strata64-v1",
-  "status": "shared foundation in progress; no V1 execution approval",
+  "status": "shared foundation in progress",
   "partial_state_model_replaced": true,
-  "state_model_revision": 14,
+  "state_model_revision": 15,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 14,
+  "checker_revision": 15,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
@@ -20,17 +20,17 @@
   "runtime_resume_validation_complete": true,
   "runtime_capture_adapters_implemented": false,
   "phase_1_complete": false,
-  "full_verifier_complete": false,
-  "verifier_approval_available": false,
+  "full_verifier_complete": true,
+  "verifier_approval_available": true,
   "phase_2_started": false,
   "phase_3_started": false,
   "phase_4_complete": false,
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 291,
+  "new_rust_tests": 305,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 374,
+  "total_rust_tests": 388,
   "step_4_implementation_complete": true,
   "acceptance_stages_passed": 38,
   "negative_evidence": {
@@ -63,10 +63,8 @@
     "range/congruence/disjointness and natural/counted-loop assertions checked from sealed facts/edges"
   ],
   "remaining_phase_1": [
-    "runtime capture adapters and return-boundary enforcement in subsequent engines",
-    "final full-verifier acceptance before enabling production approval",
-    "verified executable emission,linking and installation",
-    "complete scenario,checkpoint,snapshot and trace interfaces"
+    "verified executable emission, linking and installation",
+    "complete scenario, checkpoint, snapshot and trace interfaces"
   ],
   "catalog_sha256": "bf008634f52f130e7e46026745021ac02237a02d0f3606e8a84106fa2939a61b",
   "profile_sha256": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
