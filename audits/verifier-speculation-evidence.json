@@ -1,0 +1,451 @@
+{
+  "format": 1,
+  "opcodes": [
+    {
+      "opcode": "vgather",
+      "effects": {
+        "effect:vgather:read:0": "Read the scalar base from the pre-issue physical bank.",
+        "effect:vgather:read:1": "Read the offset vector from the rotated physical vector bank.",
+        "effect:vgather:read:2": "Each possible unsigned32 lane addresses four aligned bytes; checked store-buffer data dependencies are forwarded.",
+        "effect:vgather:write:0": "Write the issue-bound vector destination at c+5.",
+        "effect:vgather:reservation:0": "The encoded instruction occupies an M slot; excess M issue is rejected.",
+        "effect:vgather:reservation:1": "Only the issue-bound data destination reserves its checked fixed-cycle port."
+      },
+      "limits": "Vector facts summarize possible unsigned 32-bit lanes. General vector contents and lane correlations may be unknown; possible lane faults remain explicit and unproved ownership rejects.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::gather_audit_matches_lane_geometry_readiness_and_cancellation",
+            "assertion": "Rotated sources and destination yield a four-byte aligned strided footprint and a five-cycle result. The result carries forwarded store-buffer dependencies."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::gather_audit_matches_lane_geometry_readiness_and_cancellation",
+            "assertion": "Misalignment, overflow and same-bundle overlap cancel. False guards suppress access; early consumption and excess M slots reject."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::gather_audit_matches_lane_geometry_readiness_and_cancellation",
+            "assertion": "Deleting the physical destination or its writeback reservation fails inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::gather_broadcast_offsets_are_checked_without_wrapping_the_base",
+            "assertion": "Known repeated lanes issue without a spurious fault. A base-plus-lane overflow takes only the Data path."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "ld.s",
+      "effects": {
+        "effect:ld.s:read:0": "Read the old scalar base; the signed-offset access preserves its issue-time address.",
+        "effect:ld.s:read:1": "Read eight aligned local bytes with the existing byte-wise forwarding rule on the reload path.",
+        "effect:ld.s:read:2": "Only ld.c matches address, width and physical identity before retaining the old value.",
+        "effect:ld.s:write:0": "The physical scalar data destination reserves latency three. Discarded r0 results reserve no port or identity.",
+        "effect:ld.s:write:1": "Invalidate the old destination identity and install no ACT record.",
+        "effect:ld.s:write:2": "This catalog condition is unreachable for speculative loads. Both compact and extended post forms are illegal.",
+        "effect:ld.s:reservation:0": "The encoded instruction occupies an M slot; excess M issue is rejected.",
+        "effect:ld.s:reservation:1": "Only the issue-bound data destination reserves its checked fixed-cycle port.",
+        "implicit:ld.s": "Compact and extended post-increment encodings are both rejected; legal signed-offset forms have no base destination."
+      },
+      "limits": "When an ACT match and reload cannot be distinguished conservatively, ld.c rejects. An uncertain suppressed access may lose guaranteed ACT order and validation.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "Active rotated signed-offset loads check the eight-byte footprint, data value and c+3 physical reservation. Invalidate the old destination identity and install no ACT record."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "Early reads and post increments reject. Misalignment either cancels or yields zero with poison according to opcode."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "A forged physical ACT identity, pending destination or reservation fails inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap",
+            "assertion": "An independent ordered ACT model checks replacement, capacity and overlap invalidation."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "ld.a",
+      "effects": {
+        "effect:ld.a:read:0": "Read the old scalar base; the signed-offset access preserves its issue-time address.",
+        "effect:ld.a:read:1": "Read eight aligned local bytes with the existing byte-wise forwarding rule on the reload path.",
+        "effect:ld.a:read:2": "Only ld.c matches address, width and physical identity before retaining the old value.",
+        "effect:ld.a:write:0": "The physical scalar data destination reserves latency three. Discarded r0 results reserve no port or identity.",
+        "effect:ld.a:write:1": "Install a new physical identity and evict oldest at capacity.",
+        "effect:ld.a:write:2": "This catalog condition is unreachable for speculative loads. Both compact and extended post forms are illegal.",
+        "effect:ld.a:reservation:0": "The encoded instruction occupies an M slot; excess M issue is rejected.",
+        "effect:ld.a:reservation:1": "Only the issue-bound data destination reserves its checked fixed-cycle port.",
+        "implicit:ld.a": "Compact and extended post-increment encodings are both rejected; legal signed-offset forms have no base destination."
+      },
+      "limits": "When an ACT match and reload cannot be distinguished conservatively, ld.c rejects. An uncertain suppressed access may lose guaranteed ACT order and validation.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "Active rotated signed-offset loads check the eight-byte footprint, data value and c+3 physical reservation. Install a new physical identity and evict oldest at capacity."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "Early reads and post increments reject. Misalignment either cancels or yields zero with poison according to opcode."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "A forged physical ACT identity, pending destination or reservation fails inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap",
+            "assertion": "An independent ordered ACT model checks replacement, capacity and overlap invalidation."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "ld.sa",
+      "effects": {
+        "effect:ld.sa:read:0": "Read the old scalar base; the signed-offset access preserves its issue-time address.",
+        "effect:ld.sa:read:1": "Read eight aligned local bytes with the existing byte-wise forwarding rule on the reload path.",
+        "effect:ld.sa:read:2": "Only ld.c matches address, width and physical identity before retaining the old value.",
+        "effect:ld.sa:write:0": "The physical scalar data destination reserves latency three. Discarded r0 results reserve no port or identity.",
+        "effect:ld.sa:write:1": "Install an identity on successful address validation; a suppressed definite fault has no possible valid record.",
+        "effect:ld.sa:write:2": "This catalog condition is unreachable for speculative loads. Both compact and extended post forms are illegal.",
+        "effect:ld.sa:reservation:0": "The encoded instruction occupies an M slot; excess M issue is rejected.",
+        "effect:ld.sa:reservation:1": "Only the issue-bound data destination reserves its checked fixed-cycle port.",
+        "implicit:ld.sa": "Compact and extended post-increment encodings are both rejected; legal signed-offset forms have no base destination."
+      },
+      "limits": "When an ACT match and reload cannot be distinguished conservatively, ld.c rejects. An uncertain suppressed access may lose guaranteed ACT order and validation.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "Active rotated signed-offset loads check the eight-byte footprint, data value and c+3 physical reservation. Install an identity on successful address validation; a suppressed definite fault has no possible valid record."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "Early reads and post increments reject. Misalignment either cancels or yields zero with poison according to opcode."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "A forged physical ACT identity, pending destination or reservation fails inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap",
+            "assertion": "An independent ordered ACT model checks replacement, capacity and overlap invalidation."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "ld.c",
+      "effects": {
+        "effect:ld.c:read:0": "Read the old scalar base; the signed-offset access preserves its issue-time address.",
+        "effect:ld.c:read:1": "Read eight aligned local bytes with the existing byte-wise forwarding rule on the reload path.",
+        "effect:ld.c:read:2": "Only ld.c matches address, width and physical identity before retaining the old value.",
+        "effect:ld.c:read:3": "A matching load retains the old value. A poisoned old destination forces reload; a poisoned base can still fault.",
+        "effect:ld.c:write:0": "The physical scalar data destination reserves latency three. Discarded r0 results reserve no port or identity.",
+        "effect:ld.c:write:1": "Retain the original identity and insertion order on an exact match; otherwise reload and record a new identity.",
+        "effect:ld.c:write:2": "This catalog condition is unreachable for speculative loads. Both compact and extended post forms are illegal.",
+        "effect:ld.c:reservation:0": "The encoded instruction occupies an M slot; excess M issue is rejected.",
+        "effect:ld.c:reservation:1": "Only the issue-bound data destination reserves its checked fixed-cycle port.",
+        "implicit:ld.c": "Compact and extended post-increment encodings are both rejected; legal signed-offset forms have no base destination."
+      },
+      "limits": "When an ACT match and reload cannot be distinguished conservatively, ld.c rejects. An uncertain suppressed access may lose guaranteed ACT order and validation.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "Active rotated signed-offset loads check the eight-byte footprint, data value and c+3 physical reservation. Retain the original identity and insertion order on an exact match; otherwise reload and record a new identity."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::ldc_keeps_a_matching_age_and_reloads_after_definite_invalidation",
+            "assertion": "A matching checked load preserves insertion age. An invalidated identity reloads."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::checked_load_can_reload_a_definitely_evicted_destination",
+            "assertion": "The first evicted destination reloads without being mistaken for a possible hit."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "Early reads and post increments reject. Misalignment either cancels or yields zero with poison according to opcode."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload",
+            "assertion": "A forged physical ACT identity, pending destination or reservation fails inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap",
+            "assertion": "An independent ordered ACT model checks replacement, capacity and overlap invalidation."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "st.s",
+      "effects": {
+        "effect:st.s:read:0": "Capture the issue-time scalar base and signed-offset local footprint.",
+        "effect:st.s:read:1": "Capture the old scalar store data.",
+        "effect:st.s:read:2": "Check the epoch capacity and use append order.",
+        "effect:st.s:write:0": "Check the epoch capacity and use append order.",
+        "effect:st.s:write:1": "Invalidate overlapping identities at buffering.",
+        "effect:st.s:reservation:0": "The encoded instruction occupies an M slot; excess M issue is rejected.",
+        "effect:st.s:reservation:1": "Buffer a store without a scalar/vector destination or committed write.",
+        "implicit:st.s": "Compact and extended post-increment encodings are both rejected; legal signed-offset forms have no base destination."
+      },
+      "limits": "Unknown store values retain byte footprints and provenance. Publication carries exact word facts only for definite aligned writes; other writes invalidate possibly overlapping facts.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "Two active disjoint appends preserve slot order and values while committed local memory retains its original bytes."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "Overlapping active local operations cancel. An excessive epoch, active guard collision or early memory access during commit rejects."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "Forging store order or changing the exact publication countdown fails inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::ordered_forwarding_matches_independent_byte_arrays",
+            "assertion": "A byte-array oracle checks newest-to-oldest forwarding and uncovered bytes."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "scommit",
+      "effects": {
+        "effect:scommit:read:0": "Snapshot the ordered epoch and close its buffer; hold the union of written ranges for publication.",
+        "effect:scommit:write:0": "Publish atomically at c+16. Later entries in the epoch overwrite earlier entries.",
+        "effect:scommit:write:1": "Snapshot the ordered epoch and close its buffer; hold the union of written ranges for publication.",
+        "effect:scommit:write:2": "Invalidate at publication, including identities established after buffering.",
+        "effect:scommit:reservation:0": "Exclusive commit/abort guards choose exactly one active operation in the paired fixture.",
+        "effect:scommit:reservation:1": "Hold the exact 16-cycle commit countdown without adding a scalar or vector destination."
+      },
+      "limits": "Unknown store values retain byte footprints and provenance. Publication carries exact word facts only for definite aligned writes; other writes invalidate possibly overlapping facts.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "The guarded commit transfers both stores and preserves the exact countdown. Overlapping entries publish in order at c+16."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::commit_publishes_last_buffered_value_after_sixteen_cycles",
+            "assertion": "Committed bytes stay old throughout the countdown and change together at publication."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "Overlapping active local operations cancel. An excessive epoch, active guard collision or early memory access during commit rejects."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::alias_check_can_succeed_before_commit_publication",
+            "assertion": "An alias check before publication retains its legal success edge; the same check after publication must recover."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "Forging store order or changing the exact publication countdown fails inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::ordered_forwarding_matches_independent_byte_arrays",
+            "assertion": "A byte-array oracle checks newest-to-oldest forwarding and uncovered bytes."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "sabort",
+      "effects": {
+        "effect:sabort:read:0": "Drop the buffered epoch, leaving memory and invalidated alias identities as they were after buffering.",
+        "effect:sabort:write:0": "Drop the buffered epoch, leaving memory and invalidated alias identities as they were after buffering.",
+        "effect:sabort:reservation:0": "A complementary true abort guard closes the epoch without starting a commit.",
+        "effect:sabort:reservation:1": "No data destination is reserved; issue advances one cycle."
+      },
+      "limits": "Unknown store values retain byte footprints and provenance. Publication carries exact word facts only for definite aligned writes; other writes invalidate possibly overlapping facts.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "The guarded abort drops the buffer. Separate active abort preserves the committed word and does not restore invalidated ACT."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "Overlapping active local operations cancel. An excessive epoch, active guard collision or early memory access during commit rejects."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization",
+            "assertion": "Forging store order or changing the exact publication countdown fails inclusion."
+          }
+        ],
+        "oracle": [
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::ordered_forwarding_matches_independent_byte_arrays",
+            "assertion": "A byte-array oracle checks newest-to-oldest forwarding and uncovered bytes."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "chk.s",
+      "effects": {
+        "effect:chk.s:read:0": "Read old poison at issue, even when a younger same-bundle result writes that physical destination.",
+        "effect:chk.s:write:0": "Select the direct recovery target on failure and the fallthrough on success; a false guard falls through.",
+        "effect:chk.s:reservation:0": "The check occupies the sole B slot; a second B instruction rejects.",
+        "effect:chk.s:reservation:1": "No register destination is reserved; normal fallthrough is one cycle and recovery is three."
+      },
+      "limits": "Uncertain poison or lost alias evidence may keep both outcomes. Successful control does not restore a clobbered identity.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::recovery_check_audit_reads_old_snapshot_and_retains_control_alternatives",
+            "assertion": "A reachable active check uses the issue snapshot and the checked target. Exact continuations reserve no register writeback."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::recovery_check_audit_reads_old_snapshot_and_retains_control_alternatives",
+            "assertion": "An early check rejects; a false guard falls through. Failed identity takes the recovery target."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::speculative_check_cannot_clear_a_new_same_bundle_result",
+            "assertion": "A concurrent failed speculative load keeps its own zero/poison result."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::recovery_check_audit_reads_old_snapshot_and_retains_control_alternatives",
+            "assertion": "Changing the checked control successor fails inclusion."
+          }
+        ]
+      }
+    },
+    {
+      "opcode": "chk.a",
+      "effects": {
+        "effect:chk.a:read:0": "Read the old physical value and match its origin.",
+        "effect:chk.a:read:1": "Require a valid current identity for success; an overwritten destination selects recovery.",
+        "effect:chk.a:write:0": "Select the direct recovery target on failure and the fallthrough on success; a false guard falls through.",
+        "effect:chk.a:reservation:0": "The check occupies the sole B slot; a second B instruction rejects.",
+        "effect:chk.a:reservation:1": "No register destination is reserved; normal fallthrough is one cycle and recovery is three."
+      },
+      "limits": "Uncertain poison or lost alias evidence may keep both outcomes. Successful control does not restore a clobbered identity.",
+      "evidence": {
+        "positive": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::recovery_check_audit_reads_old_snapshot_and_retains_control_alternatives",
+            "assertion": "A reachable active check uses the issue snapshot and the checked target. Exact continuations reserve no register writeback."
+          }
+        ],
+        "negative": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::recovery_check_audit_reads_old_snapshot_and_retains_control_alternatives",
+            "assertion": "An early check rejects; a false guard falls through. Failed identity takes the recovery target."
+          },
+          {
+            "file": "src/v1/verify/be_tests.rs",
+            "test": "v1::verify::be_tests::predicated_store_keeps_the_unwritten_alias_alternative",
+            "assertion": "A possibly inactive write preserves the feasible alias success path."
+          }
+        ],
+        "checker": [
+          {
+            "file": "src/v1/verify/speculation_audit.rs",
+            "test": "v1::verify::speculation_audit::recovery_check_audit_reads_old_snapshot_and_retains_control_alternatives",
+            "assertion": "Changing the checked control successor fails inclusion."
+          }
+        ]
+      }
+    }
+  ]
+}

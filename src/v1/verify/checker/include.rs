@@ -277,7 +277,7 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
     *path = "store epochs and pending commit publication";
     if ax.stores.len() != bx.stores.len()
         || ax.commit.len() != bx.commit.len()
-        || ax.commit_remaining > bx.commit_remaining
+        || ax.commit_remaining != bx.commit_remaining
         || !ax
             .stores
             .iter()

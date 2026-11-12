@@ -3,7 +3,9 @@
 from pathlib import Path
 import argparse
 import hashlib,json,subprocess
-from audit_evidence import bound_rust_log, load_json, local_memory_reviews, register_reviews, reviews
+from audit_evidence import (
+    bound_rust_log, load_json, local_memory_reviews, register_reviews, reviews, speculation_reviews,
+)
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--qualify', action='store_true',
                     help='exit unsuccessfully if any verifier audit obligation remains open')
@@ -23,6 +25,12 @@ assert len(register_reviewed)==a['v1_register_audit_rows']
 memory_reviewed=local_memory_reviews(root,declaration,rust_log)
 assert len(memory_reviewed)==a['v1_local_memory_audit_rows']
 assert not (set(memory_reviewed) & (set(register_reviewed) | set(reviewed)))
+speculation_reviewed=speculation_reviews(
+    root,declaration,load_json(root/'audits/verifier-speculation-evidence.json'),rust_log,
+)
+assert len(speculation_reviewed)==a['v1_speculation_audit_rows']
+assert not (set(speculation_reviewed) & (set(memory_reviewed) | set(register_reviewed) | set(reviewed)))
+reviewed.update(speculation_reviewed)
 assert declaration['catalog_sha256']==inventory['catalog_sha256']
 marker=f"V1_OPCODE_INVENTORY opcodes=163 active_opcodes={inventory['active_opcodes']} cases={inventory['cases']} active_cases={inventory['active_cases']} final_gate=false".encode()
 assert marker.decode() in rust_log
@@ -49,6 +57,8 @@ for row in declaration['rows']:
         review=reviewed[row['id']]
         row.update(enforcement=review['enforcement'], independent_checking=review['independent_checking'],
                    conservative_limits=review['limits'], audit_complete=True)
+        if 'effect_assertion' in review:
+            row['effect_assertion']=review['effect_assertion']
         for role,evidence in review['evidence'].items():
             row[f'{role}_evidence']=evidence
     elif row['id'] in register_reviewed:
@@ -72,7 +82,7 @@ for row in declaration['rows']:
 
 pending = [row['id'] for row in declaration['rows'] if not row['audit_complete']]
 report={
- 'scope':'final verifier acceptance in progress; system, register and local memory evidence',
+ 'scope':'final verifier acceptance in progress; system, register, local memory and speculation evidence',
  'full_verifier_complete':False,'production_approval_enabled':False,
  'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),
  'declared_obligations':len(declaration['rows']),'audited_complete_obligations':sum(r['audit_complete'] for r in declaration['rows']),
@@ -84,6 +94,7 @@ report={
  'system_audit':a['v1_system_audit'],
  'register_audit_rows':len(register_reviewed),
  'local_memory_audit_rows':len(memory_reviewed),
+ 'speculation_audit_rows':len(speculation_reviewed),
  'qualification': {'passed': not pending, 'pending_rows': pending},
  'resume_stage_count':a['reused_stage_count'],'acceptance_stages':len(a['checks']),
  'remaining':['complete remaining memory, resource, control and implicit-effect audits','enable and validate public approval against the complete audited matrix','Phase 1 executable production, installation and concrete replay/state interfaces','functional interpreter, then independent cycle/event engine, then conformance'],

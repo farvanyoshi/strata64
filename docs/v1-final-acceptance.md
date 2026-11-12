@@ -152,11 +152,34 @@ succeeding. Buffering a speculative store invalidates aliases and retains
 committed byte facts for later forwarding or abort. Existing persisted resume
 claims must be regenerated.
 
-The ordinary memory evidence closes another 104 obligations. Gather, speculation,
-global/cache/DMA resource behavior and control/special instructions account for
-the remaining 382 rows. The published
-[qualification report](../reports/v1-final-audit-progress.json) lists each row.
-Run
+The ordinary memory evidence closes another 104 obligations.
+
+## Gather and speculative memory
+
+The [effect review](../audits/verifier-speculation-evidence.json) maps 80
+obligations across ten opcodes to passing encoded tests and independent
+assertions. Gather tests cover rotated destinations, repeated and strided
+offsets, overflow, alignment, cancellation, five-cycle readiness and forwarded
+store-buffer dependencies. Vector facts summarize all eight unsigned32 lanes.
+Unknown lane correlations retain possible faults, and insufficient ownership
+proof rejects.
+
+Speculative loads check zero with poison on suppressed faults, ACT creation
+and eviction, checked-load hits and reloads, and the absence of a post-update.
+A check reads its pre-issue value and cannot clear poison on a younger result
+in the same bundle. A definitely evicted destination can reload. An uncertain
+suppressed access drops guaranteed ACT order while retaining possible
+identities.
+
+Stores check ordered buffer contents, guarded commit/abort and cancellation.
+One commit leases the union of its ranges. Internal overlaps publish in issue
+order at c+16, so later writes win. Distinct countdowns stay in separate proof
+partitions. The independent checker rejects changed countdowns, reordered
+store data and forged ACT destinations. Verifier model and checker revision 14
+require regeneration of persisted resume claims.
+
+The [qualification report](../reports/v1-final-audit-progress.json) tracks
+1,163 reviewed rows and the 302 remaining resource and control obligations. Run
 `python3 scripts/report_verifier_audit.py --qualify` after acceptance to require
 every obligation to pass. This is the qualification check before the enabled
 source regression.

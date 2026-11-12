@@ -82,29 +82,32 @@ def reviews(root, rows, manifest, rust_log=None):
             require(review[role] and len(set(review[role])) == len(review[role]), f'bad {role}: {row_id}')
             for name in review[role]:
                 checked_source(root, name, sources)
-        evidence = review['evidence']
-        require(set(ROLES) <= set(evidence) <= {*ROLES, 'oracle'}, f'missing or unknown evidence role: {row_id}')
-        for role, refs in evidence.items():
-            require(refs, f'empty {role} evidence: {row_id}')
-            seen = set()
-            for ref in refs:
-                require(set(ref) == {'file', 'test', 'assertion'}, f'invalid evidence reference: {row_id}')
-                path = checked_source(root, ref['file'], sources)
-                name = ref['test']
-                require(name not in seen, f'duplicate {role} evidence: {row_id}: {name}')
-                seen.add(name)
-                symbol = name.split('::')[-1]
-                require(re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', symbol)
-                        and re.search(r'\bfn\s+' + re.escape(symbol) + r'\s*\(', path.read_text()),
-                        f'missing test function: {ref["file"]}: {name}')
-                require(isinstance(ref['assertion'], str) and ref['assertion'].strip(),
-                        f'missing tested assertion: {row_id}: {name}')
-                require(passed is None or name in passed, f'no passing acceptance test: {row_id}: {name}')
+        checked_refs(root, row_id, review['evidence'], sources, passed)
         result[row_id] = review
     for row_id, reason in manifest['pending'].items():
         require(row_id in declared and row_id not in result and isinstance(reason, str) and reason.strip(),
                 f'invalid pending review: {row_id}')
     return result
+
+
+def checked_refs(root, row_id, evidence, sources, passed):
+    require(set(ROLES) <= set(evidence) <= {*ROLES, 'oracle'}, f'missing or unknown evidence role: {row_id}')
+    for role, refs in evidence.items():
+        require(refs, f'empty {role} evidence: {row_id}')
+        seen = set()
+        for ref in refs:
+            require(set(ref) == {'file', 'test', 'assertion'}, f'invalid evidence reference: {row_id}')
+            path = checked_source(root, ref['file'], sources)
+            name = ref['test']
+            require(name not in seen, f'duplicate {role} evidence: {row_id}: {name}')
+            seen.add(name)
+            symbol = name.split('::')[-1]
+            require(re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', symbol)
+                    and re.search(r'\bfn\s+' + re.escape(symbol) + r'\s*\(', path.read_text()),
+                    f'missing test function: {ref["file"]}: {name}')
+            require(isinstance(ref['assertion'], str) and ref['assertion'].strip(),
+                    f'missing tested assertion: {row_id}: {name}')
+            require(passed is None or name in passed, f'no passing acceptance test: {row_id}: {name}')
 
 
 def checked_source(root, name, sources):
@@ -266,5 +269,53 @@ def register_rows(declaration, artifact, rust_log, fingerprint):
                 'artifact': 'reports/v1-register-effect-report.json',
                 'opcode': opcode,
                 'case_indices': indices,
+            }
+    return result
+
+
+def speculation_reviews(root, declaration, manifest, rust_log):
+    """Bind reviewed effects and explicit absent effects to active encoded tests."""
+    require(set(manifest) == {'format', 'opcodes'} and manifest['format'] == 1,
+            'unsupported speculation audit format')
+    sources = source_files(root)
+    passed = set(re.findall(r'^test ([\w:]+) \.\.\. ok\s*$', rust_log, re.M))
+    rows = {row['id']: row for row in declaration['rows']}
+    result = {}
+    for review in manifest['opcodes']:
+        require(set(review) == {'opcode', 'effects', 'limits', 'evidence'},
+                'unknown speculation review fields')
+        opcode = review['opcode']
+        parent_id = f'opcode:{opcode}'
+        require(parent_id in rows and parent_id not in result,
+                f'unknown or duplicate speculation review: {opcode}')
+        parent = rows[parent_id]
+        effects = parent['declared_effects']
+        require(effects['feature'] == 'speculation' or effects['format'] == 'gather',
+                f'not a gather or speculation operation: {opcode}')
+        require(isinstance(review['limits'], str) and review['limits'].strip(),
+                f'missing conservative limits: {opcode}')
+        checked_refs(root, parent_id, review['evidence'], sources, passed)
+        require(any(ref['file'] == 'src/v1/verify/speculation_audit.rs'
+                    for ref in review['evidence']['positive']),
+                f'missing encoded effect audit: {opcode}')
+        covered = {parent_id}
+        for direction in ('read', 'write', 'reservation'):
+            for index in range(len(effects[f'{direction}s'])):
+                covered.add(f'effect:{opcode}:{direction}:{index}')
+        implicit = f'implicit:{opcode}'
+        if implicit in rows:
+            covered.add(implicit)
+        require(set(review['effects']) == covered - {parent_id},
+                f'missing or unknown reviewed effect: {opcode}')
+        for row_id in covered:
+            detail = review['effects'].get(row_id, 'Active issue and independent effect assertions')
+            require(row_id in rows and isinstance(detail, str) and detail.strip(),
+                    f'invalid effect assertion: {row_id}')
+            result[row_id] = {
+                'enforcement': rows[row_id]['enforcement'],
+                'independent_checking': rows[row_id]['independent_checking'],
+                'limits': review['limits'],
+                'evidence': review['evidence'],
+                'effect_assertion': detail,
             }
     return result

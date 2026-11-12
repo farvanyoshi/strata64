@@ -229,3 +229,5 @@ mod coverage_tests;
 mod local_memory_audit;
 #[cfg(test)]
 mod register_audit;
+#[cfg(test)]
+mod speculation_audit;

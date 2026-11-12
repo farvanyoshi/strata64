@@ -580,6 +580,15 @@ fn checked_issue(
                     continue;
                 };
                 if i.opcode != Opcode::LdC || !ldc_match(i, &before, &f) {
+                    if i.opcode == Opcode::LdSa && !local_access(i, &before, env).unwrap().all_valid
+                    {
+                        // A suppressed access failure might not insert a
+                        // record. Keep possible identities, never evict an
+                        // older record on the assumption insertion occurred.
+                        after.resources.act_possible.insert(dst);
+                        after.forget_act_guarantees();
+                        continue;
+                    }
                     after.resources.act.retain(|a| a.destination != dst);
                     let origin = after
                         .resources
@@ -597,12 +606,18 @@ fn checked_issue(
                     });
                     while after.resources.act.len() > env.profile.act_entries as usize {
                         let evicted = after.resources.act.remove(0);
+                        after.resources.act_possible.remove(&evicted.destination);
                         if let Some(s) = evicted
                             .origin
                             .and_then(|id| after.resources.speculation.get_mut(&id))
                         {
                             s.checked = false;
                         }
+                    }
+                    if after.resources.act.len() == env.profile.act_entries as usize {
+                        after.resources.act_possible.retain(|dst| {
+                            after.resources.act.iter().any(|a| a.destination == *dst)
+                        });
                     }
                 }
                 env.check(
@@ -1243,20 +1258,14 @@ fn value_effects(
             scalar
                 .dependencies
                 .extend(before.r(i.ra).dependencies.iter().copied());
-            scalar.poison = matches!(i.opcode, LdS | LdSa);
-            if scalar.poison
-                && let Descriptor::Memory(m) = i.descriptor
-            {
-                let r = before.r(i.ra).range;
-                let low = r.min() as i128 + m.offset as i128;
-                let high = r.max() as i128 + m.offset as i128 + 8;
-                if low >= 0
-                    && high <= env.profile.local_bytes as i128
-                    && (low as u64).is_multiple_of(8)
-                    && (r.singleton().is_some() || r.stride().is_multiple_of(8))
-                {
-                    scalar.poison = false;
-                }
+            scalar.poison =
+                matches!(i.opcode, LdS | LdSa) && !local_access(i, before, env).unwrap().all_valid;
+            if scalar.poison {
+                scalar.range = if fs.is_empty() {
+                    WordRange::constant(0)
+                } else {
+                    scalar.range.join(WordRange::constant(0))
+                };
             }
             if let Some(n) = scalar.range.singleton() {
                 scalar.range = WordRange::constant(match i.opcode {
@@ -1318,10 +1327,17 @@ fn value_effects(
                         }
                         v.poison = false;
                     }
-                    if i.opcode == Vbcast {
+                    if i.opcode == Vbcast
+                        && let Descriptor::Typed { ty, .. } = i.descriptor
+                    {
                         v = before.r(i.ra).clone();
                         v.affine = None;
-                        v.range = WordRange::TOP;
+                        v.range = v.range.singleton().map_or(WordRange::TOP, |bits| {
+                            let width = ty.bits();
+                            let mask = u64::MAX >> (64 - width);
+                            let word = (bits & mask) * (u64::MAX / mask);
+                            Value::vector_words([word; 4])
+                        });
                     }
                     after.registers.vector[r.index as usize] = v;
                 }
@@ -1762,26 +1778,46 @@ fn successors(
             }
             if last.opcode == ChkA && !before.resources.act_possible.contains(&dst) { // A definite missing identity has only its recovery edge.
             } else {
-                after.registers.scalar[dst as usize].poison = false;
+                // A check reads the old issue snapshot. It cannot refine a
+                // newer physical destination or resurrect a clobbered record.
+                let overwritten = after
+                    .registers
+                    .ready
+                    .contains_key(&crate::v1::Register::new(Bank::Scalar, dst));
+                if !overwritten {
+                    after.registers.scalar[dst as usize].poison = false;
+                }
+                let validated = if last.opcode == ChkA && !overwritten {
+                    after
+                        .resources
+                        .act
+                        .iter_mut()
+                        .find(|a| {
+                            a.destination == dst
+                                && after.resources.act_possible.contains(&dst)
+                                && !e
+                                    .accesses
+                                    .iter()
+                                    .any(|(_, _, f)| f.write && !f.disjoint(&a.footprint))
+                        })
+                        .and_then(|a| {
+                            a.valid = true;
+                            a.origin
+                        })
+                } else {
+                    None
+                };
                 for d in &value.dependencies {
                     if let Some(s) = after.resources.speculation.get_mut(d) {
-                        let alias_valid = last.opcode == ChkA
+                        let alias_valid = validated == Some(*d)
                             && before.resources.act.iter().any(|a| {
                                 a.destination == dst
                                     && a.origin == Some(*d)
-                                    && before.resources.act_possible.contains(&dst)
                                     && a.footprint.same_address(&s.footprint)
                             });
                         if !s.alias || alias_valid {
                             s.checked = true;
                             s.checks.insert(b.pc);
-                        }
-                    }
-                }
-                if last.opcode == ChkA {
-                    for a in &mut after.resources.act {
-                        if a.destination == dst {
-                            a.valid = true;
                         }
                     }
                 }

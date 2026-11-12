@@ -24,14 +24,15 @@ fn conflicts(a: &Footprint, b: &Footprint, same_bank: bool) -> bool {
     b.affine = None;
     a.conflicts(&b)
 }
-fn held(b: &BankFacts) -> impl Iterator<Item = &Footprint> {
+fn held(b: &BankFacts) -> impl Iterator<Item = (&Footprint, bool)> {
     b.resources
         .tags
         .iter()
         .chain(&b.resources.dma)
         .flatten()
         .flat_map(|q| q.leases.iter())
-        .chain(&b.resources.commit)
+        .map(|f| (f, false))
+        .chain(b.resources.commit.iter().map(|f| (f, true)))
 }
 pub(super) fn state(
     s: &AnalysisState,
@@ -87,11 +88,16 @@ pub(super) fn state(
     }
     let leases: Vec<_> = banks
         .iter()
-        .flat_map(|(scope, b)| held(b).map(move |f| (*scope, f)))
+        .flat_map(|(scope, b)| held(b).map(move |(f, commit)| (*scope, f, commit)))
         .collect();
-    for (n, (scope, a)) in leases.iter().enumerate() {
-        for (other, b) in &leases[n + 1..] {
+    for (n, (scope, a, a_commit)) in leases.iter().enumerate() {
+        for (other, b, b_commit) in &leases[n + 1..] {
             budget.charge(1)?;
+            // One epoch owns its union of ranges. Its entries publish in
+            // order, including when a later entry overwrites an earlier one.
+            if scope == other && *a_commit && *b_commit {
+                continue;
+            }
             if conflicts(a, b, scope == other) {
                 return Err(error(
                     "joint lease reservation",
@@ -114,7 +120,7 @@ pub(super) fn issue(
             continue;
         }
         for (_, _, access) in &e.accesses {
-            for lease in held(bank) {
+            for (lease, _) in held(bank) {
                 budget.charge(1)?;
                 if conflicts(access, lease, false) {
                     return Err(error(

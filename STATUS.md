@@ -60,8 +60,9 @@ The historical Step 2 checkpoint records 203 tests. Current source-bound evidenc
 is recorded in the acceptance and verifier reports.
 Full-verifier approval is still unavailable pending the final verifier gate.
 The [qualification audit](docs/v1-final-acceptance.md) covers system behavior,
-register effects and ordinary local memory. The local memory audit adds 104
-rows and exposes alias invalidation before the architectural write boundary.
+register effects, ordinary local memory, gather and speculative memory. The
+latest increment closes 80 rows, including checked reload, whole-bundle
+cancellation and the exact commit boundary. The full gate has 302 rows left.
 [Step 4's implementation](docs/v1-approval-design.md) provides joint multi-image
 analysis and private immutable approval construction, with source-bound evidence
 in the [Step 4 checkpoint](reports/v1-step4-gate.json). Production approval remains

@@ -18,6 +18,16 @@ pub(crate) struct Value {
     pub affine: Option<Affine>,
 }
 impl Value {
+    /// Vector numeric facts summarize every unsigned 32-bit lane. Other
+    /// operations can conservatively use TOP while retaining poison/provenance.
+    pub fn vector_words(words: [u64; 4]) -> WordRange {
+        words
+            .into_iter()
+            .flat_map(|word| [word & u32::MAX as u64, word >> 32])
+            .map(WordRange::constant)
+            .reduce(WordRange::join)
+            .unwrap()
+    }
     pub fn constant(n: u64) -> Self {
         Self {
             range: WordRange::constant(n),
@@ -332,6 +342,14 @@ pub(crate) fn port(bank: Bank) -> Option<usize> {
     }
 }
 impl BankFacts {
+    pub fn forget_act_guarantees(&mut self) {
+        self.resources.act.clear();
+        for origin in self.resources.speculation.values_mut() {
+            if origin.alias {
+                origin.checked = false;
+            }
+        }
+    }
     pub fn check_size(&self) -> Result<()> {
         let values = self
             .registers
@@ -952,11 +970,12 @@ impl BankFacts {
         }
         if self.resources.stores.len() != b.resources.stores.len()
             || self.resources.commit.len() != b.resources.commit.len()
+            || self.resources.commit_remaining != b.resources.commit_remaining
         {
             return Err(error(
                 "store epoch join",
-                "epoch entries disagree",
-                "close each epoch before the join",
+                "epoch entries or fixed publication times disagree",
+                "keep distinct publication times in separate partitions",
             ));
         }
         for (a, b) in self
@@ -991,10 +1010,6 @@ impl BankFacts {
         {
             *a = a.join(b, widen);
         }
-        self.resources.commit_remaining = self
-            .resources
-            .commit_remaining
-            .max(b.resources.commit_remaining);
         match (&mut self.resources.cache, &b.resources.cache) {
             (None, None) => {}
             (Some(a), Some(b)) => {
@@ -1043,12 +1058,7 @@ impl BankFacts {
             .extend(&b.resources.act_possible);
         // Intersect validation identities. Eviction/overlap loses a validation; never invent it.
         if self.resources.act != b.resources.act {
-            self.resources.act.clear();
-            for origin in self.resources.speculation.values_mut() {
-                if origin.alias {
-                    origin.checked = false;
-                }
-            }
+            self.forget_act_guarantees();
         }
         if self
             .resources

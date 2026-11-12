@@ -85,6 +85,7 @@ struct BankShape {
     requests: Vec<Option<RequestShape>>,
     stores: Vec<(Space, u64, bool)>,
     commit: Vec<(Space, u64, bool)>,
+    commit_remaining: u8,
     cache: Option<(u64, u64, u16, u8)>,
     speculation: Vec<(usize, u8, u8)>,
 }
@@ -206,6 +207,7 @@ impl Labels {
                 .iter()
                 .map(|f| (f.space, f.bytes, f.write))
                 .collect(),
+            commit_remaining: b.resources.commit_remaining,
             cache: b
                 .resources
                 .cache

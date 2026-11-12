@@ -6,7 +6,7 @@ use super::{
     model::*,
     state::ContextFacts,
 };
-use crate::v1::{Access, Bank, Bundle, Descriptor, Format, Instruction, Opcode, diagnostic::Cause};
+use crate::v1::{Access, Bank, Bundle, Descriptor, Instruction, Opcode, diagnostic::Cause};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Policy {
     None,
@@ -59,6 +59,11 @@ pub(crate) struct IssueFaults {
     pub definite: bool,
 }
 fn source_poison(i: &Instruction, b: &BankFacts) -> bool {
+    if i.opcode == Opcode::LdC {
+        // A poisoned old destination forces a reload. Only the address
+        // operand can raise Poison for this instruction.
+        return b.r(i.ra).poison;
+    }
     i.accesses().iter().any(|a| match a {
         Access::Read(r) => {
             let r = r.physical(b.registers.rrb);
@@ -234,21 +239,6 @@ fn all_cache_addresses(
     }
     all_global_addresses(range, bytes, if lookup { bytes } else { 1 }, p)
 }
-fn all_local_addresses(i: &Instruction, s: &BankFacts, local_bytes: u64) -> bool {
-    let Descriptor::Memory(m) = i.descriptor else {
-        return false;
-    };
-    let r = s.r(i.ra).range;
-    let width = i.opcode.spec().width as u64;
-    let lo = r.min() as i128 + m.offset as i128;
-    let hi = r.max() as i128 + m.offset as i128;
-    width != 0
-        && lo >= 0
-        && hi + width as i128 <= local_bytes as i128
-        && (lo as u128).is_multiple_of(width as u128)
-        && (r.singleton().is_some() || r.stride().is_multiple_of(width))
-}
-
 /// Use byte footprints from the pre-issue bank. Unknown guards or addresses
 /// retain both the cancellation and the possible successful issue. The first
 /// participating syllable owns the overlap fault in bundle fault order.
@@ -291,8 +281,8 @@ fn bundle_overlaps(
                     if a.conflicts(c) {
                         let must = *truth == 2
                             && *other_truth == 2
-                            && all_local_addresses(i, s, env.profile.local_bytes)
-                            && all_local_addresses(j, s, env.profile.local_bytes)
+                            && super::memory::local_access(i, s, env).is_some_and(|a| a.all_valid)
+                            && super::memory::local_access(j, s, env).is_some_and(|a| a.all_valid)
                             && a.definitely_overlaps(c);
                         result.push((i.syllable, must));
                     }
@@ -347,30 +337,9 @@ pub(crate) fn issue(
         }
         match p {
             Policy::Local => {
-                let mut possible = true;
-                if matches!(i.opcode.spec().format, Format::Mem | Format::Vmem)
-                    && let Descriptor::Memory(m) = i.descriptor
-                {
-                    let range = s.r(i.ra).range;
-                    let width = i.opcode.spec().width as u64;
-                    let lo = range.min() as i128 + m.offset as i128;
-                    // A proven valid/aligned address cannot fault Data. Retain
-                    // the ordinary issue check in evidence, and all poison and
-                    // mandatory resource checks. Avoiding impossible traps is
-                    // particularly important when checking every host retry.
-                    possible = !all_local_addresses(i, s, input.profile().local_bytes);
-                    must = env
-                        .local(s.r(i.ra), m.offset, i.opcode.spec().width as u64, false)
-                        .is_none();
-                    if range.singleton().is_some()
-                        && width != 0
-                        && lo >= 0
-                        && !(lo as u128).is_multiple_of(width as u128)
-                    {
-                        must = true;
-                    }
-                }
-                if possible {
+                let access = super::memory::local_access(i, s, env).unwrap();
+                must = access.footprint.is_none();
+                if !access.all_valid {
                     causes.push(Cause::Data);
                 }
             }

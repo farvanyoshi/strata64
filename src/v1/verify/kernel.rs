@@ -2116,15 +2116,25 @@ fn fixed(
                     bank.resources
                         .commit
                         .iter()
-                        .map(move |f| ((*id, saved), f.clone()))
+                        .zip(&bank.resources.commit_values)
+                        .map(move |(f, v)| ((*id, saved), f.clone(), v.clone()))
                 })
         })
         .collect();
     for c in state.contexts.values_mut() {
         tick_context(c)?;
     }
-    for (source, f) in publications {
+    for (source, f, data) in publications {
         invalidate_memory(&mut state, source, &f);
+        if let Space::Local(core) = f.space
+            && f.bytes == 8
+            && let Some(address) = f.starts.singleton()
+            && address.is_multiple_of(8)
+            && !data.poison
+            && let Some(word) = data.range.singleton()
+        {
+            state.cores[core as usize].words.insert(address, word);
+        }
     }
     for c in &mut state.cores {
         c.words.extend(std::mem::take(&mut c.pending_words));

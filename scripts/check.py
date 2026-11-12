@@ -4,7 +4,9 @@ from pathlib import Path
 import hashlib
 import sys
 from acceptance_runner import Runner, atomic_json, digest
-from audit_evidence import bound_rust_log, load_json, local_memory_reviews, register_reviews, reviews
+from audit_evidence import (
+    bound_rust_log, load_json, local_memory_reviews, register_reviews, reviews, speculation_reviews,
+)
 root=Path(__file__).resolve().parents[1]
 paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
 def source_identity():
@@ -20,8 +22,8 @@ completed = {
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
-    'v1_state_model_revision': 13,
-    'v1_checker_revision': 13,
+    'v1_state_model_revision': 14,
+    'v1_checker_revision': 14,
     'v1_static_handler_policy_complete': True,
     'v1_static_handler_policy_revision': 1,
     'v1_canonical_resume_contracts_complete': True,
@@ -56,6 +58,10 @@ register_closed = register_reviews(root, matrix, rust_log)
 completed['v1_register_audit_rows'] = len(register_closed)
 memory_closed = local_memory_reviews(root, matrix, rust_log)
 completed['v1_local_memory_audit_rows'] = len(memory_closed)
+speculation_closed = speculation_reviews(
+    root, matrix, load_json(root / 'audits/verifier-speculation-evidence.json'), rust_log,
+)
+completed['v1_speculation_audit_rows'] = len(speculation_closed)
 system_ids = {
     row['id'] for row in matrix['rows']
     if row['kind'] in {'system', 'required-dynamic-check'}

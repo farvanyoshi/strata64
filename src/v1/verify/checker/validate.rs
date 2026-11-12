@@ -122,6 +122,12 @@ fn bank(
         )?;
     }
     need(
+        r.vector.iter().all(|v| {
+            v.affine.is_none() && (v.range == WordRange::TOP || v.range.max() <= u32::MAX as u64)
+        }),
+        "unsigned vector lane summary",
+    )?;
+    need(
         x.stores.len() == x.store_values.len() && x.commit.len() == x.commit_values.len(),
         "ordered store data shape",
     )?;
@@ -316,7 +322,8 @@ fn bank(
         x.stores.len() <= p.ssb_entries as usize
             && x.commit.len() <= p.ssb_entries as usize
             && x.commit_remaining <= 16
-            && (x.commit_remaining != 0 || x.commit.is_empty()),
+            && (x.commit_remaining != 0 || x.commit.is_empty())
+            && (x.commit_remaining == 0 || x.stores.is_empty()),
         "store epoch/commit structure",
     )?;
     for f in x.stores.iter().chain(&x.commit) {

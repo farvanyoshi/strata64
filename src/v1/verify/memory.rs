@@ -1,6 +1,6 @@
 use super::{VerificationResult as Result, domain::WordRange, model::*};
 use crate::v1::{
-    Access, Bank, Bundle, Descriptor, Format, Instruction, Opcode,
+    Access, Bank, Bundle, Descriptor, Instruction, Opcode,
     deployment::{ContextId, Deployment},
     profile::MachineProfile,
 };
@@ -430,6 +430,91 @@ fn put_request(
     table[tag as usize] = Some(r);
     Ok(())
 }
+pub(crate) struct LocalAccess {
+    pub footprint: Option<Footprint>,
+    pub all_valid: bool,
+}
+
+/// Restrict a footprint to aligned starts without discarding its congruence.
+/// Instruction widths are at most 32, so one alignment period is bounded.
+fn aligned_starts(starts: WordRange, width: u64) -> Option<WordRange> {
+    let step = starts.stride();
+    let lo = (0..width)
+        .map(|n| starts.min() as u128 + n as u128 * step as u128)
+        .find(|n| *n <= starts.max() as u128 && n.is_multiple_of(width as u128))?
+        as u64;
+    let stride = step as u128 * (width / super::domain::gcd(step, width)) as u128;
+    Some(if stride > (starts.max() - lo) as u128 {
+        WordRange::constant(lo)
+    } else {
+        WordRange::new(lo, starts.max(), stride as u64).unwrap()
+    })
+}
+
+pub(crate) fn local_access(
+    i: &Instruction,
+    s: &BankFacts,
+    env: &Environment<'_>,
+) -> Option<LocalAccess> {
+    let mut address = s.r(i.ra).clone();
+    let (offset, width, write, high) = if let Descriptor::Memory(m) = i.descriptor {
+        let spec = i.opcode.spec();
+        (
+            m.offset,
+            spec.width as u64,
+            spec.name.starts_with("st.") || i.opcode == Opcode::Vst,
+            address.range.max() as i128 + m.offset as i128,
+        )
+    } else if i.opcode == Opcode::Vgather {
+        let offsets = s.registers.vector[s.physical(Bank::Vector, i.rb).index as usize]
+            .range
+            .intersect(0, u32::MAX as u64)
+            .unwrap_or(WordRange::new(0, u32::MAX as u64, 1).unwrap());
+        let high = address.range.max() as i128 + offsets.max() as i128;
+        let offset = if let Some(offset) = offsets.singleton() {
+            // A repeated lane preserves the base's affine identity.
+            offset as i64
+        } else {
+            let low = address.range.min() as u128 + offsets.min() as u128;
+            if low > u64::MAX as u128 {
+                return Some(LocalAccess {
+                    footprint: None,
+                    all_valid: false,
+                });
+            }
+            let base_step = if address.range.singleton().is_some() {
+                0
+            } else {
+                address.range.stride()
+            };
+            address.range = WordRange::new(
+                low as u64,
+                high.min(u64::MAX as i128) as u64,
+                super::domain::gcd(base_step, offsets.stride()),
+            )
+            .unwrap();
+            address.affine = None;
+            0
+        };
+        (offset, 4, false, high)
+    } else {
+        return None;
+    };
+    let low = address.range.min() as i128 + offset as i128;
+    let all_valid = low >= 0
+        && high + width as i128 <= env.profile.local_bytes as i128
+        && (low as u128).is_multiple_of(width as u128)
+        && (address.range.singleton().is_some() || address.range.stride().is_multiple_of(width));
+    let footprint = env.local(&address, offset, width, write).and_then(|mut f| {
+        f.starts = aligned_starts(f.starts, width)?;
+        Some(f)
+    });
+    Some(LocalAccess {
+        footprint,
+        all_valid,
+    })
+}
+
 pub(crate) fn footprints(
     i: &Instruction,
     s: &BankFacts,
@@ -438,38 +523,13 @@ pub(crate) fn footprints(
     pc: usize,
 ) -> Result<Option<Vec<Footprint>>> {
     use Opcode::*;
-    let spec = i.opcode.spec();
-    if matches!(spec.format, Format::Mem | Format::Vmem) {
+    if let Some(access) = local_access(i, s, env) {
         env.check(e, pc, DynamicCheckKind::LocalBoundsAlignment);
         env.check(e, pc, DynamicCheckKind::OperandPoison);
-        let Descriptor::Memory(m) = i.descriptor else {
-            unreachable!()
-        };
-        let write = spec.name.starts_with("st.") || i.opcode == Vst;
-        let f = env.local(s.r(i.ra), m.offset, spec.width as u64, write);
-        if f.is_none() && matches!(i.opcode, LdS | LdSa) {
+        if access.footprint.is_none() && matches!(i.opcode, LdS | LdSa) {
             return Ok(Some(vec![]));
         }
-        return Ok(f.map(|f| vec![f]));
-    }
-    if i.opcode == Vgather {
-        env.check(e, pc, DynamicCheckKind::LocalBoundsAlignment);
-        env.check(e, pc, DynamicCheckKind::OperandPoison);
-        let mut addr = s.r(i.ra).clone();
-        let offsets = &s.registers.vector[s.physical(Bank::Vector, i.rb).index as usize];
-        // Per-lane offsets are unsigned32; TOP vector values cover all eight lanes.
-        let offsets = offsets
-            .range
-            .intersect(0, u32::MAX as u64)
-            .unwrap_or(WordRange::new(0, u32::MAX as u64, 1).unwrap());
-        let max = addr.range.max() as u128 + offsets.max() as u128;
-        addr.range = if max <= u64::MAX as u128 {
-            WordRange::new(addr.range.min() + offsets.min(), max as u64, 1).unwrap()
-        } else {
-            WordRange::TOP
-        };
-        addr.affine = None;
-        return Ok(env.local(&addr, 0, 4, false).map(|f| vec![f]));
+        return Ok(access.footprint.map(|f| vec![f]));
     }
     Ok(Some(vec![]))
 }
@@ -493,7 +553,9 @@ pub(crate) fn memory_effects(
         if f.write {
             if i.opcode == StS {
                 after.resources.stores.push(f.clone());
-                after.resources.store_values.push(before.r(i.rd).clone());
+                let mut value = before.r(i.rd).clone();
+                value.poison = false; // Only the unpoisoned issue alternative buffers.
+                after.resources.store_values.push(value);
                 if after.resources.stores.len() > env.profile.ssb_entries as usize {
                     return Err(error(
                         "SSB capacity",

@@ -10,7 +10,7 @@ import unittest
 from acceptance_runner import digest, source_files
 from audit_evidence import (
     LOCAL_MEMORY_TEST, REGISTER_TEST, RUST_STAGE, bound_rust_log, load_json,
-    local_memory_rows, register_rows, reviews,
+    local_memory_rows, register_rows, reviews, speculation_reviews,
 )
 
 
@@ -191,6 +191,34 @@ class LocalMemoryEvidenceTests(unittest.TestCase):
         self.cases[0]['post'] = True
         with self.assertRaisesRegex(ValueError, 'invalid local memory evidence'):
             self.validate()
+
+
+class SpeculationEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(__file__).resolve().parents[1]
+        self.declaration = load_json(self.root / 'audits/verifier-obligations.json')
+        self.manifest = load_json(self.root / 'audits/verifier-speculation-evidence.json')
+        self.log = '\n'.join(
+            f'test {ref["test"]} ... ok'
+            for review in self.manifest['opcodes']
+            for refs in review['evidence'].values() for ref in refs
+        )
+
+    def test_requires_review_for_each_declared_effect(self):
+        rows = speculation_reviews(self.root, self.declaration, self.manifest, self.log)
+        self.assertEqual(len(rows), 80)
+        self.assertIn('implicit:ld.c', rows)
+        self.assertIn('effect:vgather:read:2', rows)
+        self.manifest['opcodes'][0]['effects'].pop('effect:vgather:read:2')
+        with self.assertRaisesRegex(ValueError, 'missing or unknown reviewed effect'):
+            speculation_reviews(self.root, self.declaration, self.manifest, self.log)
+
+    def test_requires_active_effect_audit_to_pass(self):
+        with self.assertRaisesRegex(ValueError, 'no passing acceptance test'):
+            speculation_reviews(self.root, self.declaration, self.manifest, self.log.replace(
+                'gather_audit_matches_lane_geometry_readiness_and_cancellation ... ok',
+                'gather_audit_matches_lane_geometry_readiness_and_cancellation ... FAILED',
+            ))
 
 
 if __name__ == '__main__':

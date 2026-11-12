@@ -117,7 +117,7 @@ fn spell(encoded: &[u32]) -> String {
     let line = listing.lines().find(|line| line.starts_with('{')).unwrap();
     line.split_once("//").unwrap().0.trim().into()
 }
-fn check_issue(
+pub(super) fn check_issue(
     source: &str,
     pc: usize,
     profile: &MachineProfile,

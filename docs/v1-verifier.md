@@ -197,7 +197,7 @@ conservative rejection limits. Step 4 implementation is now recorded in its sepa
 ## Step 4 implementation
 
 Step 4 introduced [immutable joint deployment admission](v1-approval-design.md).
-The current qualification increment uses state model 13, checker 13 and contract
+The current qualification increment uses state model 14, checker 14 and contract
 format 6. The Step 4 checkpoint
 supersedes older status paragraphs above: multi-image analysis and private approval
 construction are implemented, while the separate final full-verifier gate remains

@@ -396,11 +396,11 @@ fn check_registers(bank: &BankFacts, r: &ResumeRegisters) -> Result<()> {
         }
     }
     for (n, v) in bank.registers.vector.iter().enumerate() {
-        if v.range != WordRange::TOP && (v.range.singleton() != Some(0) || r.vector[n] != [0; 4]) {
+        if !Value::vector_words(r.vector[n]).entails(v.range) {
             return Err(error(
                 "unsupported resume mapping",
-                "vector constraint cannot be represented by this concrete projection",
-                "retain all four vector words and use an unconstrained numeric vector summary",
+                "vector lane bits disagree with the trusted lane summary",
+                "capture all four vector words and pending payloads atomically",
             ));
         }
         if v.poison != r.vector_poison[n] {
@@ -476,11 +476,7 @@ fn apply_bank(bank: &mut BankFacts, old: &ResumeRegisters, data: &ResumeRegister
             bank.resources.act.clear();
             bank.registers.vector[n].dependencies.clear();
         }
-        bank.registers.vector[n].range = if data.vector[n] == [0; 4] {
-            WordRange::constant(0)
-        } else {
-            WordRange::TOP
-        };
+        bank.registers.vector[n].range = Value::vector_words(data.vector[n]);
         bank.registers.vector[n].affine = None;
         bank.registers.vector[n].poison = data.vector_poison[n];
     }

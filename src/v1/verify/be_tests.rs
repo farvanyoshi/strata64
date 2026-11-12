@@ -297,6 +297,78 @@ fn act_capacity_is_oldest_first_without_hidden_stalls() {
     }
     println!("V1_BE_ACT_CAPACITY inserted=34 retained=32");
 }
+
+#[test]
+fn speculative_check_cannot_clear_a_new_same_bundle_result() {
+    let source = "{movi 1,0,1}\n{ld.s 8,1,0;chk.s 8,@end}\n{nop.n 0,0,2}\nend:\n{halt 0,0,0}";
+    let (_, cert) = graph(source);
+    let terminal: Vec<_> = cert
+        .facts
+        .values()
+        .filter(|state| matches!(state.contexts[&ID].execution, Execution::Halted))
+        .collect();
+    assert!(!terminal.is_empty());
+    for state in terminal {
+        let result = state.contexts[&ID].bank.r(8);
+        assert!(result.poison);
+        assert_eq!(result.range.singleton(), Some(0));
+    }
+}
+
+#[test]
+fn checked_load_can_reload_a_definitely_evicted_destination() {
+    let mut source = String::new();
+    for r in 8..41 {
+        source += &format!("{{ld.a {r},0,0}}\n");
+    }
+    source += "{ld.c 8,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}";
+    result(&source).unwrap();
+}
+
+#[test]
+fn commit_publishes_last_buffered_value_after_sixteen_cycles() {
+    let source = "{movi 8,0,3}\n{st.lsd 8,0,0}\n{movi 8,0,7}\n{st.s 8,0,0}\n{movi 8,0,13}\n{st.s 8,0,0}\n{scommit 0,0,0}\n{nop.n 0,0,15}\n{ld.lsd 9,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}";
+    let (_, cert) = graph(source);
+    let mut saw_commit = false;
+    let mut saw_halt = false;
+    for state in cert.facts.values() {
+        let c = &state.contexts[&ID];
+        if c.bank.resources.commit_remaining != 0 {
+            assert_eq!(state.cores[0].words.get(&0), Some(&3));
+            saw_commit = true;
+        }
+        if matches!(c.execution, Execution::Halted) {
+            assert_eq!(c.bank.r(9).range.singleton(), Some(13));
+            assert_eq!(state.cores[0].words.get(&0), Some(&13));
+            saw_halt = true;
+        }
+    }
+    assert!(saw_commit && saw_halt);
+}
+
+#[test]
+fn gather_broadcast_offsets_are_checked_without_wrapping_the_base() {
+    let valid = "{movi 1,0,4}\n{vbcast 8,1,0 [3]}\n{vgather 9,0,8}\n{nop.n 0,0,4}\n{halt 0,0,0}";
+    let (_, cert) = graph(valid);
+    assert!(
+        cert.facts
+            .values()
+            .all(|s| s.contexts[&ID].suspended.is_none())
+    );
+    let invalid = valid.replace("{vgather 9,0,8}", "{movi 2,0,63}\n{vgather 9,2,8}");
+    let (_, cert) = graph(&invalid);
+    assert!(cert.facts.values().any(|s| {
+        s.contexts[&ID]
+            .suspended
+            .as_ref()
+            .is_some_and(|u| u.cause == crate::v1::diagnostic::Cause::Data)
+    }));
+    assert!(
+        cert.facts
+            .values()
+            .all(|s| !matches!(s.contexts[&ID].execution, Execution::Halted))
+    );
+}
 fn annotated(source: &str, proofs: &[u8]) -> VerificationResult<CheckedReport> {
     annotated_deployment(source, proofs, None)
 }

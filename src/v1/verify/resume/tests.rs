@@ -503,6 +503,47 @@ fn capture_rejects_abstract_values_and_forged_hardware_identity_maps() {
 }
 
 #[test]
+fn capture_checks_every_unsigned_vector_lane_against_its_congruence() {
+    let image = image(SOURCE);
+    let p = MachineProfile::reference();
+    let input = AnalysisInputs::new(&image, &p).unwrap();
+    let mut s = first_source(&checked_contracts(&image, &graph(&image)));
+    s.contexts.get_mut(&ID).unwrap().bank.registers.vector[17].range =
+        super::super::domain::WordRange::new(4, 8, 4).unwrap();
+    let id = ResumeBankId {
+        context: ID,
+        suspended: false,
+    };
+    let mut captured = banks(&s);
+    captured.get_mut(&id).unwrap().vector[17] = [0x00000008_00000004; 4];
+    assert!(
+        ResumeAnchor::from_backend(
+            &input,
+            s.clone(),
+            &captured,
+            wire(&s),
+            0,
+            7,
+            &Default::default()
+        )
+        .is_ok()
+    );
+    captured.get_mut(&id).unwrap().vector[17][3] = 0x00000006_00000004;
+    assert!(
+        ResumeAnchor::from_backend(
+            &input,
+            s.clone(),
+            &captured,
+            wire(&s),
+            0,
+            7,
+            &Default::default()
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn literal_concrete_trap_snapshot_matches_without_using_inferred_runtime_values() {
     let image = image(SOURCE);
     let p = MachineProfile::reference();
