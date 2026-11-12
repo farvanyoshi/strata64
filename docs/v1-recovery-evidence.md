@@ -28,8 +28,8 @@ the analysis must never encode a nominal label as a hardware generation.
 
 This changes internal state semantics, so the model/environment and checker
 revisions advance to 4/3. It does not change instruction encoding, machine-profile
-latencies, compiler defaults or either execution engine. The full-verifier
-approval gate remains closed.
+latencies, compiler defaults or either execution engine. This increment preceded
+the [final static verifier gate](v1-final-acceptance.md).
 
 The new fence cases exposed a missing lifecycle successor: a merged earlier
 request could be both pending and completed, but only the pending case had been

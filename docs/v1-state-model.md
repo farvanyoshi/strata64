@@ -1,8 +1,10 @@
-# Unified verifier state model — revision 10
+# Unified verifier state model
 
 This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
 per-context partial `State` and the separate mutable entry/wait proposals.
+The [final verifier audit](v1-final-acceptance.md) records subsequent changes
+through revision 15.
 
 Revision 3 adds separate possible DMA extents and maximum reservation envelopes,
 complete decoded scalar-parameter capture, and size-dependent publication covering
@@ -157,12 +159,11 @@ identity, and always remain unresolved ownership-authorization obligations.
 Messages do not implicitly transfer ownership. The strict adapter rejects
 unresolved policies; proposals are not assertions that bypass proof checks.
 
-Checked handler/recovery permissions and the read-only concrete
-[`validate_resume` interface](v1-runtime-resume.md) are implemented. Remote-local
-handoffs, executable installation, full combined deployment approval and the
-remaining Step 3 areas still have separate gates.
-The full verifier gate stays closed. Legacy scalar verification, binaries,
-compiler defaults, RTL and both scalar simulators retain their existing behavior.
+Checked handler and recovery permissions include the read-only concrete
+[`validate_resume` interface](v1-runtime-resume.md). The
+[Step 3 policies](v1-verification-areas.md) include remote-local handoffs.
+The [public verifier](v1-approval-design.md) approves complete checked deployments.
+Executable installation and runtime enforcement are subsequent work.
 
 ## Reproduce validation
 
@@ -172,15 +173,12 @@ From the repository root:
 cargo test --offline
 cargo clippy --offline --all-targets -- -D warnings
 cargo test --offline --lib v1::verify::tests -- --nocapture
-python3 scripts/check.py > build/check-v02.log 2>&1
-python3 scripts/report_v1_foundation.py
-python3 scripts/report_v1_verifier.py --from-acceptance-log
-python3 scripts/package.py
 ```
 
 The state-model log records supplemental mailbox/branch-delay cases as well as
-48 independent boundary scenarios (108 observations). Current reports retain
-`full_verifier_complete=false` and `execution_approval_available=false`.
+48 independent boundary scenarios (108 observations). See the
+[final acceptance commands](v1-final-acceptance.md) to reproduce and package the
+source-bound evidence.
 Acceptance binds the exact analysis/test/catalog/profile/Cargo source hashes and
 rejects source changes during the run. Report generation may reuse that bound
 run's oracle output; it does not repeat the long randomized tests unnecessarily.

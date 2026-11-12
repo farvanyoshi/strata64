@@ -14,9 +14,8 @@ Private immutable approval objects retain exact image/profile/deployment inputs,
 derived control sets, checked entries, contracts, resource guarantees and required
 dynamic checks. Their sole construction path consumes sealed checked analysis,
 rejects unresolved obligations and validates persisted contracts. Public reports
-and serialized digests cannot be converted into approval. Production approval
-remains gated until final full-verifier acceptance; Step 4 tests exercise the
-internal path without opening that gate.
+and serialized digests are diagnostic evidence. The
+[final verifier acceptance](v1-final-acceptance.md) covers the public path.
 
 Joint content identities exclude only persisted resume digest claims to avoid
 circular hashing. Exact approval identities include those claims and every core
@@ -56,8 +55,8 @@ another core's claim merely by matching its PC. Disabled cores retain their idle
 scheduling opportunities without needing images. `ifetch` remains staging into
 its issuing core's inactive instruction store; it cannot activate executable bytes.
 
-State model 10, checker 12, execution-content format 2 and resume-contract format
-6 bind the changed environment. A joint content digest hashes the ordered core
+State model 15, checker 15, execution-content format 2 and resume-contract format
+6 bind the current environment. A joint content digest hashes the ordered core
 assignments and each member's content projection. The projection excludes only
 persisted resume claims and irrelevant ELF layout, preventing a digest fixed
 point. Exact image digests include the claims. Regenerating handler claims changes
@@ -78,11 +77,12 @@ builtin solver identity. Input storage, analysis, checking, contract derivation
 and approval construction share explicit expansion and memory limits. Conservative
 storage estimates include decoded code and metadata, not only payload bytes.
 
-`approval::check_v1` exposes a non-authoritative report from that same admission
-pipeline. `verify-v1 IMAGE_OR_MANIFEST` prints a deterministic canonical summary
-and exits unsuccessfully while production approval remains gated. The summary
-contains input/profile/member identities, revisions, derived target counts,
-writeback envelopes and required dynamic checks; it is not an approval file.
+`approval::check_v1` exposes a diagnostic report from that same admission
+pipeline. `verify-v1 IMAGE_OR_MANIFEST` calls the public verifier and exits zero
+on success. Its canonical summary records `verified: true`, the approval digest,
+input/profile/member identities, revisions, target counts, resource envelopes
+and required dynamic checks. The summary has no execution authority and keeps
+`execution_approval: false`. Only the Rust API yields the in-memory capability.
 `resume-contracts-v1 IMAGE_OR_MANIFEST` emits member-specific handler claims under
 `images` plus its existing legacy output. Its success means metadata was derived,
 not that an image may run. Both commands support `--profile`,
@@ -107,13 +107,10 @@ their original identities and are not rewritten as current proofs.
 | Immutable approval boundary | Private constructor tests, owned snapshots and two compile-fail public conversion tests | Reports/inspection cannot construct tokens; unresolved overlays and static hazards reject |
 | Architectural faults | Constructor retains permitted local faults and explicit dynamic checks | Approval does not promise successful accesses or replace runtime checks |
 | CLI and budgets | Relative-path tests, 16 CLI mutations, locator-equivalent identity | Exhaustion, unavailable solver, malformed metadata and stale files reject |
-| Rollout | Public production approval constant remains false | Final full-verifier acceptance, installation and engine enforcement remain separate |
+| Rollout | The final source-bound run enables public static approval | Installation and engine enforcement have separate gates |
 
 ## Reproduction
 
-Run `python3 scripts/check.py > build/check-v02.log 2>&1`, then sequentially run
-`report_v1_foundation.py`, `report_v1_verifier.py --from-acceptance-log`,
-`report_v1_step4.py`, and `package.py` from `scripts/`. The complete suite now has
-34 stages, preserving all original 33 and adding the deployment CLI mutation stage.
-No full-verifier completion or V1 engine/installer availability follows from this
-milestone. Approval remains closed until the separate final verifier gate passes.
+Use the [current acceptance commands](v1-final-acceptance.md) to reproduce
+public approval. `report_v1_step4.py` reproduces the historical implementation
+checkpoint on the source bound to that checkpoint.

@@ -65,4 +65,4 @@ raw=json.dumps({k:v for k,v in result.items() if k!='rows'},indent=2,sort_keys=T
 if sys.argv[1:]==['--check']:assert target.read_text()==raw,'stale obligation declaration'
 elif not sys.argv[1:]:target.write_text(raw)
 else:raise SystemExit('usage: generate_verifier_obligations.py [--check]')
-print(f'Final verifier matrix: {len(rows)} declared obligations; audit incomplete, approval disabled')
+print(f'Verifier matrix declaration: {len(rows)} obligations; see the source-bound audit report for results')

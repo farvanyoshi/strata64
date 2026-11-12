@@ -55,9 +55,9 @@ target/debug/strata inspect-v1 /tmp/image-v1.elf
 `asm-v1` emits little-endian syllables, explicitly marked **unverified fixture
 binary**. It is not an ELF executable or a scheduling certificate. `dis-v1`
 roundtrips exact fields and every extension, including redundant sign extensions.
-`inspect-v1` accepts STRATA04 only, optionally `--profile path.json`, and reports
-that full deployment approval is pending. Legacy `run`/`verify` reject these V1
-artifacts. No V1 executable writer/linker or runnable V1 command is claimed yet.
+`inspect-v1` accepts STRATA04, optionally with `--profile path.json`, and reports
+structural integrity. `verify-v1` performs static deployment verification.
+The V1 executable writer, linker and execution commands remain future work.
 
 ## Metadata, profiles and control flow
 
@@ -94,22 +94,16 @@ checking over inspected final bytes and the declared deployment. Its
 dynamic checks. It is not approval. All four parsed proof kinds are semantically
 checked in the supported builtin forms; no claim initializes its own facts.
 
-`verify-v1 image.elf --proof-solver builtin --max-expansions 1000000` exposes the
-current analysis diagnostics, then reports the closed full-verifier gate. It
-returns nonzero and produces no approved executable. Explicit external selection
-returns unavailable; no Cargo adapter feature is enabled. Current resource,
-speculation, oracle coverage and conservative rejection limits are documented in
-[v1-verifier.md](v1-verifier.md).
+`verify-v1 image.elf --proof-solver builtin --max-expansions 1000000` exercises
+the public static verifier and reports its result. Explicit external selection
+reports backend unavailability. See the [verifier limits](v1-verifier.md) for
+resource, speculation and oracle coverage.
 
-## Remaining Phase1 gate
+## Remaining Phase 1 gate
 
-Complete memory/cache/DMA lease and speculation proof validation; whole-core
-cross-context resource calendars; handler/resume entry contracts and typed
-signature constraints; canonical verified executable emission/linking and data
-relocations; atomic installation/replacement validation; and complete replay/
-snapshot interfaces. These must converge into an immutable `VerifiedDeployment`
-that both future engines require. No public conversion from a partial analysis
-or inspected image to runnable state exists.
+Implement canonical V1 executable emission, object linking and relocations,
+atomic installation and replacement, and concrete replay and snapshot interfaces.
+Installation will consume the public verifier's immutable `VerifiedDeployment`.
 
 Only after this gate passes does Phase2 implement the independent functional
 interpreter; Phase3 adds the independent event/cycle simulator. Phase4 supplies

@@ -62,14 +62,18 @@ complete acceptance run and exact source inputs. It closes only individually
 validated obligations. Phase 1 installation and replay interfaces follow the
 static verifier gate.
 
-Current reproduction: `python3 scripts/check.py --resume > build/check-v02.log 2>&1`,
-then sequentially `python3 scripts/report_v1_foundation.py`,
-`python3 scripts/report_v1_verifier.py --from-acceptance-log`,
-`python3 scripts/report_verifier_audit.py` and `python3 scripts/package.py`.
-The suite preserves the previous 34 stages and adds runner-adversary tests and
-declaration consistency, for 37 stages, including the LLVM system-header-order regression. Historical Step 2/3/4 gates retain their
-original source identities. The new audit checkpoint is evidence of work in
-progress, not the full-verifier acceptance gate.
+Run the following from the repository root to reproduce the 38-stage enabled-source
+gate and archive. Historical Step 2, Step 3 and Step 4 gates retain their original
+source identities.
+
+```sh
+python3 scripts/check.py --resume > build/check-v02.log 2>&1
+python3 scripts/report_v1_foundation.py
+python3 scripts/report_v1_verifier.py --from-acceptance-log
+python3 scripts/report_verifier_audit.py --qualify
+cp build/acceptance-checkpoints/prefix.json reports/v1-final-verifier-checkpoint.json
+python3 scripts/package.py
+```
 
 The build check omits redundant explicit `/usr/include` flags, preserving the
 compiler's standard-library `include_next` order. Private LLVM include paths
@@ -201,3 +205,10 @@ all 1,465 obligations and the enabled-source result. Run
 `python3 scripts/report_verifier_audit.py --qualify` after acceptance to require
 every obligation to pass. The report writer checks API and CLI approval evidence
 against the same source, logs and artifacts before recording completion.
+
+The [closed-gate checkpoint](../reports/v1-qualification-checkpoint.json) records
+qualification before public approval was enabled. The
+[enabled-source checkpoint](../reports/v1-final-verifier-checkpoint.json) records
+the complete rerun, including single- and multi-image approval and negative
+binding, solver and budget cases. The next Phase 1 milestone is executable
+production, installation and concrete execution interfaces.

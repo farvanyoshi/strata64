@@ -51,7 +51,7 @@ alternatives. A simultaneous predicate write cannot change that decision.
 No post-issue overwrite of a destination may invent an active read, drop an
 inactive path, or substitute reset configuration for the current control state.
 
-## Evidence and remaining work
+## Evidence
 
 Read-only static policy evidence is derived only after the full invariant graph
 has passed checking. It binds the exact analysis identity and records each
@@ -59,10 +59,9 @@ reachable original handler/context, actual issue sites, effect families and
 checked return sites. It is not a permission to invoke an unused handler, import
 facts or resume a repaired context. Unused declarations have empty evidence.
 
-Canonical metadata validation remains separate. The remaining Area D obligations
-include authorized discard/recovery and irreversible effects, complete interrupt
-policy, concrete resume-state matching and a runtime `validate_resume` interface.
-The full-verifier gate and all five Step 3 completion flags remain closed.
+Subsequent [Area D policies](v1-verification-areas.md) cover discard, recovery,
+interrupts and [concrete resume validation](v1-runtime-resume.md). The
+[final verifier gate](v1-final-acceptance.md) covers combined static approval.
 
 Acceptance includes 31 forbidden-dispatch fixtures, eight independent pre-issue
 guard/slot decisions, updated control-budget and saved-window reads, unknown

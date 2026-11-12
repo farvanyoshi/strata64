@@ -1,8 +1,8 @@
 # Architectural fault behavior in the V1 verifier
 
 This is the fault-behavior subsection of Step 2. It describes conservative
-verification transitions, not numerical instruction execution or runtime repair
-authorization. The full-verifier gate stays closed.
+verification transitions. The [final verifier gate](v1-final-acceptance.md)
+records static acceptance of these transitions.
 
 ## Static obligations and dynamic faults
 
@@ -72,9 +72,7 @@ independent boundary and integer/DMA oracles remain part of acceptance.
 The helper-zero regression deliberately puts an early read on the zero-result
 path; acceptance must reject that schedule for both helper instructions.
 
-Step 3 still owns the remaining memory/speculation/deployment policies. Checked
-recovery permissions and [concrete `validate_resume`](v1-runtime-resume.md) are
-implemented with immutable whole-deployment captures. Engines do not yet enforce
-these interfaces. Full executable approval remains unavailable.
-Modeling a fault or a repair is never permission to execute a repaired context.
-The existing scalar engines, compiler defaults and RTL retain their prior scope.
+The [Step 3 policies](v1-verification-areas.md) cover memory, speculation and
+deployment. Checked recovery permissions and [concrete `validate_resume`](v1-runtime-resume.md)
+use immutable whole-deployment captures. Runtime capture and enforcement belong
+to the installation and engine milestones.

@@ -7,7 +7,7 @@
 | Architecture contract | Complete normative [v1 design baseline](docs/spec/README.md),163 opcode entries,52 formats,FP/vector numerics,privilege/traps,rotation,threads,DMA/cache/atomics,staging and full bare-metal ABI; legacy scalar contract retained | Implementation conformance and eventual binary freeze; full-reference profile is explicitly unimplemented |
 | Software reference | Independent Rust interpreter and cycle/event model covering all 57 enabled scalar instructions; cross-checks of values, branch/counter state, tagged instruction buffers, local bytes, exact issue timing, waits, faults and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
-| Verifier | Existing scalar verification retained; V1 adds independently checked range/physical-provenance facts, supported annotation proofs, a production unified lifecycle/deployment state with independent checking, DMA/cache/store lifetime checks and independent oracles | Immutable multi-image approval and the final system acceptance gate; V1 approval gate remains closed |
+| Verifier | Complete static V1 verifier with independent checking, joint multi-image analysis, checked resume contracts and immutable public approval | Installation and engines must enforce dynamic checks and concrete resume contracts |
 | Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | Indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
 | Runtime | One-time globals, isolated checked call stack, native returns and continuation dispatcher, per-loop counter slots, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
 | RTL | Fetched 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
@@ -21,8 +21,8 @@ representation sections are complete. A small consistency fix explicitly records
 preparation-entry reads for register branches and native calls/returns,matching
 the normative pre-issue rule. At that scoped closure,133 Rust tests,strict Clippy
 and spec/generated checks passed. Current evidence is reported below.
-The full verifier and shared execution interfaces remain unfinished; see the
-[section-level progress](docs/reference-v1-progress.md#phase1-sections).
+The static verifier is complete. Shared execution interfaces remain the last
+[Phase 1 section](docs/reference-v1-progress.md#phase1-sections).
 
 ## Full reference engine implementation — Phase1 in progress
 
@@ -36,7 +36,7 @@ physical provenance,DMA/cache/store lifetimes and conservative deployment
 envelopes,with independent invariant checking and a reduced transition oracle.
 Step 2 is complete: one production state, independent invariant checking and
 architectural fault behavior, with [source-bound checkpoint evidence](reports/v1-step2-gate.json).
-Current Step 3 increments use state-model revision 9/checker revision 11, adding
+Step 3 introduced
 bounded variable DMA/captured parameters, actual joint-state writeback/lease
 checks, cross-bank ACT invalidation, stronger alias/assertion evidence and
 retained external-failure/discard history through recovery. Uncertain wait
@@ -51,27 +51,20 @@ dispatches, including speculation checks and loop-state aliases; read-only
 policy evidence is derived from the checked graph.
 See [the state-model contract](docs/v1-state-model.md) and
 [the five-area progress record](docs/v1-verification-areas.md).
-These analyses do not grant execution approval.
+The public verifier binds static approval to these checked facts.
 
 The current source-bound acceptance report records the Rust test count and all
 38 regression stages, strict linting, compiler/runtime/RTL comparisons and both
 RTL lints. The A/C checkpoint records the completed memory/deployment gate.
 The historical Step 2 checkpoint records 203 tests. Current source-bound evidence
 is recorded in the acceptance and verifier reports.
-Full-verifier approval is still unavailable pending the final verifier gate.
-The [qualification audit](docs/v1-final-acceptance.md) covers system behavior,
-register effects, ordinary local memory, gather and speculative memory. The
-latest increment closes 80 rows, including checked reload, whole-bundle
-cancellation and the exact commit boundary. The full gate has 302 rows left.
-[Step 4's implementation](docs/v1-approval-design.md) provides joint multi-image
-analysis and private immutable approval construction, with source-bound evidence
-in the [Step 4 checkpoint](reports/v1-step4-gate.json). Production approval remains
-explicitly disabled. All five Step 3 areas are complete at the
-verification layer, as recorded by the source-bound B/E gate. The
+All five Step 3 areas are complete at the verification layer. The
 [B/E checkpoint](reports/v1-step3-be-gate.json) and
 [obligation matrix](docs/v1-be-completion.md) document the conservative proof
-limits. Historical A/C and D checkpoints retain their original source bindings. V1
-`verify-v1` returns a closed-gate diagnostic even when the complete supported joint analysis passes.
+limits. The [Step 4 implementation](docs/v1-approval-design.md) adds joint
+multi-image approval and binds the checked evidence to exact deployment inputs.
+The [final acceptance](docs/v1-final-acceptance.md) closes all 1,465 static
+verifier obligations and validates the public approval API and CLI.
 Phase 1 also retains its separate linking/installation/replay interfaces gate.
 Neither V1 engine is started; the two existing scalar engines retain their
 57-instruction behavior. See [verifier scope](docs/v1-verifier.md),
@@ -136,8 +129,8 @@ and current reports describe the current implementation.
 
 ## Next implementation gates
 
-1. Use the completed v1 architecture baseline as the foundation; implement its explicit architecture identity and reconcile scalar semantic differences before adding dependent features.
-2. Finish the V1 verifier and shared Phase 1 interfaces first; then implement the independent functional engine, followed by the cycle/event engine and full conformance, in that order.
+1. Close Phase 1 with V1 executable production, installation and concrete replay and state interfaces.
+2. Implement the independent V1 functional engine, then the cycle/event engine and full conformance.
 3. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
 4. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.
 5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
@@ -263,15 +256,11 @@ memory hardware, executable staging, threads/multicore and physical FPGA work
 remain. No protected call stack, hardware authentication, board fit or clock
 frequency is claimed.
 
-## Final verifier audit in progress
+## Static verifier acceptance complete
 
-The [audit record](docs/v1-final-acceptance.md) and
-[current measured matrix](reports/v1-final-audit-progress.json) supersede old
-source counts while retaining the historical gates above. All 163 opcodes have
-active-issue fixtures across 535 candidates. The system audit covers 26 system
-obligations and 15 dynamic checks with source-bound evidence. Model 11 adds
-overlap cancellation and requires regenerating persisted resume claims. The register audit covers 938 rows across 94 opcodes, including every
-typed mode and conversion pair. Memory, resources, control and implicit-effect
-rows remain open. Model 12 preserves reduction dependencies and changes resume
-claim identities. Production approval and Phase 1 remain closed. The suite has 38 resumable
-stages.
+The [measured matrix](reports/v1-final-audit-progress.json) covers all 163
+opcodes, typed modes, implicit effects and system and dynamic-check obligations.
+The [qualification checkpoint](reports/v1-qualification-checkpoint.json) records
+the closed-gate run. The [final checkpoint](reports/v1-final-verifier-checkpoint.json)
+records all 38 stages against the source with public approval enabled.
+State model and checker revision 15 require regenerated persisted resume claims.

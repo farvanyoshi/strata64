@@ -4,13 +4,14 @@ Step 2 is complete. All five Step 3 areas have verification-layer completion
 recorded by the [B/E source-bound gate](../reports/v1-step3-be-gate.json), with
 historical [A/C evidence](../reports/v1-step3-ac-gate.json) and the
 [D checkpoint](../reports/v1-step3-d-gate.json) preserved.
-`CheckedReport` is non-authoritative and full image approval remains closed.
+`CheckedReport` is diagnostic evidence. Public static approval is covered by
+the [final verifier gate](v1-final-acceptance.md).
 
 | Area | Checked implementation | Remaining completion obligations |
 |---|---|---|
 | A: memory, DMA and cache | All-family footprints, nonwrapping linear/list/2D geometry, tracked list contents, physical remote leases, cache residency/outcomes/pins/dirty eviction/progress, fixed publication and commit services | Gate complete within documented builtin proof limits; numerical execution remains engine work |
 | B: speculation and bounds | Physical dependency chains, poison, supported unsigned bounds, matching ld.s/ld.a/ld.sa checks, recovery paths, cross-bank ACT invalidation and epochs | Gate complete within builtin proof limits; see the B/E obligation matrix |
-| C: deployment resources | Joint writeback/lease/access proofs, both threading modes, two cores/eight contexts, checked producer/release/acquire, terminal token consumption, cross-core interrupts and inactive instruction staging | Gate complete within documented builtin proof limits; combined multi-image approval and installation remain Step 4 |
+| C: deployment resources | Joint writeback/lease/access proofs, both threading modes, two cores/eight contexts, checked producer/release/acquire, terminal token consumption, cross-core interrupts and inactive instruction staging | Gate complete within documented builtin proof limits. Step 4 adds combined multi-image approval. |
 | D: handlers and resume | Checked cancellation/drain/repair/retry/discard, original waits/delays, canonical contracts and concrete joint-state matcher | Verification-layer gate complete; engine capture adapters/enforcement remain subsequent work |
 | E: asserted proof facts | All four parsed kinds semantically checked after invariant checking; stale/unreachable claims reject | Gate complete for the four schemas within documented builtin proof techniques |
 
@@ -150,8 +151,8 @@ An already-latched result publishes at fetch completion; a latched error faults
 before exposure. No second minimum or fresh deadline is introduced. Saved nop
 and branch delays remain frozen until restoration. Host wall time remains absent.
 
-The [B/E matrix](v1-be-completion.md) records the completed evidence. The Step 4 immutable
-`VerifiedImage` API and final approval gate remain closed.
+The [B/E matrix](v1-be-completion.md) records the completed evidence. The
+[final verifier gate](v1-final-acceptance.md) covers immutable deployment approval.
 
 ## Cache residency and outcomes
 

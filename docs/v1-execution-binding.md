@@ -36,8 +36,8 @@ handler PCs, overlay sources/entries, deployment, proofs or environment change i
 The API returns a read-only identity with a format version and digest. There is
 no parser accepting a purported identity as authority. The [format-6 resume producer](v1-resume-contracts.md) binds this version and
 a complete checked-state payload; fresh derivation rejects stale digest claims.
-Concrete resume matching is implemented; private immutable approval construction
-is implemented behind the final production approval gate.
+Concrete resume matching and public immutable approval construction are
+implemented. See [the verifier acceptance](v1-final-acceptance.md).
 
 Tests vary resume claims, handler entries, materialized bytes, code, addresses,
 read-only flags, file/zero-fill boundaries, deployment, annotations, overlay

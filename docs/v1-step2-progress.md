@@ -2,9 +2,8 @@
 
 **All three Step 2 subsections are complete.** The source-bound checkpoint uses
 state-model revision 2/checker revision 1, with 203 Rust tests and all 33
-regression stages passing. Subsequent Step 3 extensions use state-model revision
-5/checker revision 5. Current acceptance and verifier reports record that later
-evidence; the full-verifier and execution-approval gates remain closed.
+regression stages passing. The [final verifier gate](v1-final-acceptance.md)
+records the subsequent Step 3 and Step 4 evidence.
 
 ## Replacement scope
 

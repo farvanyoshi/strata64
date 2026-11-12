@@ -1,10 +1,9 @@
 # V1 verifier implementation and completion gate
 
-The V1 verifier is being implemented separately from the legacy scalar verifier.
-`v1::verify::analyze_v1` currently returns **checked analysis evidence**, not
-execution approval. `InspectedImage`, `TimingAnalysis`, `CheckedReport` and parsed
-annotations cannot be converted into a runnable image. The full-verifier and
-Phase 1 completion flags remain false. Neither execution engine has been expanded.
+The V1 static verifier is complete within the documented builtin proof limits.
+`v1::verify::verify_v1` returns immutable approval for the exact checked
+deployment. `analyze_v1` and `check_v1` provide diagnostic evidence. Phase 1
+installation and concrete execution interfaces remain open.
 
 The optional solver roadmap was committed before implementation; see
 [external-proof-solver.md](external-proof-solver.md). Only the builtin domain is
@@ -119,11 +118,10 @@ The [format reference](v1-resume-contract-format.md) specifies every field.
 
 ## CLI and independent challenges
 
-`verify-v1 image.elf --proof-solver builtin --max-expansions 1000000` runs the
-implemented checked analysis, but returns a nonzero closed-gate diagnostic even
-when that partial analysis passes. It cannot produce approval yet. External
+`verify-v1 image.elf --proof-solver builtin --max-expansions 1000000` runs public
+static verification and prints a diagnostic summary on success. External
 selection fails before image access with an unavailable-backend diagnostic.
-`inspect-v1` remains structural and legacy `verify` retains its old behavior.
+Use `inspect-v1` for structure and integrity checks.
 
 The test-only concrete oracle shares the closed decoder, but not effects tables,
 latencies, transfer functions, facts or joins. Seeded reduced integer/DMA programs
@@ -137,18 +135,13 @@ Additional independent oracles challenge 295,936 numeric inclusion pairs,
 (44 accepted, four actual port conflicts rejected). Variable-size wait tests
 reject early reads that would be hidden by assuming the maximum transfer delay.
 
-## Still required for the full-verifier gate
+## After static verification
 
-- Engine/installer enforcement of the implemented recovery permissions and
-  concrete runtime `validate_resume` interface; this remains subsequent execution
-  work, outside Step 3D. A match never constructs image approval.
-- Final acceptance of the implemented immutable approval and joint multi-image
-  pipeline before enabling production approval.
-- Broader transition-oracle and all-family/system positive evidence,
-  followed by the complete acceptance suite and refreshed reports/archive.
-
-These are implementation limits, not alterations to the architectural contract.
-A passing checked report is not a substitute for the unfinished approval gate.
+Executable production and installation must preserve the exact proof binding,
+enforce quiescence, and update executable permissions atomically. The engines
+must perform required dynamic checks and supply trusted captures to
+`validate_resume` before restoring execution. The
+[final acceptance](v1-final-acceptance.md) records the static verifier gate.
 
 The [Step 2 state-model replacement](v1-step2-progress.md) is scoped separately
 from these completion gates. A modeled retry or external ownership proposal alone
@@ -178,8 +171,7 @@ The verifier-layer Area D gate is recorded separately from engine enforcement.
 [Cache proofs](v1-cache-analysis.md) add bounded occupied-way facts, multiway
 residency and known hit/miss effects. Unknown outcomes retain conservative
 alternatives. The subsequent A/C gate completes remote ownership and cache
-progress. The subsequent B/E gate completes the supported bounds/loop proofs;
-immutable image approval is implemented behind its final production gate.
+progress. The subsequent B/E gate completes the supported bounds and loop proofs.
 
 ## Memory/deployment gate
 
@@ -192,14 +184,12 @@ analysis and checker. Terminal mailbox errors preserve committed enqueues.
 Fault shortcuts cannot bypass pending operand reads or quiet-point obligations.
 The [B/E gate](../reports/v1-step3-be-gate.json) completes Step 3. Its
 [obligation matrix](v1-be-completion.md) records supported techniques and
-conservative rejection limits. Step 4 implementation is now recorded in its separate checkpoint; final production approval remains gated.
+conservative rejection limits. The Step 4 checkpoint records the joint
+multi-image approval implementation.
 
 ## Step 4 implementation
 
 Step 4 introduced [immutable joint deployment admission](v1-approval-design.md).
-The current qualification increment uses state model 14, checker 14 and contract
-format 6. The Step 4 checkpoint
-supersedes older status paragraphs above: multi-image analysis and private approval
-construction are implemented, while the separate final full-verifier gate remains
-closed. `verify-v1` accepts an ELF or canonical deployment manifest and prints
-non-authoritative checked evidence before reporting the closed gate.
+The accepted implementation uses state model 15, checker 15 and contract format
+6. `verify-v1` accepts a STRATA04 ELF or canonical deployment manifest and prints
+a diagnostic summary after public verification succeeds.

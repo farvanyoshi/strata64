@@ -8,8 +8,8 @@ use super::{
 use crate::v1::{image::InspectedImage, metadata::sha256, profile::MachineProfile};
 use std::sync::Arc;
 pub const FORMAT_VERSION: u32 = 1;
-/// Final full-verifier acceptance is a distinct delivery gate.
-pub const PRODUCTION_APPROVAL_ENABLED: bool = false;
+/// Enabled after the source-bound obligation qualification passed.
+pub const PRODUCTION_APPROVAL_ENABLED: bool = true;
 #[derive(Clone, Debug)]
 pub struct VerifiedImage {
     core: Option<u8>,

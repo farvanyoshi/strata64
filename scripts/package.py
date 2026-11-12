@@ -48,7 +48,13 @@ with tarfile.open(archive) as tar:
     if audit['full_verifier_complete']:
         assert audit['qualification']['passed'] and not audit['qualification']['pending_rows']
         assert audit['audited_complete_obligations']==audit['declared_obligations']
-        for required in ['reports/v1-qualification-checkpoint.json','reports/v1-final-verifier-checkpoint.json','audits/verifier-resource-control-evidence.json']:
+        qualification=json.loads((reports/'v1-qualification-gate.json').read_text())
+        assert qualification['v1_verifier_qualified'] and not qualification['v1_verifier_approval_available']
+        assert not qualification['v1_full_verifier_complete'] and all(c['passed'] for c in qualification['checks'])
+        assert len(qualification['checks'])==len(acceptance['checks'])
+        for checkpoint,gate in [('v1-qualification-checkpoint.json',qualification),('v1-final-verifier-checkpoint.json',acceptance)]:
+            assert hashlib.sha256((reports/checkpoint).read_bytes()).hexdigest()==gate['acceptance_checkpoint_sha256']
+        for required in ['reports/v1-qualification-checkpoint.json','reports/v1-qualification-gate.json','reports/v1-qualification-check.log','reports/v1-final-verifier-checkpoint.json','audits/verifier-resource-control-evidence.json']:
             assert 'strata64/'+required in names
     for required in ['audits/verifier-obligations.json','audits/verifier-system-evidence.json','scripts/audit_evidence.py','scripts/test_audit_evidence.py','src/v1/verify/coverage_tests.rs','src/v1/verify/register_audit.rs','reports/v1-register-effect-report.json','scripts/acceptance_runner.py','scripts/test_acceptance_runner.py','docs/v1-final-acceptance.md','reports/v1-final-audit-progress.json','reports/v1-opcode-inventory.json']:
         assert 'strata64/'+required in names

@@ -6,7 +6,7 @@ Execution logic and numerical algorithms remain independent between engines.
 
 | Phase | Required gate | Current state |
 |---|---|---|
-| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | In progress: decoder/field tools,unified checked range/resource analysis,metadata/deployment inputs and STRATA04 integrity; immutable approval, combined multi-image validation and execution interfaces remain |
+| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | Decoder and public static verifier complete. Executable production, epoch-bound installation and concrete execution interfaces remain. |
 | 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Not started; blocked on phase 1 gate |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
@@ -21,8 +21,8 @@ independently derived resume contracts before either engine is expanded.
 |---|---|
 | Resolve specification inconsistencies | Complete: E-001–E-007 have documented decisions; behavior needed by decoding is represented consistently |
 | Remove scalar assumptions from decoder/ISA representations | Complete:163 opcode entries,52 formats,typed descriptors,exact extensions,implicit register/resource effects and destination timing |
-| Implement the full verifier | In progress; Step 3 policies and Step 4 implementation complete; final approval gate remains |
-| Include shared execution interfaces | In progress; verified deployment,installation and replay/state interfaces still required |
+| Implement the full verifier | Complete. All 1,465 audit obligations and enabled-source acceptance passed. |
+| Include shared execution interfaces | In progress. Verified executable production, installation and replay/state interfaces are next. |
 
 The closure audit found one small bookkeeping omission: prepared register
 branches read their own preparation slot; native calls/returns consult all slots
@@ -39,17 +39,12 @@ sections does not complete the verifier,interfaces or either V1 execution engine
 
 ## Latest validation
 
-The current [A/C checkpoint](../reports/v1-step3-ac-gate.json) records the exact
-Rust test count and all 33 regression stages, strict Clippy,
-specification/generated checks, compiler/runtime/RTL comparisons and both RTL
-lints. The historical Step 2 checkpoint records 203 tests. Source-bound current
-evidence is recorded in the acceptance and verifier reports. The reduced independent
-oracle checks 3,699 concrete schedules and 256 encoded-operand mutations.
-These results validate the implemented analysis increment, not the full verifier
-or either V1 engine. Full-verifier approval remains unavailable. See
-[v1-verifier.md](v1-verifier.md),
-[verifier evidence](../reports/v1-verifier-progress.json) and
-[foundation report](../reports/v1-foundation-report.json).
+The [final verifier checkpoint](../reports/v1-final-verifier-checkpoint.json)
+records 38 regression stages, including strict Clippy, specification and generated
+checks, compiler/runtime/RTL comparisons and both RTL lints. The
+[verifier evidence](../reports/v1-verifier-progress.json) records independent
+concrete schedules and encoded-operand mutations. The [foundation report](../reports/v1-foundation-report.json)
+records the Rust test count and remaining Phase 1 interfaces.
 
 ## Shared decoder increment
 
@@ -170,11 +165,9 @@ explicit budgets and all unsupported obligations reject. Immutable image approva
 either V1 engine. The [B/E gate](../reports/v1-step3-be-gate.json) closes the five
 Step 3 policies; its [obligation matrix](v1-be-completion.md) records proof limits.
 
-Step 4 adds inspected core/image deployments, immutable private approval objects
-and jointly bound contracts. See [its matrix](v1-approval-design.md) and current
-[checkpoint](../reports/v1-step4-gate.json). The public production gate stays closed.
-
-The current final-verifier audit is [in progress](v1-final-acceptance.md), with
-163 active opcode fixtures across 535 candidates, explicit per-effect obligations,
-checker revision 14 and resumable acceptance. Neither the verifier production
-gate nor Phase 1 installation/replay gate is complete.
+Step 4 adds inspected core/image deployments, immutable approval objects and
+jointly bound contracts. See [its matrix](v1-approval-design.md) and historical
+[checkpoint](../reports/v1-step4-gate.json). The
+[final verifier gate](v1-final-acceptance.md) completes public static approval
+with 163 active opcodes, all 1,465 obligations, and model and checker revision 15.
+Phase 1 still requires executable production, installation and replay.

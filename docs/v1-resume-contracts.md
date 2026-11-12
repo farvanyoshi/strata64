@@ -59,8 +59,8 @@ The production analysis checks [static handler policy](v1-handler-policy.md) and
 derives these contracts after invariant and annotation
 checking. Strict analysis validates persisted claims before returning evidence;
 the non-authoritative state-model API exposes mismatches as unresolved obligations
-while making derived digests available for authoring. Neither API opens the
-full-verifier gate.
+while making derived digests available for authoring. The public verifier checks
+persisted claims before constructing approval for the deployment.
 
 ## Acceptance boundary
 
@@ -89,10 +89,10 @@ The first command emits the derived `handlers` metadata plus its execution
 binding, validation status and unresolved obligations. It does not edit the ELF
 or emit an approval. Manifest/note digests must be rebuilt when claims are updated;
 re-inspection and rechecking then validate the new exact image. The second command
-validates claims strictly and retains the full-verifier closed gate. Both commands
-support the profile/expansion-budget options; external solver selection fails
-explicitly without fallback. Host-stopped repairs use the concrete matcher;
-engine capture adapters and return-boundary enforcement remain subsequent work.
+validates claims strictly and runs the public static verifier. Both commands
+support profile and proof-budget options. External solver selection reports
+backend unavailability. Host-stopped repairs use the concrete matcher, with
+engine capture adapters and return-boundary enforcement planned separately.
 
 The current A/C increment uses model 8/checker 10/format 4. It adds complete
 handoff/token, remote-cache, external-work and local-word publication facts.
@@ -103,6 +103,6 @@ origins, scaled aliases, predicate conditions, ordered store values, possible AC
 validity and counter-spill precision facts. Earlier checkpoints retain their
 original source/version identities; current claims must be regenerated.
 
-The current Step 4 implementation uses model 10/checker 12/format 6. Per-core
-handler metadata and exact/noncircular joint bindings are documented in
-[v1-approval-design.md](v1-approval-design.md); final production approval is gated.
+The accepted verifier uses model 15, checker 15 and format 6. Per-core handler
+metadata and exact/noncircular joint bindings are documented in
+[v1-approval-design.md](v1-approval-design.md).

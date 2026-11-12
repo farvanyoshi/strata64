@@ -20,17 +20,17 @@ has started with shared decoding,metadata and static analysis. See the
 and their limits. V1 execution is not enabled; legacy compiler and scalar engines
 retain their existing behavior. The production verifier now uses [one unified state model](docs/v1-state-model.md) across inference, lifecycle transitions and independent checking. The [unified verifier work](docs/v1-verifier.md)
 has checked range/resource/annotation analysis, a [separate invariant checker](docs/v1-invariant-checker.md) and independent reduced-oracle
-tests, but its full approval gate remains closed. `verify-v1` cannot yet produce
-an approved image.
+tests. The static verifier is complete within its documented proof limits.
+`verify-v1` checks a STRATA04 image or canonical deployment manifest through
+the public approval path described in the [verifier acceptance record](docs/v1-final-acceptance.md).
 
 The [Step 2 common foundation](docs/v1-step2-progress.md) is complete, including
 independent certificate checking and architectural fault handling. Its historical
 [203-test/33-stage checkpoint](reports/v1-step2-gate.json) is source-bound.
-Current Step 3 work adds bounded variable DMA, captured parameters, joint-state
-deployment checks and stronger speculation/assertion evidence. The
-[five-area progress record](docs/v1-verification-areas.md) and
-[retained recovery evidence](docs/v1-recovery-evidence.md) distinguish these
-policy completion from the remaining immutable image-approval gate.
+Step 3 covers bounded variable DMA, captured parameters, joint-state deployment
+checks and independently checked speculation and assertion evidence. See the
+[five-area record](docs/v1-verification-areas.md) and
+[retained recovery evidence](docs/v1-recovery-evidence.md).
 The versioned [execution-content identity](docs/v1-execution-binding.md) avoids
 circular resume-digest binding. [Canonical contracts](docs/v1-resume-contracts.md)
 now derive complete checked joint facts and validate persisted digests. The [concrete resume matcher](docs/v1-runtime-resume.md) now checks one complete
@@ -49,14 +49,15 @@ provenance and independently checked assertions. Its [obligation matrix and
 limits](docs/v1-be-completion.md) document Step 3's conservative proof techniques.
 The [Step 4 implementation](docs/v1-approval-design.md) adds core-specific images
 within one joint analysis, deployment-bound contracts and private immutable
-approval construction. Its [checkpoint](reports/v1-step4-gate.json) retains the
-closed production gate until final verifier acceptance. Neither full V1 simulator
+approval construction. Its [historical checkpoint](reports/v1-step4-gate.json)
+records the implementation before public approval. Neither full V1 simulator
 is implemented yet.
 
-The [final verifier audit](docs/v1-final-acceptance.md) now has a measured
-163-opcode/535-candidate active-issue corpus and an explicit obligation matrix.
-Per-effect/system sign-off remains in progress; production approval stays closed.
-Long acceptance runs support source/tool/artifact-bound `--resume` checkpoints.
+The [final verifier matrix](reports/v1-final-audit-progress.json) closes all
+1,465 obligations, with active encoded fixtures for all 163 opcodes. Both the
+qualification and enabled-source runs use source-, tool- and artifact-bound
+checkpoints. Phase 1 still requires executable production, installation and
+concrete replay interfaces.
 
 ## What works
 
