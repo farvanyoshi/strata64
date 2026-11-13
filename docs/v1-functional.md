@@ -46,8 +46,8 @@ fresh isolated interpreter with the same installed identity.
   bytes in this backend. Programs should initialize data they read.
 
 Installation rejects unsupported instructions and handler or interrupt-enabled
-deployments before replacing the old state. DMA, instruction staging, cache,
-mailboxes and remote-local fabric accesses are pending. Faults currently stop
+deployments before replacing the old state. DMA, instruction staging, cache and mailboxes are pending. A remote-local
+fabric access stops with an unsupported-execution host diagnostic. Faults currently stop
 at the drained host boundary. Separate handler banks, interrupt delivery,
 repair and checked resume are pending. Full interpreter conformance is a
 separate gate before starting the independent cycle/event engine.

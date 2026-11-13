@@ -40,6 +40,7 @@ struct Problem {
     cause: Cause,
     address: Option<u64>,
     message: &'static str,
+    unsupported: bool,
 }
 
 impl Problem {
@@ -48,6 +49,7 @@ impl Problem {
             cause,
             address: None,
             message,
+            unsupported: false,
         }
     }
 
@@ -56,6 +58,13 @@ impl Problem {
             cause,
             address: Some(address),
             message,
+            unsupported: false,
+        }
+    }
+    fn unsupported(message: &'static str) -> Self {
+        Self {
+            unsupported: true,
+            ..Self::new(Cause::Illegal, message)
         }
     }
 }
@@ -781,6 +790,18 @@ impl Machine {
             .into_iter()
             .map(|id| (id, self.evaluate(id)))
             .collect();
+        if let Some(problem) = issue
+            .iter()
+            .filter_map(|(_, outcome)| outcome.as_ref().err())
+            .find(|problem| problem.unsupported)
+        {
+            return Ok(Boundary {
+                trace,
+                stop: Some(ExecutionStop::Host(HostStop::UnsupportedExecution(
+                    problem.message.into(),
+                ))),
+            });
+        }
         for (id, outcome) in issue {
             match outcome {
                 Ok((bundle, changes)) => self.accept(id, &bundle, changes, &mut trace),

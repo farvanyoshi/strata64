@@ -198,6 +198,11 @@ fn address_range(machine: &Machine, address: u64, bytes: u64) -> Issued<(Address
     let (space, capacity) = match address >> 60 {
         0 => (AddressSpace::Dram, p.dram_bytes()),
         1 => (AddressSpace::Shared, p.shared_bytes()),
+        2 => {
+            return Err(Problem::unsupported(
+                "remote-local scalar fabric access is pending",
+            ));
+        }
         _ => {
             return Err(Problem::at(
                 Cause::Data,
