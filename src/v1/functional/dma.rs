@@ -62,7 +62,6 @@ pub(super) struct Transfer {
     pub snapshot: bool,
     pub staged: Option<Arc<[u8]>>,
     pub written: u64,
-    pub service_left: u64,
 }
 impl Transfer {
     pub fn new(source: Rows, destination: Rows, row_bytes: u64, rows: u64, inbound: bool) -> Self {
@@ -76,7 +75,6 @@ impl Transfer {
             snapshot: false,
             staged: None,
             written: 0,
-            service_left: 0,
         }
     }
 
@@ -424,32 +422,26 @@ pub(super) fn service(machine: &mut Machine) {
         let mut capacity = machine.cores[core].dma_available;
         for offset in 0..ids.len() {
             let id = ids[(start + offset) % ids.len()];
-            let c = machine.contexts.get_mut(&id).unwrap();
-            if c.fault.is_some() {
-                continue;
-            }
-            let Some((w, _)) = &c.asynchronous.wait else {
+            let asynchronous = machine.contexts.get_mut(&id).unwrap().user_async_mut();
+            let Some(wait) = &mut asynchronous.wait else {
                 continue;
             };
-            if w.kind != WaitKind::Dma {
+            if wait.state.kind != WaitKind::Dma {
                 continue;
             }
-            let request = c
-                .asynchronous
+            let key = wait.state.requests[0];
+            let success = asynchronous
                 .requests
-                .get_mut(&fabric::slot_index(
-                    w.requests[0].tag.bank,
-                    w.requests[0].tag.index,
-                ))
-                .unwrap();
-            if !matches!(request.state.outcome, Some(RequestOutcome::Success(_))) {
+                .get(&fabric::slot_index(key.tag.bank, key.tag.index))
+                .is_some_and(|r| {
+                    r.state.key == key
+                        && matches!(r.state.outcome, Some(RequestOutcome::Success(_)))
+                });
+            if !success {
                 continue;
             }
-            let Some(t) = request.work.inbound_mut() else {
-                continue;
-            };
-            let used = t.service_left.min(capacity);
-            t.service_left -= used;
+            let used = wait.service.min(capacity);
+            wait.service -= used;
             capacity -= used;
         }
         machine.cores[core].dma_cursor = (start + 1) % ids.len();

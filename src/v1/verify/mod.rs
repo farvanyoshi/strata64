@@ -15,10 +15,10 @@ mod kernel;
 pub mod ownership;
 mod partition;
 pub mod recovery;
-mod request;
+pub(crate) mod request;
 pub mod resume;
-mod state;
-mod time;
+pub(crate) mod state;
+pub(crate) mod time;
 pub mod wait;
 use super::deployment::ContextId;
 use std::fmt;
@@ -137,8 +137,8 @@ impl fmt::Display for VerificationError {
 }
 impl std::error::Error for VerificationError {}
 pub type VerificationResult<T> = Result<T, VerificationError>;
-mod memory;
-mod model;
+pub(crate) mod memory;
+pub(crate) mod model;
 mod transfer;
 pub use memory::{DynamicCheck, DynamicCheckKind};
 

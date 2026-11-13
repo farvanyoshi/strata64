@@ -45,6 +45,76 @@ impl State {
         })
     }
 
+    pub fn configured_bytes(&self) -> u64 {
+        self.0.as_ref().map_or(0, Cache::bytes)
+    }
+
+    pub fn configured_line(&self) -> u64 {
+        self.0.as_ref().map_or(0, |c| c.line)
+    }
+
+    pub fn resume_facts(
+        &self,
+        context: &Context,
+        now: u128,
+        m: &Machine,
+    ) -> Option<crate::v1::verify::model::Cache> {
+        let c = self.0.as_ref()?;
+        let mut facts = crate::v1::verify::model::Cache {
+            base: c.base,
+            line: c.line,
+            sets: c.sets.len() as u16,
+            ways: c.ways,
+            resident: BTreeSet::new(),
+            absent: BTreeSet::new(),
+            fresh: BTreeSet::new(),
+            remote: BTreeMap::new(),
+            occupied: BTreeMap::new(),
+            pinned: BTreeSet::new(),
+            dirty: BTreeSet::new(),
+            busy: BTreeMap::new(),
+        };
+        for (set, s) in c.sets.iter().enumerate() {
+            let n = set as u16;
+            let count = s.lines.iter().flatten().count() as u8;
+            if count != 0 {
+                facts.occupied.insert(n, count);
+            }
+            if s.ready > now {
+                facts.busy.insert(n, (s.ready - now) as u8);
+            }
+            for l in s.lines.iter().flatten() {
+                let line = l.backing / c.line;
+                facts.resident.insert(line);
+                if l.pinned {
+                    facts.pinned.insert(line);
+                }
+                if l.dirty {
+                    facts.dirty.insert(n);
+                }
+                if let Ok(a) = fabric::decode_global(m, l.backing, c.line)
+                    && matches!(a.space, AddressSpace::Local(_))
+                {
+                    facts
+                        .remote
+                        .insert(line, resume::footprint(&a.lease(c.line, false)));
+                }
+            }
+        }
+        for r in context.asynchronous.requests.values() {
+            match r.cache_reservation {
+                Some(Reservation::Set(set)) => {
+                    facts.busy.insert(set as u16, 255);
+                }
+                Some(Reservation::All) => {
+                    facts.busy.extend((0..facts.sets).map(|set| (set, 255)));
+                }
+                None => {}
+            }
+        }
+        Some(facts)
+    }
+
     pub fn snapshot(&self) -> (Option<(u64, u64, u8)>, Vec<CacheLineState>) {
         let Some(c) = &self.0 else {
             return (None, vec![]);

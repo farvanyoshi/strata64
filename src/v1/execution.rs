@@ -351,6 +351,9 @@ pub struct SuspendedSnapshot {
     pub remaining_delay: u64,
     pub fault: FaultRecord,
     pub discarded: Vec<ExternalProgress>,
+    /// Physical FIFO entry selected when a suspended receive became ready.
+    pub latched_message: Option<MailboxEntry>,
+    pub wait_expired: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -368,6 +371,8 @@ pub struct ContextSnapshot {
     pub tag_generations: [u128; 24],
     pub next_request_sequence: u128,
     pub next_wait_sequence: u128,
+    /// Levels are physical inputs. Pending CSR bits may survive a falling edge.
+    pub interrupt_levels: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

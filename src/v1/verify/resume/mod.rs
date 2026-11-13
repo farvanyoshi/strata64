@@ -11,6 +11,7 @@ use super::{
 use crate::v1::deployment::ContextId;
 mod capture;
 pub(super) mod policy;
+pub(crate) use capture::{ResumeAnchor, WireIdentity};
 pub use capture::{ResumeBankId, ResumeCapture, ResumeRegisters, ResumeStateView};
 pub use policy::{DiscardSite, RecoveryPolicyEvidence, RecoverySite};
 

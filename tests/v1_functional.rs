@@ -194,7 +194,7 @@ fn faults_cancel_post_and_prepare_while_draining_an_older_physical_write() {
         (Cause::Data, Some(1), 3, 4, 6)
     );
     assert_eq!(issue_cycles(&trace), [1, 2, 3]);
-    let c = &state.contexts[0];
+    let c = state.contexts[0].suspended.as_ref().unwrap();
     assert_eq!(c.pc, 3);
     assert_eq!(c.bank.registers.scalar[32], 49);
     assert_eq!(c.bank.registers.scalar[1], 1);
@@ -429,8 +429,9 @@ fn timed_wait_hides_early_response_and_accepts_exact_deadline() {
                 panic!("{stop:?}")
             };
             assert_eq!((f.cause, f.detected_cycle, f.ready_cycle), (cause, 7, 7));
-            assert_eq!(c.bank.requests.len(), 1);
-            assert!(c.wait.is_some());
+            let saved = c.suspended.as_ref().unwrap();
+            assert_eq!(saved.bank.requests.len(), 1);
+            assert!(saved.wait.is_some());
             assert_eq!(c.issue_count, 1);
         } else {
             assert_eq!(stop, Some(ExecutionStop::Halted));
@@ -548,22 +549,6 @@ fn reduction_pair_wraps_at_the_rotating_predicate_bank_boundary() {
     assert_eq!(stop, ExecutionStop::Halted);
     let p = state.contexts[0].bank.registers.predicate;
     assert!(p[8] && p[15] && !p[14]);
-}
-
-#[test]
-fn unsupported_programs_leave_the_previous_installation_current() {
-    let (mut loader, image) = installed("{halt 0,0,0}", 0, &[]);
-    assert_eq!(
-        loader.backend_mut().run(&image, 5, |_| {}).unwrap(),
-        ExecutionStop::Halted
-    );
-    let unsupported = approved("{mov.sr 8,18,0}\n{halt 0,0,0}", 0, &[]);
-    assert!(loader.activate(unsupported).unwrap_err().contains("mov.sr"));
-    assert_eq!(loader.current().unwrap().identity(), image.identity());
-    assert_eq!(
-        loader.backend().snapshot(&image).unwrap().contexts[0].issue_count,
-        1
-    );
 }
 
 #[test]
@@ -746,7 +731,10 @@ fn outbound_dma_prefix_survives_error_and_overlap_copy_uses_one_snapshot() {
     assert_eq!(f.cause, Cause::External);
     assert_eq!(f.external.unwrap().completed, 32);
     assert!(f.external.unwrap().irreversible);
-    assert_eq!(state.contexts[0].bank.requests[0].leases[0].bytes, 64);
+    assert_eq!(
+        state.contexts[0].suspended.as_ref().unwrap().bank.requests[0].leases[0].bytes,
+        64
+    );
     let dram = state.memory.iter().find(|m| m.space == Dram).unwrap();
     assert_eq!(&dram.bytes[..32], &bytes[..32]);
     assert_eq!(dram.bytes[32..64], [0; 32]);
@@ -937,7 +925,7 @@ fn dirty_victim_failure_keeps_old_cache_tag_and_preserves_partial_writeback() {
             panic!("{stop:?}")
         };
         assert_eq!(f.external.unwrap().completed, progress);
-        let bank = &state.contexts[0].bank;
+        let bank = &state.contexts[0].suspended.as_ref().unwrap().bank;
         assert_eq!(bank.cache_lines.len(), 1);
         assert_eq!(bank.cache_lines[0].backing, 0);
         assert_eq!(bank.cache_lines[0].dirty, progress == 32);
@@ -1103,7 +1091,10 @@ fn timed_dma_wait_accounts_for_publication_service_at_the_deadline() {
             };
             assert_eq!((f.cause, f.detected_cycle), (Cause::Deadline, 8));
             assert_eq!(&local.bytes[..64], &[0; 64]);
-            assert_eq!(state.contexts[0].bank.requests[0].leases[0].bytes, 64);
+            assert_eq!(
+                state.contexts[0].suspended.as_ref().unwrap().bank.requests[0].leases[0].bytes,
+                64
+            );
         }
     }
 }
@@ -1138,7 +1129,16 @@ fn mailbox_delivery_can_survive_a_terminal_send_error() {
             assert_eq!(message.value, 42);
             assert!(message.ownership_release.is_none());
         }
-        assert_eq!(state.contexts[0].bank.requests.len(), 1);
+        assert_eq!(
+            state.contexts[0]
+                .suspended
+                .as_ref()
+                .unwrap()
+                .bank
+                .requests
+                .len(),
+            1
+        );
     }
 }
 
@@ -1216,4 +1216,350 @@ fn cache_replacement_distinguishes_lru_and_round_robin() {
         assert_eq!(c.bank.registers.scalar[8], 0x0706_0504_0302_0100);
         assert_eq!(c.tag_generations[16], 4);
     }
+}
+
+fn approved_handler(user: &str, handler: &str, mode: u64) -> VerifiedDeployment {
+    use strata64::v1::{image::Handler, verify::analyze_state_model};
+    let profile = MachineProfile::reference();
+    let template = fixture::state_model_image("{halt 0,0,0}", mode, false, 5);
+    let segments = [
+        ImageSegment {
+            id: 0,
+            base: 0,
+            supervisor: true,
+            contents: SegmentContents::Code(assemble(user, profile.bundle_limits()).unwrap()),
+        },
+        ImageSegment {
+            id: 1,
+            base: 64,
+            supervisor: true,
+            contents: SegmentContents::Code(assemble(handler, profile.bundle_limits()).unwrap()),
+        },
+    ];
+    let emit = |digest| {
+        let handlers = [Handler {
+            pc: 64,
+            claimed_resume_digest: digest,
+        }];
+        let bytes = ImageSpec {
+            entry: 0,
+            core: None,
+            segments: &segments,
+            handlers: &handlers,
+            overlays: &[],
+            deployment: template.deployment(),
+            proofs: template.proof_inputs(),
+        }
+        .emit(&profile)
+        .unwrap();
+        InspectedImage::parse(&bytes, &profile).unwrap()
+    };
+    let draft = emit([0; 32]);
+    let report = analyze_state_model(
+        &AnalysisInputs::new(&draft, &profile).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    let image = emit(report.checked.resume_contracts.contracts()[0].digest());
+    verify_v1(
+        &AnalysisInputs::new(&image, &profile).unwrap(),
+        &Default::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn functional_eret_checks_a_quiet_alternate_after_fixed_drain() {
+    let user =
+        "{movi 1,0,0 [1]; movi 8,0,7}\n{mov.rs 16,1,0}\n{mul 9,8,8}\n{trap 0,0,0}\n{halt 0,0,0}";
+    let handler = "{mov.sr 10,18,0; movi 2,0,5}\n{st.lsd 10,4,0; addi 2,2,1}\n{mov.rs 17,2,0}\n{movi 2,0,2}\n{mov.rs 22,2,0}\n{eret 0,0,0}";
+    let mut loader = Installer::new(Functional::default()).unwrap();
+    let image = loader.activate(approved_handler(user, handler, 0)).unwrap();
+    let (stop, state, trace) = replayed(&mut loader, &image, vec![], vec![]);
+    assert_eq!(stop, ExecutionStop::Halted);
+    assert_eq!(issue_cycles(&trace), [1, 2, 3, 7, 8, 9, 10, 11, 12, 13]);
+    let c = &state.contexts[0];
+    assert_eq!(c.bank.registers.scalar[9], 49);
+    assert_eq!(c.bank.registers.scalar[10], 0);
+    assert_eq!(c.csr[&18], Cause::Trap as u64);
+    assert!(c.suspended.is_none());
+    assert_eq!(&state.memory[0].bytes[520192..520200], &10u64.to_le_bytes());
+}
+
+#[test]
+fn functional_host_resume_rejects_forged_register_repair_and_stale_revision() {
+    use strata64::v1::{
+        deployment::ContextId,
+        execution::{ExecutionBackend, ExecutionBinding, resume},
+        install::InstallationBackend,
+        verify::resume::{ResumeBankId, ResumeStateView, validate_resume},
+    };
+    let (mut loader, image) = installed("{movi 8,0,7}\n{trap 0,0,0}", 0, &[]);
+    let first = loader.backend_mut().run(&image, 10, |_| {}).unwrap();
+    assert!(matches!(first, ExecutionStop::Architectural(ref f) if f.cause == Cause::Trap));
+    let id = ContextId { core: 0, thread: 0 };
+    let approval = image.approval();
+    let input = AnalysisInputs::new(approval.images()[0].image(), approval.profile()).unwrap();
+    let cap = loader
+        .backend()
+        .capture_resume(ExecutionBinding::installed(&image))
+        .unwrap();
+    let mut bad = cap
+        .bank(ResumeBankId {
+            context: id,
+            suspended: true,
+        })
+        .unwrap()
+        .clone();
+    bad.scalar[8] = 99;
+    let before = loader.backend().snapshot(&image).unwrap();
+    assert!(
+        resume(
+            loader.backend_mut(),
+            &image,
+            &input,
+            id,
+            Some(&bad),
+            &Default::default()
+        )
+        .is_err()
+    );
+    assert_eq!(loader.backend().snapshot(&image).unwrap(), before);
+    let view = ResumeStateView::new(&cap, id, None).unwrap();
+    let token = validate_resume(
+        &input,
+        &approval.evidence().resume_contracts,
+        &view,
+        &Default::default(),
+    )
+    .unwrap();
+    let revision = loader.backend().installation_boundary().revision;
+    assert!(
+        loader
+            .backend_mut()
+            .commit_resume(revision, &token, Some(&bad))
+            .is_err()
+    );
+    resume(
+        loader.backend_mut(),
+        &image,
+        &input,
+        id,
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(
+        loader
+            .backend_mut()
+            .commit_resume(revision, &token, None)
+            .is_err()
+    );
+    let mut trace = vec![];
+    let second = loader
+        .backend_mut()
+        .run(&image, 10, |r| trace.push(r.clone()))
+        .unwrap();
+    assert!(matches!(second, ExecutionStop::Architectural(ref f)
+        if f.cause == Cause::Trap && f.detected_cycle == before.cores[0].cycle + 1));
+}
+
+fn irq(cycle: u128, line: u8, high: bool) -> strata64::v1::execution::ExternalEvent {
+    use strata64::v1::{
+        deployment::ContextId,
+        execution::{EventKind, ExternalEvent},
+    };
+    ExternalEvent {
+        cycle,
+        kind: EventKind::InterruptLevel {
+            context: ContextId { core: 0, thread: 0 },
+            line,
+            high,
+        },
+    }
+}
+
+#[test]
+fn functional_interrupt_preserves_explicit_delay_across_handler_cycles() {
+    let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{movi 1,0,1}\n{mov.rs 28,1,0}\n{nop.n 0,0,5}\n{movi 8,0,7}\n{halt 0,0,0}";
+    let handler = "{movi 1,0,1}\n{mov.rs 29,1,0}\n{eret 0,0,0}";
+    let mut loader = Installer::new(Functional::default()).unwrap();
+    let image = loader.activate(approved_handler(user, handler, 4)).unwrap();
+    let (stop, state, trace) = replayed(
+        &mut loader,
+        &image,
+        vec![irq(6, 0, true), irq(7, 0, false)],
+        vec![],
+    );
+    assert_eq!(stop, ExecutionStop::Halted);
+    assert_eq!(issue_cycles(&trace), [1, 2, 3, 4, 5, 7, 8, 9, 14, 15]);
+    assert_eq!(state.contexts[0].bank.registers.scalar[8], 7);
+}
+
+#[test]
+fn functional_interrupt_latches_dma_at_deadline_before_suspending_publication() {
+    use strata64::v1::execution::AddressSpace::{Dram, Local};
+    let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{movi 1,0,1}\n{mov.rs 28,1,0}\n{movi 2,0,8}\n{dma.get 0,0,2 [0]}\n{dma.wait 0,0,0}\n{ld.lsd 8,0,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
+    let handler = "{mov.sr 2,22,0}\n{cmp.eq 2,2,0}\n{(p2) br @stop}\n{movi 1,0,1}\n{mov.rs 29,1,0}\n{mov.rs 28,0,0}\n{eret 0,0,0}\nstop:\n{halt 0,0,0}";
+    let mut loader = Installer::new(Functional::default()).unwrap();
+    let approval = approved_handler(user, handler, 5);
+    let image = loader.activate(approval.clone()).unwrap();
+    let (stop, state, trace) = replayed(
+        &mut loader,
+        &image,
+        vec![dma_event(12, 0, 1, 1), irq(12, 0, true), irq(13, 0, false)],
+        vec![seed(Dram, 0, (1..=8).collect())],
+    );
+    assert_eq!(stop, ExecutionStop::Halted);
+    let publication = trace
+        .iter()
+        .find(|r| {
+            matches!(&r.event,
+        TraceKind::Publication(m) if m.space == Local(0))
+        })
+        .unwrap();
+    assert_eq!(publication.cycle, 20);
+    assert_eq!(
+        state.contexts[0].bank.registers.scalar[8],
+        0x0807_0605_0403_0201
+    );
+    assert!(state.contexts[0].bank.requests.is_empty());
+
+    // The handler runs through the deadline. A later completion must remain
+    // staged and the resumed wait must fault without allocating a new tag.
+    for (event, expected_cause) in [
+        (dma_event(13, 0, 1, 1), Cause::Deadline),
+        (
+            event(
+                12,
+                request(0, 0, true, 0, 1, 1),
+                strata64::v1::execution::RequestOutcome::Error { confirmed: 0 },
+            ),
+            Cause::External,
+        ),
+    ] {
+        let mut loader = Installer::new(Functional::default()).unwrap();
+        let image = loader.activate(approval.clone()).unwrap();
+        let (stop, state, trace) = replayed(
+            &mut loader,
+            &image,
+            {
+                let mut events = vec![irq(11, 0, true), event, irq(12, 0, false)];
+                events.sort_by_key(|e| e.cycle);
+                events
+            },
+            vec![seed(Dram, 0, (1..=8).collect())],
+        );
+        assert_eq!(stop, ExecutionStop::Halted);
+        assert!(trace.iter().any(|r| matches!(&r.event, TraceKind::Fault(f)
+        if f.cause == expected_cause && f.detected_cycle == 19)));
+        assert!(
+            !trace
+                .iter()
+                .any(|r| matches!(&r.event, TraceKind::Publication(m)
+        if m.space == Local(0)))
+        );
+        let saved = state.contexts[0].suspended.as_ref().unwrap();
+        assert_eq!(saved.wait.as_ref().unwrap().deadline, Some(12));
+        assert_eq!(saved.bank.requests[0].key.tag.generation, 1);
+    }
+}
+
+#[test]
+fn functional_handler_discards_failed_mailbox_send_without_retracting_delivery() {
+    use strata64::v1::execution::RequestOutcome;
+    let user = "{movi 1,0,0 [1]; movi 8,0,17}\n{mov.rs 16,1,0}\n{mbox.send 0,0,8}\n{ldg.wait 9,0,0}\n{mbox.recv 10,0,0}\n{halt 0,0,0}";
+    let handler = "{tag.cancel 0,0,0}\n{mov.sr 6,39,0; movi 1,0,6}\n{mov.rs 17,1,0}\n{movi 1,0,2}\n{mov.rs 22,1,0}\n{eret 0,0,0}";
+    let mut loader = Installer::new(Functional::default()).unwrap();
+    let image = loader.activate(approved_handler(user, handler, 0)).unwrap();
+    let (stop, state, trace) = replayed(
+        &mut loader,
+        &image,
+        vec![event(
+            5,
+            request(0, 0, false, 0, 1, 1),
+            RequestOutcome::Error { confirmed: 8 },
+        )],
+        vec![],
+    );
+    assert_eq!(stop, ExecutionStop::Halted);
+    assert_eq!(state.contexts[0].bank.registers.scalar[10], 17);
+    assert!(state.mailboxes.is_empty());
+    assert_eq!(state.contexts[0].tag_generations[0], 1);
+    assert_eq!(
+        trace
+            .iter()
+            .filter(|r| matches!(r.event, TraceKind::External(_)))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn functional_double_fault_retains_original_suspension() {
+    let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{trap 0,0,0}";
+    let handler = "{movi 1,0,1}\n{ld.lsd 9,1,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
+    let mut loader = Installer::new(Functional::default()).unwrap();
+    let image = loader.activate(approved_handler(user, handler, 0)).unwrap();
+    let (stop, state, _) = replayed(&mut loader, &image, vec![], vec![]);
+    let ExecutionStop::Architectural(f) = stop else {
+        panic!("{stop:?}")
+    };
+    assert_eq!(
+        (f.cause, f.pc, f.detected_cycle),
+        (Cause::DoubleFault, 65, 5)
+    );
+    assert!(!f.retryable);
+    let original = &state.contexts[0].suspended.as_ref().unwrap().fault;
+    assert_eq!(
+        (original.cause, original.pc, original.detected_cycle),
+        (Cause::Trap, 3, 3)
+    );
+}
+
+#[test]
+fn functional_handler_repairs_saved_physical_register_and_retries_cancelled_bundle() {
+    let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{movi 8,0,1}\n{ld.lsd 9,8,0; addi 10,10,1}\n{nop.n 0,0,3}\n{halt 0,0,0}";
+    let handler = "{movi 2,0,8}\n{mov.rs 32,2,0}\n{mov.sr 9,33,0}\n{mov.rs 33,0,0}\n{eret 0,0,0}";
+    let mut loader = Installer::new(Functional::default()).unwrap();
+    let image = loader.activate(approved_handler(user, handler, 0)).unwrap();
+    let (stop, state, trace) = replayed(
+        &mut loader,
+        &image,
+        vec![],
+        vec![seed(
+            strata64::v1::execution::AddressSpace::Local(0),
+            0,
+            0x1234u64.to_le_bytes().to_vec(),
+        )],
+    );
+    assert_eq!(stop, ExecutionStop::Halted);
+    assert_eq!(
+        &state.contexts[0].bank.registers.scalar[8..11],
+        &[0, 0x1234, 1]
+    );
+    assert_eq!(
+        trace
+            .iter()
+            .filter(|r| matches!(&r.event, TraceKind::Fault(f) if f.cause == Cause::Data))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn functional_resume_rejects_unmapped_speculative_provenance() {
+    use strata64::v1::execution::{ExecutionBackend, ExecutionBinding};
+    let (mut loader, image) = installed("{ld.s 8,0,0}\n{nop.n 0,0,3}\n{trap 0,0,0}", 0, &[]);
+    assert!(matches!(
+        loader.backend_mut().run(&image, 20, |_| {}).unwrap(),
+        ExecutionStop::Architectural(_)
+    ));
+    assert!(
+        loader
+            .backend()
+            .capture_resume(ExecutionBinding::installed(&image))
+            .unwrap_err()
+            .contains("speculative loads")
+    );
 }

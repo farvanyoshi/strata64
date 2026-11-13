@@ -10,6 +10,11 @@ use crate::v1::{
 pub(super) enum Owner {
     Held(ContextId),
     Unknown,
+    Acquired {
+        from: ContextId,
+        to: ContextId,
+        key: RequestKey,
+    },
     Transferring {
         from: ContextId,
         to: ContextId,
@@ -29,10 +34,19 @@ pub(super) struct Object {
     pub owner: Owner,
 }
 
+impl Owner {
+    pub fn holder(self) -> Option<ContextId> {
+        match self {
+            Self::Held(id) | Self::Acquired { to: id, .. } => Some(id),
+            _ => None,
+        }
+    }
+}
+
 impl Object {
     pub fn snapshot(&self) -> OwnershipSnapshot {
         let (holder, pending) = match self.owner {
-            Owner::Held(holder) => (Some(holder), None),
+            Owner::Held(holder) | Owner::Acquired { to: holder, .. } => (Some(holder), None),
             Owner::Unknown => (None, None),
             Owner::Transferring { from, to, key, .. } | Owner::Released { from, to, key } => {
                 (None, Some((from, to, key)))
@@ -84,8 +98,8 @@ pub(super) fn permit(
         }
         if !machine.objects.iter().any(|o| {
             o.range.context.core == core
-                && o.owner == Owner::Held(id)
-                && o.range.kind != RangeKind::Trap
+                && o.owner.holder() == Some(id)
+                && (o.range.kind == RangeKind::Trap) == machine.contexts[&id].suspended.is_some()
                 && (!remote || o.range.kind == RangeKind::Owned)
                 && (cache
                     || o.range.kind != RangeKind::Cache
@@ -103,6 +117,7 @@ pub(super) fn permit(
         }
     }
     for (owner, c) in &machine.contexts {
+        let c = c.user();
         if c.asynchronous
             .requests
             .values()
@@ -145,7 +160,11 @@ pub(super) fn apply_sites(machine: &mut Machine, selected: &[ContextId]) -> Issu
     let approval = machine.installed.approval();
     for (n, p) in approval.control_proposals().iter().enumerate() {
         let c = &machine.contexts[&p.context];
-        if machine.applied_sites.contains(&n) || c.pc != p.at_pc || !selected.contains(&p.context) {
+        if machine.applied_sites.contains(&n)
+            || c.pc != p.at_pc
+            || c.suspended.is_some()
+            || !selected.contains(&p.context)
+        {
             continue;
         }
         let base = match p.intent {
@@ -185,7 +204,7 @@ pub(super) fn apply_sites(machine: &mut Machine, selected: &[ContextId]) -> Issu
                         tag,
                     ))
                     .ok_or_else(fail)?;
-                if object.owner != Owner::Held(p.context)
+                if object.owner.holder() != Some(p.context)
                     || !approval
                         .evidence()
                         .producer_evidence
@@ -290,12 +309,12 @@ pub(super) fn acquire(machine: &mut Machine, message: &MailboxEntry) {
             && key == receipt
             && message.value == pointer(object, to)
         {
-            object.owner = Owner::Held(to);
+            object.owner = Owner::Acquired { from, to, key };
             for r in machine
                 .contexts
                 .get_mut(&from)
                 .unwrap()
-                .asynchronous
+                .user_async_mut()
                 .requests
                 .values_mut()
             {

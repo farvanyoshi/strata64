@@ -7,7 +7,7 @@ use super::super::{
     time::Countdown,
 };
 use super::*;
-use crate::v1::{Bank, metadata::sha256};
+use crate::v1::{Bank, diagnostic::Cause, metadata::sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,7 +32,6 @@ pub struct ResumeRegisters {
 
 /// Trusted wire identities, never numbers compared to nominal proof labels.
 /// The later runtime adapters are the only non-test constructors.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum WireIdentity {
     Request {
@@ -56,6 +55,7 @@ pub(crate) struct ResumeAnchor {
     wire: BTreeMap<RequestId, WireIdentity>,
     cycle: u128,
     epoch: u128,
+    context: Option<ContextId>,
 }
 /// Opaque trusted metadata/provenance capture; no public fact-loading API.
 #[derive(Clone, Debug)]
@@ -90,7 +90,6 @@ impl ResumeCapture {
 
     /// Engine/installer adapter boundary. Never accepts a public certificate or
     /// converts inferred facts to runtime authority. Exactness is checked here.
-    #[allow(dead_code)] // V1 execution/capture adapters are a subsequent phase.
     #[allow(clippy::too_many_arguments)] // Atomic backend capture and original anchor.
     pub(crate) fn from_backend(
         inputs: &AnalysisInputs<'_>,
@@ -150,13 +149,13 @@ impl ResumeCapture {
                 .point
                 .contexts
                 .iter()
+                .filter(|(id, _)| anchor.context.is_none_or(|context| context == **id))
                 .filter_map(|(id, c)| c.suspended.as_ref().map(|_| *id))
                 .collect(),
         })
     }
 }
 impl ResumeAnchor {
-    #[allow(dead_code)] // Created at actual drained suspension by later adapters.
     pub(crate) fn from_backend(
         inputs: &AnalysisInputs<'_>,
         point: AnalysisState,
@@ -181,7 +180,13 @@ impl ResumeAnchor {
             wire,
             cycle,
             epoch,
+            context: None,
         })
+    }
+
+    pub(crate) fn for_context(mut self, context: ContextId) -> Self {
+        self.context = Some(context);
+        self
     }
 }
 impl<'a> ResumeStateView<'a> {
@@ -890,6 +895,9 @@ fn check_anchor(
         ));
     }
     for (id, old) in &anchor.point.contexts {
+        if anchor.context.is_some_and(|context| context != *id) {
+            continue;
+        }
         let Some(a) = &old.suspended else {
             continue;
         };
@@ -917,6 +925,14 @@ fn check_anchor(
         }
         match (&a.failure, &b.failure) {
             (None, None) => {}
+            (None, Some(failure))
+                if a.wait
+                    .as_ref()
+                    .is_some_and(|w| w.outcome == Outcome::Pending)
+                    && b.wait.as_ref().is_some_and(|w| {
+                        w.outcome == Outcome::External && w.failure == Some(failure.identity)
+                    })
+                    && a.cause != Cause::External => {}
             (Some(a), Some(b))
                 if anchor.wire[&a.identity] == wire[&b.identity]
                     && (

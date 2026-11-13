@@ -279,12 +279,20 @@ pub(super) fn compare(
     let pair = [cond && !poison, !cond && !poison];
     if mode < 2 {
         for (n, p) in pair.into_iter().enumerate() {
-            out.narrow(
-                c,
-                c.physical(Bank::Predicate, i.rd + n as u8),
-                u64::from(p),
-                e.visible(i),
-            )?;
+            let dst = c.physical(Bank::Predicate, i.rd + n as u8);
+            out.narrow(c, dst, u64::from(p), e.visible(i))?;
+            if active && i.opcode != Opcode::Tbit {
+                out.predicate_origins.push((
+                    dst.index,
+                    super::resume::Comparison {
+                        opcode: i.opcode,
+                        left: c.physical(Bank::Scalar, i.ra).index,
+                        right: c.physical(Bank::Scalar, i.rb).index,
+                        positive: n == 0,
+                        pc: e.bundle.pc,
+                    },
+                ));
+            }
         }
         return Ok(());
     }

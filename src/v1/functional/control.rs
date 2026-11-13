@@ -3,13 +3,30 @@ use crate::v1::Descriptor;
 
 pub(super) fn supports(i: &Instruction) -> bool {
     use Opcode::*;
-    match i.opcode {
-        MovRs => matches!(i.rd, 0..=15 | 23..=27 | 30..=31 | 40..=42),
-        MovSr => matches!(i.ra, 0..=15 | 23..=27 | 30..=31 | 40..=42),
-        Br | BrCall | BrRet | BrReg | Bprep | NopN | Halt | Trap | ChkS | ChkA | Bget | Bset
-        | LcGet | LcSet | BrCloop | BrCtop | LoopSet => true,
-        _ => false,
-    }
+    matches!(
+        i.opcode,
+        MovRs
+            | MovSr
+            | TagCancel
+            | Eret
+            | Br
+            | BrCall
+            | BrRet
+            | BrReg
+            | Bprep
+            | NopN
+            | Halt
+            | Trap
+            | ChkS
+            | ChkA
+            | Bget
+            | Bset
+            | LcGet
+            | LcSet
+            | BrCloop
+            | BrCtop
+            | LoopSet
+    )
 }
 
 pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Issued<()> {
@@ -190,6 +207,7 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
             out.halt = true;
         }
         Trap => return Err(Problem::new(Cause::Trap, "explicit trap")),
+        TagCancel | Eret => out.trap = Some(trap::evaluate(i, e)?),
         ChkS | ChkA => {
             let reg = c.physical(Bank::Scalar, i.rd).index;
             let good = !c.word(i.rd)?.poison
@@ -220,19 +238,18 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
                     "special write requires supervisor privilege",
                 ));
             }
+            if let Some(effect) = trap::write(e, i.rd, value)? {
+                out.trap = Some(effect);
+                return Ok(());
+            }
             match i.rd {
                 1 => {
-                    if value > 3 {
-                        return Err(Problem::new(
-                            Cause::Illegal,
-                            "MODE sets reserved or unsupported interrupt bits",
-                        ));
+                    if value > 7 {
+                        return Err(Problem::new(Cause::Illegal, "MODE sets reserved bits"));
                     }
-                    if e.machine
-                        .contexts
-                        .iter()
-                        .any(|(id, c)| id.core == e.id.core && !c.quiet())
-                    {
+                    if e.machine.contexts.iter().any(|(id, c)| {
+                        id.core == e.id.core && (!c.quiet() || c.suspended.is_some())
+                    }) {
                         return Err(Problem::new(
                             Cause::Resource,
                             "MODE requires core-wide quiet state",
@@ -283,11 +300,14 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
 
 fn special_read(reg: u8, e: &Issue<'_>) -> Issued<u64> {
     let c = e.context;
-    if matches!(reg, 24..=27 | 31 | 40..=42) && !c.supervisor {
+    if matches!(reg, 16..=22 | 24..=29 | 31..=42) && !c.supervisor {
         return Err(Problem::new(
             Cause::Privilege,
             "special read requires supervisor privilege",
         ));
+    }
+    if let Some(value) = trap::read(c, reg)? {
+        return Ok(value);
     }
     Ok(match reg {
         0 => e.machine.cycle as u64,

@@ -10,6 +10,8 @@ mod float;
 mod integer;
 mod memory;
 mod ownership;
+mod resume;
+mod trap;
 mod vector;
 
 use super::{
@@ -79,6 +81,9 @@ struct Context {
     issue_at: u128,
     halted: bool,
     fault: Option<FaultRecord>,
+    entry: crate::v1::verify::entry::EntryKind,
+    trap: trap::Control,
+    suspended: Option<Box<trap::Suspension>>,
     registers: ResumeRegisters,
     supervisor: bool,
     pending: Vec<PendingResult>,
@@ -89,6 +94,8 @@ struct Context {
     loop_interval: Option<(usize, usize)>,
     fetch: Option<Fetch>,
     retained_continuations: bool,
+    speculative_provenance: bool,
+    predicate_origins: [Option<resume::Comparison>; 16],
     memory: memory::ContextMemory,
     waits: [u64; 4],
     cache: cache::State,
@@ -105,6 +112,9 @@ impl Context {
             issue_at: u128::from(startup),
             halted: false,
             fault: None,
+            entry: crate::v1::verify::entry::EntryKind::Bootstrap,
+            trap: trap::Control::default(),
+            suspended: None,
             registers: ResumeRegisters {
                 scalar: [0; 64],
                 scalar_poison: [false; 64],
@@ -125,6 +135,8 @@ impl Context {
             loop_interval: None,
             fetch: None,
             retained_continuations: false,
+            speculative_provenance: false,
+            predicate_origins: [None; 16],
             memory: memory::ContextMemory::default(),
             waits,
             cache: cache::State::default(),
@@ -198,6 +210,25 @@ impl Context {
             && self.asynchronous.wait.is_none()
     }
 
+    fn user(&self) -> &Self {
+        self.suspended.as_ref().map_or(self, |s| &s.user)
+    }
+
+    fn user_async_mut(&mut self) -> &mut fabric::Async {
+        match &mut self.suspended {
+            Some(saved) => &mut saved.user.asynchronous,
+            None => &mut self.asynchronous,
+        }
+    }
+
+    fn forget_predicates_for(&mut self, scalar: u8) {
+        for origin in &mut self.predicate_origins {
+            if origin.is_some_and(|c| c.left == scalar || c.right == scalar) {
+                *origin = None;
+            }
+        }
+    }
+
     fn publish(&mut self, result: &PendingResult) {
         let n = usize::from(result.destination.index);
         let value = result.value[0];
@@ -226,9 +257,8 @@ impl Context {
         core: &Core,
         binding: ExecutionBinding,
     ) -> ContextSnapshot {
-        let (cache_config, cache_lines) = self.cache.snapshot();
         let remaining = self.issue_at.saturating_sub(cycle) as u64;
-        let fault = self.fault.clone();
+        let fault = self.fault.as_ref();
         let mut csr = BTreeMap::from([
             (0, cycle as u64),
             (1, u64::from(core.mode)),
@@ -256,26 +286,27 @@ impl Context {
             (31, binding.installation.epoch as u64),
         ]);
         csr.extend(r.branch.iter().enumerate().map(|(n, &v)| (8 + n as u8, v)));
-        if let Some(f) = &fault {
-            csr.extend([
-                (17, f.pc as u64),
-                (18, f.cause as u64),
-                (19, f.bad_address.unwrap_or(0)),
-                (20, f.detected_cycle as u64),
-                (21, f.ready_cycle as u64),
-                (22, u64::from(f.retryable)),
-            ]);
-        }
+        csr.extend(
+            (16..=39).filter_map(|reg| trap::read(self, reg).ok().flatten().map(|v| (reg, v))),
+        );
+        let user = self.user();
         ContextSnapshot {
             context: id,
             pc: self.pc,
             issue_count: self.issue,
             phase: if self.halted {
                 ContextPhase::Halted
-            } else if fault.as_ref().is_some_and(|f| cycle < f.ready_cycle) {
+            } else if fault.is_some_and(|f| cycle < f.ready_cycle)
+                || self
+                    .suspended
+                    .as_ref()
+                    .is_some_and(|s| cycle < s.fault.ready_cycle)
+            {
                 ContextPhase::Draining
             } else if fault.is_some() {
                 ContextPhase::Faulted
+            } else if self.suspended.is_some() {
+                ContextPhase::Handler
             } else if self.asynchronous.wait.is_some() {
                 ContextPhase::Waiting
             } else if remaining != 0 {
@@ -283,47 +314,70 @@ impl Context {
             } else {
                 ContextPhase::Ready
             },
-            bank: BankSnapshot {
-                registers: self.registers.clone(),
-                pending: self.pending.clone(),
-                act: self.memory.act.iter().cloned().collect(),
-                store_epoch: self
-                    .memory
-                    .stores
-                    .as_ref()
-                    .map(|s| s.iter().map(|w| w.snapshot(id.core)).collect()),
-                commit: self
-                    .memory
-                    .commit
-                    .as_ref()
-                    .map(|(at, s)| (*at, s.iter().map(|w| w.snapshot(id.core)).collect())),
-                requests: self
-                    .asynchronous
-                    .requests
-                    .values()
-                    .map(|r| r.state.clone())
-                    .collect(),
-                preparations: self.preparations.iter().flatten().cloned().collect(),
-                loop_buffer_enabled: self.loop_enabled,
-                loop_interval: self.loop_interval,
-                loop_words: self
-                    .loop_buffer
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(n, word)| word.map(|(pc, w)| (n as u16, pc, w)))
-                    .collect(),
-                preparation_generation: self.prep_generations,
-                cache_config,
-                cache_lines,
-                supervisor: self.supervisor,
-            },
-            wait: self.asynchronous.wait.as_ref().map(|(w, _)| w.clone()),
+            bank: self.bank_snapshot(id),
+            wait: self.asynchronous.wait.as_ref().map(|w| w.state.clone()),
             remaining_delay: remaining,
-            suspended: None,
+            suspended: self
+                .suspended
+                .as_ref()
+                .map(|s| super::execution::SuspendedSnapshot {
+                    bank: s.user.bank_snapshot(id),
+                    pc: s.user.pc,
+                    wait: s.user.asynchronous.wait.as_ref().map(|w| w.state.clone()),
+                    remaining_delay: s.delay,
+                    fault: s.fault.clone(),
+                    discarded: s.discarded.iter().map(|(_, r)| r.state.progress).collect(),
+                    latched_message: s
+                        .user
+                        .asynchronous
+                        .wait
+                        .as_ref()
+                        .and_then(|w| w.message.clone()),
+                    wait_expired: s.user.asynchronous.wait.as_ref().is_some_and(|w| w.expired),
+                }),
             csr,
-            tag_generations: self.asynchronous.generations,
-            next_request_sequence: self.asynchronous.next,
-            next_wait_sequence: self.asynchronous.next_wait,
+            tag_generations: user.asynchronous.generations,
+            next_request_sequence: user.asynchronous.next,
+            next_wait_sequence: user.asynchronous.next_wait,
+            interrupt_levels: self.trap.levels,
+        }
+    }
+
+    fn bank_snapshot(&self, id: ContextId) -> BankSnapshot {
+        let (cache_config, cache_lines) = self.cache.snapshot();
+        BankSnapshot {
+            registers: self.registers.clone(),
+            pending: self.pending.clone(),
+            act: self.memory.act.iter().cloned().collect(),
+            store_epoch: self
+                .memory
+                .stores
+                .as_ref()
+                .map(|s| s.iter().map(|w| w.snapshot(id.core)).collect()),
+            commit: self
+                .memory
+                .commit
+                .as_ref()
+                .map(|(at, s)| (*at, s.iter().map(|w| w.snapshot(id.core)).collect())),
+            requests: self
+                .asynchronous
+                .requests
+                .values()
+                .map(|r| r.state.clone())
+                .collect(),
+            preparations: self.preparations.iter().flatten().cloned().collect(),
+            loop_buffer_enabled: self.loop_enabled,
+            loop_interval: self.loop_interval,
+            loop_words: self
+                .loop_buffer
+                .iter()
+                .enumerate()
+                .filter_map(|(n, word)| word.map(|(pc, w)| (n as u16, pc, w)))
+                .collect(),
+            preparation_generation: self.prep_generations,
+            cache_config,
+            cache_lines,
+            supervisor: self.supervisor,
         }
     }
 }
@@ -339,6 +393,7 @@ struct Core {
     local: Arc<Vec<u8>>,
     rom: Arc<BTreeMap<usize, Fetch>>,
     read_only: Vec<(usize, usize)>,
+    observed_words: BTreeMap<u64, u64>,
     pending_stores: Vec<(u128, ContextId, memory::Store)>,
 }
 
@@ -355,12 +410,15 @@ struct Machine {
     stages: BTreeMap<(ContextId, u8, u128), StagedCode>,
     initialized: bool,
     pending_boundary: Option<Vec<TraceRecord>>,
+    stopped_boundary: Option<u8>,
+    commit_used: Vec<[bool; 4]>,
 }
 
 #[derive(Default)]
 struct Changes {
     writes: Vec<PendingResult>,
     comparisons: BTreeMap<u8, integer::Reduction>,
+    predicate_origins: Vec<(u8, resume::Comparison)>,
     memory: memory::Effects,
     fabric: Vec<fabric::Effect>,
     cache: Vec<cache::Effect>,
@@ -376,10 +434,12 @@ struct Changes {
     next: usize,
     duration: u64,
     halt: bool,
+    speculative_provenance: bool,
     call: bool,
     mode: Option<u8>,
     supervisor: Option<bool>,
     wait_budget: Option<(usize, u64)>,
+    trap: Option<trap::Effect>,
 }
 
 impl Changes {
@@ -551,18 +611,23 @@ impl InstallationBackend for Functional {
                         .pending_stores
                         .iter()
                         .any(|(_, owner, _)| owner == id),
-                live_requests: !c.asynchronous.requests.is_empty(),
-                live_leases: c.memory.commit.is_some()
-                    || c.asynchronous
+                live_requests: !c.user().asynchronous.requests.is_empty(),
+                live_leases: c.user().memory.commit.is_some()
+                    || c.user()
+                        .asynchronous
                         .requests
                         .values()
                         .any(|r| !r.state.leases.is_empty()),
-                open_store_epoch: c.memory.stores.is_some(),
-                committing: c.memory.commit.is_some(),
+                open_store_epoch: c.user().memory.stores.is_some(),
+                committing: c.user().memory.commit.is_some(),
                 active_cache_work: !c.cache_hits.is_empty() || !c.cache_miss_results.is_empty(),
-                dirty_cache: c.cache.dirty(),
-                suspended_pc: c.fault.as_ref().map(|f| f.pc),
-                waiting: c.asynchronous.wait.is_some(),
+                dirty_cache: c.user().cache.dirty(),
+                suspended_pc: c
+                    .suspended
+                    .as_ref()
+                    .map(|s| s.user.pc)
+                    .or_else(|| c.fault.as_ref().map(|f| f.pc)),
+                waiting: c.user().asynchronous.wait.is_some(),
                 remaining_delay: if c.halted || c.fault.is_some() {
                     0
                 } else {
@@ -646,9 +711,6 @@ impl Machine {
             return Err("functional local store exceeds host memory budget".into());
         }
         let deployment = installed.approval().images()[0].image().deployment();
-        if deployment.mode() & 4 != 0 {
-            return Err("functional interpreter does not support enabled interrupts yet".into());
-        }
         let contexts = deployment
             .entries()
             .iter()
@@ -681,14 +743,10 @@ impl Machine {
                 local: Arc::new(vec![0; local_size]),
                 rom: Arc::new(BTreeMap::new()),
                 read_only: vec![],
+                observed_words: BTreeMap::new(),
                 pending_stores: vec![],
             };
             if let Some(image) = installed.image(core) {
-                if !image.handlers().is_empty() {
-                    return Err(
-                        "functional interpreter does not support instruction handlers yet".into(),
-                    );
-                }
                 for r in image.regions() {
                     if r.executable {
                         let words: Vec<_> = r
@@ -760,7 +818,7 @@ impl Machine {
             })
             .collect();
         Ok(Self {
-            installed,
+            installed: installed.clone(),
             cycle: 0,
             cores,
             contexts,
@@ -771,6 +829,8 @@ impl Machine {
             stages: BTreeMap::new(),
             initialized: false,
             pending_boundary: None,
+            stopped_boundary: None,
+            commit_used: vec![[false; 4]; profile.cores() as usize],
         })
     }
 
@@ -849,7 +909,7 @@ impl Machine {
         } else {
             let next = (0..profile.contexts())
                 .map(|offset| (state.cursor + offset) % profile.contexts())
-                .find(|n| live(*n));
+                .find(|n| live(*n) && self.contexts[&id(*n)].issue_at <= self.cycle);
             state.owner = next;
             next?
         };
@@ -867,21 +927,30 @@ impl Machine {
     fn step(&mut self) -> Result<Boundary> {
         let mut trace = self.pending_boundary.take().unwrap_or_else(|| {
             let mut trace = Vec::new();
-            self.publish_fixed(&mut trace);
+            if self.stopped_boundary.is_none() {
+                self.publish_fixed(&mut trace);
+            }
             trace
         });
-        fabric::publish(self, &mut trace);
+        if self.stopped_boundary.is_none() {
+            fabric::latch(self);
+            trap::interrupt(self, &mut trace);
+            fabric::publish(self, &mut trace);
+            resume::anchor_ready(self);
+        }
         if let Some(fault) = self
             .contexts
             .values()
             .filter_map(|c| c.fault.as_ref())
             .find(|f| f.ready_cycle <= self.cycle)
         {
+            self.stopped_boundary.get_or_insert(0);
             return Ok(Boundary {
                 trace,
                 stop: Some(ExecutionStop::Architectural(fault.clone())),
             });
         }
+        let first_core = self.stopped_boundary.take().unwrap_or(0);
         if self.contexts.values().all(|c| c.halted) {
             return Ok(Boundary {
                 trace,
@@ -892,7 +961,8 @@ impl Machine {
             .cycle
             .checked_add(1)
             .ok_or("functional cycle exhausted")?;
-        let selected: Vec<_> = (0..self.cores.len() as u8)
+        let owners: Vec<_> = self.cores.iter().map(|core| core.owner).collect();
+        let selected: Vec<_> = (first_core..self.cores.len() as u8)
             .filter_map(|core| self.select(core))
             .collect();
         if let Err(problem) = ownership::apply_sites(self, &selected) {
@@ -903,7 +973,6 @@ impl Machine {
                 ))),
             });
         }
-        let mut stop = None;
         let issue: Vec<_> = selected
             .into_iter()
             .map(|id| (id, self.evaluate(id)))
@@ -928,55 +997,60 @@ impl Machine {
                 Ok((bundle, changes))
             });
             match outcome {
+                Ok((bundle, changes)) if matches!(changes.trap, Some(trap::Effect::Return)) => {
+                    match resume::return_from_handler(self, id, owners[id.core as usize]) {
+                        Ok(approval) => {
+                            trace.push(self.trace(id, TraceKind::Issue { pc: bundle.pc }));
+                            let c = self.contexts.get_mut(&id).unwrap();
+                            c.issue = c.issue.wrapping_add(1);
+                            trap::prepare_return(self, id, approval.pc(), approval.kind());
+                        }
+                        Err(diagnostic) => {
+                            let fault =
+                                trap::record(self, id, Cause::Resource, None, None, &diagnostic);
+                            trap::enter(self, id, fault, &mut trace);
+                        }
+                    }
+                }
                 Ok((bundle, changes)) => self.accept(id, &bundle, changes, &mut trace),
                 Err(problem) => {
-                    let context = &self.contexts[&id];
-                    let ready = context
-                        .pending
-                        .iter()
-                        .map(|w| w.ready_cycle)
-                        .chain(context.cache_miss_results.iter().map(|(_, at)| *at))
-                        .chain(context.cache_hits.iter().map(|(at, _, _, _)| *at))
-                        .chain(context.memory.commit.iter().map(|(at, _)| *at))
-                        .chain(
-                            self.cores[usize::from(id.core)]
-                                .pending_stores
-                                .iter()
-                                .filter(|(_, owner, _)| *owner == id)
-                                .map(|(at, _, _)| *at),
-                        )
-                        .max()
-                        .unwrap_or(self.cycle);
-                    let fault = FaultRecord {
-                        context: id,
-                        cause: problem.cause,
-                        pc: context.pc,
-                        bad_address: problem.address,
-                        detected_cycle: self.cycle,
-                        ready_cycle: ready,
-                        retryable: matches!(
-                            problem.cause,
-                            Cause::Data
-                                | Cause::Fetch
-                                | Cause::Poison
-                                | Cause::Varint
-                                | Cause::Trap
-                        ),
-                        external: None,
-                        message: problem.message.into(),
-                    };
-                    self.contexts.get_mut(&id).unwrap().fault = Some(fault.clone());
-                    trace.push(self.trace(id, TraceKind::Fault(fault.clone())));
-                    if ready == self.cycle && stop.is_none() {
-                        stop = Some(ExecutionStop::Architectural(fault));
+                    let fault = trap::record(
+                        self,
+                        id,
+                        problem.cause,
+                        problem.address,
+                        None,
+                        problem.message,
+                    );
+                    trap::enter(self, id, fault, &mut trace);
+                }
+            }
+            if let Some(fault) = self.contexts[&id]
+                .fault
+                .as_ref()
+                .filter(|f| f.ready_cycle <= self.cycle)
+                .cloned()
+            {
+                let after = id.core + 1;
+                if after < self.cores.len() as u8 {
+                    for core in after..self.cores.len() as u8 {
+                        self.cores[core as usize].owner = owners[core as usize];
                     }
+                    self.stopped_boundary = Some(after);
+                    resume::anchor_ready(self);
+                    return Ok(Boundary {
+                        trace,
+                        stop: Some(ExecutionStop::Architectural(fault)),
+                    });
                 }
             }
         }
         self.cycle = next;
-        if stop.is_none() && self.contexts.values().all(|c| c.halted) {
-            stop = Some(ExecutionStop::Halted);
-        }
+        let stop = self
+            .contexts
+            .values()
+            .all(|c| c.halted)
+            .then_some(ExecutionStop::Halted);
         Ok(Boundary { trace, stop })
     }
 
@@ -1022,6 +1096,28 @@ impl Machine {
         for i in &mut bundle.instructions {
             i.syllable += pc;
         }
+        if let Some(saved) = &c.suspended
+            && !self
+                .installed
+                .approval()
+                .evidence()
+                .handler_policy
+                .handlers()
+                .iter()
+                .any(|handler| {
+                    handler.core().is_none_or(|core| core == id.core)
+                        && Some(handler.handler_pc()) == saved.handler
+                        && handler
+                            .sites()
+                            .iter()
+                            .any(|site| site.context() == id && site.pc() == pc)
+                })
+        {
+            return Err(Problem::new(
+                Cause::Privilege,
+                "handler PC is outside its checked policy",
+            ));
+        }
         let mut changes = Changes {
             next: bundle.end,
             duration: 1,
@@ -1054,6 +1150,8 @@ impl Machine {
                 }
                 continue;
             }
+            changes.speculative_provenance |=
+                matches!(inst.opcode, Opcode::LdS | Opcode::LdA | Opcode::LdSa);
             if integer::supports(inst) {
                 integer::evaluate(inst, &env, &mut changes)?;
             } else if control::supports(inst) {
@@ -1079,7 +1177,8 @@ impl Machine {
             .contexts
             .iter()
             .filter(|(actor, _)| actor.core == id.core)
-            .flat_map(|(_, c)| {
+            .flat_map(|(_, c)| std::iter::once(c).chain(c.suspended.iter().map(|s| &s.user)))
+            .flat_map(|c| {
                 c.pending
                     .iter()
                     .map(|w| (w.destination, w.ready_cycle))
@@ -1121,26 +1220,13 @@ impl Machine {
         let binding = ExecutionBinding::installed(&self.installed);
         let cycle = self.cycle;
         let mut stores = Vec::new();
-        for (&id, c) in &mut self.contexts {
-            cache::publish(c, cycle);
-            c.cache_miss_results.retain(|(_, at)| *at > cycle);
-            let pending = std::mem::take(&mut c.pending);
-            for write in pending {
-                if write.ready_cycle > cycle {
-                    c.pending.push(write);
-                } else {
-                    c.publish(&write);
-                    trace.push(TraceRecord {
-                        binding,
-                        cycle,
-                        context: id,
-                        event: TraceKind::Writeback(write),
-                    });
-                }
-            }
-            if c.memory.commit.as_ref().is_some_and(|(at, _)| *at <= cycle) {
-                let (_, values) = c.memory.commit.take().unwrap();
-                stores.extend(values.into_iter().map(|w| (id, w)));
+        self.commit_used.fill([false; 4]);
+        for (&id, active) in &mut self.contexts {
+            self.commit_used[id.core as usize][id.thread as usize] =
+                active.user().memory.commit.is_some();
+            Self::publish_bank(active, id, cycle, binding, trace, &mut stores);
+            if let Some(saved) = &mut active.suspended {
+                Self::publish_bank(&mut saved.user, id, cycle, binding, trace, &mut stores);
             }
         }
         for core in &mut self.cores {
@@ -1156,8 +1242,39 @@ impl Machine {
         for (id, store) in stores {
             self.publish_store(id, id.core, &store, trace);
         }
+        trap::advance(self);
         fabric::complete_empty(self);
         dma::service(self);
+    }
+
+    fn publish_bank(
+        c: &mut Context,
+        id: ContextId,
+        cycle: u128,
+        binding: ExecutionBinding,
+        trace: &mut Vec<TraceRecord>,
+        stores: &mut Vec<(ContextId, memory::Store)>,
+    ) {
+        cache::publish(c, cycle);
+        c.cache_miss_results.retain(|(_, at)| *at > cycle);
+        let pending = std::mem::take(&mut c.pending);
+        for write in pending {
+            if write.ready_cycle > cycle {
+                c.pending.push(write);
+            } else {
+                c.publish(&write);
+                trace.push(TraceRecord {
+                    binding,
+                    cycle,
+                    context: id,
+                    event: TraceKind::Writeback(write),
+                });
+            }
+        }
+        if c.memory.commit.as_ref().is_some_and(|(at, _)| *at <= cycle) {
+            let (_, values) = c.memory.commit.take().unwrap();
+            stores.extend(values.into_iter().map(|w| (id, w)));
+        }
     }
 
     fn publish_store(
@@ -1167,11 +1284,25 @@ impl Machine {
         store: &memory::Store,
         trace: &mut Vec<TraceRecord>,
     ) {
-        Arc::make_mut(&mut self.cores[usize::from(core)].local)[store.range()]
-            .copy_from_slice(&store.bytes);
+        let state = &mut self.cores[core as usize];
+        let range = store.range();
+        Arc::make_mut(&mut state.local)[range.clone()].copy_from_slice(&store.bytes);
+        state.observed_words.retain(|address, _| {
+            let base = *address as usize;
+            base + 8 <= range.start || base >= range.end
+        });
+        if range.start.is_multiple_of(8) && range.len() == 8 && state.observed_words.len() < 4096 {
+            state.observed_words.insert(
+                range.start as u64,
+                u64::from_le_bytes(store.bytes.as_slice().try_into().unwrap()),
+            );
+        }
         for (owner, c) in &mut self.contexts {
             if owner.core == core {
                 c.memory.invalidate_range(store);
+                if let Some(saved) = &mut c.suspended {
+                    saved.user.memory.invalidate_range(store);
+                }
             }
         }
         trace.push(self.trace(id, TraceKind::Publication(store.snapshot(core))));
@@ -1184,6 +1315,9 @@ impl Machine {
         changes: Changes,
         trace: &mut Vec<TraceRecord>,
     ) {
+        if let Some(effect) = changes.trap {
+            trap::apply(self, id, bundle.pc, effect);
+        }
         let start_wait = changes
             .fabric
             .iter()
@@ -1202,8 +1336,12 @@ impl Machine {
                 }
                 fabric::Effect::Wait(wait, next) => {
                     c.asynchronous.next_wait = wait.sequence;
-                    c.asynchronous.wait = Some((wait, next));
-                    core.cursor = (id.thread + 1) % self.installed.approval().profile().contexts();
+                    c.asynchronous.wait = Some(fabric::Wait::new(wait, next, c));
+                    c.entry = crate::v1::verify::entry::EntryKind::ControlFlow;
+                    if core.mode & 2 == 0 {
+                        core.cursor =
+                            (id.thread + 1) % self.installed.approval().profile().contexts();
+                    }
                 }
             }
         }
@@ -1243,8 +1381,25 @@ impl Machine {
             &mut core.pending_stores,
         );
         let buffered_writes: Vec<_> = changes.buffered_writes;
+        for w in &changes.writes {
+            match w.destination.bank {
+                Bank::Scalar => c.forget_predicates_for(w.destination.index),
+                Bank::Predicate => c.predicate_origins[w.destination.index as usize] = None,
+                _ => {}
+            }
+        }
+        for (p, origin) in changes.predicate_origins {
+            let changed = changes.writes.iter().any(|w| {
+                w.destination.bank == Bank::Scalar
+                    && [origin.left, origin.right].contains(&w.destination.index)
+            });
+            if !changed {
+                c.predicate_origins[p as usize] = Some(origin);
+            }
+        }
         c.pending.extend(changes.writes);
         c.retained_continuations |= changes.call;
+        c.speculative_provenance |= changes.speculative_provenance;
         c.loop_enabled |= changes.enable_loop;
         if changes.interval.is_some() {
             c.loop_interval = changes.interval;
@@ -1285,6 +1440,9 @@ impl Machine {
             }
         }
         c.issue = c.issue.wrapping_add(1);
+        if !changes.halt {
+            c.entry = crate::v1::verify::entry::EntryKind::ControlFlow;
+        }
         c.halted = changes.halt;
         if changes.halt {
             if core.owner == Some(id.thread) {
@@ -1300,6 +1458,9 @@ impl Machine {
             for (owner, c) in &mut self.contexts {
                 if owner.core == id.core {
                     c.memory.invalidate_range(store);
+                    if let Some(saved) = &mut c.suspended {
+                        saved.user.memory.invalidate_range(store);
+                    }
                 }
             }
         }

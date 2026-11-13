@@ -73,10 +73,38 @@ pub(super) struct Async {
     pub requests: BTreeMap<u8, LiveRequest>,
     pub generations: [u128; 24],
     pub next: u128,
-    pub wait: Option<(WaitState, usize)>,
+    pub wait: Option<Wait>,
     pub next_wait: u128,
 }
 
+#[derive(Clone)]
+pub(super) struct Wait {
+    pub state: WaitState,
+    pub next: usize,
+    pub expired: bool,
+    pub failure: Option<RequestKey>,
+    pub message: Option<MailboxEntry>,
+    pub service: u64,
+}
+impl Wait {
+    pub fn new(state: WaitState, next: usize, c: &Context) -> Self {
+        let service = if state.kind == WaitKind::Dma {
+            c.asynchronous.requests[&slot_index(TagKind::Dma, state.requests[0].tag.index)]
+                .work
+                .publication_bytes()
+        } else {
+            0
+        };
+        Self {
+            state,
+            next,
+            expired: false,
+            failure: None,
+            message: None,
+            service,
+        }
+    }
+}
 #[derive(Clone)]
 pub(super) struct LiveRequest {
     pub state: RequestState,
@@ -94,17 +122,10 @@ pub(super) enum Work {
     Cache(cache::Work),
 }
 impl Work {
-    pub fn inbound_mut(&mut self) -> Option<&mut dma::Transfer> {
+    pub fn publication_bytes(&self) -> u64 {
         match self {
-            Self::Transfer(t) if t.inbound => Some(t),
-            Self::Cache(w) => w.fill.as_mut().map(|(_, _, _, t)| t),
-            _ => None,
-        }
-    }
-    pub fn service_left(&self) -> u64 {
-        match self {
-            Self::Transfer(t) if t.inbound => t.service_left,
-            Self::Cache(w) => w.fill.as_ref().map_or(0, |(_, _, _, t)| t.service_left),
+            Self::Transfer(t) if t.inbound => t.total(),
+            Self::Cache(w) => w.fill.as_ref().map_or(0, |(_, _, _, t)| t.total()),
             _ => 0,
         }
     }
@@ -488,7 +509,7 @@ pub(super) fn slots(machine: &Machine) -> Vec<ResponseSlot> {
     machine
         .contexts
         .values()
-        .flat_map(|c| c.asynchronous.requests.values())
+        .flat_map(|c| c.user().asynchronous.requests.values())
         .filter(|r| r.state.outcome.is_none() && !matches!(r.work, Work::Empty))
         .map(|r| {
             let (maximum_confirmed, chunk_limit, atomic_progress) = r.work.progress();
@@ -518,7 +539,7 @@ pub(super) fn complete_empty(machine: &mut Machine) {
     for r in machine
         .contexts
         .values_mut()
-        .flat_map(|c| c.asynchronous.requests.values_mut())
+        .flat_map(|c| c.user_async_mut().requests.values_mut())
     {
         if r.state.ready <= machine.cycle
             && r.state.outcome.is_none()
@@ -536,23 +557,50 @@ pub(super) fn apply(
 ) -> Result<()> {
     let mut last = None;
     for event in events {
-        let key = match event.kind {
-            EventKind::Progress { request, .. } | EventKind::Response { request, .. } => request,
-            EventKind::InterruptLevel { .. } => {
-                return Err("functional interpreter does not support interrupt events yet".into());
+        let (id, order, key) = match event.kind {
+            EventKind::Progress { request, .. } => (
+                request.context,
+                (0, request.context, request.sequence, 0),
+                Some(request),
+            ),
+            EventKind::Response { request, .. } => (
+                request.context,
+                (0, request.context, request.sequence, 1),
+                Some(request),
+            ),
+            EventKind::InterruptLevel { context, line, .. } => {
+                (context, (1, context, u128::from(line), 0), None)
             }
         };
-        let phase = u8::from(matches!(event.kind, EventKind::Response { .. }));
-        let order = (key.context, key.sequence, phase);
         if event.cycle != machine.cycle || last.is_some_and(|old| old >= order) {
             return Err("external events are outside their boundary or out of order".into());
         }
         last = Some(order);
+        if let EventKind::InterruptLevel { line, high, .. } = event.kind {
+            if line >= machine.installed.approval().profile().interrupt_lines {
+                return Err("interrupt line outside profile".into());
+            }
+            let c = machine
+                .contexts
+                .get_mut(&id)
+                .ok_or("interrupt context is not enabled")?;
+            let bit = 1 << line;
+            if high {
+                c.trap.levels |= bit;
+                c.trap.pending |= bit;
+            } else {
+                c.trap.levels &= !bit;
+            }
+            trace.push(machine.trace(id, TraceKind::External(event.clone())));
+            continue;
+        }
+        let key = key.unwrap();
         let slot = slot_index(key.tag.bank, key.tag.index);
         let c = machine
             .contexts
             .get(&key.context)
-            .ok_or("fabric request context is absent")?;
+            .ok_or("fabric request context is absent")?
+            .user();
         let first = c
             .asynchronous
             .requests
@@ -566,7 +614,7 @@ pub(super) fn apply(
             .contexts
             .get_mut(&key.context)
             .unwrap()
-            .asynchronous
+            .user_async_mut()
             .requests
             .remove(&slot)
             .unwrap();
@@ -582,7 +630,7 @@ pub(super) fn apply(
             .contexts
             .get_mut(&key.context)
             .unwrap()
-            .asynchronous
+            .user_async_mut()
             .requests
             .insert(slot, request);
     }
@@ -699,7 +747,6 @@ fn respond(
                 if t.staged.is_none() {
                     failed = true;
                 } else {
-                    t.service_left = t.total();
                     completed = t.confirmed(t.total());
                 }
             } else if success {
@@ -732,7 +779,6 @@ fn respond(
                 }
                 if let Some((_, _, _, t)) = &mut w.fill {
                     t.staged = t.read_all(machine);
-                    t.service_left = t.total();
                 }
                 completed = w.total();
             } else if error != Some(completed) {
@@ -741,17 +787,21 @@ fn respond(
         }
     }
     if !failed
-        && machine.contexts[&id]
-            .asynchronous
+        && r.work.publication_bytes() != 0
+        && let Some(wait) = machine
+            .contexts
+            .get_mut(&id)
+            .unwrap()
+            .user_async_mut()
             .wait
-            .as_ref()
-            .is_some_and(|(w, _)| w.kind == WaitKind::Dma && w.requests[0] == r.state.key)
-        && let Some(t) = r.work.inbound_mut()
+            .as_mut()
+        && wait.state.kind == WaitKind::Dma
+        && wait.state.requests[0] == r.state.key
     {
-        let capacity = &mut machine.cores[usize::from(id.core)].dma_available;
-        let used = (*capacity).min(t.service_left);
+        let capacity = &mut machine.cores[id.core as usize].dma_available;
+        let used = (*capacity).min(wait.service);
         *capacity -= used;
-        t.service_left -= used;
+        wait.service -= used;
     }
     r.state.progress.completed = completed;
     r.state.progress.irreversible = irreversible;
@@ -769,94 +819,114 @@ fn respond(
     Ok(())
 }
 
+pub(super) fn latch(machine: &mut Machine) {
+    let now = machine.cycle;
+    for (&id, c) in &mut machine.contexts {
+        let asynchronous = c.user_async_mut();
+        let Some(wait) = &mut asynchronous.wait else {
+            continue;
+        };
+        let state = &mut wait.state;
+        if state.latched.is_some()
+            || wait.expired
+            || now <= state.start
+            || state.deadline.is_some_and(|deadline| now < deadline)
+        {
+            continue;
+        }
+        if state.requests.iter().any(|key| {
+            asynchronous
+                .requests
+                .get(&slot_index(key.tag.bank, key.tag.index))
+                .is_none_or(|r| r.state.key != *key)
+        }) {
+            // A handler may discard a terminal tag while this wait is suspended.
+            // Only a verified alternate return may leave the invalidated wait.
+            continue;
+        }
+        let mut pending = wait.service != 0;
+        let mut word = [0; 8];
+        for key in &state.requests {
+            let r = &asynchronous.requests[&slot_index(key.tag.bank, key.tag.index)];
+            match &r.state.outcome {
+                Some(RequestOutcome::Success(bytes)) if state.kind == WaitKind::Async => {
+                    word.copy_from_slice(bytes);
+                }
+                Some(RequestOutcome::Error { .. }) => {
+                    wait.failure = Some(*key);
+                    state.latched = r.state.outcome.clone();
+                    break;
+                }
+                Some(RequestOutcome::Success(_)) => {}
+                None => pending = true,
+            }
+        }
+        if state.kind == WaitKind::Mailbox {
+            wait.message = machine.mailboxes[&id].front().cloned();
+            pending = wait.message.is_none();
+            if let Some(message) = &wait.message {
+                word = message.value.to_le_bytes();
+            }
+        }
+        if state.latched.is_none() {
+            if !pending {
+                state.latched = Some(RequestOutcome::Success(word.to_vec()));
+            } else if state.deadline.is_some() {
+                wait.expired = true;
+            }
+        }
+        let failure = wait
+            .failure
+            .map(|key| asynchronous.requests[&slot_index(key.tag.bank, key.tag.index)].clone());
+        if let Some(saved) = &mut c.suspended
+            && saved.failure.is_none()
+            && let Some(failure) = failure
+        {
+            saved.failure = Some(Box::new(failure));
+        }
+    }
+}
+
 pub(super) fn publish(machine: &mut Machine, trace: &mut Vec<TraceRecord>) {
     let now = machine.cycle;
     let ids: Vec<_> = machine.contexts.keys().copied().collect();
     for id in ids {
         let c = &machine.contexts[&id];
-        let Some((wait, next)) = &c.asynchronous.wait else {
+        let Some(pending) = &c.asynchronous.wait else {
             continue;
         };
-        if c.fault.is_some()
-            || now <= wait.start
-            || wait.deadline.is_some_and(|deadline| now < deadline)
-        {
-            continue;
-        }
-        let next = *next;
-        let mut pending = false;
-        let mut error = None;
-        let mut word = 0;
-        for key in &wait.requests {
-            let r = &c.asynchronous.requests[&slot_index(key.tag.bank, key.tag.index)];
-            match &r.state.outcome {
-                Some(RequestOutcome::Success(bytes)) if wait.kind == WaitKind::Async => {
-                    word = u64::from_le_bytes(bytes.as_slice().try_into().unwrap())
-                }
-                Some(RequestOutcome::Success(_)) if wait.kind == WaitKind::Dma => {
-                    pending = r.work.service_left() != 0
-                }
-                Some(RequestOutcome::Success(_)) => {}
-                Some(RequestOutcome::Error { .. }) if error.is_none() => {
-                    error = Some(r.state.progress)
-                }
-                Some(RequestOutcome::Error { .. }) => {}
-                None => pending = true,
-            }
-        }
-        if wait.kind == WaitKind::Mailbox {
-            pending = machine.mailboxes[&id].is_empty();
-        }
-        let (cause, external) = if error.is_some() {
-            (Some(Cause::External), error)
-        } else if pending && wait.deadline.is_some() {
-            (Some(Cause::Deadline), None)
-        } else if pending {
-            continue;
+        let cause = if pending.expired {
+            Some(Cause::Deadline)
+        } else if pending.failure.is_some() {
+            Some(Cause::External)
         } else {
-            (None, None)
+            None
         };
-        let seq = wait.sequence;
         if let Some(cause) = cause {
-            let ready = c
-                .pending
-                .iter()
-                .map(|w| w.ready_cycle)
-                .max()
-                .unwrap_or(now)
-                .max(
-                    machine.cores[usize::from(id.core)]
-                        .pending_stores
-                        .iter()
-                        .filter(|(_, owner, _)| *owner == id)
-                        .map(|(at, _, _)| *at)
-                        .max()
-                        .unwrap_or(now),
-                );
-            let record = FaultRecord {
-                context: id,
-                cause,
-                pc: wait.pc,
-                bad_address: None,
-                detected_cycle: now,
-                ready_cycle: ready,
-                retryable: false,
-                external,
-                message: "explicit wait failed".into(),
-            };
-            let c = machine.contexts.get_mut(&id).unwrap();
-            let w = &mut c.asynchronous.wait.as_mut().unwrap().0;
-            w.publication_cycle = Some(now);
-            if let Some(progress) = external {
-                w.latched = Some(RequestOutcome::Error {
-                    confirmed: progress.completed,
-                });
-            }
-            c.fault = Some(record.clone());
-            trace.push(machine.trace(id, TraceKind::Fault(record)));
+            let external = pending.failure.map(|key| {
+                c.asynchronous.requests[&slot_index(key.tag.bank, key.tag.index)]
+                    .state
+                    .progress
+            });
+            let record = trap::record(machine, id, cause, None, external, "explicit wait failed");
+            machine
+                .contexts
+                .get_mut(&id)
+                .unwrap()
+                .asynchronous
+                .wait
+                .as_mut()
+                .unwrap()
+                .state
+                .publication_cycle = Some(now);
+            trap::enter(machine, id, record, trace);
             continue;
         }
-        let (wait, _) = machine
+        let Some(RequestOutcome::Success(bytes)) = &pending.state.latched else {
+            continue;
+        };
+        let mut word = u64::from_le_bytes(bytes.as_slice().try_into().unwrap());
+        let pending = machine
             .contexts
             .get_mut(&id)
             .unwrap()
@@ -864,6 +934,9 @@ pub(super) fn publish(machine: &mut Machine, trace: &mut Vec<TraceRecord>) {
             .wait
             .take()
             .unwrap();
+        let wait = pending.state;
+        let next = pending.next;
+        let seq = wait.sequence;
         if matches!(wait.kind, WaitKind::Async | WaitKind::Dma) {
             let key = wait.requests[0];
             let r = machine
@@ -886,6 +959,7 @@ pub(super) fn publish(machine: &mut Machine, trace: &mut Vec<TraceRecord>) {
             }
         } else if wait.kind == WaitKind::Mailbox {
             let message = machine.mailboxes.get_mut(&id).unwrap().pop_front().unwrap();
+            debug_assert_eq!(pending.message.as_ref(), Some(&message));
             ownership::acquire(machine, &message);
             word = message.value;
         }
@@ -901,9 +975,11 @@ pub(super) fn publish(machine: &mut Machine, trace: &mut Vec<TraceRecord>) {
             });
         if let Some(w) = &result {
             c.memory.act.retain(|a| a.scalar != w.destination.index);
+            c.forget_predicates_for(w.destination.index);
             c.publish(w);
         }
         c.pc = next;
+        c.entry = crate::v1::verify::entry::EntryKind::ControlFlow;
         c.issue_at = now;
         c.issue = c.issue.wrapping_add(1);
         let core = &mut machine.cores[usize::from(id.core)];
