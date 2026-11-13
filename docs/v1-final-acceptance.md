@@ -210,5 +210,5 @@ The [closed-gate checkpoint](../reports/v1-qualification-checkpoint.json) record
 qualification before public approval was enabled. The
 [enabled-source checkpoint](../reports/v1-final-verifier-checkpoint.json) records
 the complete rerun, including single- and multi-image approval and negative
-binding, solver and budget cases. The next Phase 1 milestone is executable
-production, installation and concrete execution interfaces.
+binding, solver and budget cases. The subsequent [Phase 1 gate](v1-installation.md)
+covers executable production, installation and concrete execution interfaces.

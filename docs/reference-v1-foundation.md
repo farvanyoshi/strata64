@@ -57,7 +57,8 @@ binary**. It is not an ELF executable or a scheduling certificate. `dis-v1`
 roundtrips exact fields and every extension, including redundant sign extensions.
 `inspect-v1` accepts STRATA04, optionally with `--profile path.json`, and reports
 structural integrity. `verify-v1` performs static deployment verification.
-The V1 executable writer, linker and execution commands remain future work.
+The [V1 writer and linker](v1-installation.md) produce STRATA04 executables.
+The V1 execution commands depend on the new engines.
 
 ## Metadata, profiles and control flow
 
@@ -99,14 +100,14 @@ the public static verifier and reports its result. Explicit external selection
 reports backend unavailability. See the [verifier limits](v1-verifier.md) for
 resource, speculation and oracle coverage.
 
-## Remaining Phase 1 gate
+## Shared installation and replay
 
-Implement canonical V1 executable emission, object linking and relocations,
-atomic installation and replacement, and concrete replay and snapshot interfaces.
-Installation will consume the public verifier's immutable `VerifiedDeployment`.
+[Phase 1 interfaces](v1-installation.md) cover executable emission, linking,
+installation, replacement, snapshots and replay. Installation consumes the
+public verifier's immutable `VerifiedDeployment`.
 
-Only after this gate passes does Phase2 implement the independent functional
-interpreter; Phase3 adds the independent event/cycle simulator. Phase4 supplies
+Phase 2 implements the independent functional interpreter. Phase 3 adds the
+independent event/cycle simulator. Phase4 supplies
 full conformance. Numerical evaluators and memory/system execution logic will
 not be shared between them. Current tests exercise the foundation and legacy
 behavior,not full-V1 simulation.

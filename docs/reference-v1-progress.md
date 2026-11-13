@@ -6,8 +6,8 @@ Execution logic and numerical algorithms remain independent between engines.
 
 | Phase | Required gate | Current state |
 |---|---|---|
-| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | Decoder and public static verifier complete. Executable production, epoch-bound installation and concrete execution interfaces remain. |
-| 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Not started; blocked on phase 1 gate |
+| 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | Complete at the shared-interface level, including verified executable production, epoch-bound installation and replay fixtures. |
+| 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Next |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
 
@@ -22,7 +22,7 @@ independently derived resume contracts before either engine is expanded.
 | Resolve specification inconsistencies | Complete: E-001–E-007 have documented decisions; behavior needed by decoding is represented consistently |
 | Remove scalar assumptions from decoder/ISA representations | Complete:163 opcode entries,52 formats,typed descriptors,exact extensions,implicit register/resource effects and destination timing |
 | Implement the full verifier | Complete. All 1,465 audit obligations and enabled-source acceptance passed. |
-| Include shared execution interfaces | In progress. Verified executable production, installation and replay/state interfaces are next. |
+| Include shared execution interfaces | Complete. See [installation and replay](v1-installation.md). |
 
 The closure audit found one small bookkeeping omission: prepared register
 branches read their own preparation slot; native calls/returns consult all slots
@@ -44,7 +44,7 @@ records 38 regression stages, including strict Clippy, specification and generat
 checks, compiler/runtime/RTL comparisons and both RTL lints. The
 [verifier evidence](../reports/v1-verifier-progress.json) records independent
 concrete schedules and encoded-operand mutations. The [foundation report](../reports/v1-foundation-report.json)
-records the Rust test count and remaining Phase 1 interfaces.
+records the Rust test count and completed Phase 1 interfaces.
 
 ## Shared decoder increment
 
@@ -108,9 +108,7 @@ fixture output and inspection explicitly grant no execution approval. CLI tests
 cover roundtrips,legacy run/verify rejection and preservation of outputs after
 source errors. Detailed syntax and limits are in reference-v1-foundation.md.
 
-Phase1 is still open. The remaining work is full memory/lease/speculation proof
-validation,whole-deployment resource analysis,handler/resume contracts,verified
-image emission/linking/installation and complete scenario/snapshot interfaces.
+This field-tool increment preceded static approval and the shared interface gate.
 Neither V1 execution engine has begun; this preserves the requested phase order.
 
 ## Unified verifier implementation
@@ -170,4 +168,5 @@ jointly bound contracts. See [its matrix](v1-approval-design.md) and historical
 [checkpoint](../reports/v1-step4-gate.json). The
 [final verifier gate](v1-final-acceptance.md) completes public static approval
 with 163 active opcodes, all 1,465 obligations, and model and checker revision 15.
-Phase 1 still requires executable production, installation and replay.
+The [Phase 1 checkpoint](../reports/v1-phase1-checkpoint.json) covers verified
+production, installation and replay. The functional interpreter is next.

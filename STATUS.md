@@ -21,10 +21,10 @@ representation sections are complete. A small consistency fix explicitly records
 preparation-entry reads for register branches and native calls/returns,matching
 the normative pre-issue rule. At that scoped closure,133 Rust tests,strict Clippy
 and spec/generated checks passed. Current evidence is reported below.
-The static verifier is complete. Shared execution interfaces remain the last
-[Phase 1 section](docs/reference-v1-progress.md#phase1-sections).
+The static verifier and [shared Phase 1 interfaces](docs/v1-installation.md) are
+complete at the contract and controlled-backend level.
 
-## Full reference engine implementation — Phase1 in progress
+## Full reference engine implementation
 
 The requested four-phase implementation is tracked in
 [reference-v1-progress.md](docs/reference-v1-progress.md). The shared V1 namespace
@@ -65,7 +65,8 @@ limits. The [Step 4 implementation](docs/v1-approval-design.md) adds joint
 multi-image approval and binds the checked evidence to exact deployment inputs.
 The [final acceptance](docs/v1-final-acceptance.md) closes all 1,465 static
 verifier obligations and validates the public approval API and CLI.
-Phase 1 also retains its separate linking/installation/replay interfaces gate.
+The [Phase 1 acceptance](reports/v1-phase1-checkpoint.json) covers STRATA04
+production, installation and replay contracts.
 Neither V1 engine is started; the two existing scalar engines retain their
 57-instruction behavior. See [verifier scope](docs/v1-verifier.md),
 [verifier evidence](reports/v1-verifier-progress.json) and
@@ -129,8 +130,8 @@ and current reports describe the current implementation.
 
 ## Next implementation gates
 
-1. Close Phase 1 with V1 executable production, installation and concrete replay and state interfaces.
-2. Implement the independent V1 functional engine, then the cycle/event engine and full conformance.
+1. Implement the independent V1 functional engine against the installed-deployment interface.
+2. Implement the cycle/event engine and full conformance.
 3. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
 4. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.
 5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.

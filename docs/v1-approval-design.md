@@ -104,7 +104,7 @@ their original identities and are not rewritten as current proofs.
 | Complete concrete resumes | `V1_JOINT_RESUME`, matched returns on both cores at the same handler PC | Wrong peer state and stale joint binding reject; runtime adapters remain future work |
 | Noncircular persisted facts | `V1_JOINT_CONTRACT`, claims regenerated and jointly rechecked | Swapped claims and changed member bytes reject |
 | Independent value checking | 24 seeded literal programs and 24 forged counterparts | Expected values computed with independent concrete wrapping arithmetic |
-| Immutable approval boundary | Private constructor tests, owned snapshots and two compile-fail public conversion tests | Reports/inspection cannot construct tokens; unresolved overlays and static hazards reject |
+| Immutable approval boundary | Private constructor tests, owned snapshots and two compile-fail public conversion tests | Reports and inspection cannot construct tokens. Invalid overlay claims and static hazards reject. |
 | Architectural faults | Constructor retains permitted local faults and explicit dynamic checks | Approval does not promise successful accesses or replace runtime checks |
 | CLI and budgets | Relative-path tests, 16 CLI mutations, locator-equivalent identity | Exhaustion, unavailable solver, malformed metadata and stale files reject |
 | Rollout | The final source-bound run enables public static approval | Installation and engine enforcement have separate gates |

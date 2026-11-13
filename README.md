@@ -12,7 +12,7 @@ baseline; the full reference profile is explicitly unimplemented. Existing scala
 profiles, binaries and compiler defaults retain their separate experimental contract.
 Run `make check-spec` for offline specification consistency checks.
 
-## V1 reference foundation in progress
+## V1 reference foundation
 
 The [four-phase reference-engine implementation](docs/reference-v1-progress.md)
 has started with shared decoding,metadata and static analysis. See the
@@ -56,8 +56,8 @@ is implemented yet.
 The [final verifier matrix](reports/v1-final-audit-progress.json) closes all
 1,465 obligations, with active encoded fixtures for all 163 opcodes. Both the
 qualification and enabled-source runs use source-, tool- and artifact-bound
-checkpoints. Phase 1 still requires executable production, installation and
-concrete replay interfaces.
+checkpoints. The [V1 installation and replay interfaces](docs/v1-installation.md)
+complete the shared foundation. The full functional interpreter is next.
 
 ## What works
 

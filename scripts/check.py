@@ -73,5 +73,19 @@ if qualified:
 completed['v1_verifier_qualified'] = qualified
 completed['v1_full_verifier_complete'] = qualified and enabled
 completed['v1_verifier_approval_available'] = enabled
+phase_1_tests = (
+    'object_and_link_cli_emit_a_verifiable_strata04_image',
+    'final_link_derives_control_and_data_and_verifies_exact_bytes',
+    'replacement_and_removal_require_every_context_and_clear_old_permissions',
+    'staged_bytes_need_a_live_ticket_and_matching_fresh_approval',
+    'replay_rejects_impossible_batches_without_consuming_the_input',
+    'checkpoint_binds_consumed_history_and_replays_identical_tail',
+    'replay_preserves_confirmed_dma_prefix_across_an_error',
+)
+interfaces = all(f'test {name} ... ok' in rust_log.splitlines() for name in phase_1_tests)
+interfaces = interfaces and 'V1_INSTALL_RESUME_CHECKED' in rust_log.splitlines()
+require(interfaces, 'missing passing V1 installation, replay or backend contract evidence')
+completed['v1_shared_execution_interfaces_complete'] = interfaces
+completed['v1_phase_1_complete'] = completed['v1_full_verifier_complete'] and interfaces
 atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')
