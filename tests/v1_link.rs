@@ -185,3 +185,49 @@ fn linker_rejects_an_unsafe_final_schedule() {
     );
     assert!(result.unwrap_err().contains("readiness"));
 }
+
+#[test]
+fn object_and_link_cli_emit_a_verifiable_strata04_image() {
+    use std::{fs, process::Command};
+    let dir = std::env::temp_dir().join(format!("strata-v1-link-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let meta = fixture::state_model_image("{halt 0,0,0}", 0, false, 5);
+    fs::write(dir.join("deployment.json"), meta.deployment().bytes()).unwrap();
+    fs::write(dir.join("entry.s"), "{br @stop}").unwrap();
+    fs::write(dir.join("stop.s"), "stop:\n{halt 0,0,0}").unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_strata"))
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    run(&["object-v1", "entry.s", "entry.obj"]);
+    run(&["object-v1", "stop.s", "stop.obj", "stop"]);
+    run(&[
+        "link-v1",
+        "program.elf",
+        "deployment.json",
+        "0",
+        "entry.obj",
+        "0",
+        "stop.obj",
+        "16",
+    ]);
+    let summary = run(&["verify-v1", "program.elf"]);
+    assert!(
+        strata64::v1::metadata::parse_json(&summary)
+            .unwrap()
+            .get("verified")
+            .unwrap()
+            .boolean()
+            .unwrap()
+    );
+    fs::remove_dir_all(&dir).unwrap();
+}

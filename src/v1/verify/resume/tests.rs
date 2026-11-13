@@ -642,6 +642,171 @@ fn literal_concrete_trap_snapshot_matches_without_using_inferred_runtime_values(
     )
     .unwrap();
     assert_eq!((r.kind(), r.pc()), (ResumeKind::InstructionRetry, 4));
+
+    use crate::v1::{
+        execution::{ExecutionBinding, resume},
+        install::Installer,
+    };
+    let approval = super::super::verify_v1(&input, &Default::default()).unwrap();
+    let mut backend = ResumeBackend {
+        boundary: crate::v1::install::InstallationBoundary {
+            revision: 10,
+            last_epoch: 6,
+            current: None,
+            contexts: vec![],
+            shared_work_pending: false,
+        },
+        capture: concrete,
+        applied: false,
+    };
+    let mut installer = Installer::new(backend).unwrap();
+    let installed = installer.activate(approval.clone()).unwrap();
+    backend = installer.into_backend();
+    let mut repair = backend
+        .capture
+        .bank(ResumeBankId {
+            context: ID,
+            suspended: true,
+        })
+        .unwrap()
+        .clone();
+    repair.predicate[0] = false;
+    assert!(
+        resume(
+            &mut backend,
+            &installed,
+            &input,
+            ID,
+            Some(&repair),
+            &Default::default()
+        )
+        .is_err()
+    );
+    assert!(!backend.applied);
+    resume(
+        &mut backend,
+        &installed,
+        &input,
+        ID,
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(backend.applied);
+    let mut installer = Installer::new(ResumeBackend {
+        boundary: crate::v1::install::InstallationBoundary {
+            revision: 12,
+            last_epoch: 7,
+            current: None,
+            contexts: vec![],
+            shared_work_pending: false,
+        },
+        capture: backend.capture.clone(),
+        applied: false,
+    })
+    .unwrap();
+    let next = installer.activate(approval).unwrap();
+    backend = installer.into_backend();
+    assert_eq!(ExecutionBinding::installed(&next).installation.epoch, 8);
+    assert!(
+        resume(&mut backend, &next, &input, ID, None, &Default::default())
+            .unwrap_err()
+            .contains("another installed epoch")
+    );
+    println!("V1_INSTALL_RESUME_CHECKED");
+}
+
+struct ResumeBackend {
+    boundary: crate::v1::install::InstallationBoundary,
+    capture: ResumeCapture,
+    applied: bool,
+}
+impl crate::v1::install::InstallationBackend for ResumeBackend {
+    fn installation_boundary(&self) -> crate::v1::install::InstallationBoundary {
+        self.boundary.clone()
+    }
+    fn staged_code(
+        &self,
+        _: crate::v1::install::StageId,
+    ) -> crate::Result<crate::v1::install::StagedCode> {
+        Err("fixture has no staging".into())
+    }
+    fn commit_installation(
+        &mut self,
+        observed: &crate::v1::install::InstallationBoundary,
+        update: crate::v1::install::InstallUpdate<'_>,
+    ) -> crate::Result<()> {
+        assert_eq!(observed, &self.boundary);
+        let crate::v1::install::InstallUpdate::Activate { deployment, .. } = update else {
+            panic!()
+        };
+        self.boundary.current = Some(deployment.identity());
+        self.boundary.last_epoch = deployment.identity().epoch;
+        self.boundary.revision += 1;
+        Ok(())
+    }
+}
+impl crate::v1::execution::ExecutionBackend for ResumeBackend {
+    type Checkpoint = ();
+    fn initialize_scenario(
+        &mut self,
+        _: crate::v1::execution::ExecutionBinding,
+        _: u128,
+        _: &[crate::v1::execution::MemoryBytes],
+    ) -> crate::Result<()> {
+        unreachable!()
+    }
+    fn capture_checkpoint(
+        &self,
+        _: crate::v1::execution::ExecutionBinding,
+    ) -> crate::Result<(crate::v1::execution::Snapshot, ())> {
+        unreachable!()
+    }
+    fn restore_isolated(
+        &mut self,
+        _: crate::v1::execution::ExecutionBinding,
+        _: &(),
+    ) -> crate::Result<()> {
+        unreachable!()
+    }
+    fn response_slots(
+        &self,
+        _: crate::v1::execution::ExecutionBinding,
+        _: u128,
+    ) -> crate::Result<Vec<crate::v1::execution::ResponseSlot>> {
+        unreachable!()
+    }
+    fn apply_external(
+        &mut self,
+        _: crate::v1::execution::ExecutionBinding,
+        _: u128,
+        _: u128,
+        _: &[crate::v1::execution::ExternalEvent],
+    ) -> crate::Result<()> {
+        unreachable!()
+    }
+    fn capture_resume(
+        &self,
+        binding: crate::v1::execution::ExecutionBinding,
+    ) -> crate::Result<ResumeCapture> {
+        assert_eq!(Some(binding.installation), self.boundary.current);
+        Ok(self.capture.clone())
+    }
+    fn commit_resume(
+        &mut self,
+        revision: u128,
+        resume: &ValidatedResume,
+        repair: Option<&ResumeRegisters>,
+    ) -> crate::Result<()> {
+        assert_eq!(revision, self.boundary.revision);
+        assert_eq!(resume.image_epoch(), self.boundary.last_epoch);
+        assert_eq!(resume.capture_digest(), self.capture.digest());
+        assert_eq!(resume.pc(), 4);
+        assert!(repair.is_none());
+        self.applied = true;
+        self.boundary.revision += 1;
+        Ok(())
+    }
 }
 
 #[test]
