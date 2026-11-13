@@ -323,14 +323,28 @@ pub(super) fn analyze_model_budget(
         }
     };
     let core_peaks = checked.core_peaks().to_vec();
-    if inputs
-        .members()
-        .iter()
-        .any(|(_, i)| !i.overlays().is_empty())
-    {
-        policies.insert(
-            "overlay installation ownership requires its checked installer contract".into(),
-        );
+    for (_, image) in inputs.members() {
+        for overlay in image.overlays() {
+            budget.charge(1 + overlay.entry_targets.len())?;
+            let region = image
+                .regions()
+                .iter()
+                .find(|r| r.id == overlay.region_id)
+                .unwrap();
+            budget.charge(region.bytes.len().div_ceil(64))?;
+            // These claims describe the candidate replacement, never permissions
+            // to execute unverified future bytes or trust a staging completion.
+            if crate::v1::metadata::sha256(&region.bytes) != overlay.digest
+                || overlay
+                    .entry_targets
+                    .iter()
+                    .any(|pc| !image.structure().bundles().contains_key(pc))
+            {
+                policies.insert(
+                    "overlay digest or entry targets differ from final executable bytes".into(),
+                );
+            }
+        }
     }
     Ok(CheckedAnalysis {
         contexts,

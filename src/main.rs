@@ -135,7 +135,7 @@ fn go() -> Result<()> {
             let proofs = ProofInputs::parse(b"[]", &profile)?;
             let mut objects = Vec::new();
             let mut bases = Vec::new();
-            for pair in a[4..].chunks_exact(2) {
+            for pair in a[4..].as_chunks::<2>().0 {
                 objects.push(ObjectFile::parse(
                     &read_bounded(&pair[0], 1024 * 1024)?,
                     &profile,

@@ -48,6 +48,7 @@ pub mod deployment_image;
 pub mod diagnostic;
 pub mod image;
 pub mod image_writer;
+pub mod install;
 pub mod metadata;
 pub mod object;
 pub mod profile;

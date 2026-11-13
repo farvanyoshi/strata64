@@ -348,7 +348,7 @@ mod tests {
                     ("byte_count", fixture::n(4)),
                     (
                         "sha256",
-                        fixture::s(&crate::v1::metadata::hex(&sha256(&code))),
+                        fixture::s(&crate::v1::metadata::hex(&sha256(&[code[0] ^ 1]))),
                     ),
                     ("entry_targets", fixture::a(vec![fixture::n(0)])),
                 ])]),
