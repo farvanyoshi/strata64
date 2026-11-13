@@ -9,8 +9,8 @@ use super::{
 };
 use crate::Result;
 use std::collections::BTreeSet;
-const CODE_WINDOW: u64 = 0x8000_0000_0000_0000;
-const MAX_FILE: usize = 16 * 1024 * 1024;
+pub(crate) const CODE_WINDOW: u64 = 0x8000_0000_0000_0000;
+pub(crate) const MAX_FILE: usize = 16 * 1024 * 1024;
 fn view(b: &[u8], at: usize, n: usize) -> Result<&[u8]> {
     let end = at.checked_add(n).ok_or("ELF range overflow")?;
     b.get(at..end).ok_or_else(|| "truncated ELF range".into())

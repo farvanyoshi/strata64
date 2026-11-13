@@ -90,7 +90,12 @@ fn instruction(mut s: &str) -> Result<Parsed> {
         target,
     })
 }
-pub fn assemble(text: &str, limits: DecodeLimits) -> Result<Vec<u32>> {
+struct Source {
+    labels: BTreeMap<String, usize>,
+    bundles: Vec<(usize, usize, Vec<Parsed>)>,
+}
+
+fn parse_source(text: &str) -> Result<Source> {
     if text.len() > 8 * 1024 * 1024 {
         return Err("V1 field source exceeds 8 MiB host budget".into());
     }
@@ -139,11 +144,17 @@ pub fn assemble(text: &str, limits: DecodeLimits) -> Result<Vec<u32>> {
             return Err("field assembly exceeds host word budget".into());
         }
     }
+    Ok(Source { labels, bundles })
+}
+
+pub fn assemble(text: &str, limits: DecodeLimits) -> Result<Vec<u32>> {
+    let Source { labels, bundles } = parse_source(text)?;
     let starts: BTreeSet<_> = bundles.iter().map(|(pc, _, _)| *pc).collect();
     let mut words = vec![];
-    for (start, end, instructions) in &mut bundles {
+    for (start, end, instructions) in bundles {
         let count = instructions.len();
-        for (n, p) in instructions.iter_mut().enumerate() {
+        for (n, p) in instructions.into_iter().enumerate() {
+            let last = n + 1 == count;
             if let Some(target) = &p.target {
                 let target = *labels
                     .get(target)
@@ -151,42 +162,88 @@ pub fn assemble(text: &str, limits: DecodeLimits) -> Result<Vec<u32>> {
                 if !starts.contains(&target) {
                     return Err("symbolic target is not a bundle start".into());
                 }
-                let offset = (target as i128) - (*end as i128);
                 let bits = match p.i.opcode.spec().format {
                     Format::Prep => 40,
                     Format::Check => 12,
-                    _ => 18,
+                    Format::Branch | Format::Call | Format::Loopbranch => 18,
+                    _ => unreachable!(),
                 };
-                if offset < -(1i128 << (bits - 1)) || offset >= (1i128 << (bits - 1)) {
-                    return Err(format!("symbolic offset exceeds signed{bits}"));
-                }
-                if p.i.opcode.spec().format == Format::Loopbranch && target > *start {
+                if p.i.opcode.spec().format == Format::Loopbranch && target > start {
                     return Err("loop target must be backward or self".into());
                 }
-                let encoded = offset as u64;
-                if bits == 18 {
-                    p.i.rd = ((encoded >> 12) & 63) as u8;
-                }
-                p.i.ra = ((encoded >> 6) & 63) as u8;
-                p.i.rb = (encoded & 63) as u8;
-                if bits == 40 {
-                    p.i.extensions[0] = ((encoded >> 12) & 0xfffffff) as u32;
-                }
-                p.i = Instruction::new(
-                    p.i.opcode,
-                    p.i.guard,
-                    p.i.rd,
-                    p.i.ra,
-                    p.i.rb,
-                    p.i.extensions.clone(),
-                )?;
+                words.extend(super::object::relative_words(
+                    &p.i,
+                    bits,
+                    target as i128 - end as i128,
+                    last,
+                )?);
+            } else {
+                words.extend(p.i.encode(last)?);
             }
-            words.extend(p.i.encode(n + 1 == count)?);
         }
     }
     decode_with_limits(&words, limits)?;
     Ok(words)
 }
+/// Emit one relocatable code section. Local labels are private unless exported.
+pub fn assemble_object(
+    text: &str,
+    exports: &BTreeSet<String>,
+    supervisor: bool,
+    profile: &super::profile::MachineProfile,
+) -> Result<super::object::ObjectFile> {
+    use super::{
+        image_writer::SegmentContents,
+        object::{ObjectFile, ObjectSection, Relocation, RelocationKind, Symbol},
+    };
+    let Source { labels, bundles } = parse_source(text)?;
+    if let Some(name) = exports.iter().find(|name| !labels.contains_key(*name)) {
+        return Err(format!("exported V1 symbol {name} is undefined"));
+    }
+    let symbols = labels
+        .into_iter()
+        .map(|(name, pc)| Symbol {
+            exported: exports.contains(&name),
+            name,
+            section: 0,
+            offset: (pc * 4) as u64,
+        })
+        .collect();
+    let mut words = Vec::new();
+    let mut relocations = Vec::new();
+    for (_, _, instructions) in bundles {
+        let count = instructions.len();
+        for (n, p) in instructions.into_iter().enumerate() {
+            if let Some(symbol) = p.target {
+                let kind = match p.i.opcode.spec().format {
+                    Format::Prep => RelocationKind::Prep40,
+                    Format::Check => RelocationKind::Check12,
+                    Format::Call => RelocationKind::Call18,
+                    Format::Branch | Format::Loopbranch => RelocationKind::Branch18,
+                    _ => unreachable!(),
+                };
+                relocations.push(Relocation {
+                    section: 0,
+                    offset: (words.len() * 4) as u64,
+                    kind,
+                    symbol,
+                    addend: 0,
+                });
+            }
+            words.extend(p.i.encode(n + 1 == count)?);
+        }
+    }
+    ObjectFile::new(
+        vec![ObjectSection {
+            contents: SegmentContents::Code(words),
+            supervisor,
+        }],
+        symbols,
+        relocations,
+        profile,
+    )
+}
+
 pub fn disassemble(words: &[u32], limits: DecodeLimits) -> Result<String> {
     use std::fmt::Write;
     let bundles = decode_with_limits(words, limits)?;

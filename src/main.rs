@@ -26,7 +26,7 @@ fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -105,6 +105,64 @@ fn go() -> Result<()> {
                 "assembled {} V1 syllables (unverified fixture binary)",
                 words.len()
             );
+        }
+        "object-v1" => {
+            if a.len() < 3 {
+                return Err(usage());
+            }
+            let profile = strata64::v1::profile::MachineProfile::reference();
+            let source = read_bounded(&a[1], 8 * 1024 * 1024)?;
+            let source =
+                std::str::from_utf8(&source).map_err(|_| "V1 field source must be UTF-8")?;
+            let exports = a[3..].iter().cloned().collect();
+            let object =
+                strata64::v1::assembly::assemble_object(source, &exports, false, &profile)?;
+            fs::write(&a[2], object.encode(&profile)?).map_err(|e| e.to_string())?;
+        }
+        "link-v1" => {
+            use strata64::v1::{
+                deployment::{Deployment, ProofInputs},
+                image_writer::ImageSpec,
+                object::{LinkMember, ObjectFile, link_verified},
+                profile::MachineProfile,
+            };
+            if a.len() < 6 || !(a.len() - 4).is_multiple_of(2) {
+                return Err(usage());
+            }
+            let profile = MachineProfile::reference();
+            let deployment = Deployment::parse(&read_bounded(&a[2], 1024 * 1024)?, &profile)?;
+            let entry = a[3].parse().map_err(|_| "invalid entry syllable PC")?;
+            let proofs = ProofInputs::parse(b"[]", &profile)?;
+            let mut objects = Vec::new();
+            let mut bases = Vec::new();
+            for pair in a[4..].chunks_exact(2) {
+                objects.push(ObjectFile::parse(
+                    &read_bounded(&pair[0], 1024 * 1024)?,
+                    &profile,
+                )?);
+                bases.push(
+                    pair[1]
+                        .split(',')
+                        .map(|v| v.parse().map_err(|_| "invalid section base"))
+                        .collect::<std::result::Result<Vec<u64>, _>>()?,
+                );
+            }
+            let members: Vec<_> = objects
+                .iter()
+                .zip(&bases)
+                .map(|(object, bases)| LinkMember { object, bases })
+                .collect();
+            let spec = ImageSpec {
+                entry,
+                core: None,
+                segments: &[],
+                handlers: &[],
+                overlays: &[],
+                deployment: &deployment,
+                proofs: &proofs,
+            };
+            let (file, _) = link_verified(&members, &spec, &profile, &Default::default())?;
+            fs::write(&a[1], file).map_err(|e| e.to_string())?;
         }
         "dis-v1" => {
             if a.len() != 2 {

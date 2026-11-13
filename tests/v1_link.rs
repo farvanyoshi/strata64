@@ -1,0 +1,187 @@
+#[path = "support/v1_image.rs"]
+mod fixture;
+
+use std::collections::BTreeSet;
+use strata64::v1::{
+    assembly::assemble_object,
+    deployment::ProofInputs,
+    image::InspectedImage,
+    image_writer::{ImageSpec, SegmentContents},
+    object::{
+        LinkMember, ObjectFile, ObjectSection, Relocation, RelocationKind, Symbol, link_verified,
+        relocate,
+    },
+    profile::MachineProfile,
+};
+
+#[test]
+fn final_link_derives_control_and_data_and_verifies_exact_bytes() {
+    let profile = MachineProfile::reference();
+    let metadata = fixture::state_model_image("{halt 0,0,0}", 0, false, 5);
+    let left = assemble_object(
+        "{br.call @callee}\n{halt 0,0,0}",
+        &BTreeSet::new(),
+        false,
+        &profile,
+    )
+    .unwrap();
+    let right = assemble_object(
+        "callee:\n{br.ret 0,0,0}",
+        &BTreeSet::from(["callee".into()]),
+        false,
+        &profile,
+    )
+    .unwrap();
+    let left = ObjectFile::parse(&left.encode(&profile).unwrap(), &profile).unwrap();
+    let data = ObjectFile::new(
+        vec![ObjectSection {
+            contents: SegmentContents::Data {
+                initialized: vec![0; 12],
+                memory_size: 32,
+                writable: false,
+            },
+            supervisor: false,
+        }],
+        vec![Symbol {
+            name: "data".into(),
+            section: 0,
+            offset: 16,
+            exported: false,
+        }],
+        vec![
+            Relocation {
+                section: 0,
+                offset: 0,
+                kind: RelocationKind::Abs64,
+                symbol: "callee".into(),
+                addend: 0,
+            },
+            Relocation {
+                section: 0,
+                offset: 8,
+                kind: RelocationKind::Abs32,
+                symbol: "data".into(),
+                addend: -1,
+            },
+        ],
+        &profile,
+    )
+    .unwrap();
+    let spec = ImageSpec {
+        entry: 0,
+        core: None,
+        segments: &[],
+        handlers: &[],
+        overlays: &[],
+        deployment: metadata.deployment(),
+        proofs: metadata.proof_inputs(),
+    };
+    let members = [
+        LinkMember {
+            object: &left,
+            bases: &[0],
+        },
+        LinkMember {
+            object: &right,
+            bases: &[32],
+        },
+        LinkMember {
+            object: &data,
+            bases: &[128],
+        },
+    ];
+    let (elf, verified) = link_verified(&members, &spec, &profile, &Default::default()).unwrap();
+    assert_eq!(
+        elf,
+        link_verified(&members, &spec, &profile, &Default::default())
+            .unwrap()
+            .0
+    );
+    let parsed = InspectedImage::parse(&elf, &profile).unwrap();
+    assert_eq!(verified.images()[0].image().digest(), parsed.digest());
+    assert_eq!(parsed.structure().control().calls, BTreeSet::from([32]));
+    assert_eq!(parsed.structure().control().returns, BTreeSet::from([1]));
+    let data = &parsed.regions()[2];
+    assert!(!data.writable);
+    assert_eq!(data.bytes[..8], 32u64.to_le_bytes());
+    assert_eq!(data.bytes[8..12], 143u32.to_le_bytes());
+    assert_eq!(data.bytes[12..], [0; 20]);
+}
+
+#[test]
+fn relative_link_checks_displacement_from_full_bundle_and_refuses_forged_sites() {
+    let p = MachineProfile::reference();
+    let mut object = assemble_object(
+        "{movi 1,0,1; bprep 2,@target}\n{chk.s 1,@target}\n{br @target}\ntarget:\n{halt 0,0,0}",
+        &BTreeSet::new(),
+        false,
+        &p,
+    )
+    .unwrap();
+    let linked = relocate(
+        &[LinkMember {
+            object: &object,
+            bases: &[44],
+        }],
+        &p,
+    )
+    .unwrap();
+    let SegmentContents::Code(words) = &linked[0].contents else {
+        panic!()
+    };
+    let bundles = strata64::v1::decode(words).unwrap();
+    for b in &bundles[..3] {
+        assert_eq!(
+            b.instructions.last().unwrap().target(b.end).unwrap(),
+            bundles[3].pc
+        );
+    }
+    object.relocations[0].offset += 4; // Extension, not the owner.
+    assert!(
+        relocate(
+            &[LinkMember {
+                object: &object,
+                bases: &[44]
+            }],
+            &p
+        )
+        .unwrap_err()
+        .contains("at an instruction")
+    );
+    object.relocations[0].offset -= 4;
+    object.relocations[0].kind = RelocationKind::Branch18;
+    assert!(object.encode(&p).unwrap_err().contains("wrong opcode"));
+}
+
+#[test]
+fn linker_rejects_an_unsafe_final_schedule() {
+    let profile = MachineProfile::reference();
+    let meta = fixture::state_model_image("{halt 0,0,0}", 0, false, 5);
+    let object = assemble_object(
+        "{mul 8,0,0}\n{mov 9,8,0}\n{halt 0,0,0}",
+        &BTreeSet::new(),
+        false,
+        &profile,
+    )
+    .unwrap();
+    let proofs = ProofInputs::parse(b"[]", &profile).unwrap();
+    let spec = ImageSpec {
+        entry: 0,
+        core: None,
+        segments: &[],
+        handlers: &[],
+        overlays: &[],
+        deployment: meta.deployment(),
+        proofs: &proofs,
+    };
+    let result = link_verified(
+        &[LinkMember {
+            object: &object,
+            bases: &[0],
+        }],
+        &spec,
+        &profile,
+        &Default::default(),
+    );
+    assert!(result.unwrap_err().contains("readiness"));
+}
