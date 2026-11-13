@@ -66,8 +66,12 @@ overlay declarations must pass ordinary final-byte verification, including
 digest and bundle-start checks. On activation, bytes must match the exact
 verified region in a formerly inactive interval, and the completed source must
 match a declared overlay when present. Old executable ranges cannot be patched
-by this path. A complete verified host replacement uses the same quiescence and
-atomic update protocol.
+or removed by this path. With the same profile, enabled contexts, mode, wait
+budgets and ownership ranges, a context's new reset entry may point into a
+freshly staged overlay if the approval includes that entry and the overlay
+declares it. This lets a staging bootstrap remain resident while the next
+epoch boots directly into the new code. A complete verified host replacement
+uses the same quiescence and atomic update protocol.
 
 ## Concrete execution and replay
 

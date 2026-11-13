@@ -58,7 +58,9 @@ The [final verifier matrix](reports/v1-final-audit-progress.json) closes all
 qualification and enabled-source runs use source-, tool- and artifact-bound
 checkpoints. The [V1 installation and replay interfaces](docs/v1-installation.md)
 complete the shared foundation. The [V1 functional interpreter](docs/v1-functional.md)
-now runs an installed-image subset through `interpret-v1`.
+now runs installed images through `interpret-v1`. The Rust replay interface
+supplies external events for DMA, software cache, mailboxes and remote-local
+access, and the installer can activate verified staged code.
 
 ## What works
 

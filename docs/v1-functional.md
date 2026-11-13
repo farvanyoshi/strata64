@@ -1,6 +1,6 @@
 # V1 functional interpreter
 
-The first functional interpreter increment consumes installed STRATA04 images.
+The functional interpreter consumes installed STRATA04 images.
 The evaluator decodes bundle words and computes values and effects independently
 of the verifier, the legacy interpreter and the future cycle/event engine.
 
@@ -16,11 +16,10 @@ budget. Use `v1::functional::Functional` through `Installer` for joint verified
 deployments, snapshots, streamed traces and external event replay. The CLI
 supplies no external responses. Replay callers construct a versioned
 `Scenario`, call `Replay::start`, then call `Functional::replay_step` at each
-boundary. Scalar global success events carry an empty payload because the
-interpreter reads memory and computes the result at linearization. Scalar
-global errors can report a zero-byte prefix. Mode T waits keep their original
-deadline and retain the tag on failure. Checkpoint restoration requires a
-fresh isolated interpreter with the same installed identity.
+boundary. Successful external events carry an empty payload. The interpreter
+reads memory and computes the result at linearization. Mode T waits keep their
+original deadline and retain the tag on failure. Checkpoint restoration
+requires a fresh isolated interpreter with the same installed identity.
 
 ## Implemented subset
 
@@ -44,13 +43,50 @@ fresh isolated interpreter with the same installed identity.
   stores, atomics and fences use explicit ordered responses and Mode F/T waits.
   Local and sparse fabric memory use zero as the initial value of unseeded
   bytes in this backend. Programs should initialize data they read.
+- DMA get, put, copy, 2D get, gather and scatter, with read/write leases on
+  physical local ranges. Zero-work commands complete locally. 2D rows support
+  negative strides, list commands use protected address words, and overlapping
+  copies take a source snapshot before their first write. Inbound results
+  publish atomically at a consuming wait, after receiving the data and
+  servicing its local publication. A fence retains the tag and staging.
+- Software cache configuration, word/doubleword lookups and stores, explicit
+  fills and flushes, pinning and invalidation. Lookup results and hit stores
+  become visible at four cycles. A miss preserves the scalar destination and
+  its poison/ACT identity. Round-robin and LRU use their specified way order.
+  Failed fills retain the previous victim and keep any confirmed writeback.
+- Mailbox delivery and receive are distinct events. The send ACK records
+  enqueue, and the receive consumes the FIFO head. A send error can preserve
+  an already enqueued payload. Approved ownership transfers check the exact
+  producer allocation, consuming DMA wait and mailbox release/acquire
+  generation. Remote-local word and DMA commands use physical receiver
+  leases. The verifier requires stale cache copies to be handled explicitly.
+- Supervisor instruction staging produces an epoch-bound ticket when the DMA
+  wait succeeds. A stopped deployment can activate matching bytes under a
+  fresh approval and reboot into a verified overlay entry. Staged bytes have
+  no execute permission until installation commits the new epoch.
 
 Installation rejects unsupported instructions and handler or interrupt-enabled
-deployments before replacing the old state. DMA, instruction staging, cache and mailboxes are pending. A remote-local
-fabric access stops with an unsupported-execution host diagnostic. Faults currently stop
-at the drained host boundary. Separate handler banks, interrupt delivery,
-repair and checked resume are pending. Full interpreter conformance is a
-separate gate before starting the independent cycle/event engine.
+deployments before replacing the old state. Faults currently stop at the
+drained host boundary. Separate handler banks, interrupt delivery, tag discard,
+repair and checked resume are pending. Full interpreter conformance precedes
+the independent cycle/event engine.
+
+## External events and visibility
+
+For outbound DMA and cache writeback, supply a progress event for each
+nonterminal chunk. Chunks are at most 32 bytes and end at row or line
+boundaries. Report the cumulative byte cursor in progress events and error
+responses. An error must match the committed prefix. The architectural report
+for scatter counts complete blocks and separately records whether any bytes
+were committed. A successful terminal event can supply the final chunk.
+Local endpoints draw on their core's configured DMA capacity. Inbound waits
+share that capacity in rotating context order. A timed wait faults at its
+deadline if publication service is still incomplete.
+
+Scalar global errors confirm zero bytes. Mailbox send errors confirm either
+zero bytes or an atomic eight-byte delivery. Invalid external batches leave
+memory, request state and the replay cursor unchanged. Sparse DRAM and shared
+memory materialize pages on demand, with a combined 64 MiB host limit.
 
 The acceptance cases compare concrete values and cycles for rotating physical
 destinations, wrapped predicate reductions, cold and prepared transfers,
@@ -58,3 +94,7 @@ fault cancellation, commit drain, and simultaneous wait publication and issue.
 Numerical tests include literal expected bits and independent seeded binary32
 and binary64 arithmetic comparisons. The replay fixture restores a checkpoint
 with a pending wait and compares the remaining trace and full snapshot.
+The [memory increment checkpoint](../reports/v1-functional-memory-checkpoint.json)
+binds the encoded tests for DMA prefixes and deadlines, cache replacement and
+dirty failures, mailbox delivery on error, two-core handoffs in both scheduler
+modes and execution from a newly verified staged entry.

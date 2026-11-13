@@ -7,7 +7,7 @@ Execution logic and numerical algorithms remain independent between engines.
 | Phase | Required gate | Current state |
 |---|---|---|
 | 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | Complete at the shared-interface level, including verified executable production, epoch-bound installation and replay fixtures. |
-| 2 functional interpreter | Every family plus memory/system behavior and independent oracles | In progress. [Installed-image evaluator](v1-functional.md) covers scalar/control, numerical operations, local speculation and async word replay. DMA/cache, mailboxes and trap/resume are open. |
+| 2 functional interpreter | Every family plus memory/system behavior and independent oracles | In progress. [Installed-image evaluator](v1-functional.md) covers scalar/control, numerical operations, speculation, async words, DMA, software cache, mailboxes, remote-local access and staging. Trap dispatch, interrupts and checked resume are next. |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
 
@@ -45,6 +45,8 @@ checks, compiler/runtime/RTL comparisons and both RTL lints. The
 [verifier evidence](../reports/v1-verifier-progress.json) records independent
 concrete schedules and encoded-operand mutations. The [foundation report](../reports/v1-foundation-report.json)
 records the Rust test count and completed Phase 1 interfaces.
+The [functional memory checkpoint](../reports/v1-functional-memory-checkpoint.json)
+covers the current DMA, cache, mailbox and remote-local run.
 
 ## Shared decoder increment
 

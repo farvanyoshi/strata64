@@ -98,6 +98,23 @@ functional_tests = (
 functional = all(f'test {name} ... ok' in rust_log.splitlines() for name in functional_tests)
 require(functional, 'missing passing installed functional interpreter evidence')
 completed['v1_functional_interpreter_started'] = functional
+memory_tests = (
+    'dma_wait_consumes_after_fence_and_services_rounded_publication',
+    'outbound_dma_prefix_survives_error_and_overlap_copy_uses_one_snapshot',
+    'strided_dma_and_list_dma_use_captured_geometry_and_slot_order',
+    'timed_dma_wait_accounts_for_publication_service_at_the_deadline',
+    'rejected_dma_boundary_rolls_back_earlier_chunk_in_the_batch',
+    'cache_fill_miss_store_and_dirty_flush_obey_exact_visibility',
+    'dirty_victim_failure_keeps_old_cache_tag_and_preserves_partial_writeback',
+    'cache_replacement_distinguishes_lru_and_round_robin',
+    'mailbox_fifo_ack_and_receive_are_distinct_publications',
+    'mailbox_delivery_can_survive_a_terminal_send_error',
+    'cross_core_release_requires_the_consumed_producer_and_fifo_generation',
+    'staged_instruction_bytes_need_a_consumed_dma_and_new_installation',
+)
+memory_tested = all(f'test {name} ... ok' in rust_log.splitlines() for name in memory_tests)
+require(memory_tested, 'missing passing functional DMA, cache, mailbox, remote-local or staging evidence')
+completed['v1_functional_memory_increment_tested'] = memory_tested
 completed['v1_functional_interpreter_complete'] = False
 atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')
