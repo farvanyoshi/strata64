@@ -174,6 +174,18 @@ pub(super) fn allocate(
     } else {
         TagKind::Async
     };
+    let profile = e.machine.installed.approval().profile();
+    if index
+        >= match bank {
+            TagKind::Dma => profile.dma_tags,
+            TagKind::Async => profile.async_tags,
+        }
+    {
+        return Err(Problem::new(
+            Cause::Resource,
+            "request tag exceeds the machine profile",
+        ));
+    }
     let slot = slot_index(bank, index);
     if c.asynchronous.requests.contains_key(&slot)
         || out.fabric.iter().any(|effect| {

@@ -467,9 +467,6 @@ pub(super) fn advance(
     bytes: u64,
     trace: &mut Vec<TraceRecord>,
 ) -> Result<bool> {
-    if t.snapshot && t.staged.is_none() {
-        t.staged = t.read_all(machine);
-    }
     let row = t.written / t.row_bytes;
     let offset = t.written % t.row_bytes;
     let Some(to) = t.destination.address(row, t.row_bytes, offset) else {
@@ -478,6 +475,9 @@ pub(super) fn advance(
     let Some(from) = t.source.address(row, t.row_bytes, offset) else {
         return Ok(false);
     };
+    if t.snapshot && t.staged.is_none() {
+        t.staged = t.read_all(machine);
+    }
     reserve_chunk(machine, from, to, bytes)?;
     let payload = if let Some(snapshot) = &t.staged {
         snapshot[t.written as usize..(t.written + bytes) as usize].to_vec()
