@@ -220,6 +220,10 @@ fn object_and_link_cli_emit_a_verifiable_strata04_image() {
         "stop.obj",
         "16",
     ]);
+    let result = run(&["interpret-v1", "program.elf", "--max-cycles", "5"]);
+    let result = String::from_utf8(result).unwrap();
+    assert!(result.contains("halted at PC 16 after 2 issues"));
+    assert!(result.contains("5 core cycles including startup"));
     let summary = run(&["verify-v1", "program.elf"]);
     assert!(
         strata64::v1::metadata::parse_json(&summary)

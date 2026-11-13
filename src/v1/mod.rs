@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod decode;
 pub mod effects;
 pub mod execution;
+pub mod functional;
 
 pub use catalog::{Feature, Format, Kind, Opcode};
 pub use decode::{Bundle, Descriptor, Instruction, LaneType, MemoryAddress, decode};

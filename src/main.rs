@@ -26,7 +26,7 @@ fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | interpret-v1 <image.elf> [--max-cycles N] | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -163,6 +163,48 @@ fn go() -> Result<()> {
             };
             let (file, _) = link_verified(&members, &spec, &profile, &Default::default())?;
             fs::write(&a[1], file).map_err(|e| e.to_string())?;
+        }
+        "interpret-v1" => {
+            use strata64::v1::{
+                execution::ExecutionStop,
+                functional::Functional,
+                image::InspectedImage,
+                install::Installer,
+                profile::MachineProfile,
+                verify::{inputs::AnalysisInputs, verify_v1},
+            };
+            if a.len() != 2 && !(a.len() == 4 && a[2] == "--max-cycles") {
+                return Err(usage());
+            }
+            let max_cycles = if a.len() == 4 {
+                a[3].parse().map_err(|_| "invalid V1 cycle budget")?
+            } else {
+                100_000
+            };
+            let profile = MachineProfile::reference();
+            let image = InspectedImage::parse(&read_bounded(&a[1], 16 * 1024 * 1024)?, &profile)?;
+            let inputs = AnalysisInputs::new(&image, &profile).map_err(|e| e.to_string())?;
+            let approval = verify_v1(&inputs, &Default::default()).map_err(|e| e.to_string())?;
+            let mut installer = Installer::new(Functional::default())?;
+            let installed = installer.activate(approval)?;
+            let stop = installer
+                .backend_mut()
+                .run(&installed, max_cycles, |_| {})?;
+            if stop != ExecutionStop::Halted {
+                return Err(format!("V1 functional stop: {stop:?}"));
+            }
+            let state = installer.backend().snapshot(&installed)?;
+            for context in &state.contexts {
+                println!(
+                    "core {} context {} halted at PC {} after {} issues, r8={}",
+                    context.context.core,
+                    context.context.thread,
+                    context.pc,
+                    context.issue_count,
+                    context.bank.registers.scalar[8]
+                );
+            }
+            println!("{} core cycles including startup", state.cores[0].cycle);
         }
         "dis-v1" => {
             if a.len() != 2 {
