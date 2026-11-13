@@ -1,5 +1,5 @@
 use super::*;
-use crate::v1::{Descriptor, deployment::RangeKind, execution::ActState, profile::MachineProfile};
+use crate::v1::{Descriptor, execution::ActState, profile::MachineProfile};
 use std::{collections::VecDeque, ops::Range};
 
 #[derive(Clone)]
@@ -8,6 +8,9 @@ pub(super) struct Store {
     pub(super) bytes: Vec<u8>,
 }
 impl Store {
+    pub(super) fn new(base: usize, bytes: Vec<u8>) -> Self {
+        Self { base, bytes }
+    }
     pub(super) fn range(&self) -> Range<usize> {
         self.base..self.base + self.bytes.len()
     }
@@ -91,7 +94,6 @@ impl ContextMemory {
 
 #[derive(Default)]
 pub(super) struct Effects {
-    footprints: Vec<(Range<usize>, bool)>,
     pub actions: Vec<Action>,
     preserve: BTreeSet<u8>,
 }
@@ -149,6 +151,18 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
             ));
         }
         out.memory.actions.push(if i.opcode == Scommit {
+            for store in c.memory.stores.iter().flatten() {
+                let range = store.range();
+                let lease = Lease {
+                    space: AddressSpace::Local(e.id.core),
+                    base: range.start as u64,
+                    bytes: range.len() as u64,
+                    write: true,
+                };
+                ownership::permit(e.machine, e.id, &lease, false, false)?;
+                // Overlapping entries in the same commit publish in store order.
+                out.memory_claims.push(lease);
+            }
             Action::Commit
         } else {
             Action::Abort
@@ -328,59 +342,14 @@ fn address(base: u64, offset: i64, width: usize, e: &Issue<'_>) -> Issued<Range<
 }
 
 fn footprint(range: &Range<usize>, write: bool, e: &Issue<'_>, out: &mut Changes) -> Issued<()> {
-    let deployment = e.machine.installed.image(e.id.core).unwrap().deployment();
-    let start = range.start as u64;
-    let end = range.end as u64;
-    if !deployment.ranges().iter().any(|r| {
-        r.context == e.id && r.kind != RangeKind::Trap && start >= r.base && end <= r.base + r.bytes
-    }) {
-        return Err(Problem::at(
-            Cause::Resource,
-            start,
-            "local footprint outside context ownership",
-        ));
-    }
-    if write
-        && e.core
-            .read_only
-            .iter()
-            .any(|&(a, b)| overlaps(range, &(a..b)))
-    {
-        return Err(Problem::at(
-            Cause::Data,
-            start,
-            "store to read-only image data",
-        ));
-    }
-    for (other, context) in &e.machine.contexts {
-        if other.core == e.id.core
-            && context
-                .memory
-                .commit
-                .as_ref()
-                .is_some_and(|(_, values)| values.iter().any(|s| overlaps(range, &s.range())))
-        {
-            return Err(Problem::at(
-                Cause::Resource,
-                start,
-                "local access overlaps commit lease",
-            ));
-        }
-    }
-    if out
-        .memory
-        .footprints
-        .iter()
-        .any(|(prior, writes)| (write || *writes) && overlaps(range, prior))
-    {
-        return Err(Problem::at(
-            Cause::Data,
-            start,
-            "active local footprints overlap in one bundle",
-        ));
-    }
-    out.memory.footprints.push((range.clone(), write));
-    Ok(())
+    let lease = Lease {
+        space: AddressSpace::Local(e.id.core),
+        base: range.start as u64,
+        bytes: range.len() as u64,
+        write,
+    };
+    ownership::permit(e.machine, e.id, &lease, false, false)?;
+    out.claim_memory(&lease)
 }
 
 fn load(e: &Issue<'_>, range: Range<usize>) -> Vec<u8> {

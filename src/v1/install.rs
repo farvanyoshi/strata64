@@ -310,10 +310,35 @@ impl<B: InstallationBackend> Installer<B> {
             .ok_or("staging requires an installed source epoch")?;
         let old_contract = old.approval.images()[0].image().deployment();
         let new_contract = new.approval.images()[0].image().deployment();
-        if old.identity.profile != new.identity.profile || old_contract != new_contract {
+        if old.identity.profile != new.identity.profile
+            || old_contract.mode() != new_contract.mode()
+            || old_contract.waits() != new_contract.waits()
+            || old_contract.ranges() != new_contract.ranges()
+            || !old_contract
+                .entries()
+                .iter()
+                .map(|e| e.context)
+                .eq(new_contract.entries().iter().map(|e| e.context))
+        {
             return Err(
-                "staged activation requires the same machine and deployment contract".into(),
+                "staged activation requires the same profile, contexts, mode, waits and ownership ranges".into(),
             );
+        }
+        for (previous, entry) in old_contract.entries().iter().zip(new_contract.entries()) {
+            // Activation is a full reboot. A redirected context must enter
+            // freshly staged code through a declared, independently checked root.
+            if previous.pc != entry.pc
+                && !new.image(entry.context.core).is_some_and(|image| {
+                    image
+                        .overlays()
+                        .iter()
+                        .any(|overlay| overlay.entry_targets.contains(&entry.pc))
+                })
+            {
+                return Err(
+                    "changed reset entry must name a verified staged overlay target".into(),
+                );
+            }
         }
         let mut pending = BTreeMap::new();
         let mut seen = BTreeSet::new();
@@ -364,6 +389,13 @@ impl<B: InstallationBackend> Installer<B> {
                 .image(perms.core)
                 .ok_or("staging changed core assignment")?;
             let new_image = new.image(perms.core).ok_or("replacement image missing")?;
+            if old_image
+                .regions()
+                .iter()
+                .any(|r| r.executable && !new_image.regions().contains(r))
+            {
+                return Err("staged activation cannot remove or change resident code".into());
+            }
             if old_image
                 .regions()
                 .iter()

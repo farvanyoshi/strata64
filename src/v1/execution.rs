@@ -63,7 +63,7 @@ pub enum RequestOutcome {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EventKind {
-    /// Ordered DMA chunk in the captured request's progress units. The engine
+    /// Ordered DMA chunk in the response slot's progress units. The engine
     /// checks its exact descriptor extent before applying the external effect.
     Progress { request: RequestKey, confirmed: u64 },
     Response {
@@ -307,7 +307,7 @@ pub struct ResponseSlot {
     pub error_allowed: bool,
     /// For atomic publication, an error can preserve none or the whole effect.
     pub atomic_progress: bool,
-    /// Largest additional progress for the next chunk, in the request's units.
+    /// Largest additional progress for the next chunk, in the slot's units.
     /// Zero means a separate progress event is unavailable.
     pub chunk_limit: u64,
 }

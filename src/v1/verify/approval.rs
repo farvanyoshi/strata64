@@ -43,6 +43,7 @@ pub struct VerifiedDeployment {
     images: Vec<VerifiedImage>,
     profile: Arc<MachineProfile>,
     evidence: Arc<CheckedReport>,
+    control_proposals: Arc<[super::inputs::ControlProposal]>,
 }
 impl VerifiedDeployment {
     pub fn identity(&self) -> AnalysisIdentity {
@@ -59,6 +60,10 @@ impl VerifiedDeployment {
     }
     pub fn evidence(&self) -> &CheckedReport {
         &self.evidence
+    }
+    /// Exact control sites checked as part of this deployment identity.
+    pub fn control_proposals(&self) -> &[super::inputs::ControlProposal] {
+        &self.control_proposals
     }
     pub fn solver(&self) -> super::ProofSolver {
         super::ProofSolver::Builtin
@@ -254,6 +259,7 @@ fn construct(
             .collect(),
         profile: Arc::new(inputs.profile().clone()),
         evidence: Arc::new(super::report(checked)),
+        control_proposals: Arc::from(inputs.proposals()),
     })
 }
 #[cfg(test)]

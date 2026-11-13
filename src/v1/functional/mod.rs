@@ -1,12 +1,15 @@
 //! Independent functional evaluator for installed V1 images.
 mod backend;
+mod cache;
 pub use backend::FunctionalCheckpoint;
 mod control;
+mod dma;
 mod exp2;
 mod fabric;
 mod float;
 mod integer;
 mod memory;
+mod ownership;
 mod vector;
 
 use super::{
@@ -26,6 +29,7 @@ use super::{
 };
 use crate::Result;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 const MAX_LOCAL_BYTES: usize = 64 * 1024 * 1024;
 
@@ -40,7 +44,6 @@ struct Problem {
     cause: Cause,
     address: Option<u64>,
     message: &'static str,
-    unsupported: bool,
 }
 
 impl Problem {
@@ -49,7 +52,6 @@ impl Problem {
             cause,
             address: None,
             message,
-            unsupported: false,
         }
     }
 
@@ -58,13 +60,6 @@ impl Problem {
             cause,
             address: Some(address),
             message,
-            unsupported: false,
-        }
-    }
-    fn unsupported(message: &'static str) -> Self {
-        Self {
-            unsupported: true,
-            ..Self::new(Cause::Illegal, message)
         }
     }
 }
@@ -96,6 +91,9 @@ struct Context {
     retained_continuations: bool,
     memory: memory::ContextMemory,
     waits: [u64; 4],
+    cache: cache::State,
+    cache_hits: Vec<(u128, usize, usize, bool)>,
+    cache_miss_results: Vec<(Register, u128)>,
     asynchronous: fabric::Async,
 }
 
@@ -129,6 +127,9 @@ impl Context {
             retained_continuations: false,
             memory: memory::ContextMemory::default(),
             waits,
+            cache: cache::State::default(),
+            cache_hits: vec![],
+            cache_miss_results: vec![],
             asynchronous: fabric::Async::default(),
         }
     }
@@ -144,7 +145,9 @@ impl Context {
     }
 
     fn ready(&self, reg: Register) -> Issued<()> {
-        if self.pending.iter().any(|w| w.destination == reg) {
+        if self.pending.iter().any(|w| w.destination == reg)
+            || self.cache_miss_results.iter().any(|(r, _)| *r == reg)
+        {
             return Err(Problem::new(
                 Cause::Resource,
                 "physical register has a pending result",
@@ -189,6 +192,7 @@ impl Context {
 
     fn quiet(&self) -> bool {
         self.pending.is_empty()
+            && self.cache_miss_results.is_empty()
             && self.memory.quiet()
             && self.asynchronous.requests.is_empty()
             && self.asynchronous.wait.is_none()
@@ -222,6 +226,7 @@ impl Context {
         core: &Core,
         binding: ExecutionBinding,
     ) -> ContextSnapshot {
+        let (cache_config, cache_lines) = self.cache.snapshot();
         let remaining = self.issue_at.saturating_sub(cycle) as u64;
         let fault = self.fault.clone();
         let mut csr = BTreeMap::from([
@@ -292,7 +297,12 @@ impl Context {
                     .commit
                     .as_ref()
                     .map(|(at, s)| (*at, s.iter().map(|w| w.snapshot(id.core)).collect())),
-                requests: self.asynchronous.requests.values().cloned().collect(),
+                requests: self
+                    .asynchronous
+                    .requests
+                    .values()
+                    .map(|r| r.state.clone())
+                    .collect(),
                 preparations: self.preparations.iter().flatten().cloned().collect(),
                 loop_buffer_enabled: self.loop_enabled,
                 loop_interval: self.loop_interval,
@@ -303,8 +313,8 @@ impl Context {
                     .filter_map(|(n, word)| word.map(|(pc, w)| (n as u16, pc, w)))
                     .collect(),
                 preparation_generation: self.prep_generations,
-                cache_config: None,
-                cache_lines: vec![],
+                cache_config,
+                cache_lines,
                 supervisor: self.supervisor,
             },
             wait: self.asynchronous.wait.as_ref().map(|(w, _)| w.clone()),
@@ -323,9 +333,11 @@ struct Core {
     mode: u8,
     owner: Option<u8>,
     cursor: u8,
+    dma_cursor: usize,
+    dma_available: u64,
     fetch_counts: [u64; 3],
-    local: Vec<u8>,
-    rom: BTreeMap<usize, Fetch>,
+    local: Arc<Vec<u8>>,
+    rom: Arc<BTreeMap<usize, Fetch>>,
     read_only: Vec<(usize, usize)>,
     pending_stores: Vec<(u128, ContextId, memory::Store)>,
 }
@@ -337,6 +349,10 @@ struct Machine {
     cores: Vec<Core>,
     contexts: BTreeMap<ContextId, Context>,
     fabric: fabric::Fabric,
+    objects: Vec<ownership::Object>,
+    applied_sites: BTreeSet<usize>,
+    mailboxes: BTreeMap<ContextId, std::collections::VecDeque<super::execution::MailboxEntry>>,
+    stages: BTreeMap<(ContextId, u8, u128), StagedCode>,
     initialized: bool,
     pending_boundary: Option<Vec<TraceRecord>>,
 }
@@ -347,6 +363,11 @@ struct Changes {
     comparisons: BTreeMap<u8, integer::Reduction>,
     memory: memory::Effects,
     fabric: Vec<fabric::Effect>,
+    cache: Vec<cache::Effect>,
+    cache_stores: Vec<(u128, memory::Store)>,
+    cache_sets: Vec<Lease>,
+    cache_miss_results: Vec<(Register, u128)>,
+    memory_claims: Vec<Lease>,
     buffered_writes: Vec<memory::Store>,
     prepare: Option<PreparationState>,
     enable_loop: bool,
@@ -362,6 +383,57 @@ struct Changes {
 }
 
 impl Changes {
+    fn claim_memory(&mut self, l: &Lease) -> Issued<()> {
+        if self
+            .memory_claims
+            .iter()
+            .any(|prior| ownership::conflict(prior, l))
+        {
+            return Err(Problem::at(
+                Cause::Data,
+                l.base,
+                "active local footprints or leases overlap in one bundle",
+            ));
+        }
+        self.memory_claims.push(l.clone());
+        Ok(())
+    }
+
+    fn reserve_miss_result(&mut self, c: &Context, reg: Register, ready: u128) -> Issued<()> {
+        if reg.index == 0 {
+            return Ok(());
+        }
+        c.ready(reg)?;
+        if self.writes.iter().any(|w| w.destination == reg)
+            || self.cache_miss_results.iter().any(|(r, _)| *r == reg)
+        {
+            return Err(Problem::new(
+                Cause::Resource,
+                "cache result conflicts with another physical destination",
+            ));
+        }
+        self.cache_miss_results.push((reg, ready));
+        Ok(())
+    }
+    fn claim_cache_set(&mut self, l: &Lease) -> Issued<()> {
+        let exclusive = Lease {
+            write: true,
+            ..l.clone()
+        };
+        if self
+            .cache_sets
+            .iter()
+            .any(|prior| ownership::conflict(prior, &exclusive))
+        {
+            return Err(Problem::new(
+                Cause::Resource,
+                "same-bundle cache set conflict",
+            ));
+        }
+        self.cache_sets.push(exclusive);
+        Ok(())
+    }
+
     fn write(
         &mut self,
         c: &Context,
@@ -374,7 +446,9 @@ impl Changes {
             return Ok(());
         }
         c.ready(dest)?;
-        if self.writes.iter().any(|w| w.destination == dest) {
+        if self.writes.iter().any(|w| w.destination == dest)
+            || self.cache_miss_results.iter().any(|(r, _)| *r == dest)
+        {
             return Err(Problem::new(
                 Cause::Resource,
                 "bundle writes the same physical destination twice",
@@ -478,11 +552,15 @@ impl InstallationBackend for Functional {
                         .iter()
                         .any(|(_, owner, _)| owner == id),
                 live_requests: !c.asynchronous.requests.is_empty(),
-                live_leases: c.memory.commit.is_some(),
+                live_leases: c.memory.commit.is_some()
+                    || c.asynchronous
+                        .requests
+                        .values()
+                        .any(|r| !r.state.leases.is_empty()),
                 open_store_epoch: c.memory.stores.is_some(),
                 committing: c.memory.commit.is_some(),
-                active_cache_work: false,
-                dirty_cache: false,
+                active_cache_work: !c.cache_hits.is_empty() || !c.cache_miss_results.is_empty(),
+                dirty_cache: c.cache.dirty(),
                 suspended_pc: c.fault.as_ref().map(|f| f.pc),
                 waiting: c.asynchronous.wait.is_some(),
                 remaining_delay: if c.halted || c.fault.is_some() {
@@ -504,12 +582,25 @@ impl InstallationBackend for Functional {
             last_epoch: self.epoch,
             current: self.machine.as_ref().map(|m| m.installed.identity()),
             contexts,
-            shared_work_pending: false,
+            shared_work_pending: self.machine.as_ref().is_some_and(|m| {
+                m.mailboxes.values().any(|q| !q.is_empty())
+                    || m.objects.iter().any(|o| {
+                        matches!(
+                            o.owner,
+                            ownership::Owner::Transferring { .. }
+                                | ownership::Owner::Released { .. }
+                        )
+                    })
+            }),
         }
     }
 
-    fn staged_code(&self, _: StageId) -> Result<StagedCode> {
-        Err("functional interpreter does not implement DMA staging yet".into())
+    fn staged_code(&self, id: StageId) -> Result<StagedCode> {
+        self.machine
+            .as_ref()
+            .and_then(|m| m.stages.get(&(id.owner, id.tag, id.generation)))
+            .cloned()
+            .ok_or_else(|| "no consumed staging ticket at the installed epoch".into())
     }
 
     fn commit_installation(
@@ -529,8 +620,8 @@ impl InstallationBackend for Functional {
                 deployment,
                 consumed,
             } => {
-                if !consumed.is_empty() {
-                    return Err("functional interpreter cannot activate staged code yet".into());
+                for &stage in consumed {
+                    self.staged_code(stage)?;
                 }
                 (
                     deployment.identity().epoch,
@@ -584,9 +675,11 @@ impl Machine {
                 mode: deployment.mode(),
                 owner,
                 cursor: 0,
+                dma_cursor: 0,
+                dma_available: 0,
                 fetch_counts: [0; 3],
-                local: vec![0; local_size],
-                rom: BTreeMap::new(),
+                local: Arc::new(vec![0; local_size]),
+                rom: Arc::new(BTreeMap::new()),
                 read_only: vec![],
                 pending_stores: vec![],
             };
@@ -612,7 +705,8 @@ impl Machine {
                                     || control::supports(inst)
                                     || memory::supports(inst)
                                     || vector::supports(inst)
-                                    || fabric::supports(inst))
+                                    || fabric::supports(inst)
+                                    || cache::supports(inst))
                                 {
                                     return Err(format!(
                                         "functional interpreter does not support {} at core {core} PC {}",
@@ -622,7 +716,7 @@ impl Machine {
                                 }
                             }
                             let pc = r.base as usize + b.pc;
-                            state.rom.insert(
+                            Arc::make_mut(&mut state.rom).insert(
                                 pc,
                                 Fetch {
                                     pc,
@@ -633,7 +727,7 @@ impl Machine {
                     } else {
                         let start = r.base as usize;
                         let end = start + r.bytes.len();
-                        state.local[start..end].copy_from_slice(&r.bytes);
+                        Arc::make_mut(&mut state.local)[start..end].copy_from_slice(&r.bytes);
                         if !r.writable {
                             state.read_only.push((start, end));
                         }
@@ -647,12 +741,34 @@ impl Machine {
             }
             cores.push(state);
         }
+        let objects = deployment
+            .ranges()
+            .iter()
+            .map(|r| ownership::Object {
+                range: *r,
+                owner: ownership::Owner::Held(r.context),
+            })
+            .collect();
+        let mailboxes = (0..profile.cores())
+            .flat_map(|core| {
+                (0..4).map(move |thread| {
+                    (
+                        ContextId { core, thread },
+                        std::collections::VecDeque::new(),
+                    )
+                })
+            })
+            .collect();
         Ok(Self {
             installed,
             cycle: 0,
             cores,
             contexts,
             fabric: fabric::Fabric::default(),
+            objects,
+            applied_sites: BTreeSet::new(),
+            mailboxes,
+            stages: BTreeMap::new(),
             initialized: false,
             pending_boundary: None,
         })
@@ -699,26 +815,20 @@ impl Machine {
                 .map(|(n, c)| MemoryBytes {
                     space: AddressSpace::Local(n as u8),
                     base: 0,
-                    bytes: c.local.clone(),
+                    bytes: c.local.as_ref().clone(),
                 })
                 .chain(self.fabric.snapshot(self.installed.approval().profile()))
+                .chain(self.stages.values().map(|s| MemoryBytes {
+                    space: AddressSpace::InstructionStaging(s.id.owner.core),
+                    base: s.destination,
+                    bytes: s.bytes.to_vec(),
+                }))
                 .collect(),
-            mailboxes: vec![],
-            ownership: self.installed.approval().images()[0]
-                .image()
-                .deployment()
-                .ranges()
+            mailboxes: self.mailboxes.values().flatten().cloned().collect(),
+            ownership: self
+                .objects
                 .iter()
-                .map(|r| OwnershipSnapshot {
-                    location: Lease {
-                        space: AddressSpace::Local(r.context.core),
-                        base: r.base,
-                        bytes: r.bytes,
-                        write: true,
-                    },
-                    holder: Some(r.context),
-                    pending: None,
-                })
+                .map(ownership::Object::snapshot)
                 .collect(),
         }
     }
@@ -782,27 +892,41 @@ impl Machine {
             .cycle
             .checked_add(1)
             .ok_or("functional cycle exhausted")?;
-        let mut stop = None;
         let selected: Vec<_> = (0..self.cores.len() as u8)
             .filter_map(|core| self.select(core))
             .collect();
-        let issue: Vec<_> = selected
-            .into_iter()
-            .map(|id| (id, self.evaluate(id)))
-            .collect();
-        if let Some(problem) = issue
-            .iter()
-            .filter_map(|(_, outcome)| outcome.as_ref().err())
-            .find(|problem| problem.unsupported)
-        {
+        if let Err(problem) = ownership::apply_sites(self, &selected) {
             return Ok(Boundary {
                 trace,
-                stop: Some(ExecutionStop::Host(HostStop::UnsupportedExecution(
+                stop: Some(ExecutionStop::Host(HostStop::InvalidInstallation(
                     problem.message.into(),
                 ))),
             });
         }
+        let mut stop = None;
+        let issue: Vec<_> = selected
+            .into_iter()
+            .map(|id| (id, self.evaluate(id)))
+            .collect();
+        let mut accepted_claims = Vec::new();
         for (id, outcome) in issue {
+            // Both cores sampled the pre-issue state. Reserve shared physical
+            // ranges in core order so conflicting bundles cannot both commit.
+            let outcome = outcome.and_then(|(bundle, changes)| {
+                if let Some(l) = changes.memory_claims.iter().find(|l| {
+                    accepted_claims
+                        .iter()
+                        .any(|prior| ownership::conflict(prior, l))
+                }) {
+                    return Err(Problem::at(
+                        Cause::Resource,
+                        l.base,
+                        "same-cycle access conflicts with another core's memory claim",
+                    ));
+                }
+                accepted_claims.extend(changes.memory_claims.iter().cloned());
+                Ok((bundle, changes))
+            });
             match outcome {
                 Ok((bundle, changes)) => self.accept(id, &bundle, changes, &mut trace),
                 Err(problem) => {
@@ -811,6 +935,8 @@ impl Machine {
                         .pending
                         .iter()
                         .map(|w| w.ready_cycle)
+                        .chain(context.cache_miss_results.iter().map(|(_, at)| *at))
+                        .chain(context.cache_hits.iter().map(|(at, _, _, _)| *at))
                         .chain(context.memory.commit.iter().map(|(at, _)| *at))
                         .chain(
                             self.cores[usize::from(id.core)]
@@ -936,19 +1062,36 @@ impl Machine {
                 memory::evaluate(inst, &env, &mut changes)?;
             } else if fabric::supports(inst) {
                 fabric::evaluate(inst, &env, &mut changes)?;
+            } else if cache::supports(inst) {
+                cache::evaluate(inst, &env, &mut changes)?;
             } else {
                 vector::evaluate(inst, &env, &mut changes)?;
             }
         }
         integer::finish_comparisons(&env, &mut changes)?;
-        self.check_writeback(id, &changes.writes)?;
+        self.check_writeback(id, &changes)?;
         Ok((bundle, changes))
     }
 
-    fn check_writeback(&self, id: ContextId, writes: &[PendingResult]) -> Issued<()> {
+    fn check_writeback(&self, id: ContextId, changes: &Changes) -> Issued<()> {
         let p = self.installed.approval().profile().writeback();
-        for write in writes {
-            let bank = write.destination.bank;
+        let pending = self
+            .contexts
+            .iter()
+            .filter(|(actor, _)| actor.core == id.core)
+            .flat_map(|(_, c)| {
+                c.pending
+                    .iter()
+                    .map(|w| (w.destination, w.ready_cycle))
+                    .chain(c.cache_miss_results.iter().copied())
+            });
+        let new = changes
+            .writes
+            .iter()
+            .map(|w| (w.destination, w.ready_cycle))
+            .chain(changes.cache_miss_results.iter().copied());
+        for (destination, at) in new.clone() {
+            let bank = destination.bank;
             let limit = match bank {
                 Bank::Scalar => p.scalar,
                 Bank::Vector => p.vector,
@@ -959,13 +1102,10 @@ impl Machine {
                 Bank::Rrb => p.rrb,
                 Bank::Special => unreachable!(),
             };
-            let count = self
-                .contexts
-                .iter()
-                .filter(|(actor, _)| actor.core == id.core)
-                .flat_map(|(_, c)| &c.pending)
-                .chain(writes)
-                .filter(|w| w.destination.bank == bank && w.ready_cycle == write.ready_cycle)
+            let count = pending
+                .clone()
+                .chain(new.clone())
+                .filter(|(r, cycle)| r.bank == bank && *cycle == at)
                 .count();
             if count > usize::from(limit) {
                 return Err(Problem::new(
@@ -982,6 +1122,8 @@ impl Machine {
         let cycle = self.cycle;
         let mut stores = Vec::new();
         for (&id, c) in &mut self.contexts {
+            cache::publish(c, cycle);
+            c.cache_miss_results.retain(|(_, at)| *at > cycle);
             let pending = std::mem::take(&mut c.pending);
             for write in pending {
                 if write.ready_cycle > cycle {
@@ -1012,14 +1154,27 @@ impl Machine {
             });
         }
         for (id, store) in stores {
-            self.cores[usize::from(id.core)].local[store.range()].copy_from_slice(&store.bytes);
-            for (owner, c) in &mut self.contexts {
-                if owner.core == id.core {
-                    c.memory.invalidate_range(&store);
-                }
-            }
-            trace.push(self.trace(id, TraceKind::Publication(store.snapshot(id.core))));
+            self.publish_store(id, id.core, &store, trace);
         }
+        fabric::complete_empty(self);
+        dma::service(self);
+    }
+
+    fn publish_store(
+        &mut self,
+        id: ContextId,
+        core: u8,
+        store: &memory::Store,
+        trace: &mut Vec<TraceRecord>,
+    ) {
+        Arc::make_mut(&mut self.cores[usize::from(core)].local)[store.range()]
+            .copy_from_slice(&store.bytes);
+        for (owner, c) in &mut self.contexts {
+            if owner.core == core {
+                c.memory.invalidate_range(store);
+            }
+        }
+        trace.push(self.trace(id, TraceKind::Publication(store.snapshot(core))));
     }
 
     fn accept(
@@ -1039,10 +1194,11 @@ impl Machine {
         for effect in changes.fabric {
             match effect {
                 fabric::Effect::Request(r) => {
-                    let index = r.key.tag.index;
-                    c.asynchronous.generations[usize::from(index)] = r.key.tag.generation;
-                    c.asynchronous.next = r.key.sequence;
-                    c.asynchronous.requests.insert(index, r);
+                    let key = r.state.key;
+                    let index = fabric::slot_index(key.tag.bank, key.tag.index);
+                    c.asynchronous.generations[usize::from(index)] = key.tag.generation;
+                    c.asynchronous.next = key.sequence;
+                    c.asynchronous.requests.insert(index, *r);
                 }
                 fabric::Effect::Wait(wait, next) => {
                     c.asynchronous.next_wait = wait.sequence;
@@ -1054,6 +1210,10 @@ impl Machine {
         if start_wait {
             return;
         }
+        cache::accept(c, changes.cache);
+        c.cache_miss_results.extend(changes.cache_miss_results);
+        core.pending_stores
+            .extend(changes.cache_stores.into_iter().map(|(at, s)| (at, id, s)));
         if let Some(mode) = changes.mode {
             core.mode = mode;
         }

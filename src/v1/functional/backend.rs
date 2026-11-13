@@ -69,7 +69,8 @@ impl ExecutionBackend for Functional {
         for data in initial_memory {
             if let AddressSpace::Local(core) = data.space {
                 let start = data.base as usize;
-                m.cores[usize::from(core)].local[start..start + data.bytes.len()]
+                Arc::make_mut(&mut m.cores[usize::from(core)].local)
+                    [start..start + data.bytes.len()]
                     .copy_from_slice(&data.bytes);
             }
         }
@@ -137,20 +138,14 @@ impl ExecutionBackend for Functional {
             .revision
             .checked_add(1)
             .ok_or("backend revision exhausted")?;
-        let m = self.machine.as_mut().unwrap();
-        // The initial fabric subset only observes DRAM/shared words, so a
-        // successful batch cannot race fixed local publication at this phase.
-        // Validation and any fallible fabric allocation precede all effects.
-        fabric::apply(m, events)?;
+        // Test the complete boundary in private state. A rejected batch
+        // changes neither fixed publication nor earlier external effects.
+        let mut m = self.machine.as_ref().unwrap().clone();
         let mut trace = Vec::new();
         m.publish_fixed(&mut trace);
-        for event in events {
-            let crate::v1::execution::EventKind::Response { request, .. } = event.kind else {
-                unreachable!()
-            };
-            trace.push(m.trace(request.context, TraceKind::External(event.clone())));
-        }
+        fabric::apply(&mut m, events, &mut trace)?;
         m.pending_boundary = Some(trace);
+        self.machine = Some(m);
         self.revision = revision;
         Ok(())
     }
