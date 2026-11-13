@@ -1,10 +1,8 @@
 # Concrete resume validation
 
-This implements the verification-layer resume interface before either V1 engine.
-It does not execute a return, install code or construct `VerifiedImage` approval.
-Area D also derives recovery/interrupt and terminal-discard permissions from
-the sealed checked graph. Its completion gate is recorded by acceptance; engine
-adapters and enforcement remain later work.
+The verification layer derives return and terminal-discard permissions from
+the sealed checked graph. The [functional interpreter](v1-functional.md) now
+captures and enforces these contracts for its supported runtime states.
 
 ## Capture and trust boundary
 
@@ -19,8 +17,8 @@ payloads, exact relative timers, actual request status/progress/operands, leases
 ACT/cache/epochs, suspended state, scheduler/calendars, ownership and retained
 execution provenance atomically. It must retain wire allocation identities and
 the original suspension anchor. No model inference or host elapsed time supplies
-runtime facts. Backend capture adapters belong to the later engine/installer
-work; the implemented matcher is tested with internal concrete captures.
+runtime facts. The matcher is exercised with internal concrete captures and with the installed
+functional interpreter.
 
 Capture rejects abstract status unions, nonsingleton numeric/timing fields,
 missing banks, inconsistent physical constants, identity aliases or impossible
@@ -97,8 +95,7 @@ returned, so a successful match cannot be substituted for different repair bits.
 
 ## Calling the verification-layer interface
 
-A later trusted backend supplies `ResumeCapture`; the public API deliberately
-cannot construct one from parsed facts or asserted metadata. Given that capture:
+The trusted backend supplies `ResumeCapture`. Given that capture:
 
 ```rust,ignore
 let view = ResumeStateView::new(&capture, context, Some(&repaired_registers))?;

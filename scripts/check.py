@@ -115,6 +115,20 @@ memory_tests = (
 memory_tested = all(f'test {name} ... ok' in rust_log.splitlines() for name in memory_tests)
 require(memory_tested, 'missing passing functional DMA, cache, mailbox, remote-local or staging evidence')
 completed['v1_functional_memory_increment_tested'] = memory_tested
+recovery_tests = (
+    'functional_eret_checks_a_quiet_alternate_after_fixed_drain',
+    'functional_host_resume_rejects_forged_register_repair_and_stale_revision',
+    'functional_interrupt_preserves_explicit_delay_across_handler_cycles',
+    'functional_interrupt_latches_dma_at_deadline_before_suspending_publication',
+    'functional_handler_discards_failed_mailbox_send_without_retracting_delivery',
+    'functional_double_fault_retains_original_suspension',
+    'functional_handler_repairs_saved_physical_register_and_retries_cancelled_bundle',
+    'functional_resume_rejects_unmapped_speculative_provenance',
+)
+recovery_tested = all(f'test {name} ... ok' in rust_log.splitlines() for name in recovery_tests)
+require(recovery_tested, 'missing passing functional interrupt, trap or checked resume evidence')
+completed['v1_functional_recovery_increment_tested'] = recovery_tested
+completed['v1_runtime_capture_adapters_implemented'] = recovery_tested
 completed['v1_functional_interpreter_complete'] = False
 atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')

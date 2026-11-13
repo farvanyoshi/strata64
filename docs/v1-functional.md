@@ -65,11 +65,30 @@ requires a fresh isolated interpreter with the same installed identity.
   fresh approval and reboot into a verified overlay entry. Staged bytes have
   no execute permission until installation commits the new epoch.
 
-Installation rejects unsupported instructions and handler or interrupt-enabled
-deployments before replacing the old state. Faults currently stop at the
-drained host boundary. Separate handler banks, interrupt delivery, tag discard,
-repair and checked resume are pending. Full interpreter conformance precedes
-the independent cycle/event engine.
+## Traps, interrupts and return
+
+Replay can drive interrupt levels. The interpreter latches wait outcomes before
+recognizing the lowest enabled interrupt, and publishes the wait only while its
+user bank is active. A return restores the original wait and its deadline or
+finishes the saved explicit instruction delay. Fixed effects drain before the
+handler's fetch. Earlier fabric requests remain live and may finish while the
+handler runs.
+
+The handler starts in a separate register bank with its own trap stack. It uses
+the verified handler policy, the physical saved-register window and
+`tag.cancel` for checked terminal requests. Discard releases the allocation and
+its leases while preserving confirmed external effects. A fault in the handler
+stops with DoubleFault and the original suspension remains inspectable.
+
+`eret` and the trusted Rust host resume API match a concrete joint-state
+capture against the installed contracts. Host register changes are committed
+only after matching the current epoch, revision and exact proposed register
+bits. A zero TVEC exposes the drained host boundary. Recovery currently fails
+closed when the adapter cannot represent live speculation or a required
+provenance relation. The current speculation check conservatively declines a
+bank that has executed a speculative load, even if the load's value has since
+died. Cross-core recovery and combined cache/speculation recovery still need
+conformance evidence.
 
 ## External events and visibility
 
@@ -98,3 +117,7 @@ The [memory increment checkpoint](../reports/v1-functional-memory-checkpoint.jso
 binds the encoded tests for DMA prefixes and deadlines, cache replacement and
 dirty failures, mailbox delivery on error, two-core handoffs in both scheduler
 modes and execution from a newly verified staged entry.
+The [functional recovery checkpoint](../reports/v1-functional-recovery-checkpoint.json)
+adds exact-deadline DMA interruption, deadline expiry and errors while suspended,
+full-bundle cancellation and physical repair, mailbox discard, DoubleFault and
+revision-bound host resume.
