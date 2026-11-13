@@ -5,7 +5,7 @@
 | Planned subsystem | Implemented and tested | Remaining before the full gate |
 |---|---|---|
 | Architecture contract | Complete normative [v1 design baseline](docs/spec/README.md),163 opcode entries,52 formats,FP/vector numerics,privilege/traps,rotation,threads,DMA/cache/atomics,staging and full bare-metal ABI; legacy scalar contract retained | Implementation conformance and eventual binary freeze; full-reference profile is explicitly unimplemented |
-| Software reference | Independent Rust interpreter and cycle/event model covering all 57 enabled scalar instructions; cross-checks of values, branch/counter state, tagged instruction buffers, local bytes, exact issue timing, waits, faults and ACT/SSB behavior | Vector/FP and other instruction families, full memory hierarchy/DMA/cache, thread/core models, ISA-dispatched traps and interrupts |
+| Software reference | Installed-image V1 functional interpreter subset with scalar/vector numerics, local speculation and async word replay. Independent legacy Rust interpreter and cycle/event model cover all 57 enabled scalar instructions; cross-checks of values, branch/counter state, tagged instruction buffers, local bytes, exact issue timing, waits, faults and ACT/SSB behavior | V1 DMA/cache, mailboxes, remote ownership, instruction staging, traps/interrupts and checked resume. Full V1 cycle/event model and conformance |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
 | Verifier | Complete static V1 verifier with independent checking, joint multi-image analysis, checked resume contracts and immutable public approval | Installation and engines must enforce dynamic checks and concrete resume contracts |
 | Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | Indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
@@ -130,7 +130,7 @@ and current reports describe the current implementation.
 
 ## Next implementation gates
 
-1. Implement the independent V1 functional engine against the installed-deployment interface.
+1. Extend the [V1 functional interpreter](docs/v1-functional.md) with DMA, cache, mailboxes, interrupts and checked trap/resume.
 2. Implement the cycle/event engine and full conformance.
 3. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
 4. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.

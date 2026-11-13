@@ -1,8 +1,9 @@
 # V1 executable production, installation and replay
 
 Phase 1 includes the shared interfaces used by both future engines. The
-acceptance suite exercises them with controlled Rust backends. The functional
-interpreter will be the first production backend.
+acceptance suite exercises them with controlled Rust backends. The
+[functional interpreter](v1-functional.md) now implements installation, snapshots
+and replay for its supported subset.
 
 ## Executables and objects
 

@@ -45,6 +45,15 @@ with tarfile.open(archive) as tar:
     assert audit['acceptance_checkpoint_sha256']==acceptance['acceptance_checkpoint_sha256']
     assert audit['full_verifier_complete']==acceptance['v1_full_verifier_complete']
     assert audit['production_approval_enabled']==acceptance['v1_verifier_approval_available']
+    if acceptance['v1_functional_interpreter_started']:
+        current_checkpoint = 'v1-functional-increment-checkpoint.json'
+        phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
+        assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])
+        assert hashlib.sha256((reports/'v1-phase1-checkpoint.json').read_bytes()).hexdigest()==phase1['acceptance_checkpoint_sha256']
+        for required in [f'reports/{current_checkpoint}', 'reports/v1-phase1-gate.json', 'src/v1/functional/mod.rs', 'tests/v1_functional.rs', 'docs/v1-functional.md']:
+            assert 'strata64/'+required in names
+    else:
+        current_checkpoint = 'v1-phase1-checkpoint.json' if acceptance['v1_phase_1_complete'] else 'v1-final-verifier-checkpoint.json'
     if audit['full_verifier_complete']:
         assert audit['qualification']['passed'] and not audit['qualification']['pending_rows']
         assert audit['audited_complete_obligations']==audit['declared_obligations']
@@ -52,7 +61,7 @@ with tarfile.open(archive) as tar:
         assert qualification['v1_verifier_qualified'] and not qualification['v1_verifier_approval_available']
         assert not qualification['v1_full_verifier_complete'] and all(c['passed'] for c in qualification['checks'])
         assert len(qualification['checks'])==len(acceptance['checks'])
-        for checkpoint,gate in [('v1-qualification-checkpoint.json',qualification),('v1-phase1-checkpoint.json' if acceptance['v1_phase_1_complete'] else 'v1-final-verifier-checkpoint.json',acceptance)]:
+        for checkpoint,gate in [('v1-qualification-checkpoint.json',qualification),(current_checkpoint,acceptance)]:
             assert hashlib.sha256((reports/checkpoint).read_bytes()).hexdigest()==gate['acceptance_checkpoint_sha256']
         for required in ['reports/v1-qualification-checkpoint.json','reports/v1-qualification-gate.json','reports/v1-qualification-check.log','reports/v1-final-verifier-checkpoint.json','audits/verifier-resource-control-evidence.json']:
             assert 'strata64/'+required in names
@@ -61,7 +70,6 @@ with tarfile.open(archive) as tar:
     if acceptance['v1_phase_1_complete']:
         for required in ['src/v1/image_writer.rs','src/v1/object.rs','src/v1/install.rs','src/v1/execution.rs','docs/v1-installation.md','reports/v1-phase1-checkpoint.json']:
             assert 'strata64/'+required in names
-        assert hashlib.sha256((reports/'v1-phase1-checkpoint.json').read_bytes()).hexdigest()==acceptance['acceptance_checkpoint_sha256']
     assert not any('/build/' in name or '/target/' in name or '/.git/' in name for name in names)
 print(f'Packaged and verified {len(names)} files: {archive}')
 

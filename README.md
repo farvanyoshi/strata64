@@ -57,7 +57,8 @@ The [final verifier matrix](reports/v1-final-audit-progress.json) closes all
 1,465 obligations, with active encoded fixtures for all 163 opcodes. Both the
 qualification and enabled-source runs use source-, tool- and artifact-bound
 checkpoints. The [V1 installation and replay interfaces](docs/v1-installation.md)
-complete the shared foundation. The full functional interpreter is next.
+complete the shared foundation. The [V1 functional interpreter](docs/v1-functional.md)
+now runs an installed-image subset through `interpret-v1`.
 
 ## What works
 

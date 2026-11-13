@@ -87,5 +87,17 @@ interfaces = interfaces and 'V1_INSTALL_RESUME_CHECKED' in rust_log.splitlines()
 require(interfaces, 'missing passing V1 installation, replay or backend contract evidence')
 completed['v1_shared_execution_interfaces_complete'] = interfaces
 completed['v1_phase_1_complete'] = completed['v1_full_verifier_complete'] and interfaces
+functional_tests = (
+    'installed_scalar_reads_old_bundle_values_and_publishes_at_leq_boundary',
+    'rotating_writeback_uses_issue_mapping_and_loop_buffer_keeps_exact_timing',
+    'encoded_floating_and_approximation_instructions_use_architectural_rounding',
+    'earlier_commit_publishes_during_trap_drain',
+    'functional_replay_applies_atomic_events_and_restores_waits_and_fabric',
+    'switch_owner_can_issue_while_another_contexts_wait_publishes',
+)
+functional = all(f'test {name} ... ok' in rust_log.splitlines() for name in functional_tests)
+require(functional, 'missing passing installed functional interpreter evidence')
+completed['v1_functional_interpreter_started'] = functional
+completed['v1_functional_interpreter_complete'] = False
 atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')

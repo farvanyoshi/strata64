@@ -7,7 +7,7 @@ Execution logic and numerical algorithms remain independent between engines.
 | Phase | Required gate | Current state |
 |---|---|---|
 | 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | Complete at the shared-interface level, including verified executable production, epoch-bound installation and replay fixtures. |
-| 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Next |
+| 2 functional interpreter | Every family plus memory/system behavior and independent oracles | In progress. [Installed-image evaluator](v1-functional.md) covers scalar/control, numerical operations, local speculation and async word replay. DMA/cache, mailboxes and trap/resume are open. |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
 
@@ -109,7 +109,7 @@ cover roundtrips,legacy run/verify rejection and preservation of outputs after
 source errors. Detailed syntax and limits are in reference-v1-foundation.md.
 
 This field-tool increment preceded static approval and the shared interface gate.
-Neither V1 execution engine has begun; this preserves the requested phase order.
+This increment preceded both V1 engine milestones.
 
 ## Unified verifier implementation
 
@@ -169,4 +169,4 @@ jointly bound contracts. See [its matrix](v1-approval-design.md) and historical
 [final verifier gate](v1-final-acceptance.md) completes public static approval
 with 163 active opcodes, all 1,465 obligations, and model and checker revision 15.
 The [Phase 1 checkpoint](../reports/v1-phase1-checkpoint.json) covers verified
-production, installation and replay. The functional interpreter is next.
+production, installation and replay. [Functional execution](v1-functional.md) is in progress.
