@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 pub(super) struct LocalStore {
     pub address: usize,
     pub bytes: Vec<u8>,
+    pub sources: provenance::Sources,
 }
 
 impl LocalStore {
@@ -26,7 +27,7 @@ impl LocalStore {
 pub(super) struct LocalState {
     pub act: VecDeque<ActState>,
     generation: u128,
-    pub speculation_seen: bool,
+    pub ledger: provenance::Ledger,
     pub buffered: Option<Vec<LocalStore>>,
     pub commit: Option<(u128, Vec<LocalStore>)>,
 }
@@ -37,6 +38,7 @@ impl LocalState {
     }
 
     pub fn invalidate(&mut self, range: &Range<usize>) {
+        self.ledger.invalidate(range);
         for entry in &mut self.act {
             let address = entry.base as usize;
             if overlaps(range, &(address..address + usize::from(entry.width))) {
@@ -68,6 +70,28 @@ impl LocalState {
                 });
             }
         }
+        self.ledger.accept(packet, &self.act);
+    }
+
+    pub fn forget_act(&mut self, scalar: u8) {
+        self.act.retain(|a| a.scalar != scalar);
+        self.ledger.forget_act(scalar);
+    }
+
+    pub fn clear_act(&mut self) {
+        while let Some(entry) = self.act.pop_front() {
+            self.ledger.forget_act(entry.scalar);
+        }
+    }
+
+    pub fn retire(&mut self, port: &fabric::Port) {
+        let stores = self
+            .buffered
+            .iter()
+            .flatten()
+            .chain(self.commit.iter().flat_map(|(_, stores)| stores))
+            .map(|store| store.sources.clone());
+        self.ledger.retire(stores, port);
     }
 }
 
@@ -110,7 +134,6 @@ pub(super) fn evaluate(
 ) -> IssueResult<()> {
     use Opcode::*;
     let m = &e.context.memory;
-    packet.speculative |= matches!(i.opcode, LdS | LdSa | LdA | LdC | StS | Scommit | Sabort);
     if m.commit.is_some() || packet.store_control.is_some() {
         return Err(Fault::new(
             Cause::Resource,
@@ -150,22 +173,19 @@ pub(super) fn evaluate(
         if poisoned {
             return Err(Fault::new(Cause::Poison, "gather index vector is poisoned").into());
         }
+        let target = e.context.mapped(Bank::Vector, i.rd);
+        let mut sources = provenance::inputs(e, i, target, true);
         let mut result = [0u64; 4];
         for lane in 0..8 {
             let shift = (lane % 2) * 32;
             let offset = (offsets[lane / 2] >> shift) as u32;
             let range = address(e, base, i64::from(offset), 4)?;
             claim(e, packet, &range, false)?;
-            let data = read::<4>(e, range.start);
+            let data = read::<4>(e, range.start, &mut sources);
             result[lane / 2] |= u64::from(u32::from_le_bytes(data)) << shift;
         }
-        return packet.write(
-            e,
-            e.context.mapped(Bank::Vector, i.rd),
-            result,
-            false,
-            i.latency().unwrap(),
-        );
+        packet.sources.insert(target, sources);
+        return packet.write(e, target, result, false, i.latency().unwrap());
     }
     let Descriptor::Memory(maddr) = i.descriptor else {
         unreachable!()
@@ -190,9 +210,33 @@ pub(super) fn evaluate(
         }
         _ => None,
     };
+    let dest = e.context.mapped(Bank::Scalar, i.rd);
+    let record_load = |packet: &mut IssuePacket, range| {
+        if !dest.constant() && matches!(i.opcode, LdS | LdSa | LdA | LdC) {
+            packet.loads.push(provenance::Load {
+                pc: e.bundle.pc,
+                slot: e
+                    .bundle
+                    .instructions
+                    .iter()
+                    .position(|op| op.syllable == i.syllable)
+                    .unwrap() as u8,
+                destination: dest.index,
+                range,
+                alias: i.opcode != LdS,
+                checked: i.opcode == LdC,
+                checks: (i.opcode == LdC)
+                    .then_some(e.bundle.pc)
+                    .into_iter()
+                    .collect(),
+                bounds: Default::default(),
+            });
+        }
+    };
     let range = match address(e, base, maddr.offset, width) {
         Ok(r) => r,
         Err(f) if f.cause == Cause::Data && matches!(i.opcode, LdS | LdSa) => {
+            record_load(packet, None);
             return packet.word(
                 e,
                 i.rd,
@@ -207,6 +251,13 @@ pub(super) fn evaluate(
     };
     claim(e, packet, &range, store.is_some())?;
     if let Some(increment) = maddr.post {
+        packet.sources.insert(
+            e.context.mapped(Bank::Scalar, i.ra),
+            provenance::deps(e, Bank::Scalar, i.ra)
+                .into_iter()
+                .chain(provenance::deps(e, Bank::Predicate, i.guard))
+                .collect(),
+        );
         packet.word(
             e,
             i.ra,
@@ -221,6 +272,11 @@ pub(super) fn evaluate(
         let item = LocalStore {
             address: range.start,
             bytes,
+            sources: if i.opcode == StS {
+                provenance::deps(e, Bank::Scalar, i.rd)
+            } else {
+                Default::default()
+            },
         };
         if i.opcode == StS {
             if !packet.stores.is_empty()
@@ -246,17 +302,14 @@ pub(super) fn evaluate(
     }
     let latency = i.latency().unwrap();
     if i.opcode == Vld {
-        let value =
-            std::array::from_fn(|lane| u64::from_le_bytes(read::<8>(e, range.start + lane * 8)));
-        return packet.write(
-            e,
-            e.context.mapped(Bank::Vector, i.rd),
-            value,
-            false,
-            latency,
-        );
+        let target = e.context.mapped(Bank::Vector, i.rd);
+        let mut sources = provenance::inputs(e, i, target, true);
+        let value = std::array::from_fn(|lane| {
+            u64::from_le_bytes(read::<8>(e, range.start + lane * 8, &mut sources))
+        });
+        packet.sources.insert(target, sources);
+        return packet.write(e, target, value, false, latency);
     }
-    let dest = e.context.mapped(Bank::Scalar, i.rd);
     let retained = i.opcode == LdC
         && m.act.iter().any(|r| {
             r.valid
@@ -266,8 +319,22 @@ pub(super) fn evaluate(
         });
     let bits = if retained {
         packet.retained_act.insert(dest.index);
+        if let Some(&id) = m.ledger.act.get(&dest.index) {
+            packet.checks.push((id, e.bundle.pc));
+        }
+        packet.sources.insert(
+            dest,
+            m.ledger
+                .dependencies(dest)
+                .into_iter()
+                .chain(provenance::deps(e, Bank::Predicate, i.guard))
+                .collect(),
+        );
         e.scalar(i.rd)?.bits
     } else {
+        record_load(packet, Some(range.clone()));
+        let mut sources = provenance::deps(e, Bank::Scalar, i.ra);
+        sources.extend(provenance::deps(e, Bank::Predicate, i.guard));
         if dest.index != 0 && matches!(i.opcode, LdA | LdSa | LdC) {
             if m.generation
                 .checked_add(packet.record_act.len() as u128 + 1)
@@ -277,15 +344,17 @@ pub(super) fn evaluate(
             }
             packet.record_act.push((dest.index, range.start as u64));
         }
-        match i.opcode {
-            LdLsb => i8::from_le_bytes(read::<1>(e, range.start)) as i64 as u64,
-            LdLsbU => u8::from_le_bytes(read::<1>(e, range.start)).into(),
-            LdLsh => i16::from_le_bytes(read::<2>(e, range.start)) as i64 as u64,
-            LdLshU => u16::from_le_bytes(read::<2>(e, range.start)).into(),
-            LdLsw => i32::from_le_bytes(read::<4>(e, range.start)) as i64 as u64,
-            LdLswU => u32::from_le_bytes(read::<4>(e, range.start)).into(),
-            _ => u64::from_le_bytes(read::<8>(e, range.start)),
-        }
+        let bits = match i.opcode {
+            LdLsb => i8::from_le_bytes(read::<1>(e, range.start, &mut sources)) as i64 as u64,
+            LdLsbU => u8::from_le_bytes(read::<1>(e, range.start, &mut sources)).into(),
+            LdLsh => i16::from_le_bytes(read::<2>(e, range.start, &mut sources)) as i64 as u64,
+            LdLshU => u16::from_le_bytes(read::<2>(e, range.start, &mut sources)).into(),
+            LdLsw => i32::from_le_bytes(read::<4>(e, range.start, &mut sources)) as i64 as u64,
+            LdLswU => u32::from_le_bytes(read::<4>(e, range.start, &mut sources)).into(),
+            _ => u64::from_le_bytes(read::<8>(e, range.start, &mut sources)),
+        };
+        packet.sources.insert(dest, sources);
+        bits
     };
     packet.word(
         e,
@@ -361,7 +430,7 @@ fn claim(
     Ok(())
 }
 
-fn read<const N: usize>(e: &Issue<'_>, start: usize) -> [u8; N] {
+fn read<const N: usize>(e: &Issue<'_>, start: usize, sources: &mut provenance::Sources) -> [u8; N] {
     std::array::from_fn(|offset| {
         let address = start + offset;
         e.context
@@ -374,7 +443,10 @@ fn read<const N: usize>(e: &Issue<'_>, start: usize) -> [u8; N] {
                 address
                     .checked_sub(s.address)
                     .and_then(|i| s.bytes.get(i))
-                    .copied()
+                    .map(|&byte| {
+                        sources.extend(s.sources.iter().copied());
+                        byte
+                    })
             })
             .unwrap_or(e.core.local[address])
     })

@@ -10,21 +10,22 @@ use crate::v1::{
 pub(super) struct Object {
     pub range: OwnedRange,
     pub holder: Option<ContextId>,
-    handoff: Option<Handoff>,
+    pub handoff: Option<Handoff>,
 }
 
 #[derive(Clone, Copy)]
-struct Handoff {
-    key: RequestKey,
-    receiver: ContextId,
-    phase: HandoffPhase,
+pub(super) struct Handoff {
+    pub key: RequestKey,
+    pub receiver: ContextId,
+    pub phase: HandoffPhase,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum HandoffPhase {
+pub(super) enum HandoffPhase {
     PendingWait,
     Consumed,
     Released,
+    Acquired,
 }
 
 impl Object {
@@ -41,7 +42,10 @@ impl Object {
     }
 
     pub fn snapshot(&self) -> OwnershipSnapshot {
-        let pending = self.handoff.map(|h| (h.key.context, h.receiver, h.key));
+        let pending = self
+            .handoff
+            .filter(|h| h.phase != HandoffPhase::Acquired)
+            .map(|h| (h.key.context, h.receiver, h.key));
         OwnershipSnapshot {
             holder: self.holder,
             pending,
@@ -55,7 +59,8 @@ impl Object {
     }
 
     pub fn busy(&self) -> bool {
-        self.handoff.is_some()
+        self.handoff
+            .is_some_and(|h| h.phase != HandoffPhase::Acquired)
     }
 
     fn pointer(&self, receiver: ContextId) -> u64 {
@@ -75,6 +80,7 @@ pub(super) fn apply_sites(m: &mut Machine, selected: &[ContextId]) -> Result<()>
         .filter(|(n, p)| {
             !m.ownership_sites.contains(n)
                 && selected.contains(&p.context)
+                && m.contexts[&p.context].saved.is_none()
                 && m.contexts[&p.context].pc == p.at_pc
         })
         .collect();
@@ -208,11 +214,15 @@ pub(super) fn acquire(m: &mut Machine, message: &MailboxEntry) {
         })
     }) {
         o.holder = Some(message.recipient);
-        o.handoff = None;
+        o.handoff.as_mut().unwrap().phase = HandoffPhase::Acquired;
+        if let Some(cache) = &mut m.contexts.get_mut(&message.recipient).unwrap().cache {
+            cache.invalidate_freshness(message.value, o.range.bytes);
+        }
         for sent in m
             .contexts
             .get_mut(&message.sender)
             .unwrap()
+            .user_mut()
             .port
             .requests
             .values_mut()

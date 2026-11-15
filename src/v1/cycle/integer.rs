@@ -1,5 +1,5 @@
 use super::*;
-use crate::v1::Format;
+use crate::v1::{Format, verify::model::Condition};
 
 pub(super) fn supports(i: &Instruction) -> bool {
     matches!(
@@ -32,7 +32,26 @@ pub(super) fn evaluate(
                 Por => a | issue.predicate(i.rb)?,
                 _ => !a,
             };
-            return out.narrow(issue, c.mapped(Bank::Predicate, i.rd), u64::from(bit));
+            let dst = c.mapped(Bank::Predicate, i.rd);
+            if !dst.constant() {
+                let mut facts =
+                    provenance::predicate_facts(c, c.mapped(Bank::Predicate, i.ra).index as usize);
+                if i.opcode != Pnot {
+                    for comparison in provenance::predicate_facts(
+                        c,
+                        c.mapped(Bank::Predicate, i.rb).index as usize,
+                    ) {
+                        if !facts.contains(&comparison) {
+                            facts.push(comparison);
+                        }
+                    }
+                }
+                let mut requirements = [Vec::new(), Vec::new()];
+                facts.truncate(16);
+                requirements[usize::from(bit)] = facts;
+                out.requirements.insert(dst.index, requirements);
+            }
+            return out.narrow(issue, dst, u64::from(bit));
         }
         Sel => {
             let Descriptor::Predicate(p) = i.descriptor else {
@@ -229,6 +248,7 @@ pub(super) struct Reduction {
     mode: u8,
     bits: u8,
     poisoned: bool,
+    facts: [Vec<Condition>; 2],
 }
 
 pub(super) fn compare(
@@ -274,34 +294,56 @@ pub(super) fn compare(
     } else {
         2
     };
+    let c = issue.context;
+    let comparison = |positive| Condition {
+        opcode: i.opcode,
+        left: c.mapped(Bank::Scalar, i.ra).index,
+        right: c.mapped(Bank::Scalar, i.rb).index,
+        positive,
+        pc: issue.bundle.pc,
+    };
     if mode < 2 {
         if active && i.opcode != Tbit {
-            let c = issue.context;
             for n in 0..2 {
                 out.comparisons.push((
                     c.mapped(Bank::Predicate, i.rd + n).index,
-                    crate::v1::verify::model::Condition {
-                        opcode: i.opcode,
-                        left: c.mapped(Bank::Scalar, i.ra).index,
-                        right: c.mapped(Bank::Scalar, i.rb).index,
-                        positive: n == 0,
-                        pc: issue.bundle.pc,
-                    },
+                    comparison(n == 0),
                 ));
             }
         }
         return write_pair(issue, out, i.rd, bits);
+    }
+    for n in i.rd..=i.rd + 1 {
+        let dest = issue.context.mapped(Bank::Predicate, n);
+        if !dest.constant() {
+            let deps = provenance::inputs(issue, i, dest, active);
+            out.sources
+                .entry(dest)
+                .or_insert_with(|| provenance::deps(issue, Bank::Predicate, n))
+                .extend(deps);
+        }
     }
     let previous = u8::from(issue.predicate(i.rd)?) | (u8::from(issue.predicate(i.rd + 1)?) << 1);
     let reduction = out.reductions.entry(i.rd).or_insert(Reduction {
         mode,
         bits: previous,
         poisoned: false,
+        facts: std::array::from_fn(|n| {
+            provenance::predicate_facts(c, c.mapped(Bank::Predicate, i.rd + n as u8).index as usize)
+        }),
     });
     if reduction.mode != mode {
         return Err(Fault::new(Cause::Resource, "mixed predicate reductions").into());
     }
     reduction.poisoned |= poison;
+    if active && !poison && i.opcode != Tbit {
+        for facts in &mut reduction.facts {
+            let observed = comparison(value);
+            if facts.len() < 16 && !facts.contains(&observed) {
+                facts.push(observed);
+            }
+        }
+    }
     reduction.bits = if mode == 2 {
         reduction.bits & bits
     } else {
@@ -320,16 +362,20 @@ fn write_pair(issue: &Issue<'_>, out: &mut IssuePacket, rd: u8, bits: u8) -> Iss
 
 pub(super) fn finish_reductions(issue: &Issue<'_>, out: &mut IssuePacket) -> IssueResult<()> {
     for (p, reduction) in std::mem::take(&mut out.reductions) {
-        write_pair(
-            issue,
-            out,
-            p,
-            if reduction.poisoned {
-                0
-            } else {
-                reduction.bits
-            },
-        )?;
+        let bits = if reduction.poisoned {
+            0
+        } else {
+            reduction.bits
+        };
+        for (n, facts) in reduction.facts.into_iter().enumerate() {
+            let dest = issue.context.mapped(Bank::Predicate, p + n as u8);
+            if !dest.constant() {
+                let mut facts_by_truth = [Vec::new(), Vec::new()];
+                facts_by_truth[((bits >> n) & 1) as usize] = facts;
+                out.requirements.insert(dest.index, facts_by_truth);
+            }
+        }
+        write_pair(issue, out, p, bits)?;
     }
     Ok(())
 }

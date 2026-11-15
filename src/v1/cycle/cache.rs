@@ -24,6 +24,7 @@ struct Line {
     address: u64,
     dirty: bool,
     pinned: bool,
+    fresh: bool,
 }
 
 impl Cache {
@@ -34,7 +35,7 @@ impl Cache {
             .any(|line| line.dirty)
     }
 
-    fn size(&self) -> u64 {
+    pub fn size(&self) -> u64 {
         self.line * (self.ways * self.sets.len()) as u64
     }
 
@@ -46,7 +47,7 @@ impl Cache {
         self.base + self.line * (set * self.ways + way) as u64
     }
 
-    fn set(&self, raw: u64) -> usize {
+    pub fn set(&self, raw: u64) -> usize {
         (raw / self.line) as usize % self.sets.len()
     }
 
@@ -78,6 +79,92 @@ impl Cache {
 
     pub fn geometry(&self) -> (u64, u64, u8) {
         (self.base, self.line, self.ways as u8)
+    }
+
+    pub fn invalidate_freshness(&mut self, pointer: u64, bytes: u64) {
+        for line in self
+            .sets
+            .iter_mut()
+            .flat_map(|set| set.ways.iter_mut().flatten())
+        {
+            if line.address < pointer + bytes && pointer < line.address + self.line {
+                line.fresh = false;
+            }
+        }
+    }
+
+    pub fn resume_facts(
+        &self,
+        port: &fabric::Port,
+        machine: &Machine,
+    ) -> crate::v1::verify::model::Cache {
+        use crate::v1::verify::{
+            domain::WordRange,
+            model::{Cache, Footprint, Space},
+        };
+        let mut facts = Cache {
+            base: self.base,
+            line: self.line,
+            sets: self.sets.len() as u16,
+            ways: self.ways as u8,
+            resident: Default::default(),
+            absent: Default::default(),
+            fresh: Default::default(),
+            remote: Default::default(),
+            occupied: Default::default(),
+            pinned: Default::default(),
+            dirty: Default::default(),
+            busy: Default::default(),
+        };
+        for (index, set) in self.sets.iter().enumerate() {
+            let index = index as u16;
+            if set.busy_until > machine.cycle {
+                facts
+                    .busy
+                    .insert(index, (set.busy_until - machine.cycle) as u8);
+            }
+            for line in set.ways.iter().flatten() {
+                let key = line.address / self.line;
+                *facts.occupied.entry(index).or_default() += 1;
+                facts.resident.insert(key);
+                if line.pinned {
+                    facts.pinned.insert(key);
+                }
+                if line.dirty {
+                    facts.dirty.insert(index);
+                }
+                if line.fresh {
+                    facts.fresh.insert(key);
+                }
+                if let Ok(address) =
+                    fabric::decode_global(machine.profile(), line.address, self.line)
+                    && let AddressSpace::Local(core) = address.space
+                {
+                    facts.remote.insert(
+                        key,
+                        Footprint {
+                            space: Space::Local(core),
+                            starts: WordRange::constant(address.offset),
+                            bytes: self.line,
+                            write: false,
+                            affine: None,
+                        },
+                    );
+                }
+            }
+        }
+        for request in port.requests.values() {
+            match request.state.opcode {
+                Opcode::ScFill => {
+                    facts
+                        .busy
+                        .insert(self.set(request.state.captured[0]) as u16, 255);
+                }
+                Opcode::ScFlush => facts.busy.extend((0..facts.sets).map(|set| (set, 255))),
+                _ => (),
+            }
+        }
+        facts
     }
 
     fn touched(&mut self, set: usize, way: usize, installed: bool) {
@@ -240,6 +327,7 @@ impl Transaction {
             address: fill.backing,
             dirty: false,
             pinned: false,
+            fresh: true,
         });
         cache.touched(fill.set, fill.way, true);
     }
@@ -365,6 +453,7 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut IssuePacket) ->
                     Some(memory::LocalStore {
                         address: start,
                         bytes: bits.to_le_bytes()[..width].to_vec(),
+                        sources: Default::default(),
                     })
                 } else {
                     let mut bytes = [0; 8];

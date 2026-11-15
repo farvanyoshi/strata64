@@ -10,6 +10,7 @@ mod floating;
 mod integer;
 mod memory;
 mod ownership;
+mod provenance;
 mod resume;
 mod trap;
 mod vector;
@@ -127,6 +128,7 @@ struct Token {
 struct Context {
     regs: ResumeRegisters,
     conditions: [Option<crate::v1::verify::model::Condition>; 16],
+    requirements: [[Vec<crate::v1::verify::model::Condition>; 2]; 16],
     pc: usize,
     issues: u64,
     supervisor: bool,
@@ -158,6 +160,7 @@ impl Context {
         Self {
             regs: reset_bank(),
             conditions: [None; 16],
+            requirements: Default::default(),
             pc,
             issues: 0,
             supervisor: true,
@@ -216,6 +219,20 @@ impl Context {
                 *condition = None;
             }
         }
+        for predicates in &mut self.requirements {
+            for facts in predicates {
+                facts.retain(|c| c.left != written && c.right != written);
+            }
+        }
+    }
+
+    fn forget_predicate(&mut self, register: u8) {
+        self.conditions[register as usize] = None;
+        self.requirements[register as usize] = Default::default();
+    }
+
+    fn retire_origins(&mut self) {
+        self.memory.retire(&self.port);
     }
 
     fn writeback(&mut self, result: &PendingResult) {
@@ -323,6 +340,7 @@ struct Core {
     cursor: u8,
     dma_available: u64,
     dma_cursor: usize,
+    commit_used: [bool; 4],
     fetch_counts: [u64; 3],
 }
 
@@ -409,7 +427,11 @@ struct IssuePacket {
     special: Option<(u8, u64)>,
     discard: Option<u8>,
     returning: bool,
-    speculative: bool,
+    loads: Vec<provenance::Load>,
+    sources: BTreeMap<Register, provenance::Sources>,
+    checks: Vec<(u128, usize)>,
+    bounds: Vec<(u128, usize)>,
+    requirements: BTreeMap<u8, [Vec<crate::v1::verify::model::Condition>; 2]>,
     comparisons: Vec<(u8, crate::v1::verify::model::Condition)>,
     reductions: BTreeMap<u8, integer::Reduction>,
     fabric: Vec<fabric::Command>,
@@ -728,6 +750,7 @@ impl Machine {
                 cursor: 0,
                 dma_available: 0,
                 dma_cursor: 0,
+                commit_used: [false; 4],
                 fetch_counts: [fetch_count, 0, 0],
             });
         }
@@ -993,6 +1016,13 @@ impl Machine {
         let now = self.cycle;
         let mut stores = Vec::new();
         for core in &mut self.cores {
+            core.commit_used = [false; 4];
+        }
+        for (&id, context) in &self.contexts {
+            self.cores[id.core as usize].commit_used[id.thread as usize] =
+                context.user().memory.commit.is_some() || context.memory.commit.is_some();
+        }
+        for core in &mut self.cores {
             let Some(mut ready) = core.calendar.remove(&now) else {
                 continue;
             };
@@ -1023,6 +1053,7 @@ impl Machine {
                     Fixed::Commit => {
                         let (_, batch) = c.memory.commit.take().expect("scheduled commit");
                         stores.extend(batch.into_iter().map(|store| (e.context, store)));
+                        c.retire_origins();
                     }
                     Fixed::Prepare {
                         slot,
@@ -1151,15 +1182,15 @@ impl Machine {
             cost: 1,
             ..IssuePacket::default()
         };
+        provenance::observe(&issue, &mut packet);
         for i in &bundle.instructions {
+            let first_write = packet.writes.len();
             let active = issue.predicate(i.guard)?;
             if !active {
                 if i.descriptor == Descriptor::Compare(1) {
                     integer::compare(i, &issue, &mut packet, false)?;
                 }
-                continue;
-            }
-            if integer::supports(i) {
+            } else if integer::supports(i) {
                 integer::evaluate(i, &issue, &mut packet)?;
             } else if memory::supports(i) {
                 memory::evaluate(i, &issue, &mut packet)?;
@@ -1174,6 +1205,12 @@ impl Machine {
                 fabric::evaluate(i, &issue, &mut packet)?;
             } else {
                 control::evaluate(i, &issue, &mut packet)?;
+            }
+            for target in packet.writes[first_write..].iter().map(|w| w.destination) {
+                packet
+                    .sources
+                    .entry(target)
+                    .or_insert_with(|| provenance::inputs(&issue, i, target, active));
             }
         }
         integer::finish_reductions(&issue, &mut packet)?;
@@ -1198,6 +1235,7 @@ impl Machine {
             let saved = c.saved.as_mut().unwrap();
             let discarded = saved.user.port.requests.remove(&slot).unwrap();
             saved.discarded.push((pc, discarded));
+            saved.user.retire_origins();
         }
         for command in packet.fabric.drain(..) {
             match command {
@@ -1231,7 +1269,6 @@ impl Machine {
                 _ => unreachable!("validated serial write"),
             }
         }
-        c.memory.speculation_seen |= packet.speculative;
         c.memory.accept(&mut packet, act_entries);
         if let Some(commit) = packet.store_control {
             let stores = c.memory.buffered.take().unwrap_or_default();
@@ -1241,7 +1278,7 @@ impl Machine {
                 core.reserve(at, id, handler, Fixed::Commit);
             }
         }
-        let appended = packet.append;
+        let appended = std::mem::take(&mut packet.append);
         if !appended.is_empty() {
             c.memory
                 .buffered
@@ -1251,9 +1288,21 @@ impl Machine {
         for w in &packet.writes {
             match w.destination.bank {
                 Bank::Scalar => c.forget_scalar(w.destination.index),
-                Bank::Predicate => c.conditions[w.destination.index as usize] = None,
+                Bank::Predicate => c.forget_predicate(w.destination.index),
                 _ => {}
             }
+        }
+        let unchanged = |c: &crate::v1::verify::model::Condition| {
+            !packet.writes.iter().any(|w| {
+                w.destination.bank == Bank::Scalar
+                    && [c.left, c.right].contains(&w.destination.index)
+            })
+        };
+        for (p, mut requirements) in packet.requirements {
+            for facts in &mut requirements {
+                facts.retain(unchanged);
+            }
+            c.requirements[p as usize] = requirements;
         }
         for (p, rem) in packet.comparisons {
             if p != 0
@@ -1348,11 +1397,15 @@ impl Machine {
             c.pc = packet.next;
             c.entry = crate::v1::verify::entry::EntryKind::ControlFlow;
         }
+        self.contexts.get_mut(&id).unwrap().retire_origins();
         if !appended.is_empty() {
             for (actor, context) in &mut self.contexts {
                 if actor.core == id.core {
                     for store in &appended {
                         context.memory.invalidate(&store.range());
+                        if let Some(saved) = &mut context.saved {
+                            saved.user.memory.invalidate(&store.range());
+                        }
                     }
                 }
             }

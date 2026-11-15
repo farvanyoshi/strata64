@@ -285,6 +285,9 @@ impl ExecutionBackend for CycleSimulator {
             for n in 0..8 {
                 if user.regs.branch[n] != repair.branch[n] {
                     user.preparations[n] = None;
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Branch, n as u8), Default::default());
                 }
             }
             for n in 1..64 {
@@ -292,14 +295,42 @@ impl ExecutionBackend for CycleSimulator {
                     || user.regs.scalar_poison[n] != repair.scalar_poison[n]
                 {
                     user.forget_scalar(n as u8);
+                    user.memory.forget_act(n as u8);
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Scalar, n as u8), Default::default());
                 }
             }
             for n in 1..16 {
                 if user.regs.predicate[n] != repair.predicate[n] {
-                    user.conditions[n] = None;
+                    user.forget_predicate(n as u8);
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Predicate, n as u8), Default::default());
+                }
+            }
+            for n in 0..32 {
+                if user.regs.vector[n] != repair.vector[n]
+                    || user.regs.vector_poison[n] != repair.vector_poison[n]
+                {
+                    user.memory.clear_act();
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Vector, n as u8), Default::default());
+                }
+            }
+            for (bank, changed) in [
+                (Bank::Lc, user.regs.lc != repair.lc),
+                (Bank::Ec, user.regs.ec != repair.ec),
+            ] {
+                if changed {
+                    user.memory
+                        .ledger
+                        .assign(Register::new(bank, 0), Default::default());
                 }
             }
             user.regs = repair.clone();
+            user.retire_origins();
         }
         resume::start_fetch(m, id, &checked);
         m.stopped = None;

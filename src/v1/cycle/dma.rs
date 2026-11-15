@@ -403,7 +403,7 @@ pub(super) fn issue(i: &Instruction, e: &Issue<'_>, packet: &mut IssuePacket) ->
                     a.space == b.space && a.offset < b.offset + total && b.offset < a.offset + total
                 });
         target = if denied {
-            fabric::Target::Denied
+            fabric::Target::Denied(total)
         } else {
             fabric::Target::Transfer(Transfer {
                 source,

@@ -571,3 +571,140 @@ fn v1_cycle_host_retry_checks_the_original_register_capture() {
         matches!(next, ExecutionStop::Architectural(f) if f.cause == Cause::Trap && f.detected_cycle == 3)
     );
 }
+
+#[test]
+fn v1_cycle_checked_retry_keeps_live_speculative_origins() {
+    use strata64::v1::{
+        deployment::ContextId,
+        execution::{ExecutionBackend, resume},
+        verify::resume::ResumeBankId,
+    };
+    let cases = [
+        "{ld.s 8,0,0}\n{nop.n 0,0,2}\n{trap 0,0,0}",
+        "{ld.s 8,0,0}\n{nop.n 0,0,2}\n{mov 9,8,0}\n{movi 8,0,1}\n{movi 9,0,2}\n{trap 0,0,0}",
+        "{ld.a 8,0,0}\n{nop.n 0,0,2}\n{ld.c 8,0,0}\n{nop.n 0,0,2}\n{trap 0,0,0}",
+        "{movi 1,0,1}\n{ld.sa 8,1,0}\n{nop.n 0,0,2}\n{cmp.eq 2,8,0}\n{trap 0,0,0}",
+        "{ld.s 8,0,0}\n{nop.n 0,0,2}\n{vbcast 1,8,0 [0]}\n{nop.n 0,0,3}\n{vext 9,1,0 [0]}\n{nop.n 0,0,3}\n{trap 0,0,0}",
+        "{movi 2,0,16}\n{ld.a 8,0,0}\n{nop.n 0,0,2}\n{cmp.ltu 2,0,2}\n{chk.a 8,@stop}\n{st.lsb 0,0,1}\n{trap 0,0,0}\nstop:\n{movi 8,0,0}\n{halt 0,0,0}",
+        "{movi 2,0,16}\n{ld.s 8,0,0}\n{nop.n 0,0,2}\n{cmp.ltu 2,0,2}\n{chk.s 8,@stop}\n{st.s 8,0,0}\n{vld 1,0,0}\n{nop.n 0,0,3}\n{trap 0,0,0}\nstop:\n{movi 8,0,0}\n{halt 0,0,0}",
+    ];
+    let id = ContextId { core: 0, thread: 0 };
+    for source in cases {
+        let (mut cycle, image) = install(source, 0);
+        let initial = cycle.backend_mut().run(&image, 50, |_| {}).unwrap();
+        assert!(
+            matches!(initial, ExecutionStop::Architectural(f) if f.cause == Cause::Trap),
+            "{source}"
+        );
+        let approval = image.approval();
+        let input = AnalysisInputs::new(approval.images()[0].image(), approval.profile()).unwrap();
+        let capture = cycle
+            .backend()
+            .capture_resume(ExecutionBinding::installed(&image))
+            .unwrap_or_else(|e| panic!("{source}\n{e}"));
+        let registers = capture
+            .bank(ResumeBankId {
+                context: id,
+                suspended: true,
+            })
+            .unwrap();
+        let mut forged = registers.clone();
+        forged.scalar[0] = 1;
+        let before = cycle.backend().snapshot(&image).unwrap();
+        assert!(
+            resume(
+                cycle.backend_mut(),
+                &image,
+                &input,
+                id,
+                Some(&forged),
+                &Default::default()
+            )
+            .is_err(),
+            "{source}"
+        );
+        assert!(cycle.backend().snapshot(&image).unwrap() == before);
+        resume(
+            cycle.backend_mut(),
+            &image,
+            &input,
+            id,
+            Some(registers),
+            &Default::default(),
+        )
+        .unwrap_or_else(|e| panic!("{source}\n{e}"));
+        assert!(
+            matches!(cycle.backend_mut().run(&image, 50, |_| {}).unwrap(),
+            ExecutionStop::Architectural(f) if f.cause == Cause::Trap),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn v1_cycle_cancelled_bundle_does_not_allocate_an_act_origin() {
+    use strata64::v1::{deployment::ContextId, execution::resume};
+    let (mut cycle, image) = install(
+        "{movi 1,0,1}\n{ld.a 8,0,0; ld.lsd 9,1,0}\n{nop.n 0,0,3}\n{halt 0,0,0}",
+        0,
+    );
+    let stop = cycle.backend_mut().run(&image, 20, |_| {}).unwrap();
+    assert!(matches!(stop, ExecutionStop::Architectural(f) if f.cause == Cause::Data));
+    let snapshot = cycle.backend().snapshot(&image).unwrap();
+    let saved = snapshot.contexts[0].suspended.as_ref().unwrap();
+    assert!(saved.bank.act.is_empty() && saved.bank.pending.is_empty());
+    assert_eq!(saved.bank.registers.scalar[8], 0);
+    let approval = image.approval();
+    resume(
+        cycle.backend_mut(),
+        &image,
+        &AnalysisInputs::new(approval.images()[0].image(), approval.profile()).unwrap(),
+        ContextId { core: 0, thread: 0 },
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(
+        matches!(cycle.backend_mut().run(&image, 20, |_| {}).unwrap(),
+        ExecutionStop::Architectural(f) if f.cause == Cause::Data)
+    );
+}
+
+#[test]
+fn v1_cycle_publishes_split_post_increment_and_wrapped_predicate_pair() {
+    use strata64::v1::Bank;
+    let program =
+        "{movi 1,0,8}\n{ld.lsd 8,1,1}\n{mov 9,1,0}\n{nop.n 0,0,1}\n{mov 10,8,0}\n{halt 0,0,0}";
+    let trace = agree(program, 0, &[1, 2, 3, 4, 5, 6]);
+    assert!(trace.iter().any(|r| r.cycle == 3
+        && matches!(&r.event, TraceKind::Writeback(w) if w.destination.index == 1 && w.value[0] == 16)));
+    assert!(
+        trace.iter().any(|r| r.cycle == 5
+            && matches!(&r.event, TraceKind::Writeback(w) if w.destination.index == 8))
+    );
+    let early = fixture::state_model_image(&program.replace("{nop.n 0,0,1}\n", ""), 0, false, 5);
+    let profile = MachineProfile::reference();
+    assert!(
+        verify_v1(
+            &AnalysisInputs::new(&early, &profile).unwrap(),
+            &Default::default()
+        )
+        .unwrap_err()
+        .obligation
+        .contains("readiness")
+    );
+
+    let wrapped =
+        "{movi 8,0,1}\n{mov.rs 4,8,0}\n{cmp.eq 14,0,0 [3]; cmp.ne 14,0,0 [3]}\n{halt 0,0,0}";
+    let trace = agree(wrapped, 0, &[1, 2, 3, 4]);
+    let writes: Vec<_> = trace
+        .iter()
+        .filter_map(|r| match &r.event {
+            TraceKind::Writeback(w) if w.destination.bank == Bank::Predicate => {
+                Some((r.cycle, w.destination.index, w.value[0]))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(writes, [(4, 15, 1), (4, 8, 1)]);
+}

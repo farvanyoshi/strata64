@@ -1719,9 +1719,13 @@ fn recovery_layout(mode: u64, peer: bool) -> Deployment {
 #[test]
 fn functional_trap_retains_speculation_dirty_cache_and_peer_publications() {
     use strata64::v1::execution::AddressSpace::{Dram, Local};
-    let user = "{movi 1,0,0 [1]; movi 10,0,0 [64]}\n{mov.rs 16,1,0}\n{movi 11,0,6 [32]}\n{sc.cfg 0,10,11}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{sc.pin 0,0,0}\n{movi 9,0,27}\n{sc.std 9,0,2}\n{ld.a 8,0,0}\n{trap 0,0,0}\n{sc.ldd 9,0,4}\n{nop.n 0,0,3}\n{sc.unpin 0,0,0}\n{halt 0,0,0}";
+    let user = "{movi 1,0,0 [1]; movi 10,0,0 [64]}\n{mov.rs 16,1,0}\n{movi 11,0,6 [32]}\n{sc.cfg 0,10,11}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{sc.pin 0,0,0}\n{movi 9,0,27}\n{sc.std 9,0,2}\n{ld.a 8,0,0; movi 12,0,0 [1]}\n{nop.n 0,0,2}\n{sc.ldd 8,12,3}\n{nop.n 0,0,3}\n{trap 0,0,0}\n{sc.ldd 9,0,4}\n{nop.n 0,0,3}\n{sc.unpin 0,0,0}\n{halt 0,0,0}";
     let bundles = strata64::v1::decode(&assemble(user, Default::default()).unwrap()).unwrap();
-    let restart = bundles[11].pc;
+    let restart = bundles
+        .iter()
+        .find(|b| b.instructions[0].opcode == strata64::v1::Opcode::Trap)
+        .unwrap()
+        .end;
     let handler = format!(
         "{{mov.sr 2,22,0}}\n{{cmp.eq 2,2,0}}\n{{(p2) br @stop}}\n{{movi 1,0,{restart} [0]}}\n{{mov.rs 17,1,0}}\n{{movi 1,0,2}}\n{{mov.rs 22,1,0}}\n{{eret 0,0,0}}\nstop:\n{{halt 0,0,0}}"
     );
@@ -1730,29 +1734,19 @@ fn functional_trap_retains_speculation_dirty_cache_and_peer_publications() {
         (3, 24, "{nop.n 0,0,24}\n{nop.n 0,0,28}", 61),
     ] {
         let peer = format!("{{movi 8,0,13}}\n{delay}\n{{st.lsd 8,0,0}}\n{{halt 0,0,0}}");
-        let mut loader = Installer::new(Functional::default()).unwrap();
-        let image = loader
-            .activate(handler_with_layout(
-                user,
-                &handler,
-                &recovery_layout(mode, true),
-                Some(&peer),
-            ))
-            .unwrap();
-        let (stop, state, trace) = replayed(
-            &mut loader,
-            &image,
+        let (state, trace) = compare_cycle_replay(
+            handler_with_layout(user, &handler, &recovery_layout(mode, true), Some(&peer)),
             vec![dma_event(response_cycle, 0, 1, 1)],
             vec![
                 seed(Dram, 0, vec![0; 64]),
                 seed(Local(0), 0, 0x4321u64.to_le_bytes().to_vec()),
             ],
         );
-        assert_eq!(stop, ExecutionStop::Halted);
         let c = &state.contexts[0];
         assert!(c.suspended.is_none());
         assert_eq!(&c.bank.registers.scalar[8..10], &[0x4321, 27]);
         assert!(c.bank.act[0].valid);
+        assert!(c.bank.registers.predicate[3]);
         assert!(c.bank.cache_lines[0].dirty && !c.bank.cache_lines[0].pinned);
         let publication = trace
             .iter()
@@ -2077,4 +2071,171 @@ fn cycle_engine_discards_failed_send_without_retracting_delivery() {
             .count(),
         1
     );
+}
+
+#[test]
+fn cycle_retries_after_acquiring_a_transferred_remote_object() {
+    use strata64::v1::{
+        cycle::CycleSimulator,
+        deployment::ContextId,
+        execution::AddressSpace::{Dram, Local},
+        execution::{ExecutionBinding, Replay, Scenario, resume},
+        verify::inputs::{ControlIntent, ControlProposal},
+    };
+    let from = ContextId { core: 0, thread: 0 };
+    let to = ContextId { core: 1, thread: 1 };
+    let source = "{movi 2,0,16}\n{dma.get 0,0,2 [0]}\n{dma.wait 0,0,0}\n{movi 5,0,5; movi 6,0,0 [0x800100]}\n{shli 6,6,32 [0]}\n{mbox.send 0,5,6}\n{ldg.wait 9,0,0}\n{halt 0,0,0}\n{mbox.recv 8,0,0}\n{nop.n 0,0,24}\n{trap 0,0,0}";
+    let words = assemble(source, Default::default()).unwrap();
+    let bundles = strata64::v1::decode(&words).unwrap();
+    let proposals = [
+        ControlProposal {
+            context: from,
+            at_pc: bundles[2].pc,
+            intent: ControlIntent::BeginOwnership {
+                base: 0,
+                target: to,
+                dma: true,
+                tag: 0,
+            },
+        },
+        ControlProposal {
+            context: from,
+            at_pc: bundles[5].pc,
+            intent: ControlIntent::PublishOwnership { base: 0 },
+        },
+    ];
+    let ranges = [
+        (0, 0, "stack", 32768, 32768),
+        (0, 0, "trap", 520192, 4096),
+        (0, 0, "owned", 0, 16),
+        (1, 1, "stack", 65536, 32768),
+        (1, 1, "trap", 516096, 4096),
+    ];
+    for (mode, producer, send) in [(0, 4, 8), (2, 10, 25)] {
+        let approved = approve_with_ranges(
+            source,
+            mode,
+            &[(0, 0, 0), (1, 1, bundles[8].pc)],
+            &ranges,
+            &proposals,
+        );
+        let mut loader = Installer::new(CycleSimulator::default()).unwrap();
+        let image = loader.activate(approved).unwrap();
+        let scenario = Scenario {
+            binding: ExecutionBinding::installed(&image),
+            initial_memory: vec![seed(Dram, 0, (0..16).collect())],
+            events: vec![dma_event(producer, 0, 1, 1), response(send, 0, 2, false)],
+        };
+        let mut replay = Replay::new(&scenario, &image).unwrap();
+        replay.start(loader.backend_mut()).unwrap();
+        let stop = (0..100)
+            .find_map(|_| {
+                loader
+                    .backend_mut()
+                    .replay_step(&image, &mut replay)
+                    .unwrap()
+                    .stop
+            })
+            .expect("receiver never reached its trap");
+        assert!(
+            matches!(stop, ExecutionStop::Architectural(f) if f.context == to && f.cause == Cause::Trap)
+        );
+        replay.finish().unwrap();
+        let before = loader.backend().snapshot(&image).unwrap();
+        assert_eq!(
+            before
+                .ownership
+                .iter()
+                .find(|o| o.location.space == Local(0) && o.location.base == 0)
+                .unwrap()
+                .holder,
+            Some(to)
+        );
+        assert_eq!(&before.memory[0].bytes[..16], &(0..16).collect::<Vec<u8>>());
+        let approval = image.approval();
+        let inputs = AnalysisInputs::new(approval.images()[0].image(), approval.profile())
+            .unwrap()
+            .with_control_proposals(&proposals)
+            .unwrap();
+        resume(
+            loader.backend_mut(),
+            &image,
+            &inputs,
+            to,
+            None,
+            &Default::default(),
+        )
+        .unwrap_or_else(|e| panic!("mode {mode} {e}"));
+        let stop = loader.backend_mut().run(&image, 20, |_| {}).unwrap();
+        assert!(
+            matches!(stop, ExecutionStop::Architectural(f) if f.context == to && f.cause == Cause::Trap)
+        );
+        let after = loader.backend().snapshot(&image).unwrap();
+        assert_eq!(after.ownership, before.ownership);
+        assert_eq!(after.mailboxes, before.mailboxes);
+        assert!(after.memory == before.memory);
+    }
+}
+
+#[test]
+fn cycle_return_capture_survives_a_peer_alternate_fetch() {
+    let peer = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{trap 0,0,0}\n{movi 8,0,31}\n{halt 0,0,0}";
+    let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{nop.n 0,0,1}\n{trap 0,0,0}\n{movi 8,0,17}\n{halt 0,0,0}";
+    let handler = "{mov.sr 1,17,0}\n{addi 1,1,1}\n{mov.rs 17,1,0}\n{movi 1,0,2}\n{mov.rs 22,1,0}\n{eret 0,0,0}";
+    let (state, trace) = compare_cycle_replay(
+        handler_with_layout(user, handler, &recovery_layout(0, true), Some(peer)),
+        vec![],
+        vec![],
+    );
+    assert_eq!(state.contexts[0].bank.registers.scalar[8], 17);
+    assert_eq!(state.contexts[1].bank.registers.scalar[8], 31);
+    let mut returns = [0; 2];
+    for record in trace {
+        if matches!(record.event, TraceKind::Issue { pc: 69 }) {
+            returns[record.context.core as usize] = record.cycle;
+        }
+    }
+    assert_eq!(returns, [10, 9]);
+}
+
+#[test]
+fn cycle_discards_failed_cache_fill_without_replaying_a_dirty_prefix() {
+    use strata64::v1::execution::{AddressSpace::Dram, RequestOutcome};
+    let user = "{movi 3,0,0 [1]}\n{mov.rs 16,3,0}\n{movi 1,0,0 [64]; movi 2,0,6 [32]}\n{sc.cfg 0,1,2}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{movi 8,0,21; movi 9,0,0 [1]}\n{sc.std 8,0,1}\n{nop.n 0,0,3}\n{sc.fill 0,9,0 [1]}\n{dma.wait 1,0,0}\n{halt 0,0,0}";
+    let words = assemble(user, Default::default()).unwrap();
+    let bundles = strata64::v1::decode(&words).unwrap();
+    let wait = bundles[bundles.len() - 2].pc;
+    let handler = format!(
+        "{{mov.sr 1,17,0; movi 2,0,{wait}}}\n{{cmp.eq 2,1,2}}\n{{(p3) br @stop}}\n{{mov.sr 3,18,0; movi 2,0,9}}\n{{cmp.eq 2,3,2}}\n{{(p3) br @stop}}\n{{tag.cancel 1,1,0}}\n{{addi 1,1,1}}\n{{mov.rs 17,1,0}}\n{{movi 1,0,2}}\n{{mov.rs 22,1,0}}\n{{eret 0,0,0}}\nstop:\n{{halt 0,0,0}}"
+    );
+    let data: Vec<_> = (0..128).collect();
+    let (state, trace) = compare_cycle_replay(
+        handler_with_layout(user, &handler, &recovery_layout(0, false), None),
+        vec![
+            dma_event(6, 0, 1, 1),
+            chunk(dma_event(14, 1, 1, 2), 32),
+            event(
+                16,
+                request(0, 0, true, 1, 1, 2),
+                RequestOutcome::Error { confirmed: 32 },
+            ),
+        ],
+        vec![seed(Dram, 0, data.clone())],
+    );
+    assert_eq!(state.contexts[0].bank.cache_lines.len(), 1);
+    assert!(state.contexts[0].bank.cache_lines[0].dirty);
+    assert!(state.contexts[0].bank.requests.is_empty());
+    let result = state.memory.iter().find(|m| m.space == Dram).unwrap();
+    assert_eq!(&result.bytes[..8], &21u64.to_le_bytes());
+    assert_eq!(&result.bytes[8..128], &data[8..128]);
+    let publications: Vec<_> = trace
+        .iter()
+        .filter_map(|record| match &record.event {
+            TraceKind::Publication(m) if m.space == Dram => {
+                Some((record.cycle, m.base, m.bytes.len()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(publications, [(14, 0, 32)]);
 }

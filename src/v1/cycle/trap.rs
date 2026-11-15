@@ -222,14 +222,17 @@ pub(super) fn write(c: &mut Context, reg: u8, value: u64) {
             match (reg, bank, n) {
                 (33, 0, 1..=63) => {
                     user.forget_scalar(n as u8);
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Scalar, n as u8), Default::default());
                     user.regs.scalar[n] = value;
                     user.regs.scalar_poison[n] = false;
-                    user.memory.act.retain(|a| a.scalar as usize != n);
+                    user.memory.forget_act(n as u8);
                 }
                 (34, 0, 1..=63) => {
                     user.forget_scalar(n as u8);
                     user.regs.scalar_poison[n] = value != 0;
-                    user.memory.act.retain(|a| a.scalar as usize != n);
+                    user.memory.forget_act(n as u8);
                 }
                 (33, 1, _) => {
                     user.regs.vector[n][chunk] = value;
@@ -237,19 +240,36 @@ pub(super) fn write(c: &mut Context, reg: u8, value: u64) {
                 }
                 (34, 1, _) => user.regs.vector_poison[n] = value != 0,
                 (33, 2, 1..=15) => {
-                    user.conditions[n] = None;
+                    user.forget_predicate(n as u8);
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Predicate, n as u8), Default::default());
                     user.regs.predicate[n] = value != 0;
                 }
                 (33, 3, 0..=7) => {
                     user.regs.branch[n] = value;
                     user.preparations[n] = None;
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Branch, n as u8), Default::default());
                 }
-                (33, 3, 8) => user.regs.lc = value,
-                (33, 3, 9) => user.regs.ec = value,
+                (33, 3, 8) => {
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Lc, 0), Default::default());
+                    user.regs.lc = value;
+                }
+                (33, 3, 9) => {
+                    user.memory
+                        .ledger
+                        .assign(Register::new(Bank::Ec, 0), Default::default());
+                    user.regs.ec = value;
+                }
                 (33, 3, 10) => user.regs.rrb = value as u8,
                 _ => {}
             }
         }
         _ => unreachable!("checked saved-state write"),
     }
+    user.retire_origins();
 }

@@ -185,6 +185,15 @@ pub(super) fn evaluate(
             {
                 packet.next = direct()?;
                 packet.cost = 3;
+            } else {
+                let ledger = &c.memory.ledger;
+                let matching = ledger.act.get(&physical);
+                let register = Register::new(Bank::Scalar, physical);
+                for id in ledger.dependencies(register) {
+                    if !ledger.loads[&id].alias || i.opcode == ChkA && matching == Some(&id) {
+                        packet.checks.push((id, e.bundle.pc));
+                    }
+                }
             }
         }
         NopN => packet.cost = i.immediate().unwrap().max(1) as u64,

@@ -82,12 +82,13 @@ pub(super) struct Port {
 pub(super) struct Request {
     pub state: RequestState,
     pub target: Target,
+    pub sources: BTreeMap<u8, provenance::Sources>,
 }
 
 #[derive(Clone)]
 pub(super) enum Target {
     Empty,
-    Denied,
+    Denied(u64),
     Transfer(dma::Transfer),
     Cache(cache::Transaction),
     Word(dma::Address),
@@ -333,9 +334,17 @@ pub(super) fn submit(
             irreversible: false,
         },
     };
-    packet
-        .fabric
-        .push(Command::Submit(Request { state, target }));
+    packet.fabric.push(Command::Submit(Request {
+        state,
+        target,
+        sources: crate::v1::verify::memory::capture_registers(i)
+            .into_iter()
+            .filter_map(|n| {
+                let sources = provenance::deps(e, Bank::Scalar, n);
+                (!sources.is_empty()).then_some((n, sources))
+            })
+            .collect(),
+    }));
     Ok(())
 }
 
@@ -541,7 +550,7 @@ fn respond(
                 .insert(slot(key), first);
             return Ok(());
         }
-        Target::Denied => {
+        Target::Denied(_) => {
             if error != 0 {
                 return Err("denied receiver cannot confirm progress".into());
             }
@@ -820,12 +829,14 @@ pub(super) fn publish(m: &mut Machine, trace: &mut Vec<TraceRecord>) {
                 ready_cycle: now,
             });
         if let Some(result) = &writeback {
+            c.memory.forget_act(result.destination.index);
             c.memory
-                .act
-                .retain(|a| a.scalar != result.destination.index);
+                .ledger
+                .assign(result.destination, Default::default());
             c.forget_scalar(result.destination.index);
             c.writeback(result);
         }
+        c.retire_origins();
         c.pc = wait.next;
         c.entry = crate::v1::verify::entry::EntryKind::ControlFlow;
         c.issues = c.issues.wrapping_add(1);
