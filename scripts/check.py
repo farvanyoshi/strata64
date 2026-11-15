@@ -147,5 +147,30 @@ completed['v1_functional_instruction_coverage'] = {
 }
 completed['v1_functional_interpreter_complete'] = (
     completed['v1_phase_1_complete'] and functional and memory_tested and recovery_tested)
+cycle_tests = (
+    'v1_cycle_scalar_bundles_and_fixed_interleave_follow_leq',
+    'v1_cycle_preparations_hold_data_and_age_across_control',
+    'v1_cycle_rotating_writebacks_keep_physical_destinations',
+    'v1_cycle_vector_numeric_pipelines_match_known_result_bits',
+    'v1_cycle_dma_publishes_the_inbound_bytes_after_service',
+    'v1_cycle_host_retry_checks_the_original_register_capture',
+    'cycle_engine_resumes_timed_dma_without_renewing_the_deadline',
+    'cycle_engine_discards_failed_send_without_retracting_delivery',
+    'cycle_engine_runs_all_eight_reference_contexts_in_both_modes',
+    'cycle_engine_activates_only_consumed_verified_staging',
+    'cache_fill_miss_store_and_dirty_flush_obey_exact_visibility',
+    'cross_core_release_requires_the_consumed_producer_and_fifo_generation',
+)
+require(all(f'test {name} ... ok' in rust_log.splitlines() for name in cycle_tests),
+        'missing cycle pipeline, joint fabric or checked recovery evidence')
+require(f"V1_CYCLE_INCREMENT opcodes={inventory['active_opcodes']} cases={inventory['cases']}"
+        in rust_log.splitlines()
+        and 'test v1::verify::coverage_tests::cycle_increment_runs_installed_opcode_variants ... ok'
+        in rust_log.splitlines(), 'missing active cycle-engine opcode evidence')
+completed['v1_cycle_increment_tested'] = True
+completed['v1_cycle_instruction_coverage'] = {
+    'active_opcodes': inventory['active_opcodes'], 'encoded_cases': inventory['cases'],
+}
+completed['v1_cycle_engine_complete'] = False
 atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')

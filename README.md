@@ -61,7 +61,9 @@ now runs installed images through `interpret-v1`. The Rust replay interface
 supplies external events for DMA, software cache, mailboxes and remote-local
 access, and the installer can activate verified staged code. The interpreter
 passed the [Phase 2 gate](reports/v1-functional-gate-checkpoint.json). The
-independent V1 cycle/event engine and differential conformance follow.
+[independent V1 cycle/event simulator](docs/v1-cycle.md) is available through
+the Rust API. Combined recovery provenance and final differential conformance
+remain active work.
 
 ## What works
 
