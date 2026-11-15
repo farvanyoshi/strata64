@@ -102,7 +102,7 @@ pub struct ContextStop {
 }
 
 impl ContextStop {
-    fn can_reboot(&self) -> bool {
+    pub(crate) fn can_reboot(&self) -> bool {
         self.stopped
             && !self.pending_writes
             && !self.live_requests

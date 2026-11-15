@@ -816,6 +816,19 @@ fn with_ranges(
     ranges: &[(u8, u8, &str, u64, u64)],
     proposals: &[strata64::v1::verify::inputs::ControlProposal],
 ) -> (Installer<Functional>, InstalledDeployment) {
+    let approval = approve_with_ranges(source, mode, entries, ranges, proposals);
+    let mut loader = Installer::new(Functional::default()).unwrap();
+    let installed = loader.activate(approval).unwrap();
+    (loader, installed)
+}
+
+fn approve_with_ranges(
+    source: &str,
+    mode: u64,
+    entries: &[(u8, u8, usize)],
+    ranges: &[(u8, u8, &str, u64, u64)],
+    proposals: &[strata64::v1::verify::inputs::ControlProposal],
+) -> VerifiedDeployment {
     let p = MachineProfile::reference();
     let contexts = entries
         .iter()
@@ -853,10 +866,63 @@ fn with_ranges(
     if !proposals.is_empty() {
         inputs = inputs.with_control_proposals(proposals).unwrap();
     }
-    let approval = verify_v1(&inputs, &Default::default()).unwrap();
-    let mut loader = Installer::new(Functional::default()).unwrap();
-    let installed = loader.activate(approval).unwrap();
-    (loader, installed)
+    verify_v1(&inputs, &Default::default()).unwrap()
+}
+
+fn compare_cycle_replay(
+    approval: VerifiedDeployment,
+    events: Vec<strata64::v1::execution::ExternalEvent>,
+    initial: Vec<strata64::v1::execution::MemoryBytes>,
+) -> (Snapshot, Vec<TraceRecord>) {
+    use strata64::v1::{
+        cycle::CycleSimulator,
+        execution::{ExecutionBinding, Replay, Scenario},
+    };
+    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
+    let mut functional = Installer::new(Functional::default()).unwrap();
+    let a = cycle.activate(approval.clone()).unwrap();
+    let b = functional.activate(approval).unwrap();
+    let scenario = Scenario {
+        binding: ExecutionBinding::installed(&a),
+        initial_memory: initial,
+        events,
+    };
+    let mut first = Replay::new(&scenario, &a).unwrap();
+    let mut second = Replay::new(&scenario, &b).unwrap();
+    first.start(cycle.backend_mut()).unwrap();
+    second.start(functional.backend_mut()).unwrap();
+    let mut log = vec![];
+    for boundary in 0..200 {
+        let mut cycle_result = cycle.backend_mut().replay_step(&a, &mut first).unwrap();
+        let functional_result = functional
+            .backend_mut()
+            .replay_step(&b, &mut second)
+            .unwrap();
+        let mut functional_result = functional_result;
+        for trace in [&mut cycle_result.trace, &mut functional_result.trace] {
+            for item in trace {
+                if let TraceKind::Fault(fault) = &mut item.event {
+                    fault.message.clear();
+                }
+            }
+        }
+        assert_eq!(
+            cycle_result.trace, functional_result.trace,
+            "trace diverges at boundary {boundary}"
+        );
+        assert_eq!(cycle_result.stop, functional_result.stop);
+        log.extend(cycle_result.trace);
+        if cycle_result.stop.is_some() {
+            assert_eq!(cycle_result.stop, Some(ExecutionStop::Halted));
+            first.finish().unwrap();
+            second.finish().unwrap();
+            let actual = cycle.backend().snapshot(&a).unwrap();
+            let expected = functional.backend().snapshot(&b).unwrap();
+            assert!(actual == expected, "final architecture state differs");
+            return (actual, log);
+        }
+    }
+    panic!("cycle comparison did not halt");
 }
 
 const CACHE_RANGES: [(u8, u8, &str, u64, u64); 4] = [
@@ -870,11 +936,10 @@ const CACHE_RANGES: [(u8, u8, &str, u64, u64); 4] = [
 fn cache_fill_miss_store_and_dirty_flush_obey_exact_visibility() {
     use strata64::v1::execution::AddressSpace::Dram;
     let source = "{movi 1,0,0 [64]; movi 2,0,6 [32]}\n{sc.cfg 0,1,2}\n{movi 8,0,19}\n{sc.ldd 8,0,1}\n{nop.n 0,0,3}\n{mov 9,8,0}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{sc.pin 0,0,0}\n{sc.ldd 10,0,2}\n{nop.n 0,0,3}\n{sc.std 9,0,3}\n{nop.n 0,0,3}\n{sc.unpin 0,0,0}\n{sc.flush 0,0,0 [1]}\n{dma.wait 1,0,0}\n{sc.inv 0,0,0}\n{halt 0,0,0}";
-    let (mut loader, image) = with_ranges(source, 0, &[(0, 0, 0)], &CACHE_RANGES, &[]);
+    let approval = approve_with_ranges(source, 0, &[(0, 0, 0)], &CACHE_RANGES, &[]);
     let data: Vec<_> = (0..64).collect();
-    let (stop, state, trace) = replayed(
-        &mut loader,
-        &image,
+    let (state, trace) = compare_cycle_replay(
+        approval,
         vec![
             dma_event(10, 0, 1, 1),
             chunk(dma_event(24, 1, 1, 2), 32),
@@ -882,7 +947,6 @@ fn cache_fill_miss_store_and_dirty_flush_obey_exact_visibility() {
         ],
         vec![seed(Dram, 0, data.clone())],
     );
-    assert_eq!(stop, ExecutionStop::Halted);
     let bank = &state.contexts[0].bank;
     assert_eq!(bank.registers.scalar[9], 19);
     assert_eq!(bank.registers.scalar[10], 0x0706_0504_0302_0100);
@@ -975,16 +1039,15 @@ fn cross_core_release_requires_the_consumed_producer_and_fifo_generation() {
         (1, 1, "trap", 516096, 4096),
     ];
     for (mode, producer, send, load, copy) in [(0, 4, 8, 9, 12), (2, 10, 25, 26, 38)] {
-        let (mut loader, image) = with_ranges(
+        let approval = approve_with_ranges(
             source,
             mode,
             &[(0, 0, 0), (1, 1, bundles[8].pc)],
             &ranges,
             &proposals,
         );
-        let (stop, state, _) = replayed(
-            &mut loader,
-            &image,
+        let (state, _) = compare_cycle_replay(
+            approval,
             vec![
                 dma_event(producer, 0, 1, 1),
                 response(send, 0, 2, false),
@@ -1001,7 +1064,6 @@ fn cross_core_release_requires_the_consumed_producer_and_fifo_generation() {
             ],
             vec![seed(Dram, 0, (0..16).collect())],
         );
-        assert_eq!(stop, ExecutionStop::Halted);
         let regs = &state.contexts[1].bank.registers.scalar;
         assert_eq!(regs[8], pointer);
         assert_eq!(regs[9], 0x0706_0504_0302_0100);
@@ -1795,4 +1857,224 @@ fn functional_varint_matches_literal_encodings_and_cancels_overflow() {
     assert!(matches!(stop, ExecutionStop::Architectural(f) if f.cause == Cause::Varint));
     let saved = state.contexts[0].suspended.as_ref().unwrap();
     assert_eq!(&saved.bank.registers.scalar[8..10], &[0, 0]);
+}
+
+#[test]
+fn cycle_engine_runs_all_eight_reference_contexts_in_both_modes() {
+    let mut entries = Vec::new();
+    let mut ranges = Vec::new();
+    for core in 0..2u8 {
+        for thread in 0..4u8 {
+            entries.push((core, thread, 0));
+            ranges.push((core, thread, "stack", 16384 * u64::from(thread + 1), 4096));
+            ranges.push((
+                core,
+                thread,
+                "trap",
+                524288 - 4096 * u64::from(thread + 1),
+                4096,
+            ));
+        }
+    }
+    let source = "{mov.sr 8,6,0; mov.sr 9,7,0}\n{mul 10,8,9}\n{nop.n 0,0,2}\n{halt 0,0,0}";
+    for mode in [0, 2] {
+        let approval = approve_with_ranges(source, mode, &entries, &ranges, &[]);
+        let (state, trace) = compare_cycle_replay(approval, vec![], vec![]);
+        assert_eq!(state.contexts.len(), 8);
+        for context in state.contexts {
+            let id = context.context;
+            assert_eq!(
+                context.bank.registers.scalar[10],
+                u64::from(id.core) * u64::from(id.thread)
+            );
+            let cycles: Vec<_> = trace
+                .iter()
+                .filter(|r| r.context == id && matches!(r.event, TraceKind::Issue { .. }))
+                .map(|r| r.cycle)
+                .collect();
+            let first = if mode == 0 {
+                1 + u128::from(id.thread) * 5
+            } else if id.thread == 0 {
+                4
+            } else {
+                u128::from(id.thread)
+            };
+            let relative = if mode == 0 {
+                [0, 1, 2, 4]
+            } else {
+                [0, 4, 8, 12]
+            };
+            assert_eq!(cycles, relative.map(|n| first + n), "{id:?}");
+        }
+    }
+}
+
+#[test]
+fn cycle_engine_executes_trap_handler_with_original_bank_intact() {
+    use strata64::v1::cycle::CycleSimulator;
+    let user = "{movi 1,0,0 [1]; movi 8,0,3}\n{mov.rs 16,1,0}\n{mul 9,8,8}\n{trap 0,0,0}";
+    let handler = "{movi 2,0,9}\n{mov.rs 32,2,0}\n{mov.sr 10,33,0}\n{mov.rs 33,0,0}\n{halt 0,0,0}";
+    let mut loader = Installer::new(CycleSimulator::default()).unwrap();
+    let installed = loader.activate(approved_handler(user, handler, 0)).unwrap();
+    let mut trace = Vec::new();
+    assert_eq!(
+        loader
+            .backend_mut()
+            .run(&installed, 30, |r| trace.push(r.clone()))
+            .unwrap(),
+        ExecutionStop::Halted
+    );
+    assert_eq!(issue_cycles(&trace), [1, 2, 3, 7, 8, 9, 10, 11]);
+    let state = loader.backend().snapshot(&installed).unwrap();
+    let context = &state.contexts[0];
+    let saved = context.suspended.as_ref().unwrap();
+    assert_eq!(
+        (
+            saved.fault.cause,
+            saved.fault.detected_cycle,
+            saved.fault.ready_cycle
+        ),
+        (Cause::Trap, 4, 6)
+    );
+    assert_eq!(context.bank.registers.scalar[7], 524288);
+    assert_eq!(context.bank.registers.scalar[10], 9);
+    assert_eq!(&saved.bank.registers.scalar[8..10], &[3, 0]);
+}
+
+#[test]
+fn cycle_engine_activates_only_consumed_verified_staging() {
+    use strata64::v1::{
+        cycle::CycleSimulator,
+        execution::{AddressSpace::Dram, ExecutionBinding, Replay, Scenario},
+        install::{InstallationBackend, StageId},
+    };
+    let source = "{movi 1,0,0 [4]; movi 2,0,4}\n{ifetch 1,0,2 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    let word = assemble("{halt 0,0,0}", Default::default()).unwrap()[0];
+    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
+    let image = cycle.activate(approved(source, 0, &[])).unwrap();
+    let stage = StageId {
+        owner: request(0, 0, true, 0, 1, 1).context,
+        tag: 0,
+        generation: 1,
+    };
+    assert!(cycle.backend().staged_code(stage).is_err());
+    let scenario = Scenario {
+        binding: ExecutionBinding::installed(&image),
+        initial_memory: vec![seed(Dram, 0, word.to_le_bytes().to_vec())],
+        events: vec![dma_event(4, 0, 1, 1)],
+    };
+    let mut replay = Replay::new(&scenario, &image).unwrap();
+    replay.start(cycle.backend_mut()).unwrap();
+    for _ in 0..4 {
+        assert!(
+            cycle
+                .backend_mut()
+                .replay_step(&image, &mut replay)
+                .unwrap()
+                .stop
+                .is_none()
+        );
+    }
+    assert!(cycle.backend().staged_code(stage).is_err());
+    assert_eq!(
+        cycle
+            .backend_mut()
+            .replay_step(&image, &mut replay)
+            .unwrap()
+            .stop,
+        Some(ExecutionStop::Halted)
+    );
+    replay.finish().unwrap();
+    assert!(!image.permissions()[0].bundle_starts.contains(&64));
+    assert_eq!(
+        cycle.backend().staged_code(stage).unwrap().bytes.as_ref(),
+        &word.to_le_bytes()
+    );
+    let approval = approved_with_overlay(source, 0, &[], Some(word));
+    let activated = cycle.activate_staged(approval, &[stage]).unwrap();
+    assert!(cycle.backend().staged_code(stage).is_err());
+    assert!(cycle.backend_mut().step(&image).is_err());
+    let mut pcs = Vec::new();
+    assert_eq!(
+        cycle
+            .backend_mut()
+            .run(&activated, 3, |r| {
+                if let TraceKind::Issue { pc } = r.event {
+                    pcs.push(pc);
+                }
+            })
+            .unwrap(),
+        ExecutionStop::Halted
+    );
+    assert_eq!(pcs, [64]);
+}
+
+#[test]
+fn cycle_engine_checked_eret_restores_a_quiet_alternate() {
+    use strata64::v1::cycle::CycleSimulator;
+    let user =
+        "{movi 1,0,0 [1]; movi 8,0,7}\n{mov.rs 16,1,0}\n{mul 9,8,8}\n{trap 0,0,0}\n{halt 0,0,0}";
+    let handler = "{mov.sr 10,18,0; movi 2,0,5}\n{st.lsd 10,4,0; addi 2,2,1}\n{mov.rs 17,2,0}\n{movi 2,0,2}\n{mov.rs 22,2,0}\n{eret 0,0,0}";
+    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
+    let image = cycle.activate(approved_handler(user, handler, 0)).unwrap();
+    let mut trace = vec![];
+    let stop = cycle
+        .backend_mut()
+        .run(&image, 30, |r| trace.push(r.clone()))
+        .unwrap();
+    assert_eq!(stop, ExecutionStop::Halted);
+    assert_eq!(issue_cycles(&trace), [1, 2, 3, 7, 8, 9, 10, 11, 12, 13]);
+    let state = cycle.backend().snapshot(&image).unwrap();
+    assert_eq!(state.contexts[0].bank.registers.scalar[9], 49);
+    assert!(state.contexts[0].suspended.is_none());
+    assert_eq!(&state.memory[0].bytes[520192..520200], &10u64.to_le_bytes());
+}
+
+#[test]
+fn cycle_engine_resumes_timed_dma_without_renewing_the_deadline() {
+    use strata64::v1::execution::{
+        AddressSpace::{Dram, Local},
+        TraceKind,
+    };
+    let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{movi 1,0,1}\n{mov.rs 28,1,0}\n{movi 2,0,8}\n{dma.get 0,0,2 [0]}\n{dma.wait 0,0,0}\n{ld.lsd 8,0,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
+    let handler = "{mov.sr 2,22,0}\n{cmp.eq 2,2,0}\n{(p2) br @stop}\n{movi 1,0,1}\n{mov.rs 29,1,0}\n{mov.rs 28,0,0}\n{eret 0,0,0}\nstop:\n{halt 0,0,0}";
+    let (state, trace) = compare_cycle_replay(
+        approved_handler(user, handler, 5),
+        vec![dma_event(12, 0, 1, 1), irq(12, 0, true), irq(13, 0, false)],
+        vec![seed(Dram, 0, (1..=8).collect())],
+    );
+    assert_eq!(
+        state.contexts[0].bank.registers.scalar[8],
+        0x0807_0605_0403_0201
+    );
+    let publication = trace
+        .iter()
+        .find(|r| matches!(&r.event, TraceKind::Publication(m) if m.space == Local(0)))
+        .unwrap();
+    assert_eq!(publication.cycle, 20);
+}
+
+#[test]
+fn cycle_engine_discards_failed_send_without_retracting_delivery() {
+    use strata64::v1::execution::RequestOutcome;
+    let user = "{movi 1,0,0 [1]; movi 8,0,17}\n{mov.rs 16,1,0}\n{mbox.send 0,0,8}\n{ldg.wait 9,0,0}\n{mbox.recv 10,0,0}\n{halt 0,0,0}";
+    let handler = "{tag.cancel 0,0,0}\n{mov.sr 6,39,0; movi 1,0,6}\n{mov.rs 17,1,0}\n{movi 1,0,2}\n{mov.rs 22,1,0}\n{eret 0,0,0}";
+    let (state, trace) = compare_cycle_replay(
+        approved_handler(user, handler, 0),
+        vec![event(
+            5,
+            request(0, 0, false, 0, 1, 1),
+            RequestOutcome::Error { confirmed: 8 },
+        )],
+        vec![],
+    );
+    assert_eq!(state.contexts[0].bank.registers.scalar[10], 17);
+    assert!(state.mailboxes.is_empty());
+    assert_eq!(
+        trace
+            .iter()
+            .filter(|r| matches!(r.event, TraceKind::External(_)))
+            .count(),
+        1
+    );
 }

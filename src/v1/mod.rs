@@ -1,6 +1,7 @@
 //! Full architecture namespace. Legacy scalar APIs retain their existing semantics.
 //! Only structural decoding/verification and data formats may be shared by V1 engines.
 pub mod catalog;
+pub mod cycle;
 pub mod decode;
 pub mod effects;
 pub mod execution;

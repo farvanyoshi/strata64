@@ -594,3 +594,187 @@ fn functional_gate_runs_encoded_opcode_and_mode_inventory() {
     assert_eq!(cases, 535);
     println!("V1_FUNCTIONAL_INVENTORY opcodes={active_opcodes} cases={cases}");
 }
+
+#[test]
+fn cycle_increment_runs_installed_opcode_variants() {
+    use crate::v1::{
+        cycle::CycleSimulator,
+        diagnostic::Cause,
+        execution::{
+            EventKind, ExecutionBackend, ExecutionBinding, ExecutionStop, ExternalEvent,
+            RequestOutcome, TraceKind,
+        },
+        functional::Functional,
+        install::{InstallationBackend, Installer},
+    };
+    let profile = MachineProfile::reference();
+    let mut opcodes = 0;
+    let mut cases = 0;
+    for spec in catalog::OPS {
+        for target in variants(spec.opcode) {
+            let mut source = program(&target);
+            if spec.opcode == Opcode::MboxRecv {
+                source.insert_str(0, "{mbox.send 0,0,0}\n{ldg.wait 9,0,0}\n");
+            }
+            let image = verified_fixture(&source)
+                .unwrap_or_else(|err| panic!("{}: {err}\n{source}", spec.name));
+            let (prefix, _) = source.split_once("measured_instruction:\n").unwrap();
+            let n = prefix.lines().filter(|s| s.starts_with('{')).count();
+            let (&pc, bundle) = image.structure().bundles().iter().nth(n).unwrap();
+            assert_eq!(bundle.instructions.len(), 1);
+            assert_eq!(
+                bundle.instructions[0].encode(true).unwrap(),
+                target.encode(true).unwrap()
+            );
+            let approval = verify_v1(
+                &AnalysisInputs::new(&image, &profile).unwrap(),
+                &Default::default(),
+            )
+            .unwrap();
+            let mut loader = Installer::new(CycleSimulator::default()).unwrap();
+            let installed = loader.activate(approval.clone()).unwrap();
+            let mut oracle = Installer::new(Functional::default()).unwrap();
+            let oracle_image = oracle.activate(approval).unwrap();
+            let binding = ExecutionBinding::installed(&installed);
+            let revision = loader.backend().installation_boundary().revision;
+            loader
+                .backend_mut()
+                .initialize_scenario(binding, revision, &[])
+                .unwrap();
+            let revision = oracle.backend().installation_boundary().revision;
+            oracle
+                .backend_mut()
+                .initialize_scenario(binding, revision, &[])
+                .unwrap();
+            let mut issued = false;
+            let mut terminal = None;
+            for cycle in 0..120 {
+                if let Some(slot) = loader
+                    .backend()
+                    .response_slots(binding, cycle)
+                    .unwrap()
+                    .into_iter()
+                    .filter(|s| s.earliest <= cycle)
+                    .min_by_key(|s| s.key.sequence)
+                {
+                    let kind = if slot.chunk_limit > 0
+                        && slot.maximum_confirmed - slot.minimum_confirmed > slot.chunk_limit
+                    {
+                        EventKind::Progress {
+                            request: slot.key,
+                            confirmed: slot.minimum_confirmed + slot.chunk_limit,
+                        }
+                    } else {
+                        EventKind::Response {
+                            request: slot.key,
+                            outcome: if spec.opcode == Opcode::TagCancel {
+                                RequestOutcome::Error { confirmed: 0 }
+                            } else {
+                                RequestOutcome::Success(vec![])
+                            },
+                        }
+                    };
+                    let events = [ExternalEvent { cycle, kind }];
+                    let revision = loader.backend().installation_boundary().revision;
+                    let expected_revision = oracle.backend().installation_boundary().revision;
+                    loader
+                        .backend_mut()
+                        .apply_external(binding, revision, cycle, &events)
+                        .unwrap_or_else(|err| {
+                            panic!("{} boundary {cycle}: {err}\n{source}", spec.name)
+                        });
+                    oracle
+                        .backend_mut()
+                        .apply_external(binding, expected_revision, cycle, &events)
+                        .unwrap_or_else(|err| {
+                            panic!("functional {} boundary {cycle}: {err}\n{source}", spec.name)
+                        });
+                }
+                let mut boundary = loader.backend_mut().step(&installed).unwrap();
+                let mut expected = oracle.backend_mut().step(&oracle_image).unwrap();
+                for trace in [&mut boundary.trace, &mut expected.trace] {
+                    for record in trace {
+                        if let TraceKind::Fault(fault) = &mut record.event {
+                            fault.message.clear();
+                        }
+                    }
+                }
+                assert_eq!(
+                    boundary.trace, expected.trace,
+                    "{} boundary {cycle}\n{source}",
+                    spec.name
+                );
+                issued |= boundary
+                    .trace
+                    .iter()
+                    .any(|r| matches!(r.event, TraceKind::Issue { pc: at } if at == pc));
+                if spec.opcode == Opcode::Eret && issued {
+                    // This fixture retries a deliberate trap. The alternate
+                    // return regression separately checks resumed execution.
+                    assert!(boundary.stop.is_none());
+                    break;
+                }
+                let stop_key = |stop| match stop {
+                    Some(ExecutionStop::Architectural(mut f)) => {
+                        f.message.clear();
+                        Some(ExecutionStop::Architectural(f))
+                    }
+                    other => other,
+                };
+                assert_eq!(
+                    stop_key(boundary.stop.clone()),
+                    stop_key(expected.stop),
+                    "{} boundary {cycle}",
+                    spec.name
+                );
+                if boundary.stop.is_some() {
+                    terminal = boundary.stop;
+                    if terminal == Some(ExecutionStop::Halted) && spec.opcode != Opcode::TagCancel {
+                        let actual = loader.backend().snapshot(&installed).unwrap();
+                        let baseline = oracle.backend().snapshot(&oracle_image).unwrap();
+                        assert_eq!(
+                            actual.contexts, baseline.contexts,
+                            "{} final contexts",
+                            spec.name
+                        );
+                        assert_eq!(
+                            actual.cores, baseline.cores,
+                            "{} final core state",
+                            spec.name
+                        );
+                        assert!(
+                            actual.memory == baseline.memory,
+                            "{} final memory",
+                            spec.name
+                        );
+                        assert_eq!(actual.mailboxes, baseline.mailboxes);
+                        assert_eq!(actual.ownership, baseline.ownership);
+                    }
+                    break;
+                }
+            }
+            if spec.opcode == Opcode::Eret {
+                assert!(
+                    issued && terminal.is_none(),
+                    "eret never reached an authorized return"
+                );
+            } else if spec.opcode == Opcode::Trap {
+                assert!(
+                    matches!(terminal, Some(ExecutionStop::Architectural(f)) if f.cause == Cause::Trap && f.pc == pc)
+                );
+            } else {
+                assert_eq!(
+                    terminal,
+                    Some(ExecutionStop::Halted),
+                    "{}\n{source}",
+                    spec.name
+                );
+                assert!(issued, "{} missed the active opcode\n{source}", spec.name);
+            }
+            cases += 1;
+        }
+        opcodes += 1;
+    }
+    assert_eq!((opcodes, cases), (163, 535));
+    println!("V1_CYCLE_INCREMENT opcodes={opcodes} cases={cases}");
+}

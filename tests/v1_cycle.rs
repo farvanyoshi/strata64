@@ -1,0 +1,573 @@
+#[path = "support/v1_image.rs"]
+mod fixture;
+
+use strata64::v1::{
+    cycle::CycleSimulator,
+    diagnostic::{Cause, HostStop},
+    execution::{
+        AddressSpace, ExecutionBinding, ExecutionStop, MemoryBytes, Replay, Scenario, TraceKind,
+        TraceRecord,
+    },
+    functional::Functional,
+    install::{InstalledDeployment, Installer},
+    profile::MachineProfile,
+    verify::{VerifiedDeployment, inputs::AnalysisInputs, verify_v1},
+};
+
+fn approved(source: &str, mode: u64) -> VerifiedDeployment {
+    let image = fixture::state_model_image(source, mode, false, 5);
+    let profile = MachineProfile::reference();
+    verify_v1(
+        &AnalysisInputs::new(&image, &profile).unwrap(),
+        &Default::default(),
+    )
+    .unwrap()
+}
+
+fn install(source: &str, mode: u64) -> (Installer<CycleSimulator>, InstalledDeployment) {
+    let mut simulator = Installer::new(CycleSimulator::default()).unwrap();
+    let image = simulator.activate(approved(source, mode)).unwrap();
+    (simulator, image)
+}
+
+fn issue_cycles(trace: &[TraceRecord]) -> Vec<u128> {
+    trace
+        .iter()
+        .filter_map(|r| matches!(r.event, TraceKind::Issue { .. }).then_some(r.cycle))
+        .collect()
+}
+
+fn agree(source: &str, mode: u64, expected_issue_cycles: &[u128]) -> Vec<TraceRecord> {
+    let approval = approved(source, mode);
+    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
+    let mut functional = Installer::new(Functional::default()).unwrap();
+    let cycle_image = cycle.activate(approval.clone()).unwrap();
+    let functional_image = functional.activate(approval).unwrap();
+    let mut trace = Vec::new();
+    for _ in 0..500 {
+        let actual = cycle.backend_mut().step(&cycle_image).unwrap();
+        let expected = functional.backend_mut().step(&functional_image).unwrap();
+        assert_eq!(actual.trace, expected.trace, "{}", source);
+        assert_eq!(actual.stop, expected.stop);
+        let mut a = cycle.backend().snapshot(&cycle_image).unwrap();
+        let mut b = functional.backend().snapshot(&functional_image).unwrap();
+        for snapshot in [&mut a, &mut b] {
+            for context in &mut snapshot.contexts {
+                context
+                    .bank
+                    .pending
+                    .sort_by_key(|w| (w.ready_cycle, w.destination));
+            }
+        }
+        assert_eq!(a.contexts, b.contexts);
+        assert_eq!(a.cores, b.cores);
+        assert!(a.memory == b.memory);
+        assert_eq!(a.ownership, b.ownership);
+        assert_eq!(a.mailboxes, b.mailboxes);
+        trace.extend(actual.trace);
+        if let Some(stop) = actual.stop {
+            assert_eq!(stop, ExecutionStop::Halted);
+            assert_eq!(issue_cycles(&trace), expected_issue_cycles);
+            return trace;
+        }
+    }
+    panic!("fixture did not halt");
+}
+
+#[test]
+fn v1_cycle_scalar_bundles_and_fixed_interleave_follow_leq() {
+    let source = "{movi 8,0,7; movi 9,0,13}\n{mov 8,9,0; mov 9,8,0}\n{mul 10,8,9}\n{nop.n 0,0,2}\n{add 11,10,8}\n{halt 0,0,0}";
+    for (mode, issues, multiply) in [(0, [1, 2, 3, 4, 6, 7], 6), (2, [4, 8, 12, 16, 20, 24], 15)] {
+        let trace = agree(source, mode, &issues);
+        assert!(trace.iter().any(|r| r.cycle == multiply
+            && matches!(&r.event, TraceKind::Writeback(w) if w.destination.index == 10 && w.value[0] == 91)));
+    }
+}
+
+#[test]
+fn v1_cycle_preparations_hold_data_and_age_across_control() {
+    for (delay, issues) in [
+        (2, [1, 2, 4, 7, 8]),
+        (3, [1, 2, 5, 6, 7]),
+        (4, [1, 2, 6, 7, 8]),
+    ] {
+        let source = format!(
+            "{{bprep 3,@taken}}\n{{nop.n 0,0,{delay}}}\n{{bset 3,0,0; br.reg 3,0,0}}\n{{halt 0,0,0}}\ntaken:\n{{movi 8,0,9}}\n{{halt 0,0,0}}"
+        );
+        agree(&source, 0, &issues);
+    }
+    let overwritten = "{bprep 1,@wrong}\n{bprep 1,@right}\n{nop.n 0,0,3}\n{br.reg 1,0,0}\nwrong:\n{halt 0,0,0}\nright:\n{movi 8,0,5}\n{halt 0,0,0}";
+    agree(overwritten, 0, &[1, 2, 3, 6, 7, 8]);
+}
+
+#[test]
+fn v1_cycle_rotating_writebacks_keep_physical_destinations() {
+    let source = "{movi 8,0,2}\n{loop.set 0,8,2}\nbody:\n{mul 32,8,8; br.ctop @body}\n{nop.n 0,0,2}\n{mov 9,35,0}\n{halt 0,0,0}";
+    let trace = agree(source, 0, &[1, 2, 3, 4, 5, 6, 7, 9, 10]);
+    let destinations: Vec<_> = trace
+        .iter()
+        .filter_map(|r| match &r.event {
+            TraceKind::Writeback(w)
+                if w.destination.bank == strata64::v1::Bank::Scalar
+                    && w.destination.index >= 32 =>
+            {
+                Some((r.cycle, w.destination.index, w.value[0]))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        destinations,
+        [(6, 32, 4), (7, 63, 4), (8, 62, 4), (9, 61, 4)]
+    );
+}
+
+#[test]
+fn v1_cycle_fault_cancels_postincrement_and_drains_earlier_write() {
+    let source = "{movi 1,0,1}\n{movi 8,0,7}\n{mul 32,8,8}\n{ld.lsd 9,1,1; bprep 3,@done}\n{nop.n 0,0,4}\ndone:\n{halt 0,0,0}";
+    let (mut cycle, image) = install(source, 0);
+    let mut trace = Vec::new();
+    let stop = cycle
+        .backend_mut()
+        .run(&image, 32, |r| trace.push(r.clone()))
+        .unwrap();
+    let ExecutionStop::Architectural(fault) = stop else {
+        panic!("{stop:?}")
+    };
+    assert_eq!(
+        (
+            fault.cause,
+            fault.pc,
+            fault.detected_cycle,
+            fault.ready_cycle,
+            fault.bad_address
+        ),
+        (Cause::Data, 3, 4, 6, Some(1))
+    );
+    assert_eq!(issue_cycles(&trace), [1, 2, 3]);
+    let state = cycle.backend().snapshot(&image).unwrap();
+    let saved = &state.contexts[0].suspended.as_ref().unwrap().bank;
+    assert_eq!(saved.registers.scalar[1], 1);
+    assert_eq!(saved.registers.scalar[32], 49);
+    assert!(saved.pending.is_empty());
+    assert_eq!(state.cores[0].fetch_counts[1], 0);
+}
+
+#[test]
+fn v1_cycle_restores_pending_loads_in_a_fresh_replay_world() {
+    let source = "{movi 1,0,0}\n{ld.lsd 8,1,1}\n{nop.n 0,0,2}\n{mov 9,8,0}\n{halt 0,0,0}";
+    let (mut cycle, image) = install(source, 0);
+    let scenario = Scenario {
+        binding: ExecutionBinding::installed(&image),
+        initial_memory: vec![MemoryBytes {
+            space: AddressSpace::Local(0),
+            base: 0,
+            bytes: 77u64.to_le_bytes().to_vec(),
+        }],
+        events: vec![],
+    };
+    let mut replay = Replay::new(&scenario, &image).unwrap();
+    replay.start(cycle.backend_mut()).unwrap();
+    for _ in 0..3 {
+        assert!(
+            cycle
+                .backend_mut()
+                .replay_step(&image, &mut replay)
+                .unwrap()
+                .stop
+                .is_none()
+        );
+    }
+    let checkpoint = replay.checkpoint(cycle.backend()).unwrap();
+    assert_eq!(checkpoint.snapshot().contexts[0].bank.pending.len(), 2);
+    let (mut resumed, fresh_image) = install(source, 0);
+    let mut rerun = Replay::new(&scenario, &fresh_image).unwrap();
+    rerun
+        .restore_isolated(resumed.backend_mut(), &checkpoint)
+        .unwrap();
+    let mut issue = Vec::new();
+    loop {
+        let a = cycle
+            .backend_mut()
+            .replay_step(&image, &mut replay)
+            .unwrap();
+        let b = resumed
+            .backend_mut()
+            .replay_step(&fresh_image, &mut rerun)
+            .unwrap();
+        assert_eq!(a.trace, b.trace);
+        issue.extend(a.trace);
+        assert_eq!(a.stop, b.stop);
+        if a.stop.is_some() {
+            break;
+        }
+    }
+    let final_state = resumed.backend().snapshot(&fresh_image).unwrap();
+    assert_eq!(final_state.contexts[0].bank.registers.scalar[9], 77);
+    assert_eq!(final_state.contexts[0].bank.registers.scalar[1], 8);
+    assert_eq!(issue_cycles(&issue), [3, 5, 6]);
+    assert!(final_state == cycle.backend().snapshot(&image).unwrap());
+}
+
+#[test]
+fn v1_cycle_replacement_cannot_reuse_a_handle() {
+    let source = "{halt 0,0,0}";
+    let (mut cycle, image) = install(source, 0);
+    assert!(cycle.activate(approved(source, 0)).is_err());
+    assert_eq!(
+        cycle.backend_mut().run(&image, 0, |_| {}).unwrap(),
+        ExecutionStop::Host(HostStop::CycleBudget)
+    );
+    assert_eq!(
+        cycle.backend_mut().run(&image, 3, |_| {}).unwrap(),
+        ExecutionStop::Halted
+    );
+    let next = cycle.activate(approved(source, 0)).unwrap();
+    assert!(next.identity().epoch > image.identity().epoch);
+    assert!(cycle.backend_mut().step(&image).is_err());
+    assert_eq!(cycle.backend().snapshot(&next).unwrap().cores[0].cycle, 0);
+}
+
+fn compare_replay(
+    source: &str,
+    mode: u64,
+    initial_memory: Vec<MemoryBytes>,
+    events: Vec<strata64::v1::execution::ExternalEvent>,
+) -> (Vec<TraceRecord>, strata64::v1::execution::Snapshot) {
+    let approval = approved(source, mode);
+    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
+    let mut functional = Installer::new(Functional::default()).unwrap();
+    let a = cycle.activate(approval.clone()).unwrap();
+    let b = functional.activate(approval).unwrap();
+    let scenario = Scenario {
+        binding: ExecutionBinding::installed(&a),
+        initial_memory,
+        events,
+    };
+    let mut replay_a = Replay::new(&scenario, &a).unwrap();
+    let mut replay_b = Replay::new(&scenario, &b).unwrap();
+    replay_a.start(cycle.backend_mut()).unwrap();
+    replay_b.start(functional.backend_mut()).unwrap();
+    let mut log = vec![];
+    for _ in 0..100 {
+        let cycle_boundary = cycle.backend_mut().replay_step(&a, &mut replay_a).unwrap();
+        let functional_boundary = functional
+            .backend_mut()
+            .replay_step(&b, &mut replay_b)
+            .unwrap();
+        assert_eq!(cycle_boundary.trace, functional_boundary.trace);
+        assert_eq!(cycle_boundary.stop, functional_boundary.stop);
+        log.extend(cycle_boundary.trace);
+        if cycle_boundary.stop == Some(ExecutionStop::Halted) {
+            replay_a.finish().unwrap();
+            replay_b.finish().unwrap();
+            let snapshot = cycle.backend().snapshot(&a).unwrap();
+            let oracle = functional.backend().snapshot(&b).unwrap();
+            assert_eq!(snapshot.contexts, oracle.contexts);
+            assert_eq!(snapshot.cores, oracle.cores);
+            assert!(snapshot.memory == oracle.memory);
+            assert_eq!(snapshot.mailboxes, oracle.mailboxes);
+            return (log, snapshot);
+        }
+    }
+    panic!("replay did not reach halt")
+}
+
+#[test]
+fn v1_cycle_vector_numeric_pipelines_match_known_result_bits() {
+    let data: Vec<_> = [0x3f80_0000u64, 0x3380_0000, 0x3f00_0000]
+        .into_iter()
+        .flat_map(u64::to_le_bytes)
+        .collect();
+    let source = "{movi 1,0,8; movi 2,0,16}\n{ld.lsd 8,0,0; ld.lsd 9,1,0}\n{ld.lsd 10,2,0}\n{nop.n 0,0,2}\n{fadd 11,8,9 [1]; vbcast 1,10,0 [1]}\n{vexp2 2,1,0 [1]; vrcp 3,1,0 [1]}\n{vrsq 4,1,0 [1]}\n{nop.n 0,0,5}\n{vext 12,2,0 [1]; vext 13,3,0 [1]}\n{vext 14,4,0 [1]; aesenclast 5,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}";
+    let (_, state) = compare_replay(
+        source,
+        0,
+        vec![MemoryBytes {
+            space: AddressSpace::Local(0),
+            base: 0,
+            bytes: data,
+        }],
+        vec![],
+    );
+    let bank = &state.contexts[0].bank;
+    assert_eq!(
+        &bank.registers.scalar[11..15],
+        &[0x3f80_0000, 0x3fb5_0800, 0x4000_0000, 0x3fb5_0800]
+    );
+    assert_eq!(bank.registers.vector[5], [0x6363_6363_6363_6363; 4]);
+}
+
+#[test]
+fn v1_cycle_waits_use_explicit_responses_and_original_timed_boundary() {
+    use strata64::v1::{
+        deployment::ContextId,
+        diagnostic::{TagIdentity, TagKind},
+        execution::{EventKind, ExternalEvent, RequestKey, RequestOutcome},
+    };
+    let source = "{movi 8,0,3}\n{amo.add 0,0,8}\n{ldg.wait 9,0,0}\n{halt 0,0,0}";
+    for (mode, response, completion) in [(0, 3, 4), (1, 3, 8), (1, 8, 8)] {
+        let event = ExternalEvent {
+            cycle: response,
+            kind: EventKind::Response {
+                request: RequestKey {
+                    context: ContextId { core: 0, thread: 0 },
+                    tag: TagIdentity {
+                        bank: TagKind::Async,
+                        index: 0,
+                        generation: 1,
+                    },
+                    sequence: 1,
+                },
+                outcome: RequestOutcome::Success(vec![]),
+            },
+        };
+        let data = MemoryBytes {
+            space: AddressSpace::Dram,
+            base: 0,
+            bytes: 17u64.to_le_bytes().to_vec(),
+        };
+        let (trace, state) = compare_replay(source, mode, vec![data], vec![event]);
+        assert_eq!(state.contexts[0].bank.registers.scalar[9], 17);
+        assert_eq!(state.contexts[0].issue_count, 4);
+        assert_eq!(
+            trace
+                .iter()
+                .find(|r| matches!(r.event, TraceKind::WaitPublication { .. }))
+                .unwrap()
+                .cycle,
+            completion
+        );
+        assert_eq!(
+            trace
+                .iter()
+                .find(|r| matches!(r.event, TraceKind::Publication(_)))
+                .unwrap()
+                .cycle,
+            response
+        );
+    }
+}
+
+fn dma_event(
+    cycle: u128,
+    kind: impl FnOnce(strata64::v1::execution::RequestKey) -> strata64::v1::execution::EventKind,
+) -> strata64::v1::execution::ExternalEvent {
+    use strata64::v1::{
+        deployment::ContextId,
+        diagnostic::{TagIdentity, TagKind},
+        execution::{ExternalEvent, RequestKey},
+    };
+    ExternalEvent {
+        cycle,
+        kind: kind(RequestKey {
+            context: ContextId { core: 0, thread: 0 },
+            tag: TagIdentity {
+                bank: TagKind::Dma,
+                index: 0,
+                generation: 1,
+            },
+            sequence: 1,
+        }),
+    }
+}
+
+#[test]
+fn v1_cycle_dma_publishes_the_inbound_bytes_after_service() {
+    use strata64::v1::execution::{EventKind, RequestOutcome};
+    let source = "{movi 2,0,0 [1]}\n{dma.get 0,0,2 [0]}\n{dma.wait 0,0,0}\n{ld.lsd 9,0,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
+    let bytes: Vec<_> = (1..65).collect();
+    for (mode, publication) in [(0, 5), (1, 8)] {
+        let (trace, state) = compare_replay(
+            source,
+            mode,
+            vec![MemoryBytes {
+                space: AddressSpace::Dram,
+                base: 0,
+                bytes: bytes.clone(),
+            }],
+            vec![dma_event(4, |request| EventKind::Response {
+                request,
+                outcome: RequestOutcome::Success(vec![]),
+            })],
+        );
+        assert_eq!(
+            state.contexts[0].bank.registers.scalar[9],
+            0x0807_0605_0403_0201
+        );
+        let local = trace.iter().find(|r| matches!(&r.event, TraceKind::Publication(p) if p.space == AddressSpace::Local(0))).unwrap();
+        assert_eq!(local.cycle, publication);
+        assert_eq!(&state.memory[0].bytes[..64], &bytes);
+    }
+    compare_replay(
+        "{dma.get 0,0,0 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}",
+        0,
+        vec![],
+        vec![],
+    );
+}
+
+#[test]
+fn v1_cycle_dma_overlap_reads_one_source_image() {
+    use strata64::v1::execution::{EventKind, RequestOutcome};
+    let source =
+        "{movi 1,0,8; movi 2,0,0 [1]}\n{dma.copy 1,0,2 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    let bytes: Vec<_> = (0..72).collect();
+    let events = vec![
+        dma_event(4, |request| EventKind::Progress {
+            request,
+            confirmed: 32,
+        }),
+        dma_event(5, |request| EventKind::Response {
+            request,
+            outcome: RequestOutcome::Success(vec![]),
+        }),
+    ];
+    let (_, state) = compare_replay(
+        source,
+        0,
+        vec![MemoryBytes {
+            space: AddressSpace::Dram,
+            base: 0,
+            bytes: bytes.clone(),
+        }],
+        events,
+    );
+    let dram = state
+        .memory
+        .iter()
+        .find(|p| p.space == AddressSpace::Dram)
+        .unwrap();
+    assert_eq!(&dram.bytes[8..72], &bytes[..64]);
+}
+
+#[test]
+fn v1_cycle_dma_rejected_batch_keeps_the_fixed_boundary_available() {
+    use strata64::v1::{
+        execution::{EventKind, ExecutionBackend, RequestOutcome},
+        install::InstallationBackend,
+    };
+    let source = "{movi 2,0,0 [1]}\n{dma.put 0,0,2 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}";
+    let (mut cycle, image) = install(source, 0);
+    let binding = ExecutionBinding::installed(&image);
+    let revision = cycle.backend().installation_boundary().revision;
+    cycle
+        .backend_mut()
+        .initialize_scenario(
+            binding,
+            revision,
+            &[MemoryBytes {
+                space: AddressSpace::Local(0),
+                base: 0,
+                bytes: vec![13; 64],
+            }],
+        )
+        .unwrap();
+    for _ in 0..4 {
+        cycle.backend_mut().step(&image).unwrap();
+    }
+    let before = cycle.backend().snapshot(&image).unwrap();
+    let rev = cycle.backend().installation_boundary().revision;
+    let prefix = dma_event(4, |request| EventKind::Progress {
+        request,
+        confirmed: 32,
+    });
+    let invalid = dma_event(4, |request| EventKind::Response {
+        request,
+        outcome: RequestOutcome::Error { confirmed: 16 },
+    });
+    assert!(
+        cycle
+            .backend_mut()
+            .apply_external(binding, rev, 4, &[prefix.clone(), invalid])
+            .is_err()
+    );
+    assert!(before == cycle.backend().snapshot(&image).unwrap());
+    assert_eq!(rev, cycle.backend().installation_boundary().revision);
+    cycle
+        .backend_mut()
+        .apply_external(binding, rev, 4, &[prefix])
+        .unwrap();
+    cycle.backend_mut().step(&image).unwrap();
+    let rev = cycle.backend().installation_boundary().revision;
+    let failure = dma_event(5, |request| EventKind::Response {
+        request,
+        outcome: RequestOutcome::Error { confirmed: 32 },
+    });
+    cycle
+        .backend_mut()
+        .apply_external(binding, rev, 5, &[failure])
+        .unwrap();
+    let result = cycle.backend_mut().step(&image).unwrap();
+    let Some(ExecutionStop::Architectural(fault)) = result.stop else {
+        panic!("expected an external fault");
+    };
+    assert_eq!(fault.cause, Cause::External);
+    assert!(
+        fault
+            .external
+            .is_some_and(|p| p.completed == 32 && p.irreversible)
+    );
+    let state = cycle.backend().snapshot(&image).unwrap();
+    let dram = state
+        .memory
+        .iter()
+        .find(|p| p.space == AddressSpace::Dram)
+        .unwrap();
+    assert_eq!(&dram.bytes[..64], &[vec![13; 32], vec![0; 32]].concat());
+}
+
+#[test]
+fn v1_cycle_host_retry_checks_the_original_register_capture() {
+    use strata64::v1::{
+        deployment::ContextId,
+        execution::{ExecutionBackend, resume},
+        verify::resume::ResumeBankId,
+    };
+    let (mut cycle, image) = install("{movi 8,0,7}\n{trap 0,0,0}", 0);
+    let first = cycle.backend_mut().run(&image, 10, |_| {}).unwrap();
+    assert!(
+        matches!(first, ExecutionStop::Architectural(f) if f.cause == Cause::Trap && f.detected_cycle == 2)
+    );
+    let id = ContextId { core: 0, thread: 0 };
+    let approval = image.approval();
+    let inputs = AnalysisInputs::new(approval.images()[0].image(), approval.profile()).unwrap();
+    let capture = cycle
+        .backend()
+        .capture_resume(ExecutionBinding::installed(&image))
+        .unwrap();
+    let mut forged = capture
+        .bank(ResumeBankId {
+            context: id,
+            suspended: true,
+        })
+        .unwrap()
+        .clone();
+    forged.scalar[8] = 99;
+    let frozen = cycle.backend().snapshot(&image).unwrap();
+    assert!(
+        resume(
+            cycle.backend_mut(),
+            &image,
+            &inputs,
+            id,
+            Some(&forged),
+            &Default::default()
+        )
+        .is_err()
+    );
+    assert!(cycle.backend().snapshot(&image).unwrap() == frozen);
+    resume(
+        cycle.backend_mut(),
+        &image,
+        &inputs,
+        id,
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    let next = cycle.backend_mut().run(&image, 10, |_| {}).unwrap();
+    assert!(
+        matches!(next, ExecutionStop::Architectural(f) if f.cause == Cause::Trap && f.detected_cycle == 3)
+    );
+}

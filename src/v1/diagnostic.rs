@@ -125,5 +125,6 @@ pub enum HostStop {
     AnalysisBudget,
     MemoryBudget,
     NumericBudget,
+    UnsupportedInstruction(String),
     InvalidInstallation(String),
 }
