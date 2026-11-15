@@ -462,7 +462,9 @@ fn exp2(f: Layout, bits: u64) -> u64 {
             _ => f.nan(),
         };
     };
-    if m == 0 {
+    // On [0,1], 2^a <= 1+a by convexity; 2^-a >= 1/(1+a) >= 1-a.
+    // Both bounds for |x| <= 2^-26 are strictly within the rounding bin of 1.
+    if bits & !f.sign() <= u64::from(0x3280_0000u32) {
         return 0x3f80_0000;
     }
     let x = f32::from_bits(bits as u32);
@@ -522,6 +524,10 @@ fn exp2(f: Layout, bits: u64) -> u64 {
         super::exp2::refine(negative, m, exponent, x.floor() as i32)
     }
 }
+
+#[cfg(test)]
+#[path = "numerical_audit.rs"]
+mod numerical_audit;
 
 #[cfg(test)]
 mod tests {

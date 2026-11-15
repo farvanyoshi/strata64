@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import tempfile
@@ -36,6 +37,8 @@ class Oracle:
         self.clear = bind("clear", None, pointer)
         self.set_float = bind("set_flt", C.c_int, pointer, C.c_float, C.c_int)
         self.get_float = bind("get_flt", C.c_float, pointer, C.c_int)
+        self.get_double = bind("get_d", C.c_double, pointer, C.c_int)
+        self.log2_constant = bind("const_log2", C.c_int, pointer, C.c_int)
         self.precision = bind("set_prec", None, pointer, C.c_long)
         self.divide = bind("ui_div", C.c_int, pointer, C.c_ulong, pointer, C.c_int)
         self.rsqrt = bind("rec_sqrt", C.c_int, pointer, pointer, C.c_int)
@@ -49,6 +52,19 @@ class Oracle:
     def close(self):
         for number in self.numbers:
             self.clear(number)
+
+    def exponent_table(self):
+        source, lower, upper = self.numbers
+        for i in range(256):
+            self.set_float(source, i / 256, 0)
+            self.exp2(lower, source, 3)
+            self.exp2(upper, source, 2)
+            rounded = self.get_double(lower, 0)
+            assert rounded == self.get_double(upper, 0)
+            yield rounded
+        self.log2_constant(lower, 3)
+        self.log2_constant(upper, 2)
+        assert self.get_double(lower, 0) == self.get_double(upper, 0) == float.fromhex("0x1.62e42fefa39efp-1")
 
     def evaluate(self, inputs, bits):
         source, lower, upper = self.numbers
@@ -90,24 +106,112 @@ def float_bits(x):
     return struct.unpack("<I", struct.pack("<f", x))[0]
 
 
+def input_float(bits):
+    return struct.unpack("<f", struct.pack("<I", bits))[0]
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def cargo_test(root, name, environment):
+    result = subprocess.run(
+        ["cargo", "test", "--offline", "--release", "--lib",
+         name, "--", "--ignored", "--nocapture"],
+        cwd=root, check=True, env={**os.environ, **environment},
+        stdout=subprocess.PIPE, text=True,
+    )
+    print(result.stdout, end="")
+    return result.stdout
+
+
+# Ranges are half-open. Mask bits select vrcp, vrsq and vexp2 respectively.
+DOMAIN = [
+    (3, 1, 0x7f80_0000),
+    (4, 0x3280_0001, 0x4300_0000),
+    (4, 0xb280_0001, 0xc316_0000),
+]
+
+
+def sweep(root, oracle, library, first, end, workers):
+    ranges = [(mask, max(lo, first), min(hi, end))
+              for mask, lo, hi in DOMAIN if max(lo, first) < min(hi, end)]
+    with tempfile.TemporaryDirectory(prefix="strata64-sweep-") as temporary:
+        directory = Path(temporary)
+        environment = {
+            "STRATA_V1_NUMERIC_SWEEP": temporary,
+            "STRATA_V1_NUMERIC_WORKERS": str(workers),
+        }
+        table = directory / "table.bin"
+        table.write_bytes(struct.pack("<256d", *oracle.exponent_table()))
+        (directory / "ranges.txt").write_text("".join(f"{mask} {lo} {hi}\n" for mask, lo, hi in ranges))
+        log = cargo_test(root, "v1_cycle_approximation_sweep", environment)
+        completed = [tuple(map(int, row)) for row in re.findall(
+            r"^V1_NUMERICAL_RANGE mask=(\d+) first=(\d+) end=(\d+) delegated=(\d+)$",
+            log, re.MULTILINE,
+        )]
+        assert [row[:3] for row in completed] == ranges
+        delegated = [tuple(map(int, line.split())) for line in
+                     (directory / "unresolved.txt").read_text().splitlines()]
+        assert len(set(delegated)) == len(delegated) == sum(row[3] for row in completed)
+        witnesses = directory / "mpfr.txt"
+        with witnesses.open("w") as output:
+            for operation, bits in delegated:
+                assert any(lo <= bits < hi and mask & (1 << operation) for mask, lo, hi in ranges)
+                expected = oracle.evaluate(input_float(bits), bits)[operation]
+                print(operation, bits, expected, file=output)
+        log = cargo_test(root, "v1_cycle_approximation_midpoints", environment)
+        assert f"V1_NUMERICAL_MPFR_DELEGATIONS cases={len(delegated)}" in log.splitlines()
+        return {
+            "first": first, "end": end,
+            "domain_sweep": ranges == DOMAIN,
+            "numeric_comparisons": sum(mask.bit_count() * (hi - lo) for mask, lo, hi in ranges),
+            "ranges": [{"mask": mask, "first": lo, "end": hi, "mpfr": hard}
+                       for mask, lo, hi, hard in completed],
+            "mpfr": oracle.version, "mpfr_sha256": sha(library),
+            "table_sha256": sha(table), "witnesses_sha256": sha(witnesses),
+            "source_sha256": {name: sha(root / name) for name in [
+                "scripts/v1_approximation_oracle.py", "src/v1/cycle/numerical_audit.rs",
+                "src/v1/cycle/floating.rs", "src/v1/cycle/exp2.rs",
+            ]},
+        }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mpfr", type=Path, required=True, help="path to a Linux libmpfr.so")
-    parser.add_argument("--first", type=lambda x: int(x, 0), required=True)
-    parser.add_argument("--count", type=lambda x: int(x, 0), required=True)
+    parser.add_argument("--first", type=lambda x: int(x, 0))
+    parser.add_argument("--count", type=lambda x: int(x, 0))
+    parser.add_argument("--sweep", action="store_true", help="verify the nontrivial domain with directed enclosures")
+    parser.add_argument("--workers", type=int, default=min(os.cpu_count() or 1, 8))
+    parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    if not (0 <= args.first < args.first + args.count <= 2**32):
+    if args.first is None and args.count is None and args.sweep:
+        args.first, args.count = 0, 2**32
+    if args.first is None or args.count is None or not (0 <= args.first < args.first + args.count <= 2**32):
         parser.error("shard must be a nonempty interval of 32-bit encodings")
+    if args.report is not None and not args.sweep:
+        parser.error("--report requires --sweep")
     root = Path(__file__).resolve().parents[1]
     library = args.mpfr.resolve(strict=True)
     oracle = Oracle(library)
+    if args.sweep:
+        try:
+            report = sweep(root, oracle, library, args.first, args.first + args.count, args.workers)
+        finally:
+            oracle.close()
+        output = json.dumps(report, indent=2, sort_keys=True)
+        if args.report is not None:
+            args.report.write_text(output + "\n")
+        print(output)
+        return
     with tempfile.TemporaryDirectory(prefix="strata64-approximation-") as temporary:
         cases = Path(temporary) / "shard.bin"
         try:
             with cases.open("wb") as file:
                 for bits in range(args.first, args.first + args.count):
-                    inputs = struct.unpack("<f", struct.pack("<I", bits))[0]
-                    file.write(struct.pack("<4I", bits, *oracle.evaluate(inputs, bits)))
+                    file.write(struct.pack("<4I", bits, *oracle.evaluate(input_float(bits), bits)))
         finally:
             oracle.close()
         subprocess.run(
