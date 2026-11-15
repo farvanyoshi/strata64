@@ -235,3 +235,80 @@ fn object_and_link_cli_emit_a_verifiable_strata04_image() {
     );
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn simulate_v1_cli_requires_approval_and_reports_halt_fault_and_budget() {
+    use std::{fs, process::Command};
+    use strata64::v1::{assembly::assemble, image_writer::ImageSegment};
+    let dir = std::env::temp_dir().join(format!("strata-v1-cycle-cli-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let profile = MachineProfile::reference();
+    let meta = fixture::state_model_image("{halt 0,0,0}", 0, false, 5);
+    for (name, source) in [
+        ("normal", "{movi 8,0,23}\n{halt 0,0,0}"),
+        ("fault", "{trap 0,0,0}"),
+        ("early", "{ld.lsd 8,0,0}\n{mov 9,8,0}\n{halt 0,0,0}"),
+    ] {
+        let image = ImageSpec {
+            entry: 0,
+            core: None,
+            segments: &[ImageSegment {
+                id: 0,
+                base: 0,
+                supervisor: false,
+                contents: SegmentContents::Code(assemble(source, profile.bundle_limits()).unwrap()),
+            }],
+            handlers: &[],
+            overlays: &[],
+            deployment: meta.deployment(),
+            proofs: meta.proof_inputs(),
+        }
+        .emit(&profile)
+        .unwrap();
+        fs::write(dir.join(format!("{name}.elf")), image).unwrap();
+    }
+    fs::write(dir.join("malformed.elf"), b"\x7fELF").unwrap();
+    let run = |file, options: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_strata"))
+            .args(["simulate-v1", file])
+            .args(options)
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+    };
+    let halt = run("normal.elf", &[]);
+    assert!(halt.status.success(), "{halt:?}");
+    let stdout = String::from_utf8(halt.stdout).unwrap();
+    assert!(stdout.contains("halted at PC 1 after 2 issues, r8=23"));
+    assert!(stdout.contains("3 core cycles including startup"));
+    for (file, flags, diagnostic) in [
+        (
+            "normal.elf",
+            ["--max-cycles", "2"].as_slice(),
+            "V1 cycle host stop: CycleBudget",
+        ),
+        (
+            "normal.elf",
+            ["--max-cycles", "bad"].as_slice(),
+            "invalid V1 cycle budget",
+        ),
+        (
+            "fault.elf",
+            [].as_slice(),
+            "V1 cycle architectural fault Trap at core 0 context 0 PC 0 cycle 1",
+        ),
+        ("malformed.elf", [].as_slice(), "ELF"),
+        ("early.elf", [].as_slice(), "readiness"),
+    ] {
+        let output = run(file, flags);
+        assert!(
+            !output.status.success() && output.stdout.is_empty(),
+            "{output:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(diagnostic),
+            "{output:?}"
+        );
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
