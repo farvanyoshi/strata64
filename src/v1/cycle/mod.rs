@@ -5,6 +5,7 @@ mod cache;
 mod control;
 mod crypto;
 mod dma;
+mod exp2;
 mod fabric;
 mod floating;
 mod integer;
@@ -79,7 +80,6 @@ impl Fault {
 enum IssueError {
     Fault(Fault),
     Unsupported(&'static str),
-    NumericPrecision,
 }
 
 impl From<Fault> for IssueError {
@@ -891,10 +891,6 @@ impl Machine {
                 }
                 Ok(packet) => self.accept(id, packet, &mut trace),
                 Err(IssueError::Fault(fault)) => self.fault(id, fault, &mut trace),
-                Err(IssueError::NumericPrecision) => {
-                    rejected = Some(ExecutionStop::Host(HostStop::NumericBudget));
-                    break;
-                }
                 Err(IssueError::Unsupported(op)) => {
                     let message = format!(
                         "cycle simulator cannot yet execute {op} at {id:?} PC {}",

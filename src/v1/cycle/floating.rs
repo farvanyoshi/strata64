@@ -362,26 +362,29 @@ pub(super) fn convert(source: LaneType, dest: LaneType, bits: u64) -> u64 {
     }
 }
 
-pub(super) fn approximation(op: Opcode, bits: u64) -> Option<u64> {
+fn round_approximation(op: Opcode, bits: u64) -> u64 {
     let format = Layout::new(LaneType::F32);
-    let rounded = match op {
-        Opcode::Vexp2 => exp2(format, bits)?,
+    match op {
+        Opcode::Vexp2 => exp2(format, bits),
         Opcode::Vrcp | Opcode::Vrsq => reciprocal(format, bits, op == Opcode::Vrsq),
         _ => unreachable!("approximation opcode"),
-    };
+    }
+}
+
+pub(super) fn approximation(op: Opcode, bits: u64) -> u64 {
+    let rounded = round_approximation(op, bits);
+    let format = Layout::new(LaneType::F32);
     let sign = rounded & format.sign();
     let abs = rounded ^ sign;
     if !(0x0080_0000..0x7f80_0000).contains(&abs) {
-        return Some(rounded);
+        return rounded;
     }
     let rounded13 = (abs + 0x3ff + ((abs >> 11) & 1)) & !0x7ff;
-    Some(
-        sign | if rounded13 >= format.inf() {
-            abs
-        } else {
-            rounded13
-        },
-    )
+    sign | if rounded13 >= format.inf() {
+        abs
+    } else {
+        rounded13
+    }
 }
 
 fn reciprocal(f: Layout, bits: u64, root: bool) -> u64 {
@@ -447,27 +450,27 @@ fn reciprocal(f: Layout, bits: u64, root: bool) -> u64 {
     actual | if negative { f.sign() } else { 0 }
 }
 
-fn exp2(f: Layout, bits: u64) -> Option<u64> {
+fn exp2(f: Layout, bits: u64) -> u64 {
     // Outward bounds in Q62. ln(2)*2^62 is between these integers,
     // obtained by summing 2*(1/3 + 1/(3^3*3) + ...) with a geometric tail.
     const LN2_LO: u128 = 3_196_577_161_300_663_914;
     const SCALE: u128 = 1 << 62;
     let Number::Finite(negative, m, exponent) = f.unpack(bits) else {
-        return Some(match f.unpack(bits) {
+        return match f.unpack(bits) {
             Number::Inf(true) => 0,
             Number::Inf(false) => f.inf(),
             _ => f.nan(),
-        });
+        };
     };
     if m == 0 {
-        return Some(0x3f80_0000);
+        return 0x3f80_0000;
     }
     let x = f32::from_bits(bits as u32);
     if x >= 128.0 {
-        return Some(f.inf());
+        return f.inf();
     }
     if x < -150.0 {
-        return Some(0);
+        return 0;
     }
     let shift = exponent + 62;
     let (floor, ceil) = if shift >= 0 {
@@ -511,7 +514,13 @@ fn exp2(f: Layout, bits: u64) -> Option<u64> {
         sum.pack(f, false)
     };
     let left = pack(lower);
-    (left == pack(upper)).then_some(left)
+    if left == pack(upper) {
+        left
+    } else {
+        // Recompute the integer part from the exact input. The Q62 lower
+        // endpoint may have moved down across an integer for tiny inputs.
+        super::exp2::refine(negative, m, exponent, x.floor() as i32)
+    }
 }
 
 #[cfg(test)]
@@ -575,6 +584,56 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "run with scripts/v1_approximation_oracle.py and an MPFR shard"]
+    fn v1_approximation_mpfr_shard() {
+        use std::io::{BufReader, Read};
+        let path = std::env::var_os("STRATA_V1_APPROX_ORACLE").unwrap();
+        let file = std::fs::File::open(path).unwrap();
+        let bytes = file.metadata().unwrap().len();
+        assert!(bytes > 0 && bytes.is_multiple_of(16));
+        let mut data = BufReader::new(file);
+        let mut previous: Option<u32> = None;
+        for _ in 0..bytes / 16 {
+            let mut record = [0; 16];
+            data.read_exact(&mut record).unwrap();
+            let words = record.as_chunks::<4>().0.first_chunk::<4>().unwrap();
+            let [bits, reciprocal, root, power] = words.map(u32::from_le_bytes);
+            if let Some(previous) = previous {
+                assert_eq!(previous.checked_add(1), Some(bits));
+            }
+            previous = Some(bits);
+            for (op, oracle) in [
+                (Opcode::Vrcp, reciprocal),
+                (Opcode::Vrsq, root),
+                (Opcode::Vexp2, power),
+            ] {
+                assert_eq!(
+                    round_approximation(op, bits.into()),
+                    oracle.into(),
+                    "{op:?} binary32 input {bits:#010x}"
+                );
+                let magnitude = oracle & 0x7fff_ffff;
+                let mantissa = magnitude % 2048;
+                let bucket = magnitude / 2048;
+                let rounded = 2048
+                    * (bucket + u32::from(mantissa > 1024 || mantissa == 1024 && bucket % 2 == 1));
+                let reduced =
+                    if (0x80_0000..0x7f80_0000).contains(&magnitude) && rounded < 0x7f80_0000 {
+                        (oracle & 0x8000_0000) | rounded
+                    } else {
+                        oracle
+                    };
+                assert_eq!(
+                    approximation(op, bits.into()),
+                    reduced.into(),
+                    "{op:?} reduced input {bits:#010x}"
+                );
+            }
+        }
+        println!("V1_APPROXIMATION_MPFR cases={}", bytes / 16);
+    }
+
+    #[test]
     fn approximation_agrees_with_reduced_precision_oracle_at_edges() {
         for (input, reciprocal, root, exponential) in [
             (0x0000_0000, 0x7f80_0000, 0x7f80_0000, 0x3f80_0000),
@@ -585,17 +644,17 @@ mod tests {
             (0xff80_0000, 0x8000_0000, 0x7fc0_0000, 0x0),
             (0x7f80_0001, 0x7fc0_0000, 0x7fc0_0000, 0x7fc0_0000),
         ] {
-            assert_eq!(approximation(Opcode::Vrcp, input), Some(reciprocal));
-            assert_eq!(approximation(Opcode::Vrsq, input), Some(root));
-            assert_eq!(approximation(Opcode::Vexp2, input), Some(exponential));
+            assert_eq!(approximation(Opcode::Vrcp, input), reciprocal);
+            assert_eq!(approximation(Opcode::Vrsq, input), root);
+            assert_eq!(approximation(Opcode::Vexp2, input), exponential);
         }
         assert_eq!(
             approximation(Opcode::Vexp2, u64::from((-150.0f32).to_bits())),
-            Some(0)
+            0
         );
         assert_eq!(
             approximation(Opcode::Vexp2, u64::from((-149.0f32).to_bits())),
-            Some(1)
+            1
         );
     }
 }

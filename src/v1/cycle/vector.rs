@@ -186,8 +186,7 @@ pub(super) fn evaluate(
                 let mut result = Lanes::new([0; 4], ty.bits());
                 if !poison {
                     for n in 0..x.count() {
-                        let value = floating::approximation(i.opcode, x.at(n))
-                            .ok_or(IssueError::NumericPrecision)?;
+                        let value = floating::approximation(i.opcode, x.at(n));
                         result.put(n, value);
                     }
                 }

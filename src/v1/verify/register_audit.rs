@@ -729,7 +729,56 @@ fn exercise(case: &Case, profile: &MachineProfile) -> (Vec<u32>, usize) {
         let error = analyze_v1(&early, profile, &options).expect_err("early reader accepted");
         assert!(error.obligation.contains("readiness"), "{op}: {error}");
     }
+    check_cycle_writebacks(&inputs, pc, &destinations, case.latency);
     (encoded, pc)
+}
+
+fn check_cycle_writebacks(
+    inputs: &AnalysisInputs<'_>,
+    pc: usize,
+    destinations: &BTreeMap<Register, u8>,
+    latency: u8,
+) {
+    use crate::v1::{
+        cycle::CycleSimulator,
+        execution::{ExecutionStop, TraceKind},
+        install::Installer,
+    };
+    let approval = verify_v1(inputs, &Default::default()).unwrap();
+    let consumer = *inputs
+        .program()
+        .bundles()
+        .range((std::ops::Bound::Excluded(pc), std::ops::Bound::Unbounded))
+        .nth(usize::from(latency > 1))
+        .unwrap()
+        .0;
+    let mut loader = Installer::new(CycleSimulator::default()).unwrap();
+    let image = loader.activate(approval).unwrap();
+    let mut issue = None;
+    let mut read = None;
+    let mut writes = BTreeMap::new();
+    let stop = loader
+        .backend_mut()
+        .run(&image, 50, |record| match &record.event {
+            TraceKind::Issue { pc: at } if *at == pc => issue = Some(record.cycle),
+            TraceKind::Issue { pc: at } if *at == consumer => read = Some(record.cycle),
+            TraceKind::Writeback(w)
+                if issue.is_some() && destinations.contains_key(&w.destination) =>
+            {
+                assert!(writes.insert(w.destination, record.cycle).is_none());
+            }
+            _ => {}
+        })
+        .unwrap();
+    assert_eq!(stop, ExecutionStop::Halted, "PC {pc}");
+    let issue = issue.unwrap();
+    assert_eq!(read, Some(issue + u128::from(latency)));
+    for (&destination, &offset) in destinations {
+        assert_eq!(
+            writes.get(&destination),
+            Some(&(issue + u128::from(offset)))
+        );
+    }
 }
 
 #[test]
