@@ -28,18 +28,32 @@ Scalar, vector, FP, conversion, crypto and parsing units are independent of
 the functional interpreter. The fused FP datapath accumulates integer
 significands at a fixed binary point and rounds only at destination packing.
 Reciprocal and reciprocal square root validate a numerical candidate against
-exact dyadic boundaries. The exponential uses outward integer intervals.
-An unresolved rounding interval returns a host numeric-budget stop.
+exact dyadic boundaries. The exponential starts with a Q62 interval. When
+the endpoints round differently, it forms the exact dyadic fractional
+exponent and refines outward with repeated integer square roots and products.
+The integer-exponent path includes the round-to-even tie at −150. Each
+approximation rounds to binary32 before applying the 13-bit reduction.
 
 Trap entry preserves the original bank and clock state, drains prior fixed
-effects and dispatches verified handler PCs through a separate bank. The
-checked resume adapter supports scalar recovery and ordinary asynchronous
-requests, including a DMA response latched at the original timed deadline
-and retained terminal mailbox delivery. It rejects a capture when exact
-speculative, configured-cache or ownership-handoff provenance is unavailable.
-These combined recovery paths and exhaustive timing/approximation evidence
-remain part of the Phase 3 gate. The standalone `simulate-v1` command is
-scheduled for that gate.
+effects and dispatches verified handler PCs through a separate bank. Accepted
+loads allocate nominal identities bound to physical registers. The issue
+packet carries those identities through scalar and vector writes, predicate
+logic, branch registers, counters, request operands and the bytes forwarded
+from each buffered store. It retires identities when their last reference
+disappears. A cache miss holds the destination reservation while preserving
+its value, poison, and ACT entry.
+
+Return capture projects these live facts, cache ways and reservations, exact
+request generations and progress, ownership receipts, and a peer's in-flight
+return fetch. It matches a checked whole-deployment alternative under the
+current installed epoch. Host repair is validated before any changes are
+applied. The recovery fixtures cover a dirty and pinned cache during peer
+publication, original timed DMA deadlines, acquired ownership under both
+schedulers, and discard of a failed fill after a partial dirty writeback.
+
+The Phase 3 gate still requires full timing and numerical evidence and
+additional recovery interactions. The standalone `simulate-v1` command
+follows that gate.
 
 ## Run the evidence
 
@@ -47,6 +61,7 @@ scheduled for that gate.
 cargo test --offline --test v1_cycle
 cargo test --offline --test v1_functional cycle_engine_
 cargo test --offline --lib cycle_increment_runs_installed -- --nocapture
+cargo test --offline --lib independently_expected_register_effects -- --nocapture
 python3 scripts/check.py --resume
 ```
 
@@ -54,6 +69,19 @@ The inventory compares installed traces with the functional engine across
 all 163 opcodes and 535 encoded cases. Dedicated tests check literal
 numerical results, LEQ visibility, rotating writebacks, preparation ages,
 DMA progress, trap drain and retry, all eight reference contexts, and
-activation of consumed staged code. The
-[cycle increment checkpoint](../reports/v1-cycle-increment-checkpoint.json)
-records the source-, tool- and artifact-bound regression run.
+activation of consumed staged code. The independent register audit also
+executes 479 timing fixtures, checking each expected physical destination
+and its exact writeback boundary.
+
+`scripts/v1_approximation_oracle.py` runs a contiguous binary32 input shard
+against a Linux MPFR library. It records the library and expected-value
+hashes and tests both rounding steps. For example, use
+`--mpfr /path/to/libmpfr.so.6 --first 0x3f7fe000 --count 16384`.
+The exp2 oracle uses exact range implications for inputs at or above 128
+and at or below −150. Coverage of the sampled shards is recorded separately
+from the full binary32 domain.
+
+The [joint recovery checkpoint](../reports/v1-cycle-recovery-checkpoint.json)
+records the source-, tool- and artifact-bound regression run. The
+[earlier checkpoint](../reports/v1-cycle-increment-checkpoint.json)
+preserves the initial cycle-engine baseline.

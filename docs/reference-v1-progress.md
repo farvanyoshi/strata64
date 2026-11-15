@@ -8,7 +8,7 @@ Execution logic and numerical algorithms remain independent between engines.
 |---|---|---|
 | 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | Complete at the shared-interface level, including verified executable production, epoch-bound installation and replay fixtures. |
 | 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Complete. [Installed-image execution](v1-functional.md) covers all 163 opcodes and checked recovery. |
-| 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | In progress. The [independent cycle engine](v1-cycle.md) executes encoded programs and external scenarios. Use **xhigh** to finish joint recovery provenance and the exact timing and replay gate. |
+| 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | In progress. The [cycle engine](v1-cycle.md) executes all opcode families, captures live speculation and fabric state for checked recovery, and refines ambiguous exp2 rounding intervals. Use **xhigh** for the remaining cross-feature recovery, timing and numeric coverage before exposing the CLI. |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
 
 No new full-architecture execution claim is made until all gates pass. The new

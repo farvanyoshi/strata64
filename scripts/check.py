@@ -168,6 +168,19 @@ require(f"V1_CYCLE_INCREMENT opcodes={inventory['active_opcodes']} cases={invent
         and 'test v1::verify::coverage_tests::cycle_increment_runs_installed_opcode_variants ... ok'
         in rust_log.splitlines(), 'missing active cycle-engine opcode evidence')
 completed['v1_cycle_increment_tested'] = True
+cycle_recovery_tests = (
+    'v1_cycle_checked_retry_keeps_live_speculative_origins',
+    'v1_cycle_cancelled_bundle_does_not_allocate_an_act_origin',
+    'v1_cycle_publishes_split_post_increment_and_wrapped_predicate_pair',
+    'functional_trap_retains_speculation_dirty_cache_and_peer_publications',
+    'cycle_retries_after_acquiring_a_transferred_remote_object',
+    'cycle_return_capture_survives_a_peer_alternate_fetch',
+    'cycle_discards_failed_cache_fill_without_replaying_a_dirty_prefix',
+    'v1::cycle::exp2::tests::exp2_refinement_has_independent_exact_rounding_witnesses',
+)
+require(all(f'test {name} ... ok' in rust_log.splitlines() for name in cycle_recovery_tests),
+        'missing evidence for V1 cycle recovery and timing increment')
+completed['v1_cycle_joint_recovery_increment_tested'] = True
 completed['v1_cycle_instruction_coverage'] = {
     'active_opcodes': inventory['active_opcodes'], 'encoded_cases': inventory['cases'],
 }
