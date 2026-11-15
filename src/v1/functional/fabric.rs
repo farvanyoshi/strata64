@@ -110,6 +110,7 @@ pub(super) struct LiveRequest {
     pub state: RequestState,
     pub work: Work,
     pub cache_reservation: Option<cache::Reservation>,
+    pub dependencies: BTreeMap<u8, provenance::Dependencies>,
 }
 
 #[derive(Clone)]
@@ -272,6 +273,7 @@ pub(super) fn allocate(
         state,
         work,
         cache_reservation: None,
+        dependencies: BTreeMap::new(),
     })));
     Ok(())
 }
@@ -974,10 +976,10 @@ pub(super) fn publish(machine: &mut Machine, trace: &mut Vec<TraceRecord>) {
                 poisoned: false,
             });
         if let Some(w) = &result {
-            c.memory.act.retain(|a| a.scalar != w.destination.index);
-            c.forget_predicates_for(w.destination.index);
+            c.forget_scalar(w.destination.index);
             c.publish(w);
         }
+        c.provenance.retire(&c.memory, &c.asynchronous);
         c.pc = next;
         c.entry = crate::v1::verify::entry::EntryKind::ControlFlow;
         c.issue_at = now;

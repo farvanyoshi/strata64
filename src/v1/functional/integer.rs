@@ -282,14 +282,19 @@ pub(super) fn compare(
             let dst = c.physical(Bank::Predicate, i.rd + n as u8);
             out.narrow(c, dst, u64::from(p), e.visible(i))?;
             if active && i.opcode != Opcode::Tbit {
-                out.predicate_origins.push((
+                out.predicates.push((
                     dst.index,
-                    super::resume::Comparison {
-                        opcode: i.opcode,
-                        left: c.physical(Bank::Scalar, i.ra).index,
-                        right: c.physical(Bank::Scalar, i.rb).index,
-                        positive: n == 0,
-                        pc: e.bundle.pc,
+                    provenance::Predicate {
+                        condition: Some(provenance::Comparison {
+                            opcode: i.opcode,
+                            left: c.physical(Bank::Scalar, i.ra).index,
+                            right: c.physical(Bank::Scalar, i.rb).index,
+                            positive: n == 0,
+                            pc: e.bundle.pc,
+                        }),
+                        complement: (!poison)
+                            .then(|| c.physical(Bank::Predicate, i.rd + (1 - n) as u8).index),
+                        ..Default::default()
                     },
                 ));
             }
@@ -298,6 +303,34 @@ pub(super) fn compare(
     }
     let rd = i.rd;
     let previous = [c.pred(i.rd)?, c.pred(i.rd + 1)?];
+    for n in 0..2 {
+        let dest = c.physical(Bank::Predicate, rd + n as u8);
+        let from = provenance::source(e, i, active, dest);
+        let deps = out.dependencies.entry(dest).or_default();
+        deps.extend(from);
+        if !poison && i.opcode != Opcode::Tbit {
+            let cmp = provenance::Comparison {
+                opcode: i.opcode,
+                left: c.physical(Bank::Scalar, i.ra).index,
+                right: c.physical(Bank::Scalar, i.rb).index,
+                positive: n == 0,
+                pc: e.bundle.pc,
+            };
+            let newer = provenance::Predicate {
+                condition: Some(cmp),
+                complement: Some(0),
+                ..Default::default()
+            };
+            let pred = provenance::Predicate::logic(
+                &c.predicates[dest.index as usize],
+                previous[n],
+                &newer,
+                pair[n],
+                mode == 2,
+            );
+            out.predicates.push((dest.index, pred));
+        }
+    }
     let r = out.comparisons.entry(rd).or_insert(Reduction {
         mode,
         pair: previous,
@@ -322,6 +355,13 @@ pub(super) fn compare(
 
 pub(super) fn finish_comparisons(e: &Issue<'_>, out: &mut Changes) -> Issued<()> {
     for (rd, reduction) in std::mem::take(&mut out.comparisons) {
+        for n in 0..2 {
+            let dest = e.context.physical(Bank::Predicate, rd + n).index;
+            let count = out.predicates.iter().filter(|(p, _)| *p == dest).count();
+            if count > 1 {
+                out.predicates.retain(|(p, _)| *p != dest);
+            }
+        }
         for (n, value) in reduction.pair.into_iter().enumerate() {
             out.narrow(
                 e.context,

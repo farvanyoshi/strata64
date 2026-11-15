@@ -12,8 +12,8 @@ use crate::v1::{
         entry::EntryKind,
         inputs::AnalysisInputs,
         model::{
-            self, Act, BankFacts, Condition, Footprint, Preparation, Request, Space, TagAction,
-            Value,
+            self, Act, BankFacts, Condition, Footprint, Preparation, Request, Space, Speculation,
+            TagAction, Value,
         },
         request::{Progress, RequestId, RequestStatus},
         resume::{
@@ -27,15 +27,6 @@ use crate::v1::{
         time::Countdown,
     },
 };
-
-#[derive(Clone, Copy)]
-pub(super) struct Comparison {
-    pub opcode: Opcode,
-    pub left: u8,
-    pub right: u8,
-    pub positive: bool,
-    pub pc: usize,
-}
 
 pub(super) struct Anchor(ResumeAnchor);
 
@@ -161,34 +152,48 @@ pub(super) fn validate(
 }
 
 pub(super) fn repair_registers(user: &mut Context, registers: &ResumeRegisters) {
-    let old = &user.registers;
-    user.memory.act.retain(|act| {
-        let n = act.scalar as usize;
-        old.scalar[n] == registers.scalar[n] && old.scalar_poison[n] == registers.scalar_poison[n]
-    });
+    let old = user.registers.clone();
+    for n in 1..64 {
+        if old.scalar[n] != registers.scalar[n]
+            || old.scalar_poison[n] != registers.scalar_poison[n]
+        {
+            user.forget_scalar(n as u8);
+        }
+    }
     if old.vector != registers.vector || old.vector_poison != registers.vector_poison {
         user.memory.act.clear();
+        user.provenance.clear_act();
+    }
+    for n in 0..32 {
+        if old.vector[n] != registers.vector[n]
+            || old.vector_poison[n] != registers.vector_poison[n]
+        {
+            user.provenance.clear(Register::new(Bank::Vector, n as u8));
+        }
+    }
+    for n in 1..16 {
+        if old.predicate[n] != registers.predicate[n] {
+            user.forget_predicate(n as u8);
+            user.provenance
+                .clear(Register::new(Bank::Predicate, n as u8));
+        }
     }
     for n in 0..8 {
         if old.branch[n] != registers.branch[n] {
             user.preparations[n] = None;
+            user.provenance.clear(Register::new(Bank::Branch, n as u8));
         }
     }
-    let changed: Vec<_> = (1..64)
-        .filter(|&n| {
-            old.scalar[n] != registers.scalar[n]
-                || old.scalar_poison[n] != registers.scalar_poison[n]
-        })
-        .collect();
-    for n in changed {
-        user.forget_predicates_for(n as u8);
-    }
-    for n in 1..16 {
-        if user.registers.predicate[n] != registers.predicate[n] {
-            user.predicate_origins[n] = None;
+    for (bank, changed) in [
+        (Bank::Lc, old.lc != registers.lc),
+        (Bank::Ec, old.ec != registers.ec),
+    ] {
+        if changed {
+            user.provenance.clear(Register::new(bank, 0));
         }
     }
     user.registers = registers.clone();
+    user.provenance.retire(&user.memory, &user.asynchronous);
 }
 
 #[derive(Default)]
@@ -238,13 +243,22 @@ impl Projection {
                 .suspended
                 .as_ref()
                 .map(|u| {
-                    let (execution, _) = facts.execution(&u.user, m.cycle, u.delay);
-                    let execution = if u.user.asynchronous.wait.is_some() {
+                    let execution = facts.execution(&u.user, m.cycle, u.delay);
+                    let alternate = u.resume.is_some_and(|(_, _, kind)| {
+                        kind == crate::v1::verify::resume::ResumeKind::QuietAlternate
+                    });
+                    let execution = if alternate {
+                        Execution::Running
+                    } else if u.user.asynchronous.wait.is_some() {
                         Execution::Waiting
                     } else {
                         execution
                     };
-                    let wait = facts.wait(&u.user, id, m.cycle);
+                    let wait = if alternate {
+                        None
+                    } else {
+                        facts.wait(&u.user, id, m.cycle)
+                    };
                     let failure = u
                         .failure
                         .as_ref()
@@ -284,7 +298,7 @@ impl Projection {
                         .collect::<Result<Vec<_>>>()?;
                     let bank = facts.bank(&u.user, id, true, m.cycle, &selected, m)?;
                     Ok::<_, String>(Box::new(Suspended {
-                        pc: u.user.pc,
+                        pc: u.resume.map_or(u.user.pc, |(_, pc, _)| pc),
                         origin_pc: u.fault.pc,
                         handler_entry: u.handler,
                         bank,
@@ -294,7 +308,11 @@ impl Projection {
                         failure,
                         discarded,
                         retryable: u.fault.retryable,
-                        resume_entry: EntryKind::Retry,
+                        resume_entry: if alternate {
+                            EntryKind::AlternateQuiet
+                        } else {
+                            EntryKind::Retry
+                        },
                         drain: (u.fault.ready_cycle - u.fault.detected_cycle)
                             .try_into()
                             .map_err(|_| "suspended drain exceeds verifier horizon")?,
@@ -307,9 +325,11 @@ impl Projection {
                     pc: c.pc,
                     entry: c.entry,
                     bank: active,
-                    execution: facts
-                        .execution(c, m.cycle, c.issue_at.saturating_sub(m.cycle) as u64)
-                        .0,
+                    execution: facts.execution(
+                        c,
+                        m.cycle,
+                        c.issue_at.saturating_sub(m.cycle) as u64,
+                    ),
                     wait: facts.wait(c, id, m.cycle),
                     suspended,
                     special: SpecialFacts {
@@ -399,8 +419,8 @@ impl Projection {
         Ok((point, facts))
     }
 
-    fn execution(&self, c: &Context, now: u128, delay: u64) -> (Execution, u64) {
-        let status = if c.halted {
+    fn execution(&self, c: &Context, now: u128, delay: u64) -> Execution {
+        if c.halted {
             Execution::Halted
         } else if let Some(fault) = &c.fault {
             if fault.cause == Cause::DoubleFault {
@@ -416,7 +436,10 @@ impl Projection {
             && now < u.fault.ready_cycle
         {
             Execution::Draining(Countdown::exact((u.fault.ready_cycle - now) as u64))
-        } else if c.suspended.is_some() && delay != 0 && c.entry != EntryKind::ControlFlow {
+        } else if c.suspended.as_ref().is_some_and(|saved| {
+            saved.handler.is_some() && c.issue_at == saved.fault.ready_cycle + 1
+        }) && delay != 0
+        {
             Execution::HandlerFetch(Countdown::exact(delay))
         } else if c.asynchronous.wait.is_some() {
             Execution::Waiting
@@ -424,8 +447,7 @@ impl Projection {
             Execution::Delay(Countdown::exact(delay))
         } else {
             Execution::Running
-        };
-        (status, delay)
+        }
     }
 
     fn bank(
@@ -437,10 +459,15 @@ impl Projection {
         inputs: &AnalysisInputs<'_>,
         m: &Machine,
     ) -> Result<BankFacts> {
-        if c.speculative_provenance {
-            return Err(
-                "concrete resume mapping for executed speculative loads is unavailable".into(),
-            );
+        let names = origin_names(c);
+        if names.len() > 64 {
+            return Err("more than 64 live speculative identities at return".into());
+        }
+        let deps = |bank, index| mapped(&names, &c.provenance.get(Register::new(bank, index)));
+        for value in c.provenance.registers.values() {
+            if value.len() > 64 {
+                return Err("too many speculative dependencies at return".into());
+            }
         }
         let mut bank = BankFacts::reset(c.supervisor);
         bank.handler = c.suspended.is_some();
@@ -475,6 +502,7 @@ impl Projection {
         for n in 0..64 {
             bank.registers.scalar[n] = Value {
                 poison: r.scalar_poison[n],
+                dependencies: deps(Bank::Scalar, n as u8),
                 ..Value::constant(r.scalar[n])
             };
         }
@@ -482,18 +510,19 @@ impl Projection {
             bank.registers.vector[n] = Value {
                 range: Value::vector_words(r.vector[n]),
                 poison: r.vector_poison[n],
+                dependencies: deps(Bank::Vector, n as u8),
                 ..Value::constant(0)
             };
         }
         for n in 0..16 {
             bank.registers.predicates[n].truth = if r.predicate[n] { 2 } else { 1 };
-            bank.registers.predicates[n].condition = c.predicate_origins[n].map(|o| Condition {
-                opcode: o.opcode,
-                left: o.left,
-                right: o.right,
-                positive: o.positive,
-                pc: o.pc,
-            });
+            let pred = &mut bank.registers.predicates[n];
+            pred.condition = c.predicates[n].condition.map(comparison);
+            pred.requirements = c.predicates[n]
+                .requirements
+                .clone()
+                .map(|cs| cs.into_iter().map(comparison).collect());
+            pred.dependencies = deps(Bank::Predicate, n as u8);
             for p in n + 1..16 {
                 if !r.predicate[n] || !r.predicate[p] {
                     bank.registers.exclusive.insert((n as u8, p as u8));
@@ -504,14 +533,50 @@ impl Projection {
             }
         }
         for n in 0..8 {
-            bank.registers.branch[n] = Value::constant(r.branch[n]);
+            bank.registers.branch[n] = Value {
+                dependencies: deps(Bank::Branch, n as u8),
+                ..Value::constant(r.branch[n])
+            };
             bank.registers.preparations[n] = c.preparations[n].as_ref().map(|p| Preparation {
                 targets: BTreeSet::from([p.pc]),
                 age: 4 - p.ready_cycle.saturating_sub(now).min(4) as u8,
             });
         }
-        bank.registers.lc = Value::constant(r.lc);
-        bank.registers.ec = Value::constant(r.ec);
+        bank.registers.lc = Value {
+            dependencies: deps(Bank::Lc, 0),
+            ..Value::constant(r.lc)
+        };
+        bank.registers.ec = Value {
+            dependencies: deps(Bank::Ec, 0),
+            ..Value::constant(r.ec)
+        };
+        let local = |range: Option<&std::ops::Range<usize>>| {
+            footprint(&Lease {
+                space: AddressSpace::Local(id.core),
+                base: range.map_or(0, |r| r.start as u64),
+                bytes: range.map_or(0, |r| r.len() as u64),
+                write: false,
+            })
+        };
+        for (generation, origin) in &c.provenance.origins {
+            let order = names[generation];
+            bank.resources.speculation.insert(
+                order,
+                Speculation {
+                    slot: origin.slot,
+                    order: order as u8,
+                    alias: origin.alias,
+                    load: origin.pc,
+                    destination: origin.destination,
+                    footprint: local(origin.range.as_ref()),
+                    checked: origin.checked,
+                    bounded: !origin.bounds.is_empty(),
+                    recovered: false,
+                    checks: origin.checks.clone(),
+                    bounds: origin.bounds.clone(),
+                },
+            );
+        }
         bank.registers.rrb = r.rrb;
         self.banks.insert(
             ResumeBankId {
@@ -522,7 +587,7 @@ impl Projection {
         );
         for entry in &c.memory.act {
             bank.resources.act.push(Act {
-                origin: None,
+                origin: c.provenance.act.get(&entry.scalar).map(|id| names[id]),
                 destination: entry.scalar,
                 valid: entry.valid,
                 footprint: footprint(&Lease {
@@ -548,7 +613,10 @@ impl Projection {
                             bytes: 8,
                             write: true,
                         }),
-                        Value::constant(data),
+                        Value {
+                            dependencies: mapped(&names, &s.dependencies),
+                            ..Value::constant(data)
+                        },
                     )
                 })
                 .unzip()
@@ -666,7 +734,16 @@ impl Projection {
         };
         let operands = crate::v1::verify::memory::capture_registers(instruction)
             .into_iter()
-            .map(|reg| raw(reg).map(Value::constant))
+            .map(|reg| {
+                raw(reg).map(|bits| Value {
+                    dependencies: request
+                        .dependencies
+                        .get(&reg)
+                        .filter(|_| order != 0)
+                        .map_or_else(BTreeSet::new, |deps| mapped(&origin_names(c), deps)),
+                    ..Value::constant(bits)
+                })
+            })
             .collect::<Result<_>>()?;
         let mut leases = r.leases.clone();
         match r.opcode {
@@ -801,4 +878,27 @@ fn merge_leases(leases: &mut Vec<Lease>, skip: usize) {
             .or_insert(l);
     }
     leases.extend(joined.into_values());
+}
+
+fn origin_names(c: &Context) -> BTreeMap<u128, usize> {
+    c.provenance
+        .origins
+        .keys()
+        .enumerate()
+        .map(|(n, id)| (*id, n + 1))
+        .collect()
+}
+
+fn mapped(names: &BTreeMap<u128, usize>, deps: &provenance::Dependencies) -> BTreeSet<usize> {
+    deps.iter().map(|id| names[id]).collect()
+}
+
+fn comparison(c: provenance::Comparison) -> Condition {
+    Condition {
+        opcode: c.opcode,
+        left: c.left,
+        right: c.right,
+        positive: c.positive,
+        pc: c.pc,
+    }
 }

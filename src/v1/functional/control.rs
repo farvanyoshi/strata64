@@ -212,7 +212,22 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
             let reg = c.physical(Bank::Scalar, i.rd).index;
             let good = !c.word(i.rd)?.poison
                 && (i.opcode == ChkS || c.memory.act.iter().any(|a| a.scalar == reg && a.valid));
-            if !good {
+            if good {
+                let dest = Register::new(Bank::Scalar, reg);
+                let matched = c.provenance.act.get(&reg).copied();
+                let ids = c
+                    .provenance
+                    .get(dest)
+                    .into_iter()
+                    .filter(|id| {
+                        !c.provenance.origins[id].alias
+                            || (i.opcode == ChkA
+                                && matched == Some(*id)
+                                && !out.writes.iter().any(|w| w.destination == dest))
+                    })
+                    .collect();
+                out.checks.push((ids, e.bundle.pc));
+            } else {
                 out.next = target(i, e)?;
                 out.duration = 3;
             }

@@ -478,6 +478,9 @@ fn apply_bank(bank: &mut BankFacts, old: &ResumeRegisters, data: &ResumeRegister
                     "finish fixed writes before repair",
                 ));
             }
+            for id in bank.resources.act.iter().filter_map(|a| a.origin) {
+                bank.resources.speculation.get_mut(&id).unwrap().checked = false;
+            }
             bank.resources.act.clear();
             bank.registers.vector[n].dependencies.clear();
         }
@@ -612,6 +615,9 @@ fn apply_bank(bank: &mut BankFacts, old: &ResumeRegisters, data: &ResumeRegister
             let x = exact(v.range)?;
             affine(v, x);
         }
+    }
+    if old != data {
+        bank.retire_dead_origins();
     }
     Ok(())
 }

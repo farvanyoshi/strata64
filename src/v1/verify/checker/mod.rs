@@ -35,7 +35,7 @@ pub(super) fn runtime_included(
     contract: &AnalysisState,
     budget: &mut Budget,
 ) -> Result<()> {
-    include::included(point, contract, budget)
+    include::concrete_included(point, contract, budget)
 }
 /// Only this module constructs this token, after checking the complete graph.
 /// It is checked analysis evidence, never executable approval.

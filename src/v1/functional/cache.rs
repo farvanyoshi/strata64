@@ -7,6 +7,7 @@ struct Line {
     backing: u64,
     dirty: bool,
     pinned: bool,
+    fresh: bool,
 }
 
 #[derive(Clone)]
@@ -43,6 +44,20 @@ impl State {
                 .flat_map(|s| s.lines.iter().flatten())
                 .any(|l| l.dirty)
         })
+    }
+
+    pub fn forget_fresh(&mut self, pointer: u64, bytes: u64) {
+        if let Some(cache) = &mut self.0 {
+            for line in cache
+                .sets
+                .iter_mut()
+                .flat_map(|s| s.lines.iter_mut().flatten())
+            {
+                if line.backing < pointer + bytes && pointer < line.backing + cache.line {
+                    line.fresh = false;
+                }
+            }
+        }
     }
 
     pub fn configured_bytes(&self) -> u64 {
@@ -88,6 +103,9 @@ impl State {
                 facts.resident.insert(line);
                 if l.pinned {
                     facts.pinned.insert(line);
+                }
+                if l.fresh {
+                    facts.fresh.insert(line);
                 }
                 if l.dirty {
                     facts.dirty.insert(n);
@@ -311,6 +329,7 @@ impl Work {
                 backing: *backing,
                 dirty: false,
                 pinned: false,
+                fresh: true,
             });
             c.touch(*set, *way, true);
         }
@@ -565,7 +584,7 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
             let Descriptor::Dma { tag, .. } = i.descriptor else {
                 unreachable!()
             };
-            let mut leases = vec![lease];
+            let mut leases = Vec::new();
             let mut work = Work {
                 dirty: vec![],
                 line: cache.line,
@@ -577,7 +596,13 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
             } else {
                 None
             };
+            if let Some(source) = source
+                && matches!(source.space, AddressSpace::Local(_))
+            {
+                leases.push(source.lease(cache.line, false));
+            }
             if i.opcode == ScFill && hit.is_some() {
+                leases.push(lease);
                 fabric::allocate(i, e, out, tag, vec![raw], leases, fabric::Work::Empty)?;
                 reserve_request(out, Reservation::Set(set));
                 return Ok(());
@@ -607,9 +632,6 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
                 if let Some(line) = &cache.sets[set].lines[way] {
                     capture_dirty(set, way, line)?;
                 }
-                if matches!(source.space, AddressSpace::Local(_)) {
-                    leases.push(source.lease(cache.line, false));
-                }
                 let t = dma::Transfer::new(
                     dma::Rows::Linear(source),
                     dma::Rows::Linear(dma::Address {
@@ -630,6 +652,7 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
                     }
                 }
             }
+            leases.push(lease);
             let work = if work.total() == 0 {
                 fabric::Work::Empty
             } else {

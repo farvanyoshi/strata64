@@ -446,15 +446,19 @@ pub(super) fn apply(m: &mut Machine, id: ContextId, pc: usize, effect: Effect) {
                 match (reg, bank) {
                     (34, 0) if n != 0 => {
                         u.registers.scalar_poison[n] = value != 0;
-                        u.memory.act.retain(|a| usize::from(a.scalar) != n);
-                        u.forget_predicates_for(n as u8);
+                        let deps = u.provenance.get(Register::new(Bank::Scalar, n as u8));
+                        u.forget_scalar(n as u8);
+                        if !deps.is_empty() {
+                            u.provenance
+                                .registers
+                                .insert(Register::new(Bank::Scalar, n as u8), deps);
+                        }
                     }
                     (34, 1) => u.registers.vector_poison[n] = value != 0,
                     (33, 0) if n != 0 => {
                         u.registers.scalar[n] = value;
                         u.registers.scalar_poison[n] = false;
-                        u.memory.act.retain(|a| usize::from(a.scalar) != n);
-                        u.forget_predicates_for(n as u8);
+                        u.forget_scalar(n as u8);
                     }
                     (33, 1) => {
                         u.registers.vector[n][chunk] = value;
@@ -462,15 +466,23 @@ pub(super) fn apply(m: &mut Machine, id: ContextId, pc: usize, effect: Effect) {
                     }
                     (33, 2) if n != 0 => {
                         u.registers.predicate[n] = value != 0;
-                        u.predicate_origins[n] = None;
+                        u.forget_predicate(n as u8);
+                        u.provenance.clear(Register::new(Bank::Predicate, n as u8));
                     }
                     (33, 3) => match n {
                         0..=7 => {
                             u.registers.branch[n] = value;
                             u.preparations[n] = None;
+                            u.provenance.clear(Register::new(Bank::Branch, n as u8));
                         }
-                        8 => u.registers.lc = value,
-                        9 => u.registers.ec = value,
+                        8 => {
+                            u.registers.lc = value;
+                            u.provenance.clear(Register::new(Bank::Lc, 0));
+                        }
+                        9 => {
+                            u.registers.ec = value;
+                            u.provenance.clear(Register::new(Bank::Ec, 0));
+                        }
                         _ => u.registers.rrb = value as u8,
                     },
                     _ => {}
@@ -478,5 +490,9 @@ pub(super) fn apply(m: &mut Machine, id: ContextId, pc: usize, effect: Effect) {
             }
             _ => unreachable!("validated trap CSR"),
         },
+    }
+    if let Some(saved) = &mut c.suspended {
+        let u = &mut saved.user;
+        u.provenance.retire(&u.memory, &u.asynchronous);
     }
 }

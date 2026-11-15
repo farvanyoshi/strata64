@@ -1219,10 +1219,20 @@ fn cache_replacement_distinguishes_lru_and_round_robin() {
 }
 
 fn approved_handler(user: &str, handler: &str, mode: u64) -> VerifiedDeployment {
+    let template = fixture::state_model_image("{halt 0,0,0}", mode, false, 5);
+    handler_with_layout(user, handler, template.deployment(), None)
+}
+
+fn handler_with_layout(
+    user: &str,
+    handler: &str,
+    deployment: &Deployment,
+    peer: Option<&str>,
+) -> VerifiedDeployment {
     use strata64::v1::{image::Handler, verify::analyze_state_model};
     let profile = MachineProfile::reference();
-    let template = fixture::state_model_image("{halt 0,0,0}", mode, false, 5);
-    let segments = [
+    let template = fixture::state_model_image("{halt 0,0,0}", 0, false, 5);
+    let mut segments = vec![
         ImageSegment {
             id: 0,
             base: 0,
@@ -1236,6 +1246,14 @@ fn approved_handler(user: &str, handler: &str, mode: u64) -> VerifiedDeployment 
             contents: SegmentContents::Code(assemble(handler, profile.bundle_limits()).unwrap()),
         },
     ];
+    if let Some(peer) = peer {
+        segments.push(ImageSegment {
+            id: 2,
+            base: 128,
+            supervisor: true,
+            contents: SegmentContents::Code(assemble(peer, profile.bundle_limits()).unwrap()),
+        });
+    }
     let emit = |digest| {
         let handlers = [Handler {
             pc: 64,
@@ -1247,7 +1265,7 @@ fn approved_handler(user: &str, handler: &str, mode: u64) -> VerifiedDeployment 
             segments: &segments,
             handlers: &handlers,
             overlays: &[],
-            deployment: template.deployment(),
+            deployment,
             proofs: template.proof_inputs(),
         }
         .emit(&profile)
@@ -1548,18 +1566,233 @@ fn functional_handler_repairs_saved_physical_register_and_retries_cancelled_bund
 }
 
 #[test]
-fn functional_resume_rejects_unmapped_speculative_provenance() {
-    use strata64::v1::execution::{ExecutionBackend, ExecutionBinding};
-    let (mut loader, image) = installed("{ld.s 8,0,0}\n{nop.n 0,0,3}\n{trap 0,0,0}", 0, &[]);
-    assert!(matches!(
-        loader.backend_mut().run(&image, 20, |_| {}).unwrap(),
-        ExecutionStop::Architectural(_)
-    ));
-    assert!(
-        loader
+fn functional_resume_preserves_live_and_retires_dead_speculation() {
+    use strata64::v1::{
+        deployment::ContextId,
+        execution::{ExecutionBackend, ExecutionBinding, resume},
+        verify::resume::ResumeBankId,
+    };
+    let cases = [
+        "{ld.s 8,0,0}\n{nop.n 0,0,2}\n{trap 0,0,0}",
+        "{ld.s 8,0,0}\n{nop.n 0,0,2}\n{mov 9,8,0}\n{movi 8,0,1}\n{movi 9,0,2}\n{trap 0,0,0}",
+        "{ld.a 8,0,0}\n{nop.n 0,0,2}\n{ld.c 8,0,0}\n{nop.n 0,0,2}\n{trap 0,0,0}",
+        "{movi 1,0,1}\n{ld.sa 8,1,0}\n{nop.n 0,0,2}\n{cmp.eq 2,8,0}\n{trap 0,0,0}",
+        "{ld.s 8,0,0}\n{nop.n 0,0,2}\n{vbcast 1,8,0 [0]}\n{nop.n 0,0,3}\n{vext 9,1,0 [0]}\n{nop.n 0,0,3}\n{trap 0,0,0}",
+    ];
+    let id = ContextId { core: 0, thread: 0 };
+    for source in cases {
+        let (mut loader, image) = installed(source, 0, &[0; 8]);
+        assert!(matches!(
+            loader.backend_mut().run(&image, 50, |_| {}).unwrap(),
+            ExecutionStop::Architectural(_)
+        ));
+        let cap = loader
             .backend()
             .capture_resume(ExecutionBinding::installed(&image))
-            .unwrap_err()
-            .contains("speculative loads")
+            .unwrap_or_else(|err| panic!("{source}\n{err}"));
+        let registers = cap
+            .bank(ResumeBankId {
+                context: id,
+                suspended: true,
+            })
+            .unwrap();
+        let approval = image.approval();
+        let inputs = AnalysisInputs::new(approval.images()[0].image(), approval.profile()).unwrap();
+        resume(
+            loader.backend_mut(),
+            &image,
+            &inputs,
+            id,
+            Some(registers),
+            &Default::default(),
+        )
+        .unwrap_or_else(|err| panic!("{source}\n{err}"));
+        assert!(
+            matches!(loader.backend_mut().run(&image, 50, |_| {}).unwrap(),
+            ExecutionStop::Architectural(f) if f.cause == Cause::Trap)
+        );
+    }
+}
+
+fn recovery_layout(mode: u64, peer: bool) -> Deployment {
+    use fixture::{a, n, o, s};
+    let context = |core, pc| o(vec![("core", n(core)), ("thread", n(0)), ("entry", n(pc))]);
+    let range = |core, kind, base, bytes| {
+        o(vec![
+            ("core", n(core)),
+            ("thread", n(0)),
+            ("kind", s(kind)),
+            ("base", n(base)),
+            ("bytes", n(bytes)),
+        ])
+    };
+    let mut contexts = vec![context(0, 0)];
+    let mut ranges = vec![
+        range(0, "stack", 32768, 32768),
+        range(0, "arena", 0, 4096),
+        range(0, "cache", 4096, 256),
+        range(0, "trap", 520192, 4096),
+    ];
+    if peer {
+        contexts.push(context(1, 128));
+        ranges.extend([
+            range(1, "stack", 32768, 32768),
+            range(1, "arena", 0, 4096),
+            range(1, "trap", 520192, 4096),
+        ]);
+    }
+    Deployment::parse(
+        &o(vec![
+            ("contexts", a(contexts)),
+            ("mode", n(mode)),
+            ("ranges", a(ranges)),
+            ("wait_budgets", a(vec![n(5); 4])),
+        ])
+        .canonical(),
+        &MachineProfile::reference(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn functional_trap_retains_speculation_dirty_cache_and_peer_publications() {
+    use strata64::v1::execution::AddressSpace::{Dram, Local};
+    let user = "{movi 1,0,0 [1]; movi 10,0,0 [64]}\n{mov.rs 16,1,0}\n{movi 11,0,6 [32]}\n{sc.cfg 0,10,11}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{sc.pin 0,0,0}\n{movi 9,0,27}\n{sc.std 9,0,2}\n{ld.a 8,0,0}\n{trap 0,0,0}\n{sc.ldd 9,0,4}\n{nop.n 0,0,3}\n{sc.unpin 0,0,0}\n{halt 0,0,0}";
+    let bundles = strata64::v1::decode(&assemble(user, Default::default()).unwrap()).unwrap();
+    let restart = bundles[11].pc;
+    let handler = format!(
+        "{{mov.sr 2,22,0}}\n{{cmp.eq 2,2,0}}\n{{(p2) br @stop}}\n{{movi 1,0,{restart} [0]}}\n{{mov.rs 17,1,0}}\n{{movi 1,0,2}}\n{{mov.rs 22,1,0}}\n{{eret 0,0,0}}\nstop:\n{{halt 0,0,0}}"
     );
+    for (mode, response_cycle, delay, publication_cycle) in [
+        (0, 7, "{nop.n 0,0,12}", 15),
+        (3, 24, "{nop.n 0,0,24}\n{nop.n 0,0,28}", 61),
+    ] {
+        let peer = format!("{{movi 8,0,13}}\n{delay}\n{{st.lsd 8,0,0}}\n{{halt 0,0,0}}");
+        let mut loader = Installer::new(Functional::default()).unwrap();
+        let image = loader
+            .activate(handler_with_layout(
+                user,
+                &handler,
+                &recovery_layout(mode, true),
+                Some(&peer),
+            ))
+            .unwrap();
+        let (stop, state, trace) = replayed(
+            &mut loader,
+            &image,
+            vec![dma_event(response_cycle, 0, 1, 1)],
+            vec![
+                seed(Dram, 0, vec![0; 64]),
+                seed(Local(0), 0, 0x4321u64.to_le_bytes().to_vec()),
+            ],
+        );
+        assert_eq!(stop, ExecutionStop::Halted);
+        let c = &state.contexts[0];
+        assert!(c.suspended.is_none());
+        assert_eq!(&c.bank.registers.scalar[8..10], &[0x4321, 27]);
+        assert!(c.bank.act[0].valid);
+        assert!(c.bank.cache_lines[0].dirty && !c.bank.cache_lines[0].pinned);
+        let publication = trace
+            .iter()
+            .find(|r| matches!(&r.event, TraceKind::Publication(m) if m.space == Local(1)))
+            .unwrap();
+        assert_eq!(publication.cycle, publication_cycle);
+        assert_eq!(&state.memory[1].bytes[..8], &13u64.to_le_bytes());
+    }
+}
+
+#[test]
+fn functional_interrupt_defers_during_commit_and_reasserts_after_acknowledge() {
+    use strata64::v1::execution::AddressSpace::Local;
+    let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{movi 1,0,1}\n{mov.rs 28,1,0}\n{movi 8,0,19}\n{st.s 8,0,0}\n{scommit 0,0,0}\n{nop.n 0,0,16}\n{ld.lsd 9,0,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
+    let handler = "{movi 1,0,1}\n{mov.rs 29,1,0}\n{mov.sr 2,29,0}\n{cmp.eq 2,2,1}\n{(p2) br @masked}\n{halt 0,0,0}\nmasked:\n{mov.rs 28,0,0}\n{eret 0,0,0}";
+    let mut loader = Installer::new(Functional::default()).unwrap();
+    let image = loader.activate(approved_handler(user, handler, 4)).unwrap();
+    let (stop, state, trace) = replayed(&mut loader, &image, vec![irq(9, 0, true)], vec![]);
+    assert_eq!(stop, ExecutionStop::Halted);
+    assert_eq!(state.contexts[0].bank.registers.scalar[9], 19);
+    let published = trace
+        .iter()
+        .position(|r| matches!(&r.event, TraceKind::Publication(m) if m.space == Local(0)))
+        .unwrap();
+    let interrupted = trace
+        .iter()
+        .position(|r| matches!(&r.event, TraceKind::Fault(f) if f.cause == Cause::Irq0))
+        .unwrap();
+    assert!(published < interrupted);
+    assert_eq!(trace[published].cycle, 23);
+    assert_eq!(trace[interrupted].cycle, 23);
+}
+
+#[test]
+fn functional_sha256_matches_padded_abc_state_and_schedule() {
+    let mut words = [0u32; 32];
+    words[..10].copy_from_slice(&[
+        0x6a09_e667,
+        0xbb67_ae85,
+        0x3c6e_f372,
+        0xa54f_f53a,
+        0x510e_527f,
+        0x9b05_688c,
+        0x1f83_d9ab,
+        0x5be0_cd19,
+        0xa3ec_9318,
+        0x7137_4491,
+    ]);
+    words[16] = 0x6162_6380;
+    words[31] = 24;
+    let data: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+    let source = "{movi 1,0,32 [0]; movi 2,0,0 [1]}\n{movi 3,0,32 [1]}\n{vld 1,0,0; vld 2,1,0}\n{vld 3,2,0; vld 4,3,0}\n{nop.n 0,0,2}\n{sha256r 1,2,0}\n{sha256msg 5,3,4}\n{nop.n 0,0,4}\n{halt 0,0,0}";
+    let (stop, state, _) = execute(source, 0, &data);
+    assert_eq!(stop, ExecutionStop::Halted);
+    let lanes = |n: usize| {
+        state.contexts[0].bank.registers.vector[n]
+            .into_iter()
+            .flat_map(|d| [d as u32, (d >> 32) as u32])
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        lanes(1),
+        [
+            0x5a6a_d9ad,
+            0x5d6a_ebcd,
+            0x6a09_e667,
+            0xbb67_ae85,
+            0x78ce_7989,
+            0xfa2a_4622,
+            0x510e_527f,
+            0x9b05_688c,
+        ]
+    );
+    assert_eq!(
+        lanes(5),
+        [
+            0x6162_6380,
+            0x000f_0000,
+            0x7da8_6405,
+            0x6000_03c6,
+            0x3e9d_7b78,
+            0x0183_fc00,
+            0x12dc_bfdb,
+            0xe2e2_c38e,
+        ]
+    );
+}
+
+#[test]
+fn functional_varint_matches_literal_encodings_and_cancels_overflow() {
+    let words = [0x26_8e_e5u64, u64::MAX, 0x01ff];
+    let data: Vec<_> = words.into_iter().flat_map(u64::to_le_bytes).collect();
+    let source = "{movi 1,0,8; movi 2,0,16}\n{ld.lsd 3,0,0; ld.lsd 4,1,0}\n{ld.lsd 5,2,0}\n{nop.n 0,0,2}\n{varint.len 9,3,0; varint.d 8,3,0}\n{varint.len 11,4,5; varint.d 10,4,5}\n{nop.n 0,0,2}\n{varint.elen 13,8,0; varint.e 12,8,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
+    let (stop, state, _) = execute(source, 0, &data);
+    assert_eq!(stop, ExecutionStop::Halted);
+    assert_eq!(
+        &state.contexts[0].bank.registers.scalar[8..14],
+        &[624485, 3, u64::MAX, 10, 0x26_8e_e5, 3],
+    );
+    let source = "{movi 1,0,1}\n{sub 4,0,1}\n{movi 9,0,1; varint.d 8,4,4}\n{halt 0,0,0}";
+    let (stop, state, _) = execute(source, 0, &[]);
+    assert!(matches!(stop, ExecutionStop::Architectural(f) if f.cause == Cause::Varint));
+    let saved = state.contexts[0].suspended.as_ref().unwrap();
+    assert_eq!(&saved.bank.registers.scalar[8..10], &[0, 0]);
 }

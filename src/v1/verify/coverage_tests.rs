@@ -98,7 +98,9 @@ fn program(i: &Instruction) -> String {
     use Opcode::*;
     let text = assembly::disassemble(&i.encode(true).unwrap(), Default::default()).unwrap();
     if i.opcode == BrRet {
-        return format!("{{br.call @callee}}\n{{halt 0,0,0}}\ncallee:\n{text}");
+        return format!(
+            "{{br.call @callee}}\n{{halt 0,0,0}}\ncallee:\nmeasured_instruction:\n{text}"
+        );
     }
     if matches!(i.opcode, Eret | TagCancel) {
         let body = if i.opcode == Eret {
@@ -107,7 +109,7 @@ fn program(i: &Instruction) -> String {
             "{stg 0,0,0}\n{ldg.wait 9,0,0}"
         };
         return format!(
-            "{{movi 10,0,0 [0,0]}}\n{{mov.rs 16,10,0}}\n{body}\n{{halt 0,0,0}}\nhandler:\n{text}\n{{halt 0,0,0}}"
+            "{{movi 10,0,0 [0,0]}}\n{{mov.rs 16,10,0}}\n{body}\n{{halt 0,0,0}}\nhandler:\nmeasured_instruction:\n{text}\n{{halt 0,0,0}}"
         );
     }
     let mut prefix = "{movi 1,0,0}\n{movi 2,0,0}\n{movi 3,0,0}\n{nop.n 0,0,1}\n".to_string();
@@ -146,9 +148,11 @@ fn program(i: &Instruction) -> String {
             suffix.push_str("{dma.wait 0,0,0}\n");
         }
     }
-    format!("{prefix}{{nop.n 0,0,4}}\n{text}\nafter:\n{suffix}{{nop.n 0,0,16}}\n{{halt 0,0,0}}")
+    format!(
+        "{prefix}{{nop.n 0,0,4}}\nmeasured_instruction:\n{text}\nafter:\n{suffix}{{nop.n 0,0,16}}\n{{halt 0,0,0}}"
+    )
 }
-fn measured(source: &str, target: &Instruction) -> Result<Vec<usize>, String> {
+fn verified_fixture(source: &str) -> Result<InspectedImage, String> {
     let p = MachineProfile::reference();
     let mut words = assembly::assemble(source, Default::default()).map_err(|e| e.to_string())?;
     let handler = source.split_once("handler:\n").map(|(prefix, _)| {
@@ -236,6 +240,13 @@ fn measured(source: &str, target: &Instruction) -> Result<Vec<usize>, String> {
             .metadata();
         image = InspectedImage::parse(&make_file(Some(derived)), &p).map_err(|e| e.to_string())?;
     }
+    Ok(image)
+}
+
+fn measured(source: &str, target: &Instruction) -> Result<Vec<usize>, String> {
+    let p = MachineProfile::reference();
+    let image = verified_fixture(source)?;
+    let options = VerificationOptions::default();
     analyze_v1(&image, &p, &options).map_err(|e| e.to_string())?;
     let inputs = AnalysisInputs::new(&image, &p).map_err(|e| e.to_string())?;
     let mut b = Budget::new(&options).unwrap();
@@ -281,40 +292,46 @@ fn string(s: impl Into<String>) -> Json {
 fn object(fields: Vec<(&str, Json)>) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.into(), v)).collect())
 }
+fn variants(op: Opcode) -> Vec<Instruction> {
+    let spec = op.spec();
+    let instruction = base(op);
+    let mut variants = vec![instruction.clone()];
+    for ty in 0..10 {
+        for mode in 0..16 {
+            if spec.modes[ty] & (1 << mode) != 0 {
+                variants.push(
+                    Instruction::new(
+                        spec.opcode,
+                        0,
+                        instruction.rd,
+                        instruction.ra,
+                        instruction.rb,
+                        vec![ty as u32 | ((mode as u32) << 16)],
+                    )
+                    .unwrap(),
+                );
+            }
+        }
+    }
+    if spec.opcode == Opcode::Vcvt {
+        for src in 0..10 {
+            for dst in 0..10 {
+                variants.push(
+                    Instruction::new(spec.opcode, 0, 8, 1, 0, vec![src | (dst << 4)]).unwrap(),
+                );
+            }
+        }
+    }
+    variants
+}
+
 #[test]
 fn inventory_reports_active_opcodes_and_retains_every_uncovered_obligation() {
     let mut rows = vec![];
     let (mut covered, mut cases, mut positives) = (0, 0, 0);
     for spec in catalog::OPS {
         eprintln!("Auditing {}", spec.name);
-        let instruction = base(spec.opcode);
-        let mut variants = vec![instruction.clone()];
-        for ty in 0..10 {
-            for mode in 0..16 {
-                if spec.modes[ty] & (1 << mode) != 0 {
-                    variants.push(
-                        Instruction::new(
-                            spec.opcode,
-                            0,
-                            instruction.rd,
-                            instruction.ra,
-                            instruction.rb,
-                            vec![ty as u32 | ((mode as u32) << 16)],
-                        )
-                        .unwrap(),
-                    );
-                }
-            }
-        }
-        if spec.opcode == Opcode::Vcvt {
-            for src in 0..10 {
-                for dst in 0..10 {
-                    variants.push(
-                        Instruction::new(spec.opcode, 0, 8, 1, 0, vec![src | (dst << 4)]).unwrap(),
-                    );
-                }
-            }
-        }
+        let variants = variants(spec.opcode);
         let mut outcomes = vec![];
         let mut any = false;
         for variant in variants {
@@ -449,4 +466,131 @@ fn resource_and_control_fixture_probe() {
         names.len(),
         "resource/control fixture missing active evidence"
     );
+}
+
+#[test]
+fn functional_gate_runs_encoded_opcode_and_mode_inventory() {
+    use crate::v1::{
+        diagnostic::Cause,
+        execution::{
+            EventKind, ExecutionBackend, ExecutionBinding, ExternalEvent, RequestOutcome, TraceKind,
+        },
+        functional::Functional,
+        install::{InstallationBackend, Installer},
+    };
+    let profile = MachineProfile::reference();
+    let mut active_opcodes = 0;
+    let mut cases = 0;
+    for spec in catalog::OPS {
+        let variants = variants(spec.opcode);
+        for target in variants {
+            let mut code = program(&target);
+            // Give receive a real FIFO entry. Keep the byte-identical target.
+            if spec.opcode == Opcode::MboxRecv {
+                code.insert_str(0, "{mbox.send 0,0,0}\n{ldg.wait 9,0,0}\n");
+            }
+            let image = verified_fixture(&code)
+                .unwrap_or_else(|err| panic!("{}: {err}\n{code}", spec.name));
+            let target = target.encode(true).unwrap();
+            let (prefix, _) = code.split_once("measured_instruction:\n").unwrap();
+            // These assembly fixtures use one bundle per line. Assert the
+            // identified bundle has exactly the intended bytes, even when a
+            // setup or teardown instruction shares the opcode and operands.
+            let ordinal = prefix.lines().filter(|s| s.starts_with('{')).count();
+            let (&target_pc, bundle) = image.structure().bundles().iter().nth(ordinal).unwrap();
+            assert_eq!(bundle.instructions.len(), 1, "{code}");
+            assert_eq!(
+                bundle.instructions[0].encode(true).unwrap(),
+                target,
+                "{code}"
+            );
+            let input = AnalysisInputs::new(&image, &profile).unwrap();
+            let approval = verify_v1(&input, &Default::default())
+                .unwrap_or_else(|err| panic!("{}: {err}\n{code}", spec.name));
+            let mut loader = Installer::new(Functional::default()).unwrap();
+            let installed = loader.activate(approval).unwrap();
+            let binding = ExecutionBinding::installed(&installed);
+            let revision = loader.backend().installation_boundary().revision;
+            loader
+                .backend_mut()
+                .initialize_scenario(binding, revision, &[])
+                .unwrap();
+            let mut found = false;
+            let mut finished = false;
+            for cycle in 0..120 {
+                let slots = loader.backend().response_slots(binding, cycle).unwrap();
+                if let Some(s) = slots
+                    .iter()
+                    .filter(|s| s.earliest <= cycle)
+                    .min_by_key(|s| s.key.sequence)
+                {
+                    let remaining = s.maximum_confirmed - s.minimum_confirmed;
+                    let kind = if s.chunk_limit != 0 && remaining > s.chunk_limit {
+                        EventKind::Progress {
+                            request: s.key,
+                            confirmed: s.minimum_confirmed + s.chunk_limit,
+                        }
+                    } else {
+                        let outcome = if spec.opcode == Opcode::TagCancel {
+                            RequestOutcome::Error { confirmed: 0 }
+                        } else {
+                            RequestOutcome::Success(vec![])
+                        };
+                        EventKind::Response {
+                            request: s.key,
+                            outcome,
+                        }
+                    };
+                    let revision = loader.backend().installation_boundary().revision;
+                    loader
+                        .backend_mut()
+                        .apply_external(binding, revision, cycle, &[ExternalEvent { cycle, kind }])
+                        .unwrap_or_else(|err| {
+                            panic!("{} at cycle {cycle}: {err}\n{code}", spec.name)
+                        });
+                }
+                let boundary = loader.backend_mut().step(&installed).unwrap();
+                for entry in boundary.trace {
+                    match entry.event {
+                        TraceKind::Issue { pc } if pc == target_pc => found = true,
+                        TraceKind::Fault(f)
+                            if spec.opcode == Opcode::Trap
+                                && f.cause == Cause::Trap
+                                && f.pc == target_pc =>
+                        {
+                            found = true
+                        }
+                        _ => {}
+                    }
+                }
+                if found && spec.opcode == Opcode::Eret {
+                    // This fixture retries an explicit trap. A separately
+                    // checked alternate is exercised in integration tests.
+                    finished = true;
+                    break;
+                }
+                if let Some(stop) = boundary.stop {
+                    assert!(
+                        matches!(stop, crate::v1::execution::ExecutionStop::Halted)
+                            || spec.opcode == Opcode::Trap && found,
+                        "{}: {stop:?}\n{code}",
+                        spec.name
+                    );
+                    finished = true;
+                    break;
+                }
+            }
+            assert!(
+                finished,
+                "{} exceeded the fixture cycle limit\n{code}",
+                spec.name
+            );
+            assert!(found, "{} never executed {:?}\n{code}", spec.name, target);
+            cases += 1;
+        }
+        active_opcodes += 1;
+    }
+    assert_eq!(active_opcodes, catalog::OPS.len());
+    assert_eq!(cases, 535);
+    println!("V1_FUNCTIONAL_INVENTORY opcodes={active_opcodes} cases={cases}");
 }

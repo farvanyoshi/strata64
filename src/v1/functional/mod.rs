@@ -10,6 +10,7 @@ mod float;
 mod integer;
 mod memory;
 mod ownership;
+mod provenance;
 mod resume;
 mod trap;
 mod vector;
@@ -94,8 +95,8 @@ struct Context {
     loop_interval: Option<(usize, usize)>,
     fetch: Option<Fetch>,
     retained_continuations: bool,
-    speculative_provenance: bool,
-    predicate_origins: [Option<resume::Comparison>; 16],
+    provenance: provenance::Provenance,
+    predicates: [provenance::Predicate; 16],
     memory: memory::ContextMemory,
     waits: [u64; 4],
     cache: cache::State,
@@ -135,8 +136,8 @@ impl Context {
             loop_interval: None,
             fetch: None,
             retained_continuations: false,
-            speculative_provenance: false,
-            predicate_origins: [None; 16],
+            provenance: provenance::Provenance::default(),
+            predicates: std::array::from_fn(|_| provenance::Predicate::default()),
             memory: memory::ContextMemory::default(),
             waits,
             cache: cache::State::default(),
@@ -222,11 +223,35 @@ impl Context {
     }
 
     fn forget_predicates_for(&mut self, scalar: u8) {
-        for origin in &mut self.predicate_origins {
-            if origin.is_some_and(|c| c.left == scalar || c.right == scalar) {
-                *origin = None;
+        let depends = |cmp: &provenance::Comparison| [cmp.left, cmp.right].contains(&scalar);
+        for p in &mut self.predicates {
+            if p.condition.as_ref().is_some_and(depends) {
+                p.condition = None;
+            }
+            for facts in &mut p.requirements {
+                facts.retain(|cmp| !depends(cmp));
             }
         }
+    }
+
+    fn forget_predicate(&mut self, pred: u8) {
+        self.predicates[pred as usize] = provenance::Predicate::default();
+        for p in &mut self.predicates {
+            if p.complement == Some(pred) {
+                p.complement = None;
+            }
+        }
+    }
+
+    fn invalidate(&mut self, store: &memory::Store) {
+        self.memory.invalidate_range(store);
+        self.provenance.invalidate(store.range());
+    }
+
+    fn forget_scalar(&mut self, index: u8) {
+        self.memory.act.retain(|a| a.scalar != index);
+        self.forget_predicates_for(index);
+        self.provenance.clear(Register::new(Bank::Scalar, index));
     }
 
     fn publish(&mut self, result: &PendingResult) {
@@ -418,7 +443,11 @@ struct Machine {
 struct Changes {
     writes: Vec<PendingResult>,
     comparisons: BTreeMap<u8, integer::Reduction>,
-    predicate_origins: Vec<(u8, resume::Comparison)>,
+    predicates: Vec<(u8, provenance::Predicate)>,
+    dependencies: BTreeMap<Register, provenance::Dependencies>,
+    speculation: Vec<(Register, provenance::Origin)>,
+    checks: Vec<(provenance::Dependencies, usize)>,
+    bounded: Option<provenance::Provenance>,
     memory: memory::Effects,
     fabric: Vec<fabric::Effect>,
     cache: Vec<cache::Effect>,
@@ -434,7 +463,6 @@ struct Changes {
     next: usize,
     duration: u64,
     halt: bool,
-    speculative_provenance: bool,
     call: bool,
     mode: Option<u8>,
     supervisor: Option<bool>,
@@ -1142,17 +1170,21 @@ impl Machine {
                 "indirect or native entry requires quiet state",
             ));
         }
+        if !c.provenance.origins.is_empty() {
+            let mut provenance = c.provenance.clone();
+            provenance.observe_bounds(&env);
+            changes.bounded = Some(provenance);
+        }
         for inst in &bundle.instructions {
             let active = c.pred(inst.guard)?;
+            let first_write = changes.writes.len();
+            let first_request = changes.fabric.len();
             if !active {
-                if inst.descriptor == super::Descriptor::Compare(1) {
-                    integer::compare(inst, &env, false, &mut changes)?;
+                if inst.descriptor != super::Descriptor::Compare(1) {
+                    continue;
                 }
-                continue;
-            }
-            changes.speculative_provenance |=
-                matches!(inst.opcode, Opcode::LdS | Opcode::LdA | Opcode::LdSa);
-            if integer::supports(inst) {
+                integer::compare(inst, &env, false, &mut changes)?;
+            } else if integer::supports(inst) {
                 integer::evaluate(inst, &env, &mut changes)?;
             } else if control::supports(inst) {
                 control::evaluate(inst, &env, &mut changes)?;
@@ -1165,6 +1197,7 @@ impl Machine {
             } else {
                 vector::evaluate(inst, &env, &mut changes)?;
             }
+            provenance::observe(inst, &env, &mut changes, active, first_write, first_request);
         }
         integer::finish_comparisons(&env, &mut changes)?;
         self.check_writeback(id, &changes)?;
@@ -1274,6 +1307,7 @@ impl Machine {
         if c.memory.commit.as_ref().is_some_and(|(at, _)| *at <= cycle) {
             let (_, values) = c.memory.commit.take().unwrap();
             stores.extend(values.into_iter().map(|w| (id, w)));
+            c.provenance.retire(&c.memory, &c.asynchronous);
         }
     }
 
@@ -1299,9 +1333,9 @@ impl Machine {
         }
         for (owner, c) in &mut self.contexts {
             if owner.core == core {
-                c.memory.invalidate_range(store);
+                c.invalidate(store);
                 if let Some(saved) = &mut c.suspended {
-                    saved.user.memory.invalidate_range(store);
+                    saved.user.invalidate(store);
                 }
             }
         }
@@ -1312,10 +1346,10 @@ impl Machine {
         &mut self,
         id: ContextId,
         bundle: &Bundle,
-        changes: Changes,
+        mut changes: Changes,
         trace: &mut Vec<TraceRecord>,
     ) {
-        if let Some(effect) = changes.trap {
+        if let Some(effect) = changes.trap.take() {
             trap::apply(self, id, bundle.pc, effect);
         }
         let start_wait = changes
@@ -1325,7 +1359,7 @@ impl Machine {
         trace.push(self.trace(id, TraceKind::Issue { pc: bundle.pc }));
         let core = &mut self.cores[usize::from(id.core)];
         let c = self.contexts.get_mut(&id).unwrap();
-        for effect in changes.fabric {
+        for effect in changes.fabric.drain(..) {
             match effect {
                 fabric::Effect::Request(r) => {
                     let key = r.state.key;
@@ -1345,9 +1379,13 @@ impl Machine {
                 }
             }
         }
+        if let Some(provenance) = changes.bounded.take() {
+            c.provenance = provenance;
+        }
         if start_wait {
             return;
         }
+        provenance::apply(c, &mut changes);
         cache::accept(c, changes.cache);
         c.cache_miss_results.extend(changes.cache_miss_results);
         core.pending_stores
@@ -1380,26 +1418,46 @@ impl Machine {
             changes.memory,
             &mut core.pending_stores,
         );
-        let buffered_writes: Vec<_> = changes.buffered_writes;
+        let removed: Vec<_> = c
+            .provenance
+            .act
+            .keys()
+            .copied()
+            .filter(|r| !c.memory.act.iter().any(|a| a.scalar == *r))
+            .collect();
+        for r in removed {
+            let origin = c.provenance.act.remove(&r).unwrap();
+            c.provenance.origins.get_mut(&origin).unwrap().checked = false;
+        }
+        let buffered_writes = changes.buffered_writes;
         for w in &changes.writes {
             match w.destination.bank {
                 Bank::Scalar => c.forget_predicates_for(w.destination.index),
-                Bank::Predicate => c.predicate_origins[w.destination.index as usize] = None,
+                Bank::Predicate => c.forget_predicate(w.destination.index),
                 _ => {}
             }
         }
-        for (p, origin) in changes.predicate_origins {
-            let changed = changes.writes.iter().any(|w| {
-                w.destination.bank == Bank::Scalar
-                    && [origin.left, origin.right].contains(&w.destination.index)
-            });
-            if !changed {
-                c.predicate_origins[p as usize] = Some(origin);
+        for (index, mut predicate) in changes.predicates {
+            if index == 0 {
+                continue;
             }
+            let changed = |cmp: &provenance::Comparison| {
+                changes.writes.iter().any(|w| {
+                    w.destination.bank == Bank::Scalar
+                        && [cmp.left, cmp.right].contains(&w.destination.index)
+                })
+            };
+            if predicate.condition.as_ref().is_some_and(changed) {
+                predicate.condition = None;
+            }
+            for facts in &mut predicate.requirements {
+                facts.retain(|cmp| !changed(cmp));
+            }
+            c.predicates[index as usize] = predicate;
         }
         c.pending.extend(changes.writes);
         c.retained_continuations |= changes.call;
-        c.speculative_provenance |= changes.speculative_provenance;
+        c.provenance.retire(&c.memory, &c.asynchronous);
         c.loop_enabled |= changes.enable_loop;
         if changes.interval.is_some() {
             c.loop_interval = changes.interval;
@@ -1457,9 +1515,9 @@ impl Machine {
         for store in &buffered_writes {
             for (owner, c) in &mut self.contexts {
                 if owner.core == id.core {
-                    c.memory.invalidate_range(store);
+                    c.invalidate(store);
                     if let Some(saved) = &mut c.suspended {
-                        saved.user.memory.invalidate_range(store);
+                        saved.user.invalidate(store);
                     }
                 }
             }

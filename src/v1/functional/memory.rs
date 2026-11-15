@@ -6,10 +6,15 @@ use std::{collections::VecDeque, ops::Range};
 pub(super) struct Store {
     base: usize,
     pub(super) bytes: Vec<u8>,
+    pub(super) dependencies: provenance::Dependencies,
 }
 impl Store {
     pub(super) fn new(base: usize, bytes: Vec<u8>) -> Self {
-        Self { base, bytes }
+        Self {
+            base,
+            bytes,
+            dependencies: BTreeSet::new(),
+        }
     }
     pub(super) fn range(&self) -> Range<usize> {
         self.base..self.base + self.bytes.len()
@@ -95,7 +100,7 @@ impl ContextMemory {
 #[derive(Default)]
 pub(super) struct Effects {
     pub actions: Vec<Action>,
-    preserve: BTreeSet<u8>,
+    pub preserve: BTreeSet<u8>,
 }
 
 pub(super) enum Action {
@@ -176,21 +181,20 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
             return Err(Problem::new(Cause::Poison, "gather offsets are poisoned"));
         }
         let mut words = [0u64; 4];
+        let dest = c.physical(Bank::Vector, i.rd);
+        let mut deps = provenance::source(e, i, true, dest);
         for lane in 0..8 {
             let shift = 32 * (lane % 2);
             let offset = (offsets[lane / 2] >> shift) as u32;
             let range = address(base, i64::from(offset), 4, e)?;
             footprint(&range, false, e, out)?;
-            let bits = u32::from_le_bytes(load(e, range).try_into().unwrap());
+            let (bytes, forwarded) = load(e, range);
+            deps.extend(forwarded);
+            let bits = u32::from_le_bytes(bytes.try_into().unwrap());
             words[lane / 2] |= u64::from(bits) << shift;
         }
-        return out.write(
-            c,
-            c.physical(Bank::Vector, i.rd),
-            words,
-            false,
-            e.visible(i),
-        );
+        out.dependencies.insert(dest, deps);
+        return out.write(c, dest, words, false, e.visible(i));
     }
     let Descriptor::Memory(addressing) = i.descriptor else {
         unreachable!()
@@ -210,9 +214,37 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
         let bits = control::clean(c.word(i.rd)?)?;
         Some(bits.to_le_bytes()[..width].to_vec())
     };
+    let destination = c.physical(Bank::Scalar, i.rd);
+    let record = |out: &mut Changes, range| {
+        if destination.index != 0 && matches!(i.opcode, LdS | LdA | LdSa | LdC) {
+            out.speculation.push((
+                destination,
+                provenance::Origin {
+                    pc: e.bundle.pc,
+                    slot: e
+                        .bundle
+                        .instructions
+                        .iter()
+                        .position(|inst| inst.syllable == i.syllable)
+                        .unwrap() as u8,
+                    destination: destination.index,
+                    alias: i.opcode != LdS,
+                    range,
+                    checked: i.opcode == LdC,
+                    checks: if i.opcode == LdC {
+                        BTreeSet::from([e.bundle.pc])
+                    } else {
+                        BTreeSet::new()
+                    },
+                    bounds: BTreeSet::new(),
+                },
+            ));
+        }
+    };
     let range = match address(base, addressing.offset, width, e) {
         Ok(range) => range,
         Err(problem) if matches!(i.opcode, LdS | LdSa) && problem.cause == Cause::Data => {
+            record(out, None);
             return out.scalar(
                 c,
                 i.rd,
@@ -227,6 +259,15 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
     };
     footprint(&range, store, e, out)?;
     if let Some(increment) = addressing.post {
+        let reg = c.physical(Bank::Scalar, i.ra);
+        out.dependencies.insert(
+            reg,
+            c.provenance
+                .get(reg)
+                .into_iter()
+                .chain(c.provenance.get(c.physical(Bank::Predicate, i.guard)))
+                .collect(),
+        );
         out.scalar(
             c,
             i.ra,
@@ -238,11 +279,9 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
         )?;
     }
     if let Some(bytes) = data {
-        let store = Store {
-            base: range.start,
-            bytes,
-        };
+        let mut store = Store::new(range.start, bytes);
         if i.opcode == StS {
+            store.dependencies = c.provenance.get(destination);
             if out
                 .memory
                 .actions
@@ -281,7 +320,13 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
         return Ok(());
     }
     if i.opcode == Vld {
-        let bytes = load(e, range);
+        let (bytes, forwarded) = load(e, range);
+        let dest = c.physical(Bank::Vector, i.rd);
+        let deps = provenance::source(e, i, true, dest)
+            .into_iter()
+            .chain(forwarded)
+            .collect();
+        out.dependencies.insert(dest, deps);
         let words = std::array::from_fn(|n| {
             u64::from_le_bytes(bytes[8 * n..8 * n + 8].try_into().unwrap())
         });
@@ -302,10 +347,26 @@ pub(super) fn evaluate(i: &Instruction, e: &Issue<'_>, out: &mut Changes) -> Iss
             .any(|a| a.scalar == rd && a.valid && a.base == at && usize::from(a.width) == width)
     {
         out.memory.preserve.insert(rd);
+        let mut deps = c.provenance.get(destination);
+        if let Some(&id) = c.provenance.act.get(&rd) {
+            out.checks.push((BTreeSet::from([id]), e.bundle.pc));
+        }
+        deps.extend(c.provenance.get(c.physical(Bank::Predicate, i.guard)));
+        out.dependencies.insert(destination, deps);
         return out.scalar(c, i.rd, c.word(i.rd)?, e.visible(i));
     }
+    record(out, Some(range.clone()));
+    let (value, forwarded) = load(e, range);
+    let deps = c
+        .provenance
+        .get(c.physical(Bank::Scalar, i.ra))
+        .into_iter()
+        .chain(c.provenance.get(c.physical(Bank::Predicate, i.guard)))
+        .chain(forwarded)
+        .collect();
+    out.dependencies.insert(destination, deps);
     let mut bytes = [0; 8];
-    bytes[..width].copy_from_slice(&load(e, range));
+    bytes[..width].copy_from_slice(&value);
     let raw = u64::from_le_bytes(bytes);
     let bits = match i.opcode {
         LdLsb => (raw as i8) as i64 as u64,
@@ -352,19 +413,26 @@ fn footprint(range: &Range<usize>, write: bool, e: &Issue<'_>, out: &mut Changes
     out.claim_memory(&lease)
 }
 
-fn load(e: &Issue<'_>, range: Range<usize>) -> Vec<u8> {
+fn load(e: &Issue<'_>, range: Range<usize>) -> (Vec<u8>, provenance::Dependencies) {
     let mut bytes = e.core.local[range.clone()].to_vec();
+    let mut dependencies = BTreeSet::new();
     if let Some(stores) = &e.context.memory.stores {
-        for store in stores {
+        let mut covered = 0u32;
+        for store in stores.iter().rev() {
             let start = range.start.max(store.base);
             let end = range.end.min(store.range().end);
-            if start < end {
-                bytes[start - range.start..end - range.start]
-                    .copy_from_slice(&store.bytes[start - store.base..end - store.base]);
+            for address in start..end {
+                let n = address - range.start;
+                let bit = 1 << n;
+                if covered & bit == 0 {
+                    bytes[n] = store.bytes[address - store.base];
+                    dependencies.extend(&store.dependencies);
+                    covered |= bit;
+                }
             }
         }
     }
-    bytes
+    (bytes, dependencies)
 }
 
 fn overlaps(a: &Range<usize>, b: &Range<usize>) -> bool {

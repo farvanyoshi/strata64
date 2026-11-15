@@ -310,6 +310,12 @@ pub(super) fn acquire(machine: &mut Machine, message: &MailboxEntry) {
             && message.value == pointer(object, to)
         {
             object.owner = Owner::Acquired { from, to, key };
+            machine
+                .contexts
+                .get_mut(&to)
+                .unwrap()
+                .cache
+                .forget_fresh(message.value, object.range.bytes);
             for r in machine
                 .contexts
                 .get_mut(&from)

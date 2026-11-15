@@ -102,7 +102,11 @@ pub fn validate_resume(
         let mut last = None;
         for alternative in contracts.runtime_host.iter() {
             budget.charge(1)?;
-            if alternative.transition.context != id || alternative.transition.epc != c.special.epc {
+            if alternative.source.phase != point.phase
+                || alternative.source.stage != point.stage
+                || alternative.transition.context != id
+                || alternative.transition.epc != c.special.epc
+            {
                 continue;
             }
             match super::checker::runtime_included(&point, &alternative.source, &mut budget) {
@@ -135,7 +139,8 @@ pub fn validate_resume(
     let mut last = None;
     for alternative in contracts.runtime.iter() {
         budget.charge(1)?;
-        if alternative.transition.context != id
+        if alternative.source.phase != point.phase
+            || alternative.transition.context != id
             || alternative.transition.issue_pc != c.pc
             || alternative.transition.epc != c.special.epc
             || Some(alternative.transition.handler_entry) != saved.handler_entry

@@ -140,7 +140,13 @@ fn footprint(a: &Footprint, b: &Footprint, s: &mut Symbols) -> bool {
 fn progress(a: &Progress, b: &Progress) -> bool {
     a.blocks == b.blocks && (!a.irreversible || b.irreversible) && range(a.confirmed, b.confirmed)
 }
-fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) -> bool {
+fn bank(
+    a: &BankFacts,
+    b: &BankFacts,
+    ids: &mut Ids,
+    path: &mut &'static str,
+    runtime: bool,
+) -> bool {
     *path = "privilege and RRB";
     let mut symbols = Symbols::default();
     let ar = &a.registers;
@@ -188,9 +194,10 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
         a.truth & !b.truth == 0
             && (b.condition.is_none() || a.condition == b.condition)
             && (0..2).all(|n| {
-                b.requirements[n]
-                    .iter()
-                    .all(|c| a.requirements[n].contains(c))
+                (runtime && a.truth & (1 << n) == 0)
+                    || b.requirements[n]
+                        .iter()
+                        .all(|c| a.requirements[n].contains(c))
             })
             && a.dependencies.iter().all(|id| {
                 symbols
@@ -304,7 +311,11 @@ fn bank(a: &BankFacts, b: &BankFacts, ids: &mut Ids, path: &mut &'static str) ->
         (Some(a), Some(b))
             if (a.base, a.line, a.sets, a.ways) == (b.base, b.line, b.sets, b.ways)
                 && b.resident.is_subset(&a.resident)
-                && b.absent.is_subset(&a.absent)
+                && if runtime {
+                    b.absent.is_disjoint(&a.resident)
+                } else {
+                    b.absent.is_subset(&a.absent)
+                }
                 && b.fresh.is_subset(&a.fresh)
                 && a.remote.iter().all(|(l, f)| {
                     b.remote
@@ -444,6 +455,18 @@ fn message(a: &Message, b: &Message, ids: &mut Ids) -> bool {
 }
 /// Both inputs have already passed structural validation. No canonicalization.
 pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget) -> Result<()> {
+    compare(a, b, budget, false)
+}
+
+pub(super) fn concrete_included(
+    a: &AnalysisState,
+    b: &AnalysisState,
+    budget: &mut Budget,
+) -> Result<()> {
+    compare(a, b, budget, true)
+}
+
+fn compare(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget, runtime: bool) -> Result<()> {
     budget.charge(1 + (a.estimated_bytes() / 4096))?;
     let mut ids = Ids::default();
     let fail = |component: &str| {
@@ -480,7 +503,7 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
     let mut component = "register/resource bank";
     for (id, ac) in &a.contexts {
         let bc = &b.contexts[id];
-        if !bank(&ac.bank, &bc.bank, &mut ids, &mut component) {
+        if !bank(&ac.bank, &bc.bank, &mut ids, &mut component, runtime) {
             return Err(fail(component).at(*id, ac.pc, None));
         }
         match (&ac.suspended, &bc.suspended) {
@@ -543,7 +566,7 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
                     || a.retryable != b.retryable
                     || a.resume_entry != b.resume_entry
                     || a.drain > b.drain
-                    || !bank(&a.bank, &b.bank, &mut ids, &mut component)
+                    || !bank(&a.bank, &b.bank, &mut ids, &mut component, runtime)
                     || !execution(&a.execution, &b.execution)
                 {
                     return Err(fail(component).at(*id, ac.pc, None));
@@ -554,9 +577,17 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
     }
     for (id, ac) in &a.contexts {
         let bc = &b.contexts[id];
+        let mut special = ac.special.clone();
+        if runtime && bc.special.irq_must & !special.irq_must == 0 {
+            // Checked interrupt transitions explore every external source at
+            // eligibility. The concrete latch also retains masked levels and
+            // may reassert during a handler. No mandatory IRQ may disappear.
+            special.irq_may = bc.special.irq_may;
+            special.irq_must = bc.special.irq_must;
+        }
         if ac.pc != bc.pc
             || ac.entry != bc.entry
-            || ac.special != bc.special
+            || special != bc.special
             || !execution(&ac.execution, &bc.execution)
             || !wait(&ac.wait, &bc.wait, &mut ids)
         {
@@ -577,7 +608,9 @@ pub(super) fn included(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget
         }
     }
     for (a, b) in a.cores.iter().zip(&b.cores) {
-        if a.partition_words != b.partition_words {
+        // Counter spill keys guide abstract partitioning. Runtime checks the
+        // concrete contents and publication below, regardless of these keys.
+        if !runtime && a.partition_words != b.partition_words {
             return Err(fail("saved-counter precision partition"));
         }
         if !b.words.iter().all(|(k, v)| a.words.get(k) == Some(v))
