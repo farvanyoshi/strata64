@@ -595,6 +595,43 @@ fn functional_gate_runs_encoded_opcode_and_mode_inventory() {
     println!("V1_FUNCTIONAL_INVENTORY opcodes={active_opcodes} cases={cases}");
 }
 
+// The measured memory/control programs use unmapped registers, resident
+// cache lines, and an initial LC of one for taken counted branches.
+// Expected cycles here come from the architectural latencies.
+fn fixed_memory_and_control_results(i: &Instruction) -> Option<Vec<(crate::v1::Register, u128)>> {
+    use crate::v1::{Bank, Register};
+    use Opcode::*;
+    let dest = |bank, index, cycles| (Register::new(bank, index), cycles);
+    Some(match i.opcode {
+        LdLsd | LdLsw | LdLswU | LdLsh | LdLshU | LdLsb | LdLsbU | LdS | LdA | LdSa | LdC => {
+            vec![dest(Bank::Scalar, i.rd, 3)]
+        }
+        Vld => vec![dest(Bank::Vector, i.rd, 3)],
+        Vgather => vec![dest(Bank::Vector, i.rd, 5)],
+        ScLdw | ScLdd => vec![dest(Bank::Predicate, i.rb, 4), dest(Bank::Scalar, i.rd, 4)],
+        ScStw | ScStd => vec![dest(Bank::Predicate, i.rb, 4)],
+        Bget | LcGet | MovSr => vec![dest(Bank::Scalar, i.rd, 1)],
+        Bset | Bprep => vec![dest(Bank::Branch, i.rd, 1)],
+        BrCall => vec![dest(Bank::Branch, 0, 1)],
+        LcSet | BrCloop => vec![dest(Bank::Lc, 0, 1)],
+        BrCtop => vec![
+            dest(Bank::Lc, 0, 1),
+            dest(Bank::Rrb, 0, 1),
+            dest(Bank::Predicate, 15, 1),
+        ],
+        LoopSet => [
+            dest(Bank::Lc, 0, 1),
+            dest(Bank::Ec, 0, 1),
+            dest(Bank::Rrb, 0, 1),
+        ]
+        .into_iter()
+        .chain((8..16).map(|p| dest(Bank::Predicate, p, 1)))
+        .collect(),
+        MovRs if (8..=15).contains(&i.rd) => vec![dest(Bank::Branch, i.rd - 8, 1)],
+        _ => return None,
+    })
+}
+
 #[test]
 fn cycle_increment_runs_installed_opcode_variants() {
     use crate::v1::{
@@ -610,6 +647,7 @@ fn cycle_increment_runs_installed_opcode_variants() {
     let profile = MachineProfile::reference();
     let mut opcodes = 0;
     let mut cases = 0;
+    let mut timed_cases = 0;
     for spec in catalog::OPS {
         for target in variants(spec.opcode) {
             let mut source = program(&target);
@@ -647,6 +685,12 @@ fn cycle_increment_runs_installed_opcode_variants() {
                 .initialize_scenario(binding, revision, &[])
                 .unwrap();
             let mut issued = false;
+            let mut first_issue = None;
+            let expected_results = fixed_memory_and_control_results(&target);
+            let last_delivery = expected_results
+                .as_ref()
+                .and_then(|results| results.iter().map(|r| r.1).max());
+            let mut results = Vec::new();
             let mut terminal = None;
             for cycle in 0..120 {
                 if let Some(slot) = loader
@@ -708,6 +752,21 @@ fn cycle_increment_runs_installed_opcode_variants() {
                     .trace
                     .iter()
                     .any(|r| matches!(r.event, TraceKind::Issue { pc: at } if at == pc));
+                for record in &boundary.trace {
+                    match &record.event {
+                        TraceKind::Issue { pc: at } if *at == pc && first_issue.is_none() => {
+                            first_issue = Some(record.cycle)
+                        }
+                        TraceKind::Writeback(w) => {
+                            if let Some((first, last)) = first_issue.zip(last_delivery)
+                                && record.cycle <= first + last
+                            {
+                                results.push((w.destination, record.cycle - first));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 if spec.opcode == Opcode::Eret && issued {
                     // This fixture retries a deliberate trap. The alternate
                     // return regression separately checks resumed execution.
@@ -753,6 +812,12 @@ fn cycle_increment_runs_installed_opcode_variants() {
                     break;
                 }
             }
+            if let Some(mut expected) = expected_results {
+                expected.sort_unstable();
+                results.sort_unstable();
+                assert_eq!(results, expected, "fixed destinations for {}", spec.name);
+                timed_cases += 1;
+            }
             if spec.opcode == Opcode::Eret {
                 assert!(
                     issued && terminal.is_none(),
@@ -776,5 +841,7 @@ fn cycle_increment_runs_installed_opcode_variants() {
         opcodes += 1;
     }
     assert_eq!((opcodes, cases), (163, 535));
+    assert!(timed_cases >= 25);
     println!("V1_CYCLE_INCREMENT opcodes={opcodes} cases={cases}");
+    println!("V1_CYCLE_MEMORY_CONTROL_TIMING cases={timed_cases}");
 }

@@ -444,7 +444,6 @@ fn timed_wait_hides_early_response_and_accepts_exact_deadline() {
 
 #[test]
 fn switch_owner_can_issue_while_another_contexts_wait_publishes() {
-    use strata64::v1::execution::{ExecutionBinding, Replay, Scenario};
     let source = "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{movi 10,0,1}\n{halt 0,0,0}\n{movi 9,0,9}\n{nop.n 0,0,1}\n{halt 0,0,0}";
     let p = MachineProfile::reference();
     let words = assemble(source, p.bundle_limits()).unwrap();
@@ -497,48 +496,24 @@ fn switch_owner_can_issue_while_another_contexts_wait_publishes() {
         &Default::default(),
     )
     .unwrap();
-    let mut loader = Installer::new(Functional::default()).unwrap();
-    let image = loader.activate(approval).unwrap();
-    let scenario = Scenario {
-        binding: ExecutionBinding::installed(&image),
-        initial_memory: vec![],
-        events: vec![response(4, 0, 1, false)],
+    let (snapshot, trace) = compare_cycle_replay(approval, vec![response(4, 0, 1, false)], vec![]);
+    let boundary: Vec<_> = trace.iter().filter(|record| record.cycle == 4).collect();
+    let position = |thread, event: fn(&TraceKind) -> bool| {
+        boundary
+            .iter()
+            .position(|r| r.context.thread == thread && event(&r.event))
+            .unwrap()
     };
-    let mut replay = Replay::new(&scenario, &image).unwrap();
-    replay.start(loader.backend_mut()).unwrap();
-    let mut trace = Vec::new();
-    let mut halted = false;
-    for _ in 0..64 {
-        let b = loader
-            .backend_mut()
-            .replay_step(&image, &mut replay)
-            .unwrap();
-        trace.extend(b.trace);
-        if let Some(stop) = b.stop {
-            assert_eq!(stop, ExecutionStop::Halted);
-            halted = true;
-            break;
-        }
-    }
-    assert!(halted);
-    let events: Vec<_> = trace.iter().filter(|e| e.cycle == 4).collect();
-    assert!(
-        events
-            .iter()
-            .any(|e| e.context.thread == 0 && matches!(e.event, TraceKind::WaitPublication { .. }))
+    let publication = position(0, |event| {
+        matches!(event, TraceKind::WaitPublication { .. })
+    });
+    let wait_write = position(
+        0,
+        |event| matches!(event, TraceKind::Writeback(w) if w.destination.index == 8),
     );
-    assert!(
-        events
-            .iter()
-            .any(|e| e.context.thread == 1 && matches!(e.event, TraceKind::Issue { .. }))
-    );
-    assert_eq!(
-        loader.backend().snapshot(&image).unwrap().contexts[0]
-            .bank
-            .registers
-            .scalar[10],
-        1
-    );
+    let issue = position(1, |event| matches!(event, TraceKind::Issue { .. }));
+    assert!(publication < wait_write && wait_write < issue);
+    assert_eq!(snapshot.contexts[0].bank.registers.scalar[10], 1);
 }
 
 #[test]
@@ -1461,19 +1436,22 @@ fn irq(cycle: u128, line: u8, high: bool) -> strata64::v1::execution::ExternalEv
 
 #[test]
 fn functional_interrupt_preserves_explicit_delay_across_handler_cycles() {
-    let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{movi 1,0,1}\n{mov.rs 28,1,0}\n{nop.n 0,0,5}\n{movi 8,0,7}\n{halt 0,0,0}";
     let handler = "{movi 1,0,1}\n{mov.rs 29,1,0}\n{eret 0,0,0}";
-    let mut loader = Installer::new(Functional::default()).unwrap();
-    let image = loader.activate(approved_handler(user, handler, 4)).unwrap();
-    let (stop, state, trace) = replayed(
-        &mut loader,
-        &image,
-        vec![irq(6, 0, true), irq(7, 0, false)],
-        vec![],
-    );
-    assert_eq!(stop, ExecutionStop::Halted);
-    assert_eq!(issue_cycles(&trace), [1, 2, 3, 4, 5, 7, 8, 9, 14, 15]);
-    assert_eq!(state.contexts[0].bank.registers.scalar[8], 7);
+    for (delay, resume_at) in [("{nop.n 0,0,5}", 14), ("{br @resume}", 12)] {
+        let user = format!(
+            "{{movi 1,0,0 [1]}}\n{{mov.rs 16,1,0}}\n{{movi 1,0,1}}\n{{mov.rs 28,1,0}}\n{delay}\nresume:\n{{movi 8,0,7}}\n{{halt 0,0,0}}"
+        );
+        let (state, trace) = compare_cycle_replay(
+            approved_handler(&user, handler, 4),
+            vec![irq(6, 0, true), irq(7, 0, false)],
+            vec![],
+        );
+        assert_eq!(
+            issue_cycles(&trace),
+            [1, 2, 3, 4, 5, 7, 8, 9, resume_at, resume_at + 1]
+        );
+        assert_eq!(state.contexts[0].bank.registers.scalar[8], 7);
+    }
 }
 
 #[test]

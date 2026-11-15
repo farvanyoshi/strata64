@@ -834,8 +834,13 @@ fn cross_core_interrupts_preserve_latched_release_and_original_wait() {
     let p = MachineProfile::reference();
     let to = ContextId { core: 1, thread: 0 };
     for mode in [4, 6] {
-        let mut first =
-            "{movi 1,0,0}\n{movi 2,0,16}\n{dma.get 1,0,2 [0]}\n{dma.wait 0,0,0}\n".to_string();
+        let mut first = concat!(
+            "{movi 10,0,0 [64]; movi 11,0,6 [32]}\n{sc.cfg 0,10,11}\n",
+            "{movi 1,0,0}\n{movi 2,0,16}\n{ld.s 12,0,0}\n{nop.n 0,0,2}\n",
+            "{cmp.ltu 2,0,2}\n{chk.s 12,0,0}\n",
+            "{dma.get 1,0,2 [0]}\n{dma.wait 0,0,0}\n"
+        )
+        .to_string();
         first += &movi(5, 4);
         first += &movi(6, 2u64 << 60);
         first += "{mbox.send 0,5,6}\n{ldg.wait 9,0,0}\n{halt 0,0,0}\n";
@@ -844,7 +849,7 @@ fn cross_core_interrupts_preserve_latched_release_and_original_wait() {
             .len();
         let source = first
             + "{movi 3,0,0 [0,0]}\n{mov.rs 16,3,0}\n{movi 2,0,1}\n{mov.rs 28,2,0}\n{mbox.recv 8,0,0}\n{halt 0,0,0}\nhandler:\n{mov.rs 28,0,0}\n{eret 0,0,0}";
-        let image = make_claim(&source, split, to, mode, 16, false, None);
+        let image = make_claim(&source, split, to, mode, 16, true, None);
         let begin = *image
             .structure()
             .bundles()
@@ -894,23 +899,163 @@ fn cross_core_interrupts_preserve_latched_release_and_original_wait() {
                 .any(|o| matches!(o.state,Ownership::Acquired{to:t,..} if t==to))
                 && s.contexts[&to].special.irq_mask == 0
         }));
+        drop(c);
         let report = analyze_state_model(&input, &options).unwrap();
         let digest = report.checked.resume_contracts.contracts()[0].digest();
-        let image = make_claim(&source, split, to, mode, 16, false, Some(digest));
+        let image = make_claim(&source, split, to, mode, 16, true, Some(digest));
         let input = AnalysisInputs::new(&image, &p)
             .unwrap()
             .with_control_proposals(&proposals)
             .unwrap();
-        let report = analyze_state_model(&input, &options).unwrap();
-        assert!(
-            report.unresolved_obligations.is_empty(),
-            "{:?}",
-            report.unresolved_obligations
-        );
+        let approval = verify_v1(&input, &options).unwrap();
+        execute_interrupted_handoff(approval, to, mode);
     }
     println!(
         "V1_CROSS_CORE_INTERRUPT modes=2 persisted_contracts=2 latched_release_preserved=true expansion_budget=4000000 retained_mib=2048"
     );
+}
+
+fn execute_interrupted_handoff(approval: VerifiedDeployment, to: ContextId, mode: u64) {
+    use crate::v1::{
+        cycle::CycleSimulator,
+        diagnostic::{TagIdentity, TagKind},
+        execution::{
+            AddressSpace, EventKind, ExecutionBinding, ExecutionStop, ExternalEvent, MemoryBytes,
+            Replay, RequestKey, RequestOutcome, Scenario, TraceKind,
+        },
+        functional::Functional,
+        install::Installer,
+    };
+    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
+    let mut functional = Installer::new(Functional::default()).unwrap();
+    let a = cycle.activate(approval.clone()).unwrap();
+    let b = functional.activate(approval).unwrap();
+    let (dma_cycle, send_cycle) = if mode == 4 { (12, 25) } else { (41, 58) };
+    let producer = RequestKey {
+        context: FROM,
+        tag: TagIdentity {
+            bank: TagKind::Dma,
+            index: 0,
+            generation: 1,
+        },
+        sequence: 1,
+    };
+    let send = RequestKey {
+        context: FROM,
+        tag: TagIdentity {
+            bank: TagKind::Async,
+            index: 0,
+            generation: 1,
+        },
+        sequence: 2,
+    };
+    let response = |cycle, request| ExternalEvent {
+        cycle,
+        kind: EventKind::Response {
+            request,
+            outcome: RequestOutcome::Success(vec![]),
+        },
+    };
+    let interrupt = |cycle, high| ExternalEvent {
+        cycle,
+        kind: EventKind::InterruptLevel {
+            context: to,
+            line: 0,
+            high,
+        },
+    };
+    let initial: Vec<u8> = (0..16).collect();
+    let scenario = Scenario {
+        binding: ExecutionBinding::installed(&a),
+        initial_memory: vec![MemoryBytes {
+            space: AddressSpace::Dram,
+            base: 0,
+            bytes: initial.clone(),
+        }],
+        events: vec![
+            response(dma_cycle, producer),
+            response(send_cycle, send),
+            interrupt(send_cycle, true),
+            interrupt(send_cycle + 1, false),
+        ],
+    };
+    let mut first = Replay::new(&scenario, &a).unwrap();
+    let mut second = Replay::new(&scenario, &b).unwrap();
+    first.start(cycle.backend_mut()).unwrap();
+    second.start(functional.backend_mut()).unwrap();
+    let mut publication = None;
+    for boundary in 0..100 {
+        let mut actual = cycle.backend_mut().replay_step(&a, &mut first).unwrap();
+        let mut expected = functional
+            .backend_mut()
+            .replay_step(&b, &mut second)
+            .unwrap();
+        for trace in [&mut actual.trace, &mut expected.trace] {
+            for item in trace {
+                if let TraceKind::Fault(f) = &mut item.event {
+                    f.message.clear();
+                }
+            }
+        }
+        assert_eq!(
+            actual.trace, expected.trace,
+            "mode {mode}, cycle {boundary}"
+        );
+        assert_eq!(actual.stop, expected.stop, "mode {mode}, cycle {boundary}");
+        if boundary == send_cycle {
+            let state = cycle.backend().snapshot(&a).unwrap();
+            let receiver = state.contexts.iter().find(|c| c.context == to).unwrap();
+            let saved = receiver
+                .suspended
+                .as_ref()
+                .expect("interrupt precedes wait publication");
+            assert_eq!(saved.fault.detected_cycle, send_cycle);
+            assert_eq!(
+                saved.latched_message.as_ref().unwrap().ownership_release,
+                Some(producer)
+            );
+            assert_eq!(saved.wait.as_ref().unwrap().publication_cycle, None);
+            assert_eq!(state.mailboxes, [saved.latched_message.clone().unwrap()]);
+            assert!(
+                state
+                    .ownership
+                    .iter()
+                    .any(|o| o.pending == Some((FROM, to, producer)) && o.holder.is_none())
+            );
+        }
+        for item in actual.trace {
+            if item.context == to
+                && matches!(item.event, TraceKind::WaitPublication { sequence: 1 })
+            {
+                assert!(publication.replace(item.cycle).is_none());
+            }
+        }
+        if let Some(stop) = actual.stop {
+            assert_eq!(stop, ExecutionStop::Halted);
+            first.finish().unwrap();
+            second.finish().unwrap();
+            let final_state = cycle.backend().snapshot(&a).unwrap();
+            assert_eq!(final_state, functional.backend().snapshot(&b).unwrap());
+            assert_eq!(final_state.contexts[1].bank.registers.scalar[8], 2 << 60);
+            assert_eq!(
+                final_state.contexts[0].bank.cache_config,
+                Some((4096, 64, 1))
+            );
+            assert_eq!(&final_state.memory[0].bytes[..16], initial);
+            assert!(final_state.mailboxes.is_empty());
+            assert!(final_state.ownership.iter().any(|o| o.location.space
+                == AddressSpace::Local(0)
+                && o.location.base == 0
+                && o.holder == Some(to)
+                && o.pending.is_none()));
+            assert_eq!(
+                publication,
+                Some(send_cycle + if mode == 4 { 3 } else { 7 })
+            );
+            return;
+        }
+    }
+    panic!("interrupted handoff did not halt in mode {mode}");
 }
 #[test]
 fn remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps() {

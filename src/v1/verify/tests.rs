@@ -3,7 +3,7 @@ use super::{analysis::*, checker::check, inputs::*, kernel, model::*, request::*
 use crate::v1::{deployment::ContextId, image::InspectedImage, profile::MachineProfile};
 use std::collections::BTreeSet;
 #[path = "../../../tests/support/v1_image.rs"]
-pub(super) mod fixture;
+pub(in crate::v1) mod fixture;
 const ID: ContextId = ContextId { core: 0, thread: 0 };
 fn graph(source: &str, mode: u64, handler: bool, budget: u64) -> (InspectedImage, Certificate) {
     let image = fixture::state_model_image(source, mode, handler, budget);

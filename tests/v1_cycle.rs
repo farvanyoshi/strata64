@@ -123,6 +123,71 @@ fn v1_cycle_rotating_writebacks_keep_physical_destinations() {
 }
 
 #[test]
+fn v1_cycle_five_vector_results_publish_before_issue_and_six_are_rejected() {
+    use strata64::v1::Bank;
+    let source = "{vrcp 1,0,0 [1]; vrsq 2,0,0 [1]}\n{nop.n 0,0,1}\n{vadd 3,0,0 [1]; vsub 4,0,0 [1]}\n{vld 5,0,0}\n{nop.n 0,0,2}\n{vext 8,5,0 [1]}\n{halt 0,0,0}";
+    let trace = agree(source, 0, &[1, 2, 3, 4, 5, 7, 8]);
+    let at_boundary: Vec<_> = trace.iter().filter(|item| item.cycle == 7).collect();
+    let (issue, writes) = at_boundary.split_last().unwrap();
+    assert!(matches!(issue.event, TraceKind::Issue { .. }));
+    assert_eq!(
+        writes
+            .iter()
+            .map(|record| match &record.event {
+                TraceKind::Writeback(w) if w.destination.bank == Bank::Vector =>
+                    w.destination.index,
+                event => panic!("expected a vector writeback, got {event:?}"),
+            })
+            .collect::<Vec<_>>(),
+        [1, 2, 3, 4, 5]
+    );
+
+    for (source, diagnostic) in [
+        (
+            source.replace("{vld 5,0,0}", "{vld 5,0,0; vld 6,0,0}"),
+            "writeback",
+        ),
+        (
+            source.replace("{nop.n 0,0,2}", "{nop.n 0,0,1}"),
+            "readiness",
+        ),
+    ] {
+        let profile = MachineProfile::reference();
+        let image = fixture::state_model_image(&source, 0, false, 5);
+        let error = verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap_err();
+        assert!(error.obligation.contains(diagnostic), "{error}");
+    }
+}
+
+#[test]
+fn v1_cycle_prepared_fetch_copies_every_syllable_across_the_bank_boundary() {
+    let prefix = "{bprep 1,@entry}\n{nop.n 0,0,3}\n{br.reg 1,0,0}\n";
+    let prefix_words = strata64::v1::assembly::assemble(
+        &format!("{prefix}entry:\n{{halt 0,0,0}}"),
+        Default::default(),
+    )
+    .unwrap()
+    .len()
+        - 1;
+    let source = format!(
+        "{prefix}{}entry:\n{{movi 8,0,7 [1,0]}}\n{{halt 0,0,0}}",
+        "{halt 0,0,0}\n".repeat(15 - prefix_words)
+    );
+    let trace = agree(&source, 0, &[1, 2, 5, 6, 7]);
+    assert!(
+        trace
+            .iter()
+            .any(|r| r.cycle == 6 && r.event == (TraceKind::Issue { pc: 15 }))
+    );
+    assert!(trace.iter().any(|r| r.cycle == 7 &&
+        matches!(&r.event, TraceKind::Writeback(w) if w.destination.index == 8 && w.value[0] == 71)));
+}
+
+#[test]
 fn v1_cycle_fault_cancels_postincrement_and_drains_earlier_write() {
     let source = "{movi 1,0,1}\n{movi 8,0,7}\n{mul 32,8,8}\n{ld.lsd 9,1,1; bprep 3,@done}\n{nop.n 0,0,4}\ndone:\n{halt 0,0,0}";
     let (mut cycle, image) = install(source, 0);
@@ -668,6 +733,52 @@ fn v1_cycle_cancelled_bundle_does_not_allocate_an_act_origin() {
         matches!(cycle.backend_mut().run(&image, 20, |_| {}).unwrap(),
         ExecutionStop::Architectural(f) if f.cause == Cause::Data)
     );
+}
+
+#[test]
+fn v1_cycle_retry_preserves_act_eviction_order_without_retiring_live_results() {
+    use strata64::v1::{deployment::ContextId, execution::resume};
+    let mut source = String::new();
+    for dest in 1..=33 {
+        use std::fmt::Write;
+        writeln!(source, "{{ld.a {dest},0,0}}").unwrap();
+    }
+    source.push_str("{nop.n 0,0,2}\n{trap 0,0,0}");
+    let (mut cycle, image) = install(&source, 0);
+    let stop = cycle.backend_mut().run(&image, 80, |_| {}).unwrap();
+    assert!(matches!(stop, ExecutionStop::Architectural(f) if f.cause == Cause::Trap));
+    let act = |snapshot: &strata64::v1::execution::Snapshot| {
+        snapshot.contexts[0]
+            .suspended
+            .as_ref()
+            .unwrap()
+            .bank
+            .act
+            .iter()
+            .map(|a| (a.scalar, a.generation, a.valid))
+            .collect::<Vec<_>>()
+    };
+    let first = act(&cycle.backend().snapshot(&image).unwrap());
+    assert_eq!(
+        first,
+        (2..=33)
+            .map(|n| (n, u128::from(n), true))
+            .collect::<Vec<_>>()
+    );
+    let approval = image.approval();
+    let inputs = AnalysisInputs::new(approval.images()[0].image(), approval.profile()).unwrap();
+    resume(
+        cycle.backend_mut(),
+        &image,
+        &inputs,
+        ContextId { core: 0, thread: 0 },
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    let stop = cycle.backend_mut().run(&image, 10, |_| {}).unwrap();
+    assert!(matches!(stop, ExecutionStop::Architectural(f) if f.cause == Cause::Trap));
+    assert_eq!(act(&cycle.backend().snapshot(&image).unwrap()), first);
 }
 
 #[test]

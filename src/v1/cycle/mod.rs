@@ -1618,3 +1618,6 @@ impl Machine {
         }
     }
 }
+
+#[cfg(test)]
+mod denial_tests;
