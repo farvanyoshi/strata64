@@ -78,8 +78,10 @@ assert (not pending)==a['v1_verifier_qualified']
 complete=enabled and not pending
 assert complete==a['v1_full_verifier_complete']
 remaining=[
- 'functional interpreter, then independent cycle/event engine, then conformance',
+ 'independent cycle/event engine and final differential conformance',
 ]
+if not a['v1_functional_interpreter_complete']:
+    remaining.insert(0, 'functional interpreter acceptance')
 if not a['v1_phase_1_complete']:
     remaining.insert(0, 'Phase 1 executable production, installation and concrete replay/state interfaces')
 if not complete:

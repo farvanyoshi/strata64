@@ -7,8 +7,8 @@ Execution logic and numerical algorithms remain independent between engines.
 | Phase | Required gate | Current state |
 |---|---|---|
 | 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | Complete at the shared-interface level, including verified executable production, epoch-bound installation and replay fixtures. |
-| 2 functional interpreter | Every family plus memory/system behavior and independent oracles | In progress. [Installed-image evaluator](v1-functional.md) also executes trap handlers, interrupt delivery, terminal discard and checked return. Resume provenance coverage and interpreter conformance are next. |
-| 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Not started; blocked on phase 2 gate |
+| 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Complete. [Installed-image execution](v1-functional.md) covers all 163 opcodes and checked recovery. |
+| 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Next. Use **xhigh** for independent pipelines and exact timing and replay comparisons. |
 | 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Not started; focused testing belongs to every earlier phase |
 
 No new full-architecture execution claim is made until all gates pass. The new
@@ -48,7 +48,9 @@ records the Rust test count and completed Phase 1 interfaces.
 The [functional memory checkpoint](../reports/v1-functional-memory-checkpoint.json)
 covers the current DMA, cache, mailbox and remote-local run.
 The [functional recovery checkpoint](../reports/v1-functional-recovery-checkpoint.json)
-covers the succeeding trap, interrupt and checked resume run.
+covers the succeeding trap, interrupt and checked resume run. The
+[functional gate checkpoint](../reports/v1-functional-gate-checkpoint.json)
+binds the final encoded inventory and cross-feature recovery evidence.
 
 ## Shared decoder increment
 
@@ -173,4 +175,4 @@ jointly bound contracts. See [its matrix](v1-approval-design.md) and historical
 [final verifier gate](v1-final-acceptance.md) completes public static approval
 with 163 active opcodes, all 1,465 obligations, and model and checker revision 15.
 The [Phase 1 checkpoint](../reports/v1-phase1-checkpoint.json) covers verified
-production, installation and replay. [Functional execution](v1-functional.md) is in progress.
+production, installation and replay. [Functional execution](v1-functional.md) passed the Phase 2 gate.

@@ -21,7 +21,7 @@ reads memory and computes the result at linearization. Mode T waits keep their
 original deadline and retain the tag on failure. Checkpoint restoration
 requires a fresh isolated interpreter with the same installed identity.
 
-## Implemented subset
+## Reference execution
 
 - Physical scalar, vector, predicate and branch banks and LC/EC/RRB. Operands
   come from the pre-issue state. Delayed writes bind physical destinations at
@@ -34,7 +34,7 @@ requires a fresh isolated interpreter with the same installed identity.
   Exponential evaluation refines integer intervals until both bounds round
   to the same binary32 result, before applying the specified precision reduction.
 - Direct/prepared/native control transfers, counted/rotating loops, tagged
-  instruction buffers, the supported control-register subset, and reference
+  instruction buffers, architectural control registers, and reference
   fixed-interleave and switch-on-wait issue selection. Native return membership
   uses the installed bitmap. The loader conservatively retains unknown
   continuations after a native call, even if execution later halts.
@@ -83,12 +83,13 @@ stops with DoubleFault and the original suspension remains inspectable.
 `eret` and the trusted Rust host resume API match a concrete joint-state
 capture against the installed contracts. Host register changes are committed
 only after matching the current epoch, revision and exact proposed register
-bits. A zero TVEC exposes the drained host boundary. Recovery currently fails
-closed when the adapter cannot represent live speculation or a required
-provenance relation. The current speculation check conservatively declines a
-bank that has executed a speculative load, even if the load's value has since
-died. Cross-core recovery and combined cache/speculation recovery still need
-conformance evidence.
+bits. A zero TVEC exposes the drained host boundary. The adapter captures live speculative issue identities, backed by the
+accepted physical writes and current ACT entries. It retains dependencies in
+forwarded bytes and captured request operands and retires dead generations.
+Capture includes the whole deployment, including another core’s current
+memory service and independent cache state. The matcher requires one
+complete checked alternative. Missing authorization or an inconsistent
+capture produces a diagnostic before runtime state is changed.
 
 ## External events and visibility
 
@@ -121,3 +122,24 @@ The [functional recovery checkpoint](../reports/v1-functional-recovery-checkpoin
 adds exact-deadline DMA interruption, deadline expiry and errors while suspended,
 full-bundle cancellation and physical repair, mailbox discard, DoubleFault and
 revision-bound host resume.
+
+## Phase 2 acceptance
+
+[The functional gate checkpoint](../reports/v1-functional-gate-checkpoint.json)
+binds the final source, tools and regression artifacts. The installed-image
+inventory executes 535 encoded cases across all 163 opcodes, including typed
+modes and every vector conversion pair. Cases check the exact target bundle PC
+and require normal termination or the designated trap/return result.
+
+| Behavior | Evidence with independent expectations |
+|---|---|
+| Scalar, vector, crypto, parsing and FP | Literal register/lane results, arithmetic edge cases, seeded exact-bit results and approximation checks |
+| Rotation, predication, prepared transfers and counted loops | Issue cycles, physical register results, fetch counts and buffer tags |
+| Local speculation and commit | Literal byte forwarding, ACT reload, cancellation, and 16-cycle publication across trap/interrupt boundaries |
+| External memory and ownership | Exact DMA prefixes, cache victim and visibility checks, FIFO contents, receiver leases and both two-core schedulers |
+| Recovery | Original wait deadlines and explicit delays, terminal discard, DoubleFault, live/dead speculative generations, dirty/pinned cache state and peer publications |
+| Installation and replay | Exact staged bytes and permission epochs, stale handle rejection, invalid batch rejection and checkpoint trace/snapshot equality |
+
+The verifier governs which installed programs and recovery contracts are
+admissible. Cycle-by-cycle comparison against a second full V1 engine belongs
+to Phases 3 and 4.

@@ -123,12 +123,29 @@ recovery_tests = (
     'functional_handler_discards_failed_mailbox_send_without_retracting_delivery',
     'functional_double_fault_retains_original_suspension',
     'functional_handler_repairs_saved_physical_register_and_retries_cancelled_bundle',
-    'functional_resume_rejects_unmapped_speculative_provenance',
 )
 recovery_tested = all(f'test {name} ... ok' in rust_log.splitlines() for name in recovery_tests)
 require(recovery_tested, 'missing passing functional interrupt, trap or checked resume evidence')
 completed['v1_functional_recovery_increment_tested'] = recovery_tested
 completed['v1_runtime_capture_adapters_implemented'] = recovery_tested
-completed['v1_functional_interpreter_complete'] = False
+functional_gate_tests = (
+    'functional_resume_preserves_live_and_retires_dead_speculation',
+    'functional_trap_retains_speculation_dirty_cache_and_peer_publications',
+    'functional_interrupt_defers_during_commit_and_reasserts_after_acknowledge',
+    'functional_sha256_matches_padded_abc_state_and_schedule',
+    'functional_varint_matches_literal_encodings_and_cancels_overflow',
+)
+require(all(f'test {name} ... ok' in rust_log.splitlines() for name in functional_gate_tests),
+        'missing passing functional cross-feature recovery evidence')
+inventory = load_json(root / 'build/v1-opcode-inventory.json')
+functional_inventory = f"V1_FUNCTIONAL_INVENTORY opcodes={inventory['active_opcodes']} cases={inventory['cases']}"
+require(functional_inventory in rust_log.splitlines()
+        and 'test v1::verify::coverage_tests::functional_gate_runs_encoded_opcode_and_mode_inventory ... ok'
+        in rust_log.splitlines(), 'missing active installed execution across the V1 inventory')
+completed['v1_functional_instruction_coverage'] = {
+    'active_opcodes': inventory['active_opcodes'], 'encoded_cases': inventory['cases'],
+}
+completed['v1_functional_interpreter_complete'] = (
+    completed['v1_phase_1_complete'] and functional and memory_tested and recovery_tested)
 atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')

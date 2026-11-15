@@ -50,8 +50,7 @@ limits](docs/v1-be-completion.md) document Step 3's conservative proof technique
 The [Step 4 implementation](docs/v1-approval-design.md) adds core-specific images
 within one joint analysis, deployment-bound contracts and private immutable
 approval construction. Its [historical checkpoint](reports/v1-step4-gate.json)
-records the implementation before public approval. Neither full V1 simulator
-is implemented yet.
+records the implementation before public approval.
 
 The [final verifier matrix](reports/v1-final-audit-progress.json) closes all
 1,465 obligations, with active encoded fixtures for all 163 opcodes. Both the
@@ -60,7 +59,9 @@ checkpoints. The [V1 installation and replay interfaces](docs/v1-installation.md
 complete the shared foundation. The [V1 functional interpreter](docs/v1-functional.md)
 now runs installed images through `interpret-v1`. The Rust replay interface
 supplies external events for DMA, software cache, mailboxes and remote-local
-access, and the installer can activate verified staged code.
+access, and the installer can activate verified staged code. The interpreter
+passed the [Phase 2 gate](reports/v1-functional-gate-checkpoint.json). The
+independent V1 cycle/event engine and differential conformance follow.
 
 ## What works
 

@@ -55,6 +55,10 @@ with tarfile.open(archive) as tar:
             current_checkpoint = 'v1-functional-recovery-checkpoint.json'
             for required in ['reports/v1-functional-memory-checkpoint.json', 'src/v1/functional/trap.rs', 'src/v1/functional/resume.rs']:
                 assert 'strata64/'+required in names
+        if acceptance.get('v1_functional_interpreter_complete'):
+            current_checkpoint = 'v1-functional-gate-checkpoint.json'
+            for required in ['reports/v1-functional-recovery-checkpoint.json', 'src/v1/functional/provenance.rs']:
+                assert 'strata64/'+required in names
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])
         assert hashlib.sha256((reports/'v1-phase1-checkpoint.json').read_bytes()).hexdigest()==phase1['acceptance_checkpoint_sha256']
