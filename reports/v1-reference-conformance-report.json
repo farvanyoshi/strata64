@@ -1,0 +1,217 @@
+{
+  "acceptance_checkpoint_sha256": "ce491fa1ab03f0bbef5e02275f664b7def8324602f3e24d1a92f3a27c75780ba",
+  "declared_obligations": 46,
+  "format": 1,
+  "matrix_sha256": "92ae5bd37b04a99ea2516224e079af33c69cac03bc212c368843acca63f8337e",
+  "open_obligations": [
+    {
+      "id": "v1-relocations",
+      "remaining": "Add explicit end-point and one-beyond witnesses for each relocation encoding.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-fixed-results",
+      "remaining": "Add paired earliest and forbidden consumers for remaining memory and control result forms.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-writeback-ports",
+      "remaining": "Exercise each bank limit and a full four-context collision across phases.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-predicate-joins",
+      "remaining": "Add cross-engine tests of true and false guard overlap around joined blocks.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-preparation-selection",
+      "remaining": "Add duplicate ready entries and false-guard runtime traces; check stale completion against replacement.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-loop-buffer",
+      "remaining": "Exercise the full 128-syllable boundary, eviction during nesting and retry.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-integer-fp",
+      "remaining": "Expand encoded cases for each scalar and vector type, FP exception class and rounding boundary.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-fused-conversions",
+      "remaining": "Add encoded all-lane order witnesses and numerical conversion endpoints in both engines.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-approximation-execution",
+      "remaining": "Bind sweep report into the final matrix and add full-domain evidence for the functional engine.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-crypto",
+      "remaining": "Add independent multi-round AES and CRC fixtures over nonuniform inputs and tails.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-act",
+      "remaining": "Run a single full-boundary differential fixture for eviction, mismatch and overlapping cross-context access.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-ssb-capacity",
+      "remaining": "Run 16 versus 17 entries with mixed sizes and complementary commit/abort paths.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-dma-size",
+      "remaining": "Run at zero and maximum service sizes through both engines, including maximum staging where legal.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-dma-geometry",
+      "remaining": "Migrate negative stride/list failure and partial outbound error to complete boundary comparison.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-leases-tags",
+      "remaining": "Challenge conflicting real receiver grants, generation reuse after discard and late completion after retry jointly.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-cache",
+      "remaining": "Compare competing fills across contexts and a partial flush error, including set replacement order.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-mailbox-handoff",
+      "remaining": "Exercise a full FIFO, contending senders and stale receipts during replay.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-wait-boundaries",
+      "remaining": "Port late and expired cases to every-boundary comparison with conflicting events.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-suspended-errors",
+      "remaining": "Compare a response arriving while suspended and a failed wait after return across both schedulers.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-shared-calendar",
+      "remaining": "Use saturated multi-context writeback and service queues around MODE changes and ACT writes.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-tamper",
+      "remaining": "Map verifier and install mutations to exact stale digest and tamper witnesses for each identity field.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-staging",
+      "remaining": "Compare complete maps during replacement and removal with retained PCs or pending returns.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-returns",
+      "remaining": "Add both installed engines with a retained legal-return replacement attempt and tag-generation reuse.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-checkpoint",
+      "remaining": "Restore both engines with live external work and compare tails; attempt malformed event batches, repairs and installations jointly.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-c-rust",
+      "remaining": "Collect V1 compiler evidence when the backend supports the requested profiles. Use encoded fixtures for reference execution meanwhile.",
+      "scope": "compiler"
+    },
+    {
+      "id": "v1-dot",
+      "remaining": "Run encoded V1 dot fixture through both engines, including the independently audited PDF example.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-matrix",
+      "remaining": "Run encoded V1 tile fixture and compare result memory and publication order.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-workload-varint",
+      "remaining": "Exercise mixed-length stream parsing and empty input.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-workload-crypto",
+      "remaining": "Exercise streams and complete AES blocks, including vector tails where applicable.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-workload-dma",
+      "remaining": "Add bounded and delayed multi-request workload scenarios.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-pointer-chase",
+      "remaining": "Compare encoded traversal and memory effects under fixed external event schedules.",
+      "scope": "reference"
+    }
+  ],
+  "passing_fixtures": 59,
+  "profiles": {
+    "legacy": {
+      "reference-scalar": [
+        "scripts/test_frontends.py"
+      ],
+      "rtl-i1": [
+        "scripts/test_rtl.py"
+      ],
+      "rtl-scalar-core": [
+        "scripts/test_core.py",
+        "scripts/test_control_flow.py",
+        "scripts/test_llvm_rtl.py"
+      ],
+      "rtl-scalar-core-test": [
+        "scripts/test_llvm_rtl.py",
+        "scripts/test_control_flow.py",
+        "scripts/test_core.py"
+      ]
+    },
+    "reference": [
+      "full-reference-v1"
+    ]
+  },
+  "specification_items": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "specification_sha256": "64f44e5e094261b0c1fadb4afcef6c6c8f8ecd6dbb3a50aef3cf4acb9d4ece09",
+  "witnessed_obligations": [
+    "v1-catalog-codec",
+    "v1-reserved-bundles",
+    "v1-published-words",
+    "v1-invalid-targets",
+    "v1-post-and-rotation",
+    "v1-preparation-age",
+    "v1-fetch-cross-bank",
+    "v1-poison",
+    "v1-commit-drain",
+    "v1-interrupted-wait",
+    "v1-double-fault",
+    "v1-repair",
+    "v1-alternate-delay",
+    "v1-scheduler",
+    "v1-two-core"
+  ]
+}
