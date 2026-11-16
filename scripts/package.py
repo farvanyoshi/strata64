@@ -11,6 +11,19 @@ for name in ['acceptance-report.json','rtl-test-report.json','core-test-report.j
 shutil.copyfile(root/'build/check-v02.log',reports/'check.log')
 acceptance=json.loads((reports/'acceptance-report.json').read_text())
 assert all(item['passed'] for item in acceptance['checks'])
+conformance = acceptance.get('v1_reference_conformance')
+if conformance and conformance['harness_tested']:
+    name = 'v1-reference-conformance-report.json'
+    path = root/'build'/name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == conformance['report_sha256']
+    evidence = json.loads(path.read_text())
+    assert evidence['acceptance_checkpoint_sha256'] == acceptance['acceptance_checkpoint_sha256']
+    for path_name, key in [('audits/reference-conformance.json', 'matrix_sha256'),
+                           ('docs/spec/conformance.md', 'specification_sha256')]:
+        expected = evidence[key]
+        assert hashlib.sha256((root/path_name).read_bytes()).hexdigest() == expected
+        assert acceptance['acceptance_input_binding']['inputs'][path_name] == expected
+    shutil.copyfile(path, reports/name)
 for name,digest in acceptance['source_sha256'].items():
     assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest, f'untested analysis bytes: {name}'
 verifier=json.loads((reports/'v1-verifier-progress.json').read_text())
@@ -76,6 +89,13 @@ with tarfile.open(archive) as tar:
             assert hashlib.sha256((reports/sweep).read_bytes()).hexdigest() == acceptance['v1_cycle_numerical_sweep']['report_sha256']
             for required in ['reports/v1-cycle-recovery-checkpoint.json', 'reports/'+sweep,
                              'src/v1/cycle/numerical_audit.rs', 'src/v1/cycle/denial_tests.rs']:
+                assert 'strata64/'+required in names
+        if conformance and conformance['harness_tested']:
+            current_checkpoint = 'v1-reference-conformance-checkpoint.json'
+            for required in ['reports/v1-cycle-gate-checkpoint.json',
+                             'reports/v1-reference-conformance-report.json',
+                             'audits/reference-conformance.json', 'scripts/reference_conformance.py',
+                             'tests/support/v1_differential.rs', 'docs/v1-reference-conformance.md']:
                 assert 'strata64/'+required in names
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])

@@ -4,8 +4,8 @@
 
 | Planned subsystem | Implemented and tested | Remaining before the full gate |
 |---|---|---|
-| Architecture contract | Complete normative [v1 design baseline](docs/spec/README.md),163 opcode entries,52 formats,FP/vector numerics,privilege/traps,rotation,threads,DMA/cache/atomics,staging and full bare-metal ABI; legacy scalar contract retained | Implementation conformance and eventual binary freeze; full-reference profile is explicitly unimplemented |
-| Software reference | Independent V1 functional and cycle engines covering 163 opcodes, with checked recovery, binary32 approximation evidence and verified `interpret-v1` and `simulate-v1` commands | Phase 4 reference conformance across workloads, capacity, faults and replay |
+| Architecture contract | Complete normative [v1 design baseline](docs/spec/README.md),163 opcode entries,52 formats,FP/vector numerics,privilege/traps,rotation,threads,DMA/cache/atomics,staging and full bare-metal ABI; legacy scalar contract retained | Reference conformance and eventual binary freeze |
+| Software reference | Independent V1 functional and cycle engines covering 163 opcodes, with checked recovery, binary32 approximation evidence and verified `interpret-v1` and `simulate-v1` commands | [Phase 4 matrix and differential harness](docs/v1-reference-conformance.md) in use. Capacity, fault, live replay and workload evidence remains open |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
 | Verifier | Complete static V1 verifier with independent checking, joint multi-image analysis, checked resume contracts and immutable public approval | Installation and engines must enforce dynamic checks and concrete resume contracts |
 | Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | Indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
@@ -45,7 +45,7 @@ identity avoids circular resume-digest binding. Checked canonical joint-state
 contracts, checked recovery/discard permissions and concrete resume matching are
 implemented. The matcher checks one whole joint alternative with actual
 generations, original deadlines and irreversible effects. Production host retries
-include an explicit fetch cycle; engines do not yet capture or enforce V1 state.
+include an explicit fetch cycle. The V1 engines now capture concrete state and enforce the checked resume interface.
 Static handler admission now covers all special and fault
 dispatches, including speculation checks and loop-state aliases; read-only
 policy evidence is derived from the checked graph.
@@ -131,8 +131,8 @@ and current reports describe the current implementation.
 
 ## Next implementation gates
 
-1. Build the Phase 4 conformance matrix and differential harness. Use **high** to map each reference-engine obligation to an independent oracle and recorded boundary checks.
-2. Complete the full V1 conformance run. Use **xhigh** for cross-feature, fault and capacity cases across both engines.
+1. Exercise Phase 4 capacity, fault and live replay interactions. Use **xhigh** for joint resource lifetimes and exact ordering across both engines.
+2. Validate the Phase 4 workloads against independent result and memory oracles. Use **high** for the encoded fixtures, boundary assertions and final conformance review.
 3. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
 4. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.
 5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.

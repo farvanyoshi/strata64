@@ -77,9 +77,11 @@ assert enabled==a['v1_verifier_approval_available']
 assert (not pending)==a['v1_verifier_qualified']
 complete=enabled and not pending
 assert complete==a['v1_full_verifier_complete']
-remaining=[
- 'independent cycle/event engine and final differential conformance',
-]
+remaining=[]
+if not a['v1_reference_engines_complete']:
+    remaining.append('full V1 reference conformance')
+if not a['v1_cycle_engine_complete']:
+    remaining.insert(0, 'independent cycle/event engine acceptance')
 if not a['v1_functional_interpreter_complete']:
     remaining.insert(0, 'functional interpreter acceptance')
 if not a['v1_phase_1_complete']:

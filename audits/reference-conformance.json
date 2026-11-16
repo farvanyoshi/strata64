@@ -1,0 +1,908 @@
+{
+  "format": 1,
+  "specification": {
+    "file": "docs/spec/conformance.md",
+    "sha256": "64f44e5e094261b0c1fadb4afcef6c6c8f8ecd6dbb3a50aef3cf4acb9d4ece09"
+  },
+  "profiles": {
+    "reference": [
+      "full-reference-v1"
+    ],
+    "legacy": {
+      "reference-scalar": [
+        "scripts/test_frontends.py"
+      ],
+      "rtl-i1": [
+        "scripts/test_rtl.py"
+      ],
+      "rtl-scalar-core": [
+        "scripts/test_core.py",
+        "scripts/test_control_flow.py",
+        "scripts/test_llvm_rtl.py"
+      ],
+      "rtl-scalar-core-test": [
+        "scripts/test_llvm_rtl.py",
+        "scripts/test_control_flow.py",
+        "scripts/test_core.py"
+      ]
+    }
+  },
+  "fixtures": {
+    "codec": {
+      "file": "tests/v1_codec.rs",
+      "test": "every_opcode_and_legal_type_mode_roundtrips",
+      "kind": "component"
+    },
+    "words": {
+      "file": "tests/v1_codec.rs",
+      "test": "published_words_and_legacy_namespace_are_distinct",
+      "kind": "component"
+    },
+    "reserved": {
+      "file": "tests/v1_codec.rs",
+      "test": "descriptor_limits_and_unused_fields_are_strict",
+      "kind": "component"
+    },
+    "extensions": {
+      "file": "tests/v1_codec.rs",
+      "test": "immediate_extension_signed_boundaries_and_forms",
+      "kind": "component"
+    },
+    "bundles": {
+      "file": "tests/v1_codec.rs",
+      "test": "bundle_limits_extensions_and_unknown_encodings",
+      "kind": "component"
+    },
+    "relocations": {
+      "file": "tests/v1_link.rs",
+      "test": "relative_link_checks_displacement_from_full_bundle_and_refuses_forged_sites",
+      "kind": "component"
+    },
+    "regions": {
+      "file": "tests/v1_structure.rs",
+      "test": "region_interiors_extensions_and_missing_continuations_rejected",
+      "kind": "component"
+    },
+    "foreign": {
+      "file": "tests/v1_image.rs",
+      "test": "inspect_v1_image_preserves_separate_unverified_type_and_legacy_identity",
+      "kind": "component"
+    },
+    "fixed": {
+      "file": "src/v1/verify/register_audit.rs",
+      "test": "v1::verify::register_audit::independently_expected_register_effects_pass_encoded_and_adversarial_cases",
+      "kind": "timing"
+    },
+    "timing-inventory": {
+      "file": "src/v1/verify/coverage_tests.rs",
+      "test": "v1::verify::coverage_tests::cycle_increment_runs_installed_opcode_variants",
+      "kind": "timing"
+    },
+    "writeback-limit": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_five_vector_results_publish_before_issue_and_six_are_rejected",
+      "kind": "boundary"
+    },
+    "split": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_publishes_split_post_increment_and_wrapped_predicate_pair",
+      "kind": "boundary"
+    },
+    "rotate": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_rotating_writebacks_keep_physical_destinations",
+      "kind": "boundary"
+    },
+    "joins": {
+      "file": "tests/v1_timing.rs",
+      "test": "alternate_single_predicate_writer_cannot_preserve_pair_proof",
+      "kind": "component"
+    },
+    "guard": {
+      "file": "tests/v1_timing.rs",
+      "test": "predicates_require_real_provenance_and_reductions_are_explicit",
+      "kind": "component"
+    },
+    "prep": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_preparations_hold_data_and_age_across_control",
+      "kind": "boundary"
+    },
+    "bank": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_prepared_fetch_copies_every_syllable_across_the_bank_boundary",
+      "kind": "boundary"
+    },
+    "loop": {
+      "file": "tests/v1_functional.rs",
+      "test": "rotating_writeback_uses_issue_mapping_and_loop_buffer_keeps_exact_timing",
+      "kind": "boundary"
+    },
+    "fp": {
+      "file": "tests/v1_functional.rs",
+      "test": "encoded_floating_and_approximation_instructions_use_architectural_rounding",
+      "kind": "boundary"
+    },
+    "vector-crypto": {
+      "file": "tests/v1_functional.rs",
+      "test": "vector_and_crypto_results_match_literal_byte_and_lane_oracles",
+      "kind": "boundary"
+    },
+    "sha": {
+      "file": "tests/v1_functional.rs",
+      "test": "functional_sha256_matches_padded_abc_state_and_schedule",
+      "kind": "boundary"
+    },
+    "varint": {
+      "file": "tests/v1_functional.rs",
+      "test": "functional_varint_matches_literal_encodings_and_cancels_overflow",
+      "kind": "boundary"
+    },
+    "approximations": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_vector_numeric_pipelines_match_known_result_bits",
+      "kind": "boundary"
+    },
+    "act": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_retry_preserves_act_eviction_order_without_retiring_live_results",
+      "kind": "single-engine"
+    },
+    "spec": {
+      "file": "tests/v1_functional.rs",
+      "test": "spec_load_poison_overrides_reduction_and_varint_errors",
+      "kind": "boundary"
+    },
+    "ssb": {
+      "file": "tests/v1_functional.rs",
+      "test": "store_forwarding_alias_reload_and_fixed_commit_publish_the_expected_bytes",
+      "kind": "boundary"
+    },
+    "commit-fault": {
+      "file": "tests/v1_functional.rs",
+      "test": "earlier_commit_publishes_during_trap_drain",
+      "kind": "boundary"
+    },
+    "dma-overlap": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_dma_overlap_reads_one_source_image",
+      "kind": "boundary"
+    },
+    "dma-service": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_dma_publishes_the_inbound_bytes_after_service",
+      "kind": "boundary"
+    },
+    "dma-list": {
+      "file": "tests/v1_functional.rs",
+      "test": "strided_dma_and_list_dma_use_captured_geometry_and_slot_order",
+      "kind": "single-engine"
+    },
+    "dma-error": {
+      "file": "tests/v1_functional.rs",
+      "test": "outbound_dma_prefix_survives_error_and_overlap_copy_uses_one_snapshot",
+      "kind": "single-engine"
+    },
+    "lease": {
+      "file": "src/v1/verify/ac_tests.rs",
+      "test": "v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps",
+      "kind": "component"
+    },
+    "cache": {
+      "file": "tests/v1_functional.rs",
+      "test": "cache_fill_miss_store_and_dirty_flush_obey_exact_visibility",
+      "kind": "boundary"
+    },
+    "cache-policy": {
+      "file": "tests/v1_functional.rs",
+      "test": "cache_replacement_distinguishes_lru_and_round_robin",
+      "kind": "single-engine"
+    },
+    "cache-error": {
+      "file": "tests/v1_functional.rs",
+      "test": "cycle_discards_failed_cache_fill_without_replaying_a_dirty_prefix",
+      "kind": "boundary"
+    },
+    "handoff": {
+      "file": "tests/v1_functional.rs",
+      "test": "cross_core_release_requires_the_consumed_producer_and_fifo_generation",
+      "kind": "boundary"
+    },
+    "interrupted-release": {
+      "file": "src/v1/verify/ac_tests.rs",
+      "test": "v1::verify::ac_tests::cross_core_interrupts_preserve_latched_release_and_original_wait",
+      "kind": "timing"
+    },
+    "wait": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_waits_use_explicit_responses_and_original_timed_boundary",
+      "kind": "boundary"
+    },
+    "late": {
+      "file": "tests/v1_functional.rs",
+      "test": "timed_wait_hides_early_response_and_accepts_exact_deadline",
+      "kind": "single-engine"
+    },
+    "deadline": {
+      "file": "tests/v1_functional.rs",
+      "test": "cycle_engine_resumes_timed_dma_without_renewing_the_deadline",
+      "kind": "boundary"
+    },
+    "double": {
+      "file": "tests/v1_functional.rs",
+      "test": "functional_double_fault_retains_original_suspension",
+      "kind": "boundary"
+    },
+    "repair": {
+      "file": "tests/v1_functional.rs",
+      "test": "functional_handler_repairs_saved_physical_register_and_retries_cancelled_bundle",
+      "kind": "boundary"
+    },
+    "alternate": {
+      "file": "tests/v1_functional.rs",
+      "test": "cycle_return_capture_survives_a_peer_alternate_fetch",
+      "kind": "boundary"
+    },
+    "delay": {
+      "file": "tests/v1_functional.rs",
+      "test": "functional_interrupt_preserves_explicit_delay_across_handler_cycles",
+      "kind": "boundary"
+    },
+    "irreversible": {
+      "file": "tests/v1_functional.rs",
+      "test": "cycle_engine_discards_failed_send_without_retracting_delivery",
+      "kind": "boundary"
+    },
+    "phase": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_scalar_bundles_and_fixed_interleave_follow_leq",
+      "kind": "boundary"
+    },
+    "contexts": {
+      "file": "tests/v1_functional.rs",
+      "test": "cycle_engine_runs_all_eight_reference_contexts_in_both_modes",
+      "kind": "boundary"
+    },
+    "wake": {
+      "file": "tests/v1_functional.rs",
+      "test": "switch_owner_can_issue_while_another_contexts_wait_publishes",
+      "kind": "boundary"
+    },
+    "distinct-images": {
+      "file": "tests/v1_multi_image.rs",
+      "test": "same_pc_uses_assigned_instruction_and_proofs_in_both_modes",
+      "kind": "component"
+    },
+    "tamper": {
+      "file": "tests/v1_image.rs",
+      "test": "hashes_flags_tables_and_padding_are_checked",
+      "kind": "component"
+    },
+    "identity": {
+      "file": "tests/v1_image.rs",
+      "test": "manifest_claims_cannot_add_targets_or_change_identity",
+      "kind": "component"
+    },
+    "bitmap": {
+      "file": "tests/v1_structure.rs",
+      "test": "derive_calls_returns_and_full_zero_bitmap",
+      "kind": "component"
+    },
+    "ifetch": {
+      "file": "tests/v1_functional.rs",
+      "test": "cycle_engine_activates_only_consumed_verified_staging",
+      "kind": "timing"
+    },
+    "replace": {
+      "file": "tests/v1_install.rs",
+      "test": "replacement_and_removal_require_every_context_and_clear_old_permissions",
+      "kind": "component"
+    },
+    "return-fault": {
+      "file": "tests/v1_functional.rs",
+      "test": "verified_return_bitmap_fault_and_stale_epoch_are_distinct_from_host_budget",
+      "kind": "boundary"
+    },
+    "replay-fresh": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_restores_pending_loads_in_a_fresh_replay_world",
+      "kind": "single-engine"
+    },
+    "replay-stale": {
+      "file": "tests/v1_replay.rs",
+      "test": "checkpoint_binds_consumed_history_and_replays_identical_tail",
+      "kind": "component"
+    },
+    "atomic": {
+      "file": "tests/v1_cycle.rs",
+      "test": "v1_cycle_dma_rejected_batch_keeps_the_fixed_boundary_available",
+      "kind": "single-engine"
+    },
+    "distinct-fabric": {
+      "file": "tests/v1_multi_image.rs",
+      "test": "distinct_installed_images_follow_explicit_shared_fabric_order",
+      "kind": "boundary"
+    }
+  },
+  "rows": [
+    {
+      "id": "v1-catalog-codec",
+      "specification_item": 1,
+      "obligation": "Legal opcode families, types and modes",
+      "independent_expectation": "Field and catalog expectations round-trip to the same words",
+      "boundary": "Decode and encode boundaries",
+      "fixtures": [
+        "codec"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-reserved-bundles",
+      "specification_item": 1,
+      "obligation": "Invalid reserved fields, truncated extensions and maximum bundles",
+      "independent_expectation": "Reserved bits and bundle-limit violations reject",
+      "boundary": "Before execution",
+      "fixtures": [
+        "reserved",
+        "extensions",
+        "bundles"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-published-words",
+      "specification_item": 1,
+      "obligation": "Both published words and zero/max operands",
+      "independent_expectation": "Match published bit patterns and register field limits",
+      "boundary": "Before execution",
+      "fixtures": [
+        "words",
+        "extensions",
+        "reserved"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-relocations",
+      "specification_item": 1,
+      "obligation": "Positive and negative relocation bounds",
+      "independent_expectation": "Compute displacements from the full bundle end and reject overflow or forged sites",
+      "boundary": "After relocation",
+      "fixtures": [
+        "relocations"
+      ],
+      "remaining": "Add explicit end-point and one-beyond witnesses for each relocation encoding.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-invalid-targets",
+      "specification_item": 1,
+      "obligation": "Extension/interior targets and foreign architecture files",
+      "independent_expectation": "Reject non-bundle PCs and foreign executable identities",
+      "boundary": "Before install",
+      "fixtures": [
+        "regions",
+        "foreign"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-fixed-results",
+      "specification_item": 2,
+      "obligation": "Fixed results have exact earliest and forbidden reads",
+      "independent_expectation": "Use independent destination/latency tables including predication and physical register mapping",
+      "boundary": "Issue, writeback and rejecting early reads",
+      "fixtures": [
+        "fixed",
+        "timing-inventory"
+      ],
+      "remaining": "Add paired earliest and forbidden consumers for remaining memory and control result forms.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-writeback-ports",
+      "specification_item": 2,
+      "obligation": "Scalar, vector, predicate, branch, LC, EC and RRB limits",
+      "independent_expectation": "Compare literal due-cycle port counts, rejecting the first excess writer",
+      "boundary": "Future reservation and due-cycle publication",
+      "fixtures": [
+        "writeback-limit",
+        "fixed",
+        "timing-inventory"
+      ],
+      "remaining": "Exercise each bank limit and a full four-context collision across phases.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-post-and-rotation",
+      "specification_item": 2,
+      "obligation": "Split post-increments, rotating destinations and wrapped predicate pairs",
+      "independent_expectation": "Observe address at +1, load at +3 and writes in the physical bank captured at issue",
+      "boundary": "Issue and fixed writeback",
+      "fixtures": [
+        "split",
+        "rotate"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-predicate-joins",
+      "specification_item": 2,
+      "obligation": "Guard exclusion, reduction and joins",
+      "independent_expectation": "Definite complementary writers pass and a forged joined predicate fact rejects",
+      "boundary": "Verify and issue",
+      "fixtures": [
+        "guard",
+        "joins",
+        "split"
+      ],
+      "remaining": "Add cross-engine tests of true and false guard overlap around joined blocks.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-preparation-age",
+      "specification_item": 3,
+      "obligation": "Preparation at ages 3, 4 and 5 and consecutive overwrite",
+      "independent_expectation": "Cold latency three before maturity; prepared latency one from maturity; new token replaces old",
+      "boundary": "Accepted preparation and transfer issue",
+      "fixtures": [
+        "prep"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-preparation-selection",
+      "specification_item": 3,
+      "obligation": "Duplicate destinations, stale requests, false guards and fast handoff",
+      "independent_expectation": "Select the lowest-index ready match and preserve true old-state handoff when the issuing bundle invalidates a token",
+      "boundary": "Issue and target delivery",
+      "fixtures": [
+        "prep"
+      ],
+      "remaining": "Add duplicate ready entries and false-guard runtime traces; check stale completion against replacement.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-fetch-cross-bank",
+      "specification_item": 3,
+      "obligation": "Prepared fetch crossing an instruction-bank boundary",
+      "independent_expectation": "Fetch all three syllables from PC 15 and write literal 71 without a bubble",
+      "boundary": "Target issue and writeback",
+      "fixtures": [
+        "bank"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-loop-buffer",
+      "specification_item": 3,
+      "obligation": "Replacement, retry and misses with full loop buffer",
+      "independent_expectation": "Counted loop backedges keep fixed issue timing at capacity, on miss and after resume",
+      "boundary": "Fetch counters and issue timeline",
+      "fixtures": [
+        "loop"
+      ],
+      "remaining": "Exercise the full 128-syllable boundary, eviction during nesting and retry.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-integer-fp",
+      "specification_item": 4,
+      "obligation": "Integer arithmetic and FP special classes, signed zeros, subnormals, ties and overflow",
+      "independent_expectation": "Independent exact integer and IEEE expected bits",
+      "boundary": "Fixed writebacks",
+      "fixtures": [
+        "fp",
+        "vector-crypto"
+      ],
+      "remaining": "Expand encoded cases for each scalar and vector type, FP exception class and rounding boundary.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-fused-conversions",
+      "specification_item": 4,
+      "obligation": "FMA and double-product dot order, conversion endpoints and reduction trees",
+      "independent_expectation": "Use exact fused results and independently fixed reduction order",
+      "boundary": "Typed result publication",
+      "fixtures": [
+        "fp"
+      ],
+      "remaining": "Add encoded all-lane order witnesses and numerical conversion endpoints in both engines.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-approximation-execution",
+      "specification_item": 4,
+      "obligation": "Every approximation output against an independent oracle",
+      "independent_expectation": "Phase 3 sweep proves first rounding plus precision reduction in the cycle engine; encoded fixtures compare known bits",
+      "boundary": "Published bits and due cycles",
+      "fixtures": [
+        "approximations",
+        "fp"
+      ],
+      "remaining": "Bind sweep report into the final matrix and add full-domain evidence for the functional engine.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-crypto",
+      "specification_item": 4,
+      "obligation": "AES, SHA and CRC known answers with endian-sensitive packing",
+      "independent_expectation": "Known vector words for padded abc, literal AES substitution and CRC lane ordering",
+      "boundary": "Typed and scalar writeback",
+      "fixtures": [
+        "sha",
+        "vector-crypto"
+      ],
+      "remaining": "Add independent multi-round AES and CRC fixtures over nonuniform inputs and tails.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-act",
+      "specification_item": 5,
+      "obligation": "ACT partial overlap, eviction, physical identity and mismatched ld.c",
+      "independent_expectation": "Check exact surviving entries and expected reload rather than stale value",
+      "boundary": "Write, rotation, validation and retry",
+      "fixtures": [
+        "act",
+        "ssb"
+      ],
+      "remaining": "Run a single full-boundary differential fixture for eviction, mismatch and overlapping cross-context access.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-poison",
+      "specification_item": 5,
+      "obligation": "Poison suppression on speculative loads",
+      "independent_expectation": "Poison wins over parsing behavior and clears both predicate results",
+      "boundary": "Issue and writeback",
+      "fixtures": [
+        "spec"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-ssb-capacity",
+      "specification_item": 5,
+      "obligation": "16-entry forwarding, abort and commit with complementary guards",
+      "independent_expectation": "Last byte wins and abort publishes nothing; reject capacity overflow",
+      "boundary": "Issue and ordered publication",
+      "fixtures": [
+        "ssb"
+      ],
+      "remaining": "Run 16 versus 17 entries with mixed sizes and complementary commit/abort paths.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-commit-drain",
+      "specification_item": 5,
+      "obligation": "Pending commit fault and exactly 16 core cycles to publication",
+      "independent_expectation": "Commit at cycle 3 publishes at cycle 19 and a cycle 4 trap drains until 19",
+      "boundary": "Fault, memory publication and terminal stop",
+      "fixtures": [
+        "commit-fault"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-dma-size",
+      "specification_item": 6,
+      "obligation": "Zero/maximum DMA, service and overlapping copy",
+      "independent_expectation": "Memmove from one source image and profile-bounded service of legal extents",
+      "boundary": "Requests, service and consuming wait",
+      "fixtures": [
+        "dma-overlap",
+        "dma-service"
+      ],
+      "remaining": "Run at zero and maximum service sizes through both engines, including maximum staging where legal.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-dma-geometry",
+      "specification_item": 6,
+      "obligation": "Negative stride, list errors and partial outbound writes",
+      "independent_expectation": "Captured rows and list entries drive order, with exact confirmed prefix on error",
+      "boundary": "Retained request and external publication",
+      "fixtures": [
+        "dma-list",
+        "dma-error"
+      ],
+      "remaining": "Migrate negative stride/list failure and partial outbound error to complete boundary comparison.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-leases-tags",
+      "specification_item": 6,
+      "obligation": "Leases, tag generations and late completion",
+      "independent_expectation": "Blocked aliases and fresh generations reject stale completion without consuming it",
+      "boundary": "Verifier, event boundary and tag retirement",
+      "fixtures": [
+        "lease",
+        "atomic"
+      ],
+      "remaining": "Challenge conflicting real receiver grants, generation reuse after discard and late completion after retry jointly.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-cache",
+      "specification_item": 6,
+      "obligation": "Dirty, pinned, LRU/RR, flush errors and concurrent fills",
+      "independent_expectation": "Model expected ways, dirty bytes and only confirmed writeback prefixes",
+      "boundary": "Lookup, victim selection, fill and flush publication",
+      "fixtures": [
+        "cache",
+        "cache-policy",
+        "cache-error"
+      ],
+      "remaining": "Compare competing fills across contexts and a partial flush error, including set replacement order.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-mailbox-handoff",
+      "specification_item": 6,
+      "obligation": "Ownership release/acquire and mailbox protocols",
+      "independent_expectation": "Original producer generation reaches recipient once, after the FIFO head is consumed",
+      "boundary": "Enqueue, receive publication and owner transition",
+      "fixtures": [
+        "handoff",
+        "interrupted-release",
+        "irreversible"
+      ],
+      "remaining": "Exercise a full FIFO, contending senders and stale receipts during replay.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-wait-boundaries",
+      "specification_item": 7,
+      "obligation": "Early, exact and late F/T completion",
+      "independent_expectation": "F publishes when ready; T publishes at original budget or faults Deadline",
+      "boundary": "External completion and wait publication",
+      "fixtures": [
+        "wait",
+        "late"
+      ],
+      "remaining": "Port late and expired cases to every-boundary comparison with conflicting events.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-interrupted-wait",
+      "specification_item": 7,
+      "obligation": "Interrupt retains the original wait deadline",
+      "independent_expectation": "An on-deadline transfer publishes at the original authorized resumed boundary",
+      "boundary": "Interrupt, return and wait publication",
+      "fixtures": [
+        "deadline"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-suspended-errors",
+      "specification_item": 7,
+      "obligation": "Error while suspended and irreversible recovery",
+      "independent_expectation": "Preserve exact error/progress and tag identity with at most one external effect",
+      "boundary": "Suspended bank and return or discard",
+      "fixtures": [
+        "deadline",
+        "irreversible",
+        "cache-error"
+      ],
+      "remaining": "Compare a response arriving while suspended and a failed wait after return across both schedulers.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-double-fault",
+      "specification_item": 7,
+      "obligation": "Double fault retains original suspension",
+      "independent_expectation": "Access fault at handler PC 65 cycle 5 is terminal and keeps original trap PC 3 cycle 3",
+      "boundary": "Fault trace, saved bank and stop",
+      "fixtures": [
+        "double"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-repair",
+      "specification_item": 7,
+      "obligation": "Checked bank repair and retry",
+      "independent_expectation": "Misaligned original bundle is cancelled, and the repaired load and ALU execute exactly once",
+      "boundary": "Fault, return and issue",
+      "fixtures": [
+        "repair"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-alternate-delay",
+      "specification_item": 7,
+      "obligation": "Quiet alternate and saved branch and nop delays",
+      "independent_expectation": "Return preserves the exact remaining delay; alternate return preserves the peer fetch",
+      "boundary": "Return fetch and next issue",
+      "fixtures": [
+        "alternate",
+        "delay"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-scheduler",
+      "specification_item": 8,
+      "obligation": "Fixed phases, ceil distances and idle slots; switch-on-wait wake order",
+      "independent_expectation": "Literal phase issue cycles and same-cycle wait publication before owner issue",
+      "boundary": "Every boundary and ordered trace",
+      "fixtures": [
+        "phase",
+        "contexts",
+        "wake"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-shared-calendar",
+      "specification_item": 8,
+      "obligation": "Four-context calendar interference, MODE changes and shared-local ACT visibility",
+      "independent_expectation": "Publish only due writes and invalidate every overlapping ACT in the shared local bank",
+      "boundary": "Cross-context and MODE transition",
+      "fixtures": [
+        "contexts",
+        "writeback-limit"
+      ],
+      "remaining": "Use saturated multi-context writeback and service queues around MODE changes and ACT writes.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-two-core",
+      "specification_item": 8,
+      "obligation": "Synchronized and racy two-core execution with explicit replay",
+      "independent_expectation": "Only scheduled fabric order determines visibility; distinct core images issue their own bytes",
+      "boundary": "Every cycle, memory and complete trace",
+      "fixtures": [
+        "distinct-images",
+        "handoff",
+        "distinct-fabric"
+      ],
+      "remaining": "",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-tamper",
+      "specification_item": 9,
+      "obligation": "Tampered/stale bytes, metadata, profile and proof identity",
+      "independent_expectation": "Malformed or stale records never gain execution authority",
+      "boundary": "Inspection, proof binding and installation",
+      "fixtures": [
+        "tamper",
+        "identity",
+        "foreign"
+      ],
+      "remaining": "Map verifier and install mutations to exact stale digest and tamper witnesses for each identity field.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-staging",
+      "specification_item": 9,
+      "obligation": "Verified ifetch, overlays, full-zero bitmap reload and replacement",
+      "independent_expectation": "Only consumed staged bytes with fresh approval get executable permissions; old permissions are removed",
+      "boundary": "Activation and first issue",
+      "fixtures": [
+        "ifetch",
+        "replace",
+        "bitmap"
+      ],
+      "remaining": "Compare complete maps during replacement and removal with retained PCs or pending returns.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-returns",
+      "specification_item": 9,
+      "obligation": "Forged legal/illegal returns, old install handles and reused generations",
+      "independent_expectation": "Illegal targets fault, legal targets follow checked continuation and stale handles reject",
+      "boundary": "Return issue and epoch change",
+      "fixtures": [
+        "return-fault",
+        "bitmap",
+        "replay-stale"
+      ],
+      "remaining": "Add both installed engines with a retained legal-return replacement attempt and tag-generation reuse.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-checkpoint",
+      "specification_item": 9,
+      "obligation": "Isolated restore with live resources and atomic rejected transitions",
+      "independent_expectation": "Restore exact remaining trace/state; preserve memory, leases and cursor on rejection",
+      "boundary": "Checkpoint, rejected action and final boundary",
+      "fixtures": [
+        "replay-fresh",
+        "replay-stale",
+        "atomic"
+      ],
+      "remaining": "Restore both engines with live external work and compare tails; attempt malformed event batches, repairs and installations jointly.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-c-rust",
+      "specification_item": 10,
+      "obligation": "Defined-behavior C/Rust: all scheduling/allocation strategies, nested rotating loops and calls, stack exhaustion, profile differences and fallbacks",
+      "independent_expectation": "Host arithmetic and memory oracles with required rejection where ABI limits are exceeded",
+      "boundary": "End-to-end result, memory and trace",
+      "fixtures": [],
+      "remaining": "Collect V1 compiler evidence when the backend supports the requested profiles. Use encoded fixtures for reference execution meanwhile.",
+      "scope": "compiler"
+    },
+    {
+      "id": "v1-dot",
+      "specification_item": 10,
+      "obligation": "Dot product with zero trips and tails",
+      "independent_expectation": "Integer or exact fused reference result and independent rotation schedule",
+      "boundary": "End-to-end result, memory and trace",
+      "fixtures": [],
+      "remaining": "Run encoded V1 dot fixture through both engines, including the independently audited PDF example.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-matrix",
+      "specification_item": 10,
+      "obligation": "Tiled matrix multiply with tails",
+      "independent_expectation": "Host matrix multiplication and untouched fringe canaries",
+      "boundary": "End-to-end result, memory and trace",
+      "fixtures": [],
+      "remaining": "Run encoded V1 tile fixture and compare result memory and publication order.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-workload-varint",
+      "specification_item": 10,
+      "obligation": "Varint parsing workload",
+      "independent_expectation": "Canonical bytes, decoded counts, overflow and zero-length behavior",
+      "boundary": "End-to-end result, memory and trace",
+      "fixtures": [
+        "varint"
+      ],
+      "remaining": "Exercise mixed-length stream parsing and empty input.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-workload-crypto",
+      "specification_item": 10,
+      "obligation": "CRC/AES workloads",
+      "independent_expectation": "CRC polynomial and known AES block outputs",
+      "boundary": "End-to-end result, memory and trace",
+      "fixtures": [],
+      "remaining": "Exercise streams and complete AES blocks, including vector tails where applicable.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-workload-dma",
+      "specification_item": 10,
+      "obligation": "DMA copy workload under adverse schedules",
+      "independent_expectation": "Memmove byte oracle for zero, disjoint and overlapping transfers",
+      "boundary": "End-to-end result, memory and trace",
+      "fixtures": [],
+      "remaining": "Add bounded and delayed multi-request workload scenarios.",
+      "scope": "reference"
+    },
+    {
+      "id": "v1-pointer-chase",
+      "specification_item": 10,
+      "obligation": "Pointer chasing",
+      "independent_expectation": "Independent link traversal with null and short-loop behavior",
+      "boundary": "End-to-end result, memory and trace",
+      "fixtures": [],
+      "remaining": "Compare encoded traversal and memory effects under fixed external event schedules.",
+      "scope": "reference"
+    }
+  ]
+}

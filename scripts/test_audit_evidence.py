@@ -253,5 +253,59 @@ class FinalQualificationTests(unittest.TestCase):
             self.assertTrue(approval_mode(root, marker))
 
 
+class ReferenceConformanceTests(unittest.TestCase):
+    def setUp(self):
+        from reference_conformance import MATRIX
+        self.root = Path(__file__).resolve().parents[1]
+        self.sources = source_files(self.root)
+        self.matrix = load_json(self.root / MATRIX)
+
+    def test_reference_matrix_tracks_every_specification_item_and_explicit_gaps(self):
+        from reference_conformance import review
+        report = review(self.root, self.matrix, self.sources)
+        self.assertEqual(report['specification_items'], list(range(1, 11)))
+        self.assertTrue(report['witnessed_obligations'])
+        self.assertTrue(report['open_obligations'])
+        self.assertIn('compiler', {row['scope'] for row in report['open_obligations']})
+
+    def test_rejects_dropped_items_forged_closure_and_changed_specification(self):
+        from reference_conformance import review
+        for mutate, message in [
+            (lambda m: m.update(rows=[r for r in m['rows'] if r['specification_item'] != 10]),
+             'omits specification items'),
+            (lambda m: m['rows'][-1].update(remaining=''), 'required kind of witness'),
+            (lambda m: m['specification'].update(sha256='stale'), 'specification changed'),
+            (lambda m: m['rows'].append(m['rows'][0]), 'duplicate reference obligation'),
+        ]:
+            with self.subTest(message=message):
+                changed = copy.deepcopy(self.matrix)
+                mutate(changed)
+                with self.assertRaisesRegex(ValueError, message):
+                    review(self.root, changed, self.sources)
+
+    def test_fixture_names_require_the_correct_passing_test_binary(self):
+        from reference_conformance import review, rust_tests
+        log = '''     Running tests/v1_codec.rs (target/debug/deps/v1_codec-hash)
+test every_opcode_and_legal_type_mode_roundtrips ... ok
+test missing ... ignored
+test result: ok. 1 passed
+test stray ... ok
+'''
+        self.assertEqual(rust_tests(log), {
+            ('tests/v1_codec.rs', 'every_opcode_and_legal_type_mode_roundtrips'),
+        })
+        sections = {}
+        for fixture in self.matrix['fixtures'].values():
+            target = 'src/lib.rs' if fixture['file'].startswith('src/') else fixture['file']
+            sections.setdefault(target, []).append(f"test {fixture['test']} ... ok")
+        synthetic = '\n'.join(f"Running {target} (bin)\n" + '\n'.join(tests) + '\ntest result: ok.'
+                              for target, tests in sections.items())
+        self.assertEqual(review(self.root, self.matrix, self.sources, rust_log=synthetic)['passing_fixtures'],
+                         len(self.matrix['fixtures']))
+        with self.assertRaisesRegex(ValueError, 'no passing reference fixture'):
+            review(self.root, self.matrix, self.sources,
+                   rust_log=synthetic.replace('Running tests/v1_codec.rs', 'Running tests/other.rs'))
+
+
 if __name__ == '__main__':
     unittest.main()

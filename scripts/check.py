@@ -5,6 +5,7 @@ import hashlib
 import sys
 from acceptance_runner import Runner, atomic_json, digest
 from audit_evidence import approval_mode, bound_rust_log, collect_audits, load_json, require
+from reference_conformance import REPORT as CONFORMANCE_REPORT, measure as measure_reference_conformance
 from v1_approximation_oracle import DOMAIN
 root=Path(__file__).resolve().parents[1]
 paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
@@ -235,5 +236,16 @@ completed['v1_cycle_numerical_sweep'] = {
     'report_sha256': digest(root / 'build/v1-cycle-numerical-sweep-report.json'),
 }
 completed['v1_cycle_engine_complete'] = completed['v1_functional_interpreter_complete']
+conformance = measure_reference_conformance(root, completed, rust_log)
+conformance_path = root / 'build' / CONFORMANCE_REPORT
+atomic_json(conformance_path, conformance)
+completed['v1_reference_conformance'] = {
+    'harness_tested': True,
+    'declared_obligations': conformance['declared_obligations'],
+    'witnessed_obligations': len(conformance['witnessed_obligations']),
+    'open_obligations': len(conformance['open_obligations']),
+    'passing_fixtures': conformance['passing_fixtures'],
+    'report_sha256': digest(conformance_path),
+}
 atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')

@@ -65,7 +65,8 @@ passed the [Phase 2 gate](reports/v1-functional-gate-checkpoint.json). The
 images with `strata simulate-v1 <image.elf> [--max-cycles N]`. The Rust API
 supports explicit events, checkpoints and joint per-core images. The
 [Phase 3 gate](reports/v1-cycle-gate-checkpoint.json) records the numerical,
-timing and recovery checks. Phase 4 reference conformance remains open.
+timing and recovery checks. The [Phase 4 conformance matrix and harness](docs/v1-reference-conformance.md)
+track passing boundary comparisons and the remaining capacity, replay and workload evidence.
 
 ## What works
 

@@ -9,7 +9,7 @@ Execution logic and numerical algorithms remain independent between engines.
 | 1 shared foundation | Complete decoder, verifier, verified loading/deployment and interfaces | Complete at the shared-interface level, including verified executable production, epoch-bound installation and replay fixtures. |
 | 2 functional interpreter | Every family plus memory/system behavior and independent oracles | Complete. [Installed-image execution](v1-functional.md) covers all 163 opcodes and checked recovery. |
 | 3 cycle/event simulator | Independent pipelines/events, differential timing/system agreement | Complete at the [cycle engine gate](v1-cycle.md). The installed engine has checked recovery, independent timing and binary32 approximation evidence, and a verified `simulate-v1` entry point. |
-| 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | Open. Use **high** to build the obligation matrix and differential harness. Use **xhigh** for the cross-feature capacity, fault and replay interactions. |
+| 4 comprehensive testing | Full conformance, negative, numerical, replay and capacity suites | [Matrix and differential harness](v1-reference-conformance.md) in use. Use **xhigh** for the next milestone because full-capacity faults and live replay cross deployment resources and timing boundaries. |
 
 No new full-architecture execution claim is made until all gates pass. The new
 architecture errata settle four wait budgets, simultaneous-cycle ordering and
@@ -44,7 +44,9 @@ records 38 regression stages, including strict Clippy, specification and generat
 checks, compiler/runtime/RTL comparisons and both RTL lints. The
 [verifier evidence](../reports/v1-verifier-progress.json) records independent
 concrete schedules and encoded-operand mutations. The [foundation report](../reports/v1-foundation-report.json)
-records the Rust test count and completed Phase 1 interfaces.
+records the Rust test count and completed phases. The
+[reference conformance report](../reports/v1-reference-conformance-report.json)
+tracks the remaining Phase 4 evidence.
 The [functional memory checkpoint](../reports/v1-functional-memory-checkpoint.json)
 covers the current DMA, cache, mailbox and remote-local run.
 The [functional recovery checkpoint](../reports/v1-functional-recovery-checkpoint.json)
