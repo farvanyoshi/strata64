@@ -6,6 +6,8 @@ use strata64::v1::{
     profile::MachineProfile,
     verify::{analyze_state_model, inputs::AnalysisInputs},
 };
+#[path = "support/v1_differential.rs"]
+mod differential;
 #[path = "support/v1_image.rs"]
 mod fixture;
 use fixture::{a, n, o, s};
@@ -100,6 +102,115 @@ fn same_pc_uses_assigned_instruction_and_proofs_in_both_modes() {
             )
             .is_err()
         );
+    }
+}
+
+#[test]
+fn distinct_installed_images_follow_explicit_shared_fabric_order() {
+    use strata64::v1::{
+        deployment::ContextId,
+        diagnostic::{TagIdentity, TagKind},
+        execution::{
+            AddressSpace, EventKind, ExecutionStop, ExternalEvent, MemoryBytes, RequestKey,
+            RequestOutcome, TraceKind,
+        },
+        verify::verify_v1,
+    };
+    let p = MachineProfile::reference();
+    for (mode, first_response, publish, halt) in
+        [(0, 4, [4, 5], [4, 5]), (2, 13, [13, 14], [16, 16])]
+    {
+        let d = deployment(mode, 0);
+        let writer = file(
+            "{movi 8,0,11}\n{stg 0,0,8}\n{ldg.wait 10,0,0}\n{halt 0,0,0}",
+            &d,
+            0,
+            b"[]",
+        );
+        let reader = file(
+            "{ldg.async 0,0,0}\n{ldg.wait 8,0,0}\n{halt 0,0,0}",
+            &d,
+            0,
+            b"[]",
+        );
+        let images = InspectedDeployment::from_files(vec![(0, writer), (1, reader)], &p).unwrap();
+        let approval = verify_v1(
+            &AnalysisInputs::deployment_inputs(&images, &p).unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        for order in [[0, 1], [1, 0]] {
+            let events = order
+                .into_iter()
+                .enumerate()
+                .map(|(offset, core)| ExternalEvent {
+                    cycle: first_response + offset as u128,
+                    kind: EventKind::Response {
+                        request: RequestKey {
+                            context: ContextId { core, thread: 0 },
+                            tag: TagIdentity {
+                                bank: TagKind::Async,
+                                index: 0,
+                                generation: 1,
+                            },
+                            sequence: 1,
+                        },
+                        outcome: RequestOutcome::Success(vec![]),
+                    },
+                })
+                .collect();
+            let writer_boundary = publish[usize::from(order[0] != 0)];
+            let reader_boundary = publish[usize::from(order[0] == 0)];
+            let run = differential::run(
+                approval.clone(),
+                vec![MemoryBytes {
+                    space: AddressSpace::Dram,
+                    base: 0,
+                    bytes: 7u64.to_le_bytes().to_vec(),
+                }],
+                events,
+                32,
+                |cycle, _, state| {
+                    let dram = state
+                        .memory
+                        .iter()
+                        .find(|m| m.space == AddressSpace::Dram)
+                        .unwrap();
+                    let expected: u64 = if u128::from(cycle) >= writer_boundary {
+                        11
+                    } else {
+                        7
+                    };
+                    assert_eq!(&dram.bytes[..8], &expected.to_le_bytes());
+                },
+            );
+            assert_eq!(run.stop, ExecutionStop::Halted);
+            assert_eq!(
+                run.snapshot.contexts[1].bank.registers.scalar[8],
+                if order[0] == 0 { 11 } else { 7 }
+            );
+            let publications: Vec<_> = run
+                .trace
+                .iter()
+                .filter_map(|r| match &r.event {
+                    TraceKind::WaitPublication { sequence: 1 } => Some((r.context.core, r.cycle)),
+                    _ => None,
+                })
+                .collect();
+            let expected = if order[0] == 0 {
+                [(0, writer_boundary), (1, reader_boundary)]
+            } else {
+                [(1, reader_boundary), (0, writer_boundary)]
+            };
+            assert_eq!(publications, expected);
+            assert_eq!(
+                run.trace
+                    .iter()
+                    .filter_map(|r| matches!(r.event, TraceKind::Halt).then_some(r.cycle))
+                    .collect::<Vec<_>>(),
+                halt
+            );
+        }
     }
 }
 #[test]

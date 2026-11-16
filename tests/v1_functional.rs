@@ -1,3 +1,5 @@
+#[path = "support/v1_differential.rs"]
+mod differential;
 #[path = "support/v1_image.rs"]
 mod fixture;
 
@@ -103,13 +105,14 @@ fn installed(source: &str, mode: u64, data: &[u8]) -> (Installer<Functional>, In
 }
 
 fn execute(source: &str, mode: u64, data: &[u8]) -> (ExecutionStop, Snapshot, Vec<TraceRecord>) {
-    let (mut installer, image) = installed(source, mode, data);
-    let mut trace = Vec::new();
-    let stop = installer
-        .backend_mut()
-        .run(&image, 500, |event| trace.push(event.clone()))
-        .unwrap();
-    (stop, installer.backend().snapshot(&image).unwrap(), trace)
+    let run = differential::run(
+        approved(source, mode, data),
+        vec![],
+        vec![],
+        500,
+        |_, _, _| {},
+    );
+    (run.stop, run.snapshot, run.trace)
 }
 
 fn issue_cycles(trace: &[TraceRecord]) -> Vec<u128> {
@@ -849,55 +852,9 @@ fn compare_cycle_replay(
     events: Vec<strata64::v1::execution::ExternalEvent>,
     initial: Vec<strata64::v1::execution::MemoryBytes>,
 ) -> (Snapshot, Vec<TraceRecord>) {
-    use strata64::v1::{
-        cycle::CycleSimulator,
-        execution::{ExecutionBinding, Replay, Scenario},
-    };
-    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
-    let mut functional = Installer::new(Functional::default()).unwrap();
-    let a = cycle.activate(approval.clone()).unwrap();
-    let b = functional.activate(approval).unwrap();
-    let scenario = Scenario {
-        binding: ExecutionBinding::installed(&a),
-        initial_memory: initial,
-        events,
-    };
-    let mut first = Replay::new(&scenario, &a).unwrap();
-    let mut second = Replay::new(&scenario, &b).unwrap();
-    first.start(cycle.backend_mut()).unwrap();
-    second.start(functional.backend_mut()).unwrap();
-    let mut log = vec![];
-    for boundary in 0..200 {
-        let mut cycle_result = cycle.backend_mut().replay_step(&a, &mut first).unwrap();
-        let functional_result = functional
-            .backend_mut()
-            .replay_step(&b, &mut second)
-            .unwrap();
-        let mut functional_result = functional_result;
-        for trace in [&mut cycle_result.trace, &mut functional_result.trace] {
-            for item in trace {
-                if let TraceKind::Fault(fault) = &mut item.event {
-                    fault.message.clear();
-                }
-            }
-        }
-        assert_eq!(
-            cycle_result.trace, functional_result.trace,
-            "trace diverges at boundary {boundary}"
-        );
-        assert_eq!(cycle_result.stop, functional_result.stop);
-        log.extend(cycle_result.trace);
-        if cycle_result.stop.is_some() {
-            assert_eq!(cycle_result.stop, Some(ExecutionStop::Halted));
-            first.finish().unwrap();
-            second.finish().unwrap();
-            let actual = cycle.backend().snapshot(&a).unwrap();
-            let expected = functional.backend().snapshot(&b).unwrap();
-            assert!(actual == expected, "final architecture state differs");
-            return (actual, log);
-        }
-    }
-    panic!("cycle comparison did not halt");
+    let run = differential::run(approval, initial, events, 200, |_, _, _| {});
+    assert_eq!(run.stop, ExecutionStop::Halted);
+    (run.snapshot, run.trace)
 }
 
 const CACHE_RANGES: [(u8, u8, &str, u64, u64); 4] = [
@@ -1557,12 +1514,17 @@ fn functional_handler_discards_failed_mailbox_send_without_retracting_delivery()
 fn functional_double_fault_retains_original_suspension() {
     let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{trap 0,0,0}";
     let handler = "{movi 1,0,1}\n{ld.lsd 9,1,0}\n{nop.n 0,0,3}\n{halt 0,0,0}";
-    let mut loader = Installer::new(Functional::default()).unwrap();
-    let image = loader.activate(approved_handler(user, handler, 0)).unwrap();
-    let (stop, state, _) = replayed(&mut loader, &image, vec![], vec![]);
-    let ExecutionStop::Architectural(f) = stop else {
-        panic!("{stop:?}")
+    let run = differential::run(
+        approved_handler(user, handler, 0),
+        vec![],
+        vec![],
+        30,
+        |_, _, _| {},
+    );
+    let ExecutionStop::Architectural(f) = run.stop else {
+        panic!("{:?}", run.stop)
     };
+    let state = run.snapshot;
     assert_eq!(
         (f.cause, f.pc, f.detected_cycle),
         (Cause::DoubleFault, 65, 5)
@@ -1579,11 +1541,8 @@ fn functional_double_fault_retains_original_suspension() {
 fn functional_handler_repairs_saved_physical_register_and_retries_cancelled_bundle() {
     let user = "{movi 1,0,0 [1]}\n{mov.rs 16,1,0}\n{movi 8,0,1}\n{ld.lsd 9,8,0; addi 10,10,1}\n{nop.n 0,0,3}\n{halt 0,0,0}";
     let handler = "{movi 2,0,8}\n{mov.rs 32,2,0}\n{mov.sr 9,33,0}\n{mov.rs 33,0,0}\n{eret 0,0,0}";
-    let mut loader = Installer::new(Functional::default()).unwrap();
-    let image = loader.activate(approved_handler(user, handler, 0)).unwrap();
-    let (stop, state, trace) = replayed(
-        &mut loader,
-        &image,
+    let (state, trace) = compare_cycle_replay(
+        approved_handler(user, handler, 0),
         vec![],
         vec![seed(
             strata64::v1::execution::AddressSpace::Local(0),
@@ -1591,7 +1550,6 @@ fn functional_handler_repairs_saved_physical_register_and_retries_cancelled_bund
             0x1234u64.to_le_bytes().to_vec(),
         )],
     );
-    assert_eq!(stop, ExecutionStop::Halted);
     assert_eq!(
         &state.contexts[0].bank.registers.scalar[8..11],
         &[0, 0x1234, 1]

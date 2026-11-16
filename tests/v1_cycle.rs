@@ -1,3 +1,5 @@
+#[path = "support/v1_differential.rs"]
+mod differential;
 #[path = "support/v1_image.rs"]
 mod fixture;
 
@@ -8,7 +10,6 @@ use strata64::v1::{
         AddressSpace, ExecutionBinding, ExecutionStop, MemoryBytes, Replay, Scenario, TraceKind,
         TraceRecord,
     },
-    functional::Functional,
     install::{InstalledDeployment, Installer},
     profile::MachineProfile,
     verify::{VerifiedDeployment, inputs::AnalysisInputs, verify_v1},
@@ -38,40 +39,10 @@ fn issue_cycles(trace: &[TraceRecord]) -> Vec<u128> {
 }
 
 fn agree(source: &str, mode: u64, expected_issue_cycles: &[u128]) -> Vec<TraceRecord> {
-    let approval = approved(source, mode);
-    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
-    let mut functional = Installer::new(Functional::default()).unwrap();
-    let cycle_image = cycle.activate(approval.clone()).unwrap();
-    let functional_image = functional.activate(approval).unwrap();
-    let mut trace = Vec::new();
-    for _ in 0..500 {
-        let actual = cycle.backend_mut().step(&cycle_image).unwrap();
-        let expected = functional.backend_mut().step(&functional_image).unwrap();
-        assert_eq!(actual.trace, expected.trace, "{}", source);
-        assert_eq!(actual.stop, expected.stop);
-        let mut a = cycle.backend().snapshot(&cycle_image).unwrap();
-        let mut b = functional.backend().snapshot(&functional_image).unwrap();
-        for snapshot in [&mut a, &mut b] {
-            for context in &mut snapshot.contexts {
-                context
-                    .bank
-                    .pending
-                    .sort_by_key(|w| (w.ready_cycle, w.destination));
-            }
-        }
-        assert_eq!(a.contexts, b.contexts);
-        assert_eq!(a.cores, b.cores);
-        assert!(a.memory == b.memory);
-        assert_eq!(a.ownership, b.ownership);
-        assert_eq!(a.mailboxes, b.mailboxes);
-        trace.extend(actual.trace);
-        if let Some(stop) = actual.stop {
-            assert_eq!(stop, ExecutionStop::Halted);
-            assert_eq!(issue_cycles(&trace), expected_issue_cycles);
-            return trace;
-        }
-    }
-    panic!("fixture did not halt");
+    let run = differential::run(approved(source, mode), vec![], vec![], 500, |_, _, _| {});
+    assert_eq!(run.stop, ExecutionStop::Halted);
+    assert_eq!(issue_cycles(&run.trace), expected_issue_cycles);
+    run.trace
 }
 
 #[test]
@@ -299,43 +270,15 @@ fn compare_replay(
     initial_memory: Vec<MemoryBytes>,
     events: Vec<strata64::v1::execution::ExternalEvent>,
 ) -> (Vec<TraceRecord>, strata64::v1::execution::Snapshot) {
-    let approval = approved(source, mode);
-    let mut cycle = Installer::new(CycleSimulator::default()).unwrap();
-    let mut functional = Installer::new(Functional::default()).unwrap();
-    let a = cycle.activate(approval.clone()).unwrap();
-    let b = functional.activate(approval).unwrap();
-    let scenario = Scenario {
-        binding: ExecutionBinding::installed(&a),
+    let run = differential::run(
+        approved(source, mode),
         initial_memory,
         events,
-    };
-    let mut replay_a = Replay::new(&scenario, &a).unwrap();
-    let mut replay_b = Replay::new(&scenario, &b).unwrap();
-    replay_a.start(cycle.backend_mut()).unwrap();
-    replay_b.start(functional.backend_mut()).unwrap();
-    let mut log = vec![];
-    for _ in 0..100 {
-        let cycle_boundary = cycle.backend_mut().replay_step(&a, &mut replay_a).unwrap();
-        let functional_boundary = functional
-            .backend_mut()
-            .replay_step(&b, &mut replay_b)
-            .unwrap();
-        assert_eq!(cycle_boundary.trace, functional_boundary.trace);
-        assert_eq!(cycle_boundary.stop, functional_boundary.stop);
-        log.extend(cycle_boundary.trace);
-        if cycle_boundary.stop == Some(ExecutionStop::Halted) {
-            replay_a.finish().unwrap();
-            replay_b.finish().unwrap();
-            let snapshot = cycle.backend().snapshot(&a).unwrap();
-            let oracle = functional.backend().snapshot(&b).unwrap();
-            assert_eq!(snapshot.contexts, oracle.contexts);
-            assert_eq!(snapshot.cores, oracle.cores);
-            assert!(snapshot.memory == oracle.memory);
-            assert_eq!(snapshot.mailboxes, oracle.mailboxes);
-            return (log, snapshot);
-        }
-    }
-    panic!("replay did not reach halt")
+        100,
+        |_, _, _| {},
+    );
+    assert_eq!(run.stop, ExecutionStop::Halted);
+    (run.trace, run.snapshot)
 }
 
 #[test]
