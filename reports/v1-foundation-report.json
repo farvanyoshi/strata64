@@ -29,19 +29,20 @@
   "phase_3_complete": true,
   "phase_4_complete": false,
   "phase_4_conformance": {
+    "capacity_and_replay_tested": true,
     "declared_obligations": 46,
     "harness_tested": true,
-    "open_obligations": 31,
-    "passing_fixtures": 59,
-    "report_sha256": "aedf472b5f359533215789917e5e5ed4f75c6405d8f31c30e5772e3109ed472a",
-    "witnessed_obligations": 15
+    "open_obligations": 26,
+    "passing_fixtures": 72,
+    "report_sha256": "d76c367c172206780e46b2be651dd86fe8d5732980f720f8112e447b3ec7e6df",
+    "witnessed_obligations": 20
   },
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 395,
+  "new_rust_tests": 403,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 478,
+  "total_rust_tests": 486,
   "step_4_implementation_complete": true,
   "acceptance_stages_passed": 38,
   "negative_evidence": {

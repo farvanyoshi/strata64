@@ -1,8 +1,8 @@
 {
-  "acceptance_checkpoint_sha256": "ce491fa1ab03f0bbef5e02275f664b7def8324602f3e24d1a92f3a27c75780ba",
+  "acceptance_checkpoint_sha256": "32ded79c96b76af74ba12f65c9ea3f70fd7d399a1a7cb137564ac105fae08a43",
   "declared_obligations": 46,
   "format": 1,
-  "matrix_sha256": "92ae5bd37b04a99ea2516224e079af33c69cac03bc212c368843acca63f8337e",
+  "matrix_sha256": "54256ac800820c6c33addca58c6f9196db0210accdd8c12a6221e66f34024ac8",
   "open_obligations": [
     {
       "id": "v1-relocations",
@@ -31,7 +31,7 @@
     },
     {
       "id": "v1-loop-buffer",
-      "remaining": "Exercise the full 128-syllable boundary, eviction during nesting and retry.",
+      "remaining": "Add nested eviction and an interrupt or retry through an active full buffer.",
       "scope": "reference"
     },
     {
@@ -60,68 +60,43 @@
       "scope": "reference"
     },
     {
-      "id": "v1-ssb-capacity",
-      "remaining": "Run 16 versus 17 entries with mixed sizes and complementary commit/abort paths.",
-      "scope": "reference"
-    },
-    {
       "id": "v1-dma-size",
-      "remaining": "Run at zero and maximum service sizes through both engines, including maximum staging where legal.",
+      "remaining": "Exercise successful maximum-length service and maximum legal staging.",
       "scope": "reference"
     },
     {
       "id": "v1-dma-geometry",
-      "remaining": "Migrate negative stride/list failure and partial outbound error to complete boundary comparison.",
+      "remaining": "Migrate negative stride, list and partial scatter failures to complete boundary comparison.",
       "scope": "reference"
     },
     {
       "id": "v1-leases-tags",
-      "remaining": "Challenge conflicting real receiver grants, generation reuse after discard and late completion after retry jointly.",
+      "remaining": "Challenge conflicting receiver grants and stale events after supervisor discard and retry.",
       "scope": "reference"
     },
     {
       "id": "v1-cache",
-      "remaining": "Compare competing fills across contexts and a partial flush error, including set replacement order.",
+      "remaining": "Compare concurrent fills across contexts and a partial explicit flush error.",
       "scope": "reference"
     },
     {
       "id": "v1-mailbox-handoff",
-      "remaining": "Exercise a full FIFO, contending senders and stale receipts during replay.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-wait-boundaries",
-      "remaining": "Port late and expired cases to every-boundary comparison with conflicting events.",
+      "remaining": "Add contending senders and stale ownership receipts during replay.",
       "scope": "reference"
     },
     {
       "id": "v1-suspended-errors",
-      "remaining": "Compare a response arriving while suspended and a failed wait after return across both schedulers.",
+      "remaining": "Repeat the suspended success/error ordering at a fixed-interleave deadline.",
       "scope": "reference"
     },
     {
       "id": "v1-shared-calendar",
-      "remaining": "Use saturated multi-context writeback and service queues around MODE changes and ACT writes.",
+      "remaining": "Add saturated four-context writebacks across MODE changes and shared ACT invalidation. Same-core concurrent DMA and cache publication currently need smaller proof shapes.",
       "scope": "reference"
     },
     {
       "id": "v1-tamper",
       "remaining": "Map verifier and install mutations to exact stale digest and tamper witnesses for each identity field.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-staging",
-      "remaining": "Compare complete maps during replacement and removal with retained PCs or pending returns.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-returns",
-      "remaining": "Add both installed engines with a retained legal-return replacement attempt and tag-generation reuse.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-checkpoint",
-      "remaining": "Restore both engines with live external work and compare tails; attempt malformed event batches, repairs and installations jointly.",
       "scope": "reference"
     },
     {
@@ -160,7 +135,7 @@
       "scope": "reference"
     }
   ],
-  "passing_fixtures": 59,
+  "passing_fixtures": 72,
   "profiles": {
     "legacy": {
       "reference-scalar": [
@@ -206,12 +181,17 @@
     "v1-preparation-age",
     "v1-fetch-cross-bank",
     "v1-poison",
+    "v1-ssb-capacity",
     "v1-commit-drain",
+    "v1-wait-boundaries",
     "v1-interrupted-wait",
     "v1-double-fault",
     "v1-repair",
     "v1-alternate-delay",
     "v1-scheduler",
-    "v1-two-core"
+    "v1-two-core",
+    "v1-staging",
+    "v1-returns",
+    "v1-checkpoint"
   ]
 }
