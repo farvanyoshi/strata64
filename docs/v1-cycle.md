@@ -1,7 +1,14 @@
 # V1 cycle/event simulator
 
 The independent cycle engine executes installed STRATA04 images through
-`v1::cycle::CycleSimulator`. Create it with `Installer`, activate a
+`strata simulate-v1 <image.elf> [--max-cycles N]` or
+`v1::cycle::CycleSimulator`. The command verifies and installs a shared image
+under the reference profile and defaults to 100,000 core cycles. A halt
+prints each context's issue count and r8, followed by total core cycles.
+Architectural faults and exhausted host budgets have distinct diagnostics.
+Use Rust for explicit external events, checkpoints and joint per-core files.
+
+In Rust, create the simulator with `Installer`, activate a
 `VerifiedDeployment` and call `step`, `run` or `replay_step`. Snapshots and
 traces use the existing V1 interfaces. Checkpoints contain the engine's own
 fetch latches, calendars, banks, and fabric and restore into a fresh isolated
@@ -48,12 +55,15 @@ request generations and progress, ownership receipts, and a peer's in-flight
 return fetch. It matches a checked whole-deployment alternative under the
 current installed epoch. Host repair is validated before any changes are
 applied. The recovery fixtures cover a dirty and pinned cache during peer
-publication, original timed DMA deadlines, acquired ownership under both
-schedulers, and discard of a failed fill after a partial dirty writeback.
-
-The Phase 3 gate still requires full timing and numerical evidence and
-additional recovery interactions. The standalone `simulate-v1` command
-follows that gate.
+publication, original timed DMA deadlines, and discard of a failed fill
+after a partial dirty writeback. In both schedulers, an interrupt on the
+release-bearing delivery leaves the FIFO head and producer generation intact
+until the original wait publishes exactly once after return. The producer
+retains a checked speculative load and a configured cache in the same
+deployment. The fixture uses a four-million-expansion verifier budget. Additional probes
+cover saved branch and nop delays, ACT eviction with live results, and a
+denied DMA receiver's zero-progress failure. The denial test injects that
+state inside the simulator to exercise its defensive path.
 
 ## Run the evidence
 
@@ -62,6 +72,8 @@ cargo test --offline --test v1_cycle
 cargo test --offline --test v1_functional cycle_engine_
 cargo test --offline --lib cycle_increment_runs_installed -- --nocapture
 cargo test --offline --lib independently_expected_register_effects -- --nocapture
+python3 scripts/v1_approximation_oracle.py --mpfr /path/to/libmpfr.so.6 \
+  --sweep --report build/v1-cycle-numerical-sweep-report.json
 python3 scripts/check.py --resume
 ```
 
@@ -71,17 +83,39 @@ numerical results, LEQ visibility, rotating writebacks, preparation ages,
 DMA progress, trap drain and retry, all eight reference contexts, and
 activation of consumed staged code. The independent register audit also
 executes 479 timing fixtures, checking each expected physical destination
-and its exact writeback boundary.
+and its exact writeback boundary. The encoded inventory separately checks
+28 memory and control writeback cases. Boundary fixtures exercise the
+five-result vector port limit, a prepared target crossing instruction SRAM
+banks, and another context issuing after a dedicated wait publication.
 
-`scripts/v1_approximation_oracle.py` runs a contiguous binary32 input shard
-against a Linux MPFR library. It records the library and expected-value
-hashes and tests both rounding steps. For example, use
-`--mpfr /path/to/libmpfr.so.6 --first 0x3f7fe000 --count 16384`.
-The exp2 oracle uses exact range implications for inputs at or above 128
-and at or below −150. Coverage of the sampled shards is recorded separately
-from the full binary32 domain.
+The [numerical sweep](../reports/v1-cycle-numerical-sweep-report.json)
+checked 4,833,279,996 binary32 input/operation pairs through both rounding
+steps. It enumerates positive finite inputs for reciprocal and reciprocal
+square root. Reciprocal restores the input sign after positive-magnitude
+rounding, and precision reduction preserves that sign. Negative finite
+inputs to reciprocal square root yield canonical NaN. Signed zero,
+infinity and NaN are handled by the special-value branches.
 
-The [joint recovery checkpoint](../reports/v1-cycle-recovery-checkpoint.json)
-records the source-, tool- and artifact-bound regression run. The
-[earlier checkpoint](../reports/v1-cycle-increment-checkpoint.json)
-preserves the initial cycle-engine baseline.
+For exp2 the sweep enumerates both signs with magnitude above 2⁻²⁶
+between −150 and 128. Convexity bounds \(2^a\) by \(1+a\) for
+\(0\le a\le1\), so \(1-a\le2^{-a}\le1\). These bounds lie
+inside the rounding interval of one for \(a\le2^{-26}\).
+Values at or above 128 overflow, and values at or below −150
+round to zero, including the tie at −150. Tests exercise these boundaries.
+
+The oracle uses binary64 intervals and a table of 256 values generated
+from directed MPFR evaluations. After subtracting the binary grid point
+\(q/256\), the polynomial's argument is below \(1/256\).
+The degree-five tail is smaller than 2⁻⁵⁵. Each Horner error from rounding
+is attenuated by a factor below \(1/256\) at the next step. The resulting
+coefficient, arithmetic and table errors fit inside the 2⁻⁴⁵ radius.
+The reciprocal and root intervals use the same conservative relative
+radius around at most two binary64 operations. If the interval
+endpoints round differently, the oracle uses directed MPFR at the
+individual input. That path resolved 11,266 cases.
+
+The [Phase 3 checkpoint](../reports/v1-cycle-gate-checkpoint.json) binds the
+regression suite and numerical report. The historical
+[recovery checkpoint](../reports/v1-cycle-recovery-checkpoint.json) records
+the previous increment. Phase 4 covers the full reference conformance matrix,
+including workloads, capacity interactions and replay.

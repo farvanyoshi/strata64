@@ -70,6 +70,13 @@ with tarfile.open(archive) as tar:
                              'src/v1/cycle/provenance.rs', 'src/v1/cycle/exp2.rs',
                              'scripts/v1_approximation_oracle.py']:
                 assert 'strata64/'+required in names
+        if acceptance.get('v1_cycle_engine_complete'):
+            current_checkpoint = 'v1-cycle-gate-checkpoint.json'
+            sweep = 'v1-cycle-numerical-sweep-report.json'
+            assert hashlib.sha256((reports/sweep).read_bytes()).hexdigest() == acceptance['v1_cycle_numerical_sweep']['report_sha256']
+            for required in ['reports/v1-cycle-recovery-checkpoint.json', 'reports/'+sweep,
+                             'src/v1/cycle/numerical_audit.rs', 'src/v1/cycle/denial_tests.rs']:
+                assert 'strata64/'+required in names
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])
         assert hashlib.sha256((reports/'v1-phase1-checkpoint.json').read_bytes()).hexdigest()==phase1['acceptance_checkpoint_sha256']

@@ -1,0 +1,36 @@
+{
+  "domain_sweep": true,
+  "end": 4294967296,
+  "first": 0,
+  "mpfr": "4.2.2",
+  "mpfr_sha256": "d9cd83626df4c3962e5ade80d901763a1952ef43a26a0403a28e6cbf27decfb2",
+  "numeric_comparisons": 4833279996,
+  "ranges": [
+    {
+      "end": 2139095040,
+      "first": 1,
+      "mask": 3,
+      "mpfr": 11002
+    },
+    {
+      "end": 1124073472,
+      "first": 847249409,
+      "mask": 4,
+      "mpfr": 129
+    },
+    {
+      "end": 3272998912,
+      "first": 2994733057,
+      "mask": 4,
+      "mpfr": 135
+    }
+  ],
+  "source_sha256": {
+    "scripts/v1_approximation_oracle.py": "fe1ead10f75835d78288baede9a2114c0bb6c89960ac6ea91416321255d364ad",
+    "src/v1/cycle/exp2.rs": "1986ad8ac093e48bf018f52142393b2681497ce7845aa929e2d5b6d83dd1c6f7",
+    "src/v1/cycle/floating.rs": "274cdcfaad085eeae1d5d78ba2918f5779d4a08914629c08f07dfbb0f7d0abe4",
+    "src/v1/cycle/numerical_audit.rs": "ca59e00aa7964f9de4ae253fad74d767234cb174084a1fdeacb1dc197dd569c0"
+  },
+  "table_sha256": "7314d0985267e62b6dee619e1d7cba6305beb9c3e2faad1757e768b71552ef18",
+  "witnesses_sha256": "b2e9fa42118438fcd3f03f13fb2ba7b778d48e0537abe84e7405130054c5b25f"
+}

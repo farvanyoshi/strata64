@@ -5,11 +5,42 @@ import hashlib
 import sys
 from acceptance_runner import Runner, atomic_json, digest
 from audit_evidence import approval_mode, bound_rust_log, collect_audits, load_json, require
+from v1_approximation_oracle import DOMAIN
 root=Path(__file__).resolve().parents[1]
 paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
 def source_identity():
     return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 source_hashes=source_identity()
+
+def numerical_sweep():
+    name = 'v1-cycle-numerical-sweep-report.json'
+    destination = root / 'build' / name
+    for path in (destination, root / 'reports' / name):
+        if not path.is_file():
+            continue
+        evidence = load_json(path)
+        sources = evidence.get('source_sha256', {})
+        required_sources = {'scripts/v1_approximation_oracle.py', 'src/v1/cycle/numerical_audit.rs',
+                            'src/v1/cycle/floating.rs', 'src/v1/cycle/exp2.rs'}
+        if set(sources) != required_sources or any(digest(root / p) != h for p, h in sources.items()):
+            continue
+        rows = evidence['ranges']
+        require(evidence['domain_sweep'] and evidence['first'] == 0 and evidence['end'] == 2**32
+                and [(row['mask'], row['first'], row['end']) for row in rows] == DOMAIN,
+                'V1 numerical sweep has incomplete domain coverage')
+        require(evidence['numeric_comparisons'] == sum(mask.bit_count() * (hi - lo) for mask, lo, hi in DOMAIN)
+                and 0 < sum(row['mpfr'] for row in rows) <= evidence['numeric_comparisons'],
+                'V1 numerical sweep counts disagree with its intervals')
+        for key in ('mpfr_sha256', 'table_sha256', 'witnesses_sha256'):
+            require(len(bytes.fromhex(evidence[key])) == 32, f'malformed V1 numerical sweep {key}')
+        if path != destination:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(path.read_bytes())
+        return evidence
+    raise SystemExit('Missing current V1 numerical sweep evidence. Run scripts/v1_approximation_oracle.py '
+                     '--mpfr /path/to/libmpfr.so.6 --sweep --report build/v1-cycle-numerical-sweep-report.json')
+
+numeric_sweep = numerical_sweep()
 steps=[['python3','-W','error','scripts/test_acceptance_runner.py'],['python3','scripts/generate_verifier_obligations.py','--check'],['python3','-W','error','scripts/test_audit_evidence.py'],['python3','scripts/check_spec.py'],['python3','scripts/generate_v1.py','--check'],['python3','scripts/test_llvm_include_order.py'],['python3','scripts/build_llvm.py'],['python3','scripts/test_llvm.py'],['python3','scripts/test_regalloc.py'],['python3','scripts/test_llvm_rtl.py'],['python3','scripts/test_calls.py'],['python3','scripts/test_calls_rtl.py'],['python3','scripts/test_linkage.py'],['python3','scripts/test_units.py'],['python3','scripts/test_linkage_rtl.py'],['python3','scripts/test_division.py'],['python3','scripts/test_division_rtl.py'],['python3','scripts/test_native.py'],['python3','scripts/test_prepared.py'],['python3','scripts/test_prepared.py','--counted'],['python3','scripts/test_prepared.py','--counted','--full'],['python3','scripts/test_control_flow.py'],['python3','scripts/test_control_flow.py','--loop-exits','split'],['python3','scripts/test_loop_exits.py'],['python3','scripts/test_control_defaults.py'],['python3','scripts/test_global.py'],['python3','scripts/test_global_rtl.py'],['python3','scripts/generate_isa.py','--check'],['cargo','fmt','--check'],['cargo','clippy','--offline','--all-targets','--','-D','warnings'],['cargo','test','--offline','--','--nocapture'],['python3','scripts/test_v1_deployment_cli.py'],['python3','scripts/test_frontends.py'],['python3','scripts/test_rtl.py'],['python3','scripts/test_core.py'],['python3','scripts/audit_dot.py'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_i1','rtl/strata_i1.sv'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_scalar_core','rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv']]
 assert sys.argv[1:] in ([],['--resume']), 'usage: check.py [--resume]'
 runner=Runner(root,steps,resume=sys.argv[1:]==['--resume'])
@@ -184,6 +215,25 @@ completed['v1_cycle_joint_recovery_increment_tested'] = True
 completed['v1_cycle_instruction_coverage'] = {
     'active_opcodes': inventory['active_opcodes'], 'encoded_cases': inventory['cases'],
 }
-completed['v1_cycle_engine_complete'] = False
+cycle_gate_tests = (
+    'v1::verify::ac_tests::cross_core_interrupts_preserve_latched_release_and_original_wait',
+    'functional_interrupt_preserves_explicit_delay_across_handler_cycles',
+    'v1_cycle_retry_preserves_act_eviction_order_without_retiring_live_results',
+    'v1::cycle::denial_tests::refused_receiver_preserves_original_dma_extent_and_cannot_publish',
+    'v1_cycle_five_vector_results_publish_before_issue_and_six_are_rejected',
+    'v1_cycle_prepared_fetch_copies_every_syllable_across_the_bank_boundary',
+    'simulate_v1_cli_requires_approval_and_reports_halt_fault_and_budget',
+)
+require(all(f'test {name} ... ok' in rust_log.splitlines() for name in cycle_gate_tests),
+        'missing checked recovery, timing or CLI evidence for the V1 cycle engine')
+require('V1_CYCLE_MEMORY_CONTROL_TIMING cases=28' in rust_log.splitlines()
+        and 'V1_REGISTER_EFFECT_AUDIT opcodes=94 cases=479 ' in rust_log,
+        'missing independent fixed result timing evidence')
+completed['v1_cycle_numerical_sweep'] = {
+    'numeric_comparisons': numeric_sweep['numeric_comparisons'],
+    'mpfr_delegations': sum(row['mpfr'] for row in numeric_sweep['ranges']),
+    'report_sha256': digest(root / 'build/v1-cycle-numerical-sweep-report.json'),
+}
+completed['v1_cycle_engine_complete'] = completed['v1_functional_interpreter_complete']
 atomic_json(root / 'build/acceptance-report.json', completed)
 print('All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.')
