@@ -221,7 +221,7 @@
     "late": {
       "file": "tests/v1_functional.rs",
       "test": "timed_wait_hides_early_response_and_accepts_exact_deadline",
-      "kind": "single-engine"
+      "kind": "boundary"
     },
     "deadline": {
       "file": "tests/v1_functional.rs",
@@ -322,6 +322,71 @@
       "file": "tests/v1_multi_image.rs",
       "test": "distinct_installed_images_follow_explicit_shared_fabric_order",
       "kind": "boundary"
+    },
+    "full-issued-bundle": {
+      "file": "tests/v1_functional.rs",
+      "test": "full_width_bundle_at_instruction_store_limit_preserves_every_result",
+      "kind": "boundary"
+    },
+    "full-loop-buffer": {
+      "file": "tests/v1_functional.rs",
+      "test": "direct_mapped_loop_capacity_preserves_one_cycle_back_edges",
+      "kind": "boundary"
+    },
+    "full-store-epoch": {
+      "file": "tests/v1_functional.rs",
+      "test": "full_store_epoch_forwards_and_publishes_in_order_or_aborts",
+      "kind": "boundary"
+    },
+    "largest-dma-prefix": {
+      "file": "tests/v1_functional.rs",
+      "test": "maximum_dma_extent_retains_a_confirmed_prefix_across_error_and_restore",
+      "kind": "boundary"
+    },
+    "full-tag-banks": {
+      "file": "tests/v1_functional.rs",
+      "test": "all_async_and_dma_tags_survive_restore_until_consuming_waits",
+      "kind": "boundary"
+    },
+    "full-mailbox": {
+      "file": "tests/v1_functional.rs",
+      "test": "full_mailbox_retains_pending_send_until_head_is_consumed",
+      "kind": "boundary"
+    },
+    "stale-actions": {
+      "file": "tests/v1_functional.rs",
+      "test": "rejected_batches_generations_and_installations_leave_live_state_intact",
+      "kind": "component"
+    },
+    "retained-native-return": {
+      "file": "tests/v1_functional.rs",
+      "test": "live_native_continuations_block_replacement_and_stale_map_bits_clear",
+      "kind": "component"
+    },
+    "deadline-tie-replay": {
+      "file": "tests/v1_functional.rs",
+      "test": "functional_interrupt_latches_dma_at_deadline_before_suspending_publication",
+      "kind": "boundary"
+    },
+    "commit-tie-replay": {
+      "file": "tests/v1_functional.rs",
+      "test": "functional_interrupt_defers_during_commit_and_reasserts_after_acknowledge",
+      "kind": "boundary"
+    },
+    "forged-repair": {
+      "file": "tests/v1_functional.rs",
+      "test": "functional_host_resume_rejects_forged_register_repair_and_stale_revision",
+      "kind": "component"
+    },
+    "cache-prefix-replay": {
+      "file": "tests/v1_functional.rs",
+      "test": "dirty_victim_failure_keeps_old_cache_tag_and_preserves_partial_writeback",
+      "kind": "boundary"
+    },
+    "dma-service-deadline": {
+      "file": "tests/v1_functional.rs",
+      "test": "timed_dma_wait_accounts_for_publication_service_at_the_deadline",
+      "kind": "boundary"
     }
   },
   "rows": [
@@ -346,7 +411,8 @@
       "fixtures": [
         "reserved",
         "extensions",
-        "bundles"
+        "bundles",
+        "full-issued-bundle"
       ],
       "remaining": "",
       "scope": "reference"
@@ -475,7 +541,8 @@
       "independent_expectation": "Fetch all three syllables from PC 15 and write literal 71 without a bubble",
       "boundary": "Target issue and writeback",
       "fixtures": [
-        "bank"
+        "bank",
+        "full-issued-bundle"
       ],
       "remaining": "",
       "scope": "reference"
@@ -487,9 +554,10 @@
       "independent_expectation": "Counted loop backedges keep fixed issue timing at capacity, on miss and after resume",
       "boundary": "Fetch counters and issue timeline",
       "fixtures": [
-        "loop"
+        "loop",
+        "full-loop-buffer"
       ],
-      "remaining": "Exercise the full 128-syllable boundary, eviction during nesting and retry.",
+      "remaining": "Add nested eviction and an interrupt or retry through an active full buffer.",
       "scope": "reference"
     },
     {
@@ -575,9 +643,10 @@
       "independent_expectation": "Last byte wins and abort publishes nothing; reject capacity overflow",
       "boundary": "Issue and ordered publication",
       "fixtures": [
-        "ssb"
+        "ssb",
+        "full-store-epoch"
       ],
-      "remaining": "Run 16 versus 17 entries with mixed sizes and complementary commit/abort paths.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -587,7 +656,8 @@
       "independent_expectation": "Commit at cycle 3 publishes at cycle 19 and a cycle 4 trap drains until 19",
       "boundary": "Fault, memory publication and terminal stop",
       "fixtures": [
-        "commit-fault"
+        "commit-fault",
+        "commit-tie-replay"
       ],
       "remaining": "",
       "scope": "reference"
@@ -600,9 +670,10 @@
       "boundary": "Requests, service and consuming wait",
       "fixtures": [
         "dma-overlap",
-        "dma-service"
+        "dma-service",
+        "largest-dma-prefix"
       ],
-      "remaining": "Run at zero and maximum service sizes through both engines, including maximum staging where legal.",
+      "remaining": "Exercise successful maximum-length service and maximum legal staging.",
       "scope": "reference"
     },
     {
@@ -613,9 +684,10 @@
       "boundary": "Retained request and external publication",
       "fixtures": [
         "dma-list",
-        "dma-error"
+        "dma-error",
+        "largest-dma-prefix"
       ],
-      "remaining": "Migrate negative stride/list failure and partial outbound error to complete boundary comparison.",
+      "remaining": "Migrate negative stride, list and partial scatter failures to complete boundary comparison.",
       "scope": "reference"
     },
     {
@@ -626,9 +698,11 @@
       "boundary": "Verifier, event boundary and tag retirement",
       "fixtures": [
         "lease",
-        "atomic"
+        "atomic",
+        "full-tag-banks",
+        "stale-actions"
       ],
-      "remaining": "Challenge conflicting real receiver grants, generation reuse after discard and late completion after retry jointly.",
+      "remaining": "Challenge conflicting receiver grants and stale events after supervisor discard and retry.",
       "scope": "reference"
     },
     {
@@ -640,9 +714,10 @@
       "fixtures": [
         "cache",
         "cache-policy",
-        "cache-error"
+        "cache-error",
+        "cache-prefix-replay"
       ],
-      "remaining": "Compare competing fills across contexts and a partial flush error, including set replacement order.",
+      "remaining": "Compare concurrent fills across contexts and a partial explicit flush error.",
       "scope": "reference"
     },
     {
@@ -654,9 +729,10 @@
       "fixtures": [
         "handoff",
         "interrupted-release",
-        "irreversible"
+        "irreversible",
+        "full-mailbox"
       ],
-      "remaining": "Exercise a full FIFO, contending senders and stale receipts during replay.",
+      "remaining": "Add contending senders and stale ownership receipts during replay.",
       "scope": "reference"
     },
     {
@@ -667,9 +743,11 @@
       "boundary": "External completion and wait publication",
       "fixtures": [
         "wait",
-        "late"
+        "late",
+        "deadline-tie-replay",
+        "dma-service-deadline"
       ],
-      "remaining": "Port late and expired cases to every-boundary comparison with conflicting events.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -679,7 +757,8 @@
       "independent_expectation": "An on-deadline transfer publishes at the original authorized resumed boundary",
       "boundary": "Interrupt, return and wait publication",
       "fixtures": [
-        "deadline"
+        "deadline",
+        "deadline-tie-replay"
       ],
       "remaining": "",
       "scope": "reference"
@@ -693,9 +772,11 @@
       "fixtures": [
         "deadline",
         "irreversible",
-        "cache-error"
+        "cache-error",
+        "deadline-tie-replay",
+        "largest-dma-prefix"
       ],
-      "remaining": "Compare a response arriving while suspended and a failed wait after return across both schedulers.",
+      "remaining": "Repeat the suspended success/error ordering at a fixed-interleave deadline.",
       "scope": "reference"
     },
     {
@@ -717,7 +798,8 @@
       "independent_expectation": "Misaligned original bundle is cancelled, and the repaired load and ALU execute exactly once",
       "boundary": "Fault, return and issue",
       "fixtures": [
-        "repair"
+        "repair",
+        "forged-repair"
       ],
       "remaining": "",
       "scope": "reference"
@@ -759,7 +841,7 @@
         "contexts",
         "writeback-limit"
       ],
-      "remaining": "Use saturated multi-context writeback and service queues around MODE changes and ACT writes.",
+      "remaining": "Add saturated four-context writebacks across MODE changes and shared ACT invalidation. Same-core concurrent DMA and cache publication currently need smaller proof shapes.",
       "scope": "reference"
     },
     {
@@ -799,9 +881,10 @@
       "fixtures": [
         "ifetch",
         "replace",
-        "bitmap"
+        "bitmap",
+        "retained-native-return"
       ],
-      "remaining": "Compare complete maps during replacement and removal with retained PCs or pending returns.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -813,9 +896,11 @@
       "fixtures": [
         "return-fault",
         "bitmap",
-        "replay-stale"
+        "replay-stale",
+        "retained-native-return",
+        "stale-actions"
       ],
-      "remaining": "Add both installed engines with a retained legal-return replacement attempt and tag-generation reuse.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -827,9 +912,21 @@
       "fixtures": [
         "replay-fresh",
         "replay-stale",
-        "atomic"
+        "atomic",
+        "largest-dma-prefix",
+        "full-tag-banks",
+        "full-mailbox",
+        "commit-tie-replay",
+        "deadline-tie-replay",
+        "handoff",
+        "cache-prefix-replay",
+        "alternate",
+        "contexts",
+        "stale-actions",
+        "forged-repair",
+        "ifetch"
       ],
-      "remaining": "Restore both engines with live external work and compare tails; attempt malformed event batches, repairs and installations jointly.",
+      "remaining": "",
       "scope": "reference"
     },
     {

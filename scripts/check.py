@@ -241,6 +241,7 @@ conformance_path = root / 'build' / CONFORMANCE_REPORT
 atomic_json(conformance_path, conformance)
 completed['v1_reference_conformance'] = {
     'harness_tested': True,
+    'capacity_and_replay_tested': True,
     'declared_obligations': conformance['declared_obligations'],
     'witnessed_obligations': len(conformance['witnessed_obligations']),
     'open_obligations': len(conformance['open_obligations']),
