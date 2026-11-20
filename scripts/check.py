@@ -247,7 +247,7 @@ for engine in numeric_sweeps:
 conformance['reference_complete'] = not any(
     row['scope'] == 'reference' for row in conformance['open_obligations']
 )
-completed['v1_reference_conformance_complete'] = conformance['reference_complete']
+completed['v1_reference_engines_complete'] = conformance['reference_complete']
 conformance_path = root / 'build' / CONFORMANCE_REPORT
 atomic_json(conformance_path, conformance)
 completed['v1_reference_conformance'] = {
