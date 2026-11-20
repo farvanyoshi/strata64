@@ -1,7 +1,7 @@
 //! Scalar compiler entry point for the reference V1 deployment.
 use super::{
-    Allocation, TemporaryDirectory, backend, check_outputs, checked, emit_c_ir, emit_rust_ir,
-    verify_tool,
+    Allocation, ControlFlow, TemporaryDirectory, backend, check_outputs, checked, emit_c_ir,
+    emit_rust_ir, verify_tool,
 };
 use crate::{
     Result, asm, isa,
@@ -34,8 +34,11 @@ fn scalar_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
             let (rd, ra, rb) = (inst.rd, inst.ra, inst.rb);
             let name = inst.op.name;
             match name {
-                "br" | "br.call" => {
+                "br" | "br.call" | "br.cloop" => {
                     write!(fields, "{name} @L_{}", isa::target(&bundle, inst)?).unwrap();
+                }
+                "bprep" => {
+                    write!(fields, "bprep {rd},@L_{}", isa::target(&bundle, inst)?).unwrap();
                 }
                 "movi" | "addi" | "nop.n" => {
                     let value = inst.imm;
@@ -54,9 +57,8 @@ fn scalar_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
                 "ld.lsw" => write!(fields, "ld.lsw.u {rd},{ra},0").unwrap(),
                 "ld.lsd" | "ld.lsb.u" | "st.lsd" | "st.lsw" | "st.lsb" | "add" | "sub" | "mul"
                 | "and" | "or" | "xor" | "shl" | "shr" | "sra" | "mov" | "clz" | "ctz" | "popc"
-                | "cmp.eq" | "cmp.lt" | "cmp.ltu" | "bget" | "bset" | "br.ret" | "halt" => {
-                    write!(fields, "{name} {rd},{ra},{rb}").unwrap()
-                }
+                | "cmp.eq" | "cmp.lt" | "cmp.ltu" | "bget" | "bset" | "br.ret" | "br.reg"
+                | "lc.get" | "lc.set" | "halt" => write!(fields, "{name} {rd},{ra},{rb}").unwrap(),
                 _ => {
                     return Err(format!(
                         "V1 scalar lowering does not support {name} at PC {}",
@@ -78,7 +80,14 @@ pub fn compile_v1(
     output: &Path,
     allocation: Allocation,
 ) -> Result<usize> {
-    compile(&[input], entry, output, allocation, false)
+    compile_v1_with_control(
+        &[input],
+        entry,
+        output,
+        allocation,
+        false,
+        ControlFlow::Baseline,
+    )
 }
 
 pub fn compile_v1_native(
@@ -87,15 +96,23 @@ pub fn compile_v1_native(
     output: &Path,
     allocation: Allocation,
 ) -> Result<usize> {
-    compile(inputs, entry, output, allocation, true)
+    compile_v1_with_control(
+        inputs,
+        entry,
+        output,
+        allocation,
+        true,
+        ControlFlow::Baseline,
+    )
 }
 
-fn compile(
+pub fn compile_v1_with_control(
     inputs: &[&Path],
     entry: &str,
     output: &Path,
     allocation: Allocation,
     native: bool,
+    control: ControlFlow,
 ) -> Result<usize> {
     if inputs.is_empty() {
         return Err("V1 compilation requires at least one translation unit".into());
@@ -122,7 +139,12 @@ fn compile(
                 ir
             }
             Some("rs") => {
-                emit_rust_ir(&input, &ir, &format!("strata_v1_{index}"))?;
+                emit_rust_ir(
+                    &input,
+                    &ir,
+                    &format!("strata_v1_{index}"),
+                    matches!(control, ControlFlow::Counted | ControlFlow::All),
+                )?;
                 ir
             }
             Some("ll") => input,
@@ -147,36 +169,6 @@ fn compile(
     let stack_top = profile.local_bytes - u64::from(profile.contexts) * profile.trap_stack_bytes;
     let stack_floor = (stack_top / 2).next_multiple_of(32);
     let trap_base = profile.local_bytes - profile.trap_stack_bytes;
-    let path = temp.0.join("lowered.s");
-    let mut lower = Command::new(backend());
-    lower
-        .arg(module)
-        .arg(entry)
-        .arg(&path)
-        .arg(stack_top.to_string())
-        .args([
-            "--v1-scalar-abi",
-            "--control-flow",
-            "baseline",
-            "--regalloc",
-            allocation.as_str(),
-            "--verify-profile",
-            "rtl-scalar-core",
-            "--verify-tool",
-        ])
-        .arg(verify_tool());
-    if native {
-        lower.arg("--native-calls");
-    }
-    checked(
-        &mut lower,
-        "V1 scalar LLVM lowering (run make backend if unavailable)",
-    )?;
-    let words = scalar_words(
-        &fs::read_to_string(&path).map_err(|err| err.to_string())?,
-        &profile,
-    )?;
-    let count = words.len();
     let manifest = format!(
         r#"{{"contexts":[{{"core":0,"entry":0,"thread":0}}],"mode":0,"ranges":[
           {{"base":{stack_floor},"bytes":{},"core":0,"kind":"stack","thread":0}},
@@ -186,25 +178,74 @@ fn compile(
         profile.trap_stack_bytes
     );
     let deployment = Deployment::parse(&parse_json(manifest.as_bytes())?.canonical(), &profile)?;
-    let bytes = ImageSpec {
-        entry: 0,
-        core: None,
-        segments: &[ImageSegment {
-            id: 0,
-            base: 0,
-            supervisor: false,
-            contents: SegmentContents::Code(words),
-        }],
-        handlers: &[],
-        overlays: &[],
-        deployment: &deployment,
-        proofs: &ProofInputs::parse(b"[]", &profile)?,
-    }
-    .emit(&profile)?;
-    let image = InspectedImage::parse(&bytes, &profile)?;
-    let inputs = AnalysisInputs::new(&image, &profile).map_err(|err| err.to_string())?;
-    verify_v1(&inputs, &Default::default())
-        .map_err(|err| format!("V1 executable verification failed: {err}"))?;
+    let attempt = |mode: ControlFlow| -> Result<(Vec<u8>, usize)> {
+        let path = temp.0.join("lowered.s");
+        let mut lower = Command::new(backend());
+        lower
+            .arg(module)
+            .arg(entry)
+            .arg(&path)
+            .arg(stack_top.to_string())
+            .args([
+                "--v1-scalar-abi",
+                "--control-flow",
+                mode.as_str(),
+                "--regalloc",
+                allocation.as_str(),
+                "--verify-profile",
+                "rtl-scalar-core",
+                "--verify-tool",
+            ])
+            .arg(verify_tool());
+        if native {
+            lower.arg("--native-calls");
+        }
+        checked(
+            &mut lower,
+            "V1 scalar LLVM lowering (run make backend if unavailable)",
+        )?;
+        let source = fs::read_to_string(&path).map_err(|err| err.to_string())?;
+        for diagnostic in source
+            .lines()
+            .filter_map(|line| line.strip_prefix("// counted fallback "))
+        {
+            eprintln!("V1 counted fallback {diagnostic}");
+        }
+        let words = scalar_words(&source, &profile)?;
+        let count = words.len();
+        let bytes = ImageSpec {
+            entry: 0,
+            core: None,
+            segments: &[ImageSegment {
+                id: 0,
+                base: 0,
+                supervisor: false,
+                contents: SegmentContents::Code(words),
+            }],
+            handlers: &[],
+            overlays: &[],
+            deployment: &deployment,
+            proofs: &ProofInputs::parse(b"[]", &profile)?,
+        }
+        .emit(&profile)?;
+        let image = InspectedImage::parse(&bytes, &profile)?;
+        let inputs = AnalysisInputs::new(&image, &profile).map_err(|err| err.to_string())?;
+        verify_v1(&inputs, &Default::default())
+            .map_err(|err| format!("V1 executable verification failed: {err}"))?;
+
+        Ok((bytes, count))
+    };
+    let (bytes, count) = match attempt(control) {
+        Err(reason) if control != ControlFlow::Baseline => {
+            let baseline = attempt(ControlFlow::Baseline)?;
+            eprintln!(
+                "V1 control-flow fallback from {} to baseline: {reason}",
+                control.as_str()
+            );
+            baseline
+        }
+        other => other?,
+    };
 
     let staged = temp.0.join("verified.elf");
     fs::write(&staged, bytes)

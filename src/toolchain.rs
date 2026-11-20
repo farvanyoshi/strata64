@@ -8,7 +8,7 @@ use std::{
     process::Command,
     sync::atomic::{AtomicU64, Ordering},
 };
-pub use v1::{compile_v1, compile_v1_native};
+pub use v1::{compile_v1, compile_v1_native, compile_v1_with_control};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Allocation {
@@ -251,30 +251,37 @@ fn emit_c_ir(input: &Path, output: &Path, signed_char: bool, target: &str) -> Re
     checked(&mut clang, &format!("C frontend {}", input.display()))
 }
 
-fn emit_rust_ir(input: &Path, output: &Path, name: &str) -> Result<()> {
-    checked(
-        Command::new("rustc")
-            .args([
-                "--crate-type",
-                "lib",
-                "--edition=2024",
-                "--crate-name",
-                name,
-            ])
-            .args([
-                "-C",
-                "opt-level=1",
-                "-C",
-                "overflow-checks=off",
-                "-C",
-                "panic=abort",
-                "--emit=llvm-ir",
-            ])
-            .arg(input)
-            .arg("-o")
-            .arg(output),
-        &format!("Rust frontend {}", input.display()),
-    )
+fn emit_rust_ir(input: &Path, output: &Path, name: &str, preserve_loops: bool) -> Result<()> {
+    let mut rustc = Command::new("rustc");
+    rustc
+        .args([
+            "--crate-type",
+            "lib",
+            "--edition=2024",
+            "--crate-name",
+            name,
+        ])
+        .args([
+            "-C",
+            "opt-level=1",
+            "-C",
+            "overflow-checks=off",
+            "-C",
+            "panic=abort",
+            "--emit=llvm-ir",
+        ]);
+    if preserve_loops {
+        // Expose unit-stride loops to V1 scheduling rather than unrolling them
+        // for the host CPU before LLVM IR reaches the STRATA backend.
+        rustc.args([
+            "-C",
+            "llvm-args=-unroll-threshold=0",
+            "-C",
+            "llvm-args=-unroll-runtime=false",
+        ]);
+    }
+    rustc.arg(input).arg("-o").arg(output);
+    checked(&mut rustc, &format!("Rust frontend {}", input.display()))
 }
 
 fn verify_tool() -> PathBuf {
@@ -361,7 +368,7 @@ pub fn compile_units_with_options(
                 fs::copy(&input, &out).map_err(|e| e.to_string())?;
             }
             "c" => emit_c_ir(&input, &out, false, "riscv64-unknown-none-elf")?,
-            "rs" => emit_rust_ir(&input, &out, &format!("strata_unit_{n}"))?,
+            "rs" => emit_rust_ir(&input, &out, &format!("strata_unit_{n}"), false)?,
             _ => return Err(format!("{}: input must be .c, .rs or .ll", path.display())),
         }
         modules.push(out);

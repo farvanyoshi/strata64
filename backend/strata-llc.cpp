@@ -476,7 +476,7 @@ public:
       for(uint64_t n=0;n<bytes.size();n+=8){uint64_t value=0;for(unsigned k=0;k<8;k++)value|=uint64_t(bytes[n+k])<<(8*k);constant(16,Globals.at(&g)+n);constant(17,value);emit("st.lsd [r16] = r17");}
     }
     if(V1ScalarAbi&&!Calls){
-      emit("br.call b0 = L_v1_entry");emit("halt");label("L_v1_entry");
+      emit("br.call b0 = L_v1_entry");label(fresh());emit("halt");label("L_v1_entry");
       // Only bootstrap can enter this function. Its constant, checked SP
       // makes the aligned frame subtraction safe before the first store.
       emit("mov r23 = r7");
@@ -630,7 +630,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 int main(int argc,char **argv){
  bool fallbackAllowed=false;
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v11\n";return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v12\n";return 0;}
    if(argc>=2&&(std::string_view(argv[1])=="--link"||std::string_view(argv[1])=="--link-v1-native")){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
    bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false;
@@ -647,7 +647,7 @@ int main(int argc,char **argv){
      else throw std::runtime_error("unknown, conflicting or duplicate backend flag");
    }
    uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
-   require(!V1ScalarAbi||(ControlMode=="baseline"&&(!calls||native)),"V1 scalar ABI requires baseline control flow and inlined or native calls");
+   require(!V1ScalarAbi||!calls||native,"V1 scalar ABI requires inlining or native calls");
    fallbackAllowed=ControlMode!="baseline";
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}
