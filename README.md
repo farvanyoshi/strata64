@@ -67,7 +67,8 @@ supports explicit events, checkpoints and joint per-core images. The
 [Phase 3 gate](reports/v1-cycle-gate-checkpoint.json) records the numerical,
 timing and recovery checks. The [Phase 4 conformance matrix and harness](docs/v1-reference-conformance.md)
 record passing capacity, live replay, numerical and workload tests for both
-V1 reference engines. Full-profile compiler validation has its own gate.
+V1 reference engines. The [V1 scalar compiler](docs/backend.md#verified-v1-scalar-compilation)
+emits verified STRATA04 images from freestanding C and Rust `no_std`.
 
 ## What works
 

@@ -248,6 +248,18 @@ conformance['reference_complete'] = not any(
     row['scope'] == 'reference' for row in conformance['open_obligations']
 )
 completed['v1_reference_engines_complete'] = conformance['reference_complete']
+compiler_path = root / 'build/v1-scalar-compiler-report.json'
+compiler = load_json(compiler_path)
+compiler_digest = digest(compiler_path)
+require(compiler_digest == load_json(runner.checkpoint)['artifacts']['build/v1-scalar-compiler-report.json'],
+        'V1 scalar compiler evidence is outside the acceptance checkpoint')
+require({(case['frontend'], case['allocator']) for case in compiler['cases']} == {
+    (frontend, allocator) for frontend in ('c', 'rs')
+    for allocator in ('spill-all', 'block-local', 'global')
+} and len(compiler['cases']) == 6 and compiler['abi_trace_and_memory_checked']
+   and compiler['rejections'] == 4, 'incomplete V1 compiler checks')
+completed['v1_scalar_compiler'] = {'tested': True, 'report_sha256': compiler_digest}
+
 conformance_path = root / 'build' / CONFORMANCE_REPORT
 atomic_json(conformance_path, conformance)
 completed['v1_reference_conformance'] = {

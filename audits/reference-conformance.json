@@ -1165,7 +1165,7 @@
       "independent_expectation": "Host arithmetic and memory oracles with required rejection where ABI limits are exceeded",
       "boundary": "End-to-end result, memory and trace",
       "fixtures": [],
-      "remaining": "Collect V1 compiler evidence when the backend supports the requested profiles. Use encoded fixtures for reference execution meanwhile.",
+      "remaining": "V1 scalar C and Rust images pass a separate compiler checkpoint. Extend native function calls, memory placement, scheduling and workload coverage to the full V1 profiles.",
       "scope": "compiler"
     },
     {

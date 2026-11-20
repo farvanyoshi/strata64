@@ -17,6 +17,12 @@ for engine in ('cycle', 'functional'):
         path = root / 'build' / sweep
         assert hashlib.sha256(path.read_bytes()).hexdigest() == acceptance[f'v1_{engine}_numerical_sweep']['report_sha256']
         shutil.copyfile(path, reports/sweep)
+compiler = acceptance.get('v1_scalar_compiler')
+if compiler and compiler['tested']:
+    name = 'v1-scalar-compiler-report.json'
+    path = root / 'build' / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == compiler['report_sha256']
+    shutil.copyfile(path, reports/name)
 conformance = acceptance.get('v1_reference_conformance')
 if conformance and conformance['harness_tested']:
     name = 'v1-reference-conformance-report.json'
@@ -118,6 +124,12 @@ with tarfile.open(archive) as tar:
                     row['scope'] == 'compiler' for row in evidence['open_obligations']
                 )
                 current_checkpoint = 'v1-reference-gate-checkpoint.json'
+        if compiler and compiler['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-scalar-compiler-report.json',
+                             'src/toolchain/v1.rs', 'tests/v1_compiler.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-scalar-compiler-checkpoint.json'
+
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])
         assert hashlib.sha256((reports/'v1-phase1-checkpoint.json').read_bytes()).hexdigest()==phase1['acceptance_checkpoint_sha256']

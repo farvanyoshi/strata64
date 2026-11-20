@@ -21,3 +21,109 @@ for a,b in cases:
             out=cmd('target/debug/strata',engine,f'build/frontend-{ext}.elf','--arg',str(a),'--arg',str(b))
             actual=int(out.split('r8=')[1].split()[0]);assert actual==expected,(engine,ext,a,b,expected,actual)
 print(f'PASS: C and Rust frontends, {len(cases)*4} independent-oracle comparisons across both engines')
+
+
+def test_v1_frontends():
+    """Compile checked scalar V1 images and compare with an independent oracle."""
+    import hashlib
+    import json
+    import os
+    import re
+    import tempfile
+
+    c = """
+volatile unsigned long seed = 7;
+volatile unsigned short answer;
+static __attribute__((noinline)) unsigned long add_four(unsigned long x) { return x + 4; }
+
+long entry(void) {
+    volatile unsigned long local = add_four(seed);
+    unsigned long accumulator = 0;
+    for (unsigned i = 0; i < 6; ++i) accumulator += local + i;
+    answer = accumulator;
+    return accumulator;
+}
+"""
+    rust = """
+#![no_std]
+
+static mut SEED: u32 = 0xfedcba98;
+static mut ANSWER: u64 = 0;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn entry() -> u64 {
+    let mut word = unsafe { core::ptr::read_volatile(&raw const SEED) } as u64;
+    for i in 0..5 {
+        word = word.wrapping_mul(7) ^ i;
+        unsafe { core::ptr::write_volatile(&raw mut ANSWER, word) };
+    }
+    unsafe { core::ptr::read_volatile(&raw const ANSWER) }
+}
+"""
+    rust_result = 0xfedcba98
+    for i in range(5):
+        rust_result = ((rust_result * 7) ^ i) & (2**64 - 1)
+
+    driver = root / 'target/debug/strata'
+    records = []
+    with tempfile.TemporaryDirectory(dir=build) as scratch:
+        directory = Path(scratch)
+        abi_check = None
+        for extension, source, oracle in [
+            ('c', c, sum(7 + 4 + i for i in range(6))),
+            ('rs', rust, rust_result),
+        ]:
+            path = directory / f'program.{extension}'
+            path.write_text(source)
+            for allocator in ('spill-all', 'block-local', 'global'):
+                image = directory / f'{extension}-{allocator}.elf'
+                cmd(driver, 'compile-v1', path, 'entry', image, '--regalloc', allocator)
+                assert json.loads(cmd(driver, 'verify-v1', image))['verified']
+                info = cmd(driver, 'inspect-v1', image)
+                assert '1 calls, 1 returns' in info, info
+                observed = cmd(driver, 'interpret-v1', image)
+                assert observed == cmd(driver, 'simulate-v1', image)
+                assert int(re.search(r'r8=(\d+)', observed)[1]) == oracle
+                records.append({
+                    'frontend': extension,
+                    'allocator': allocator,
+                    'result': oracle,
+                    'cycles': int(re.search(r'(\d+) core cycles', observed)[1]),
+                    'image_bytes': image.stat().st_size,
+                    'image_sha256': hashlib.sha256(image.read_bytes()).hexdigest(),
+                })
+                if extension == 'c' and allocator == 'block-local':
+                    abi_check = image
+
+        checked = subprocess.run(
+            ['cargo', 'test', '--offline', '--test', 'v1_compiler', '--', '--ignored'],
+            env={**os.environ, 'STRATA_V1_COMPILER_FIXTURE': str(abi_check)},
+            cwd=root, check=True, text=True, capture_output=True,
+        )
+        assert 'compiled_v1_bootstrap_preserves_abi_and_fixed_transfer_timing ... ok' in checked.stdout
+
+        output = directory / 'preserve.elf'
+        original = abi_check.read_bytes()
+        output.write_bytes(original)
+        for source, diagnostic in [
+            ('define i64 @entry(i64 %x) { ret i64 %x }', 'must take no arguments'),
+            ('define i32 @entry() { ret i32 7 }', 'must return a 64-bit integer or void'),
+            ('declare i64 @missing()\ndefine i64 @entry() { %v = call i64 @missing()\n ret i64 %v }',
+             'unresolved external call'),
+            ('@idx = global i64 0\ndefine i64 @entry() {\n %a = alloca [270000 x i8], align 32\n'
+             ' %i = load volatile i64, ptr @idx\n %p = getelementptr [270000 x i8], ptr %a, i64 0, i64 %i\n'
+             ' store volatile i8 3, ptr %p\n ret i64 0\n }', 'frame exceeds reserved stack'),
+        ]:
+            invalid = directory / 'invalid.ll'
+            invalid.write_text(source)
+            failure = subprocess.run([driver, 'compile-v1', invalid, 'entry', output], cwd=root,
+                                     text=True, capture_output=True)
+            assert failure.returncode and diagnostic in failure.stderr, failure.stderr
+            assert output.read_bytes() == original
+        assert not list(directory.glob('.strata-tmp-*'))
+    report = {'cases': records, 'abi_trace_and_memory_checked': True, 'rejections': 4}
+    (build / 'v1-scalar-compiler-report.json').write_text(json.dumps(report, indent=2) + '\n')
+    print('PASS: verified STRATA04 C and Rust scalar compilation, 12 oracle runs, ABI and timing checks, and 4 rejections')
+
+
+test_v1_frontends()

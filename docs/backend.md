@@ -106,3 +106,39 @@ Typed commands and standalone emission now default to `--control-flow all`.
 defaults do not change. Loop normalization/proofs, LC preservation, post-allocation
 preparation placement, independent verification and baseline fallback are described
 in control-flow.md. Historical measurements request baseline explicitly.
+
+
+## Verified V1 scalar compilation
+
+```sh
+make backend
+cargo build --offline
+target/debug/strata compile-v1 kernel.c entry kernel.elf
+target/debug/strata simulate-v1 kernel.elf
+target/debug/strata interpret-v1 kernel.elf
+```
+
+`compile-v1` accepts one freestanding C, Rust `no_std` or compatible LLVM IR
+unit. The bootstrap entry takes no parameters and returns a 64-bit integer
+or void. Use an exported symbol such as `long entry(void)` in C or
+`#[unsafe(no_mangle)] pub extern "C" fn entry() -> u64` in Rust. Rust uses
+host-generated scalar LLVM IR subject to the same layout checks. The
+reference single-context deployment uses the lower half of the usable local
+store for the arena and globals and the upper half for a checked stack.
+Bootstrap initializes globals and the ABI base registers, makes a native
+call, and halts at its continuation. The entry saves SP and b0 at frame
+offsets 0 and 8 and restores them before issuing the native return.
+
+This path uses baseline scheduling and inlines direct helper calls. Select
+`--regalloc spill-all|block-local|global` to compare allocators. The driver
+re-encodes the supported scalar operations and resolves branch targets in the
+V1 layout. It then emits STRATA04 and verifies the final bytes under the
+reference deployment before replacing the output file.
+
+The [scalar compiler report](../reports/v1-scalar-compiler-report.json) records
+C and Rust results and cycle counts under all three allocators. The acceptance
+suite also compares both engines' full state and traces for the C fixture,
+checks frame memory and native transfer timing, and tests rejection with an
+existing output file. Separately lowered calls, recursion, additional entry
+signatures, V1 scheduling optimizations and compiler-generated full-profile
+workloads remain open.
