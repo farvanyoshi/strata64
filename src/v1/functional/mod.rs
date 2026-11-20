@@ -1537,3 +1537,13 @@ impl Issue<'_> {
         self.machine.cycle + u128::from(inst.latency().expect("fixed operation"))
     }
 }
+
+#[cfg(test)]
+pub(super) fn audit_approximation(op: Opcode, bits: u64) -> (u64, u64) {
+    let rounded = match op {
+        Opcode::Vrcp | Opcode::Vrsq => float::round_reciprocal(op, bits),
+        Opcode::Vexp2 => exp2::round(bits),
+        _ => unreachable!("numerical audit requires an approximation opcode"),
+    };
+    (rounded, float::approximate(rounded))
+}

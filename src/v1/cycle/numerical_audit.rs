@@ -26,17 +26,39 @@ fn reduced(bits: u32) -> u32 {
     }
 }
 
-fn compare(op: Opcode, input: u32, expected: u32) {
-    assert_eq!(
-        round_approximation(op, input.into()),
-        expected.into(),
-        "{op:?} first rounding at {input:#010x}"
-    );
-    assert_eq!(
-        approximation(op, input.into()),
-        reduced(expected).into(),
-        "{op:?} precision reduction at {input:#010x}"
-    );
+fn compare(op: Opcode, input: u32, expected: u32, functional: bool) {
+    let reduced = u64::from(reduced(expected));
+    if functional {
+        let (rounded, approximation) = crate::v1::functional::audit_approximation(op, input.into());
+        assert_eq!(
+            rounded,
+            expected.into(),
+            "functional {op:?} first rounding at {input:#010x}"
+        );
+        assert_eq!(
+            approximation, reduced,
+            "functional {op:?} precision reduction at {input:#010x}"
+        );
+    } else {
+        assert_eq!(
+            round_approximation(op, input.into()),
+            expected.into(),
+            "{op:?} first rounding at {input:#010x}"
+        );
+        assert_eq!(
+            approximation(op, input.into()),
+            reduced,
+            "{op:?} precision reduction at {input:#010x}"
+        );
+    }
+}
+
+fn functional_oracle() -> bool {
+    match std::env::var("STRATA_V1_NUMERIC_ENGINE").as_deref() {
+        Ok("functional") => true,
+        Ok("cycle") | Err(_) => false,
+        _ => panic!("unknown V1 numerical engine"),
+    }
 }
 
 fn exp2_interval(x: f64, table: &[f64]) -> (f64, f64) {
@@ -64,6 +86,7 @@ fn reciprocal_interval(x: f64, root: bool) -> (f64, f64) {
 #[test]
 #[ignore = "run with scripts/v1_approximation_oracle.py --sweep"]
 fn v1_cycle_approximation_sweep() {
+    let functional = functional_oracle();
     let directory = std::env::var_os("STRATA_V1_NUMERIC_SWEEP").unwrap();
     let directory = Path::new(&directory);
     let table = std::fs::read(directory.join("table.bin")).unwrap();
@@ -117,7 +140,7 @@ fn v1_cycle_approximation_sweep() {
                                 };
                                 let (lo, hi) = ((lo as f32).to_bits(), (hi as f32).to_bits());
                                 if lo == hi {
-                                    compare(op, input, lo);
+                                    compare(op, input, lo, functional);
                                 } else {
                                     ambiguous.push((index, input));
                                 }
@@ -143,6 +166,7 @@ fn v1_cycle_approximation_sweep() {
 #[test]
 #[ignore = "run with scripts/v1_approximation_oracle.py --sweep"]
 fn v1_cycle_approximation_midpoints() {
+    let functional = functional_oracle();
     let directory = std::env::var_os("STRATA_V1_NUMERIC_SWEEP").unwrap();
     let records = BufReader::new(File::open(Path::new(&directory).join("mpfr.txt")).unwrap());
     let mut count = 0;
@@ -155,7 +179,7 @@ fn v1_cycle_approximation_midpoints() {
         let [index, input, expected] = words[..] else {
             panic!("incomplete MPFR witness")
         };
-        compare(OPS[index as usize], input, expected);
+        compare(OPS[index as usize], input, expected, functional);
         count += 1;
     }
     println!("V1_NUMERICAL_MPFR_DELEGATIONS cases={count}");

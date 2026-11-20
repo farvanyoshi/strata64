@@ -134,7 +134,17 @@ DOMAIN = [
 ]
 
 
-def sweep(root, oracle, library, first, end, workers):
+COMMON_SOURCES = (
+    "scripts/v1_approximation_oracle.py", "src/v1/cycle/numerical_audit.rs",
+)
+ENGINE_SOURCES = {
+    "cycle": ("src/v1/cycle/floating.rs", "src/v1/cycle/exp2.rs"),
+    "functional": ("src/v1/functional/mod.rs", "src/v1/functional/float.rs",
+                   "src/v1/functional/exp2.rs", "src/v1/functional/vector.rs"),
+}
+
+
+def sweep(root, oracle, library, first, end, workers, engine):
     ranges = [(mask, max(lo, first), min(hi, end))
               for mask, lo, hi in DOMAIN if max(lo, first) < min(hi, end)]
     with tempfile.TemporaryDirectory(prefix="strata64-sweep-") as temporary:
@@ -142,6 +152,7 @@ def sweep(root, oracle, library, first, end, workers):
         environment = {
             "STRATA_V1_NUMERIC_SWEEP": temporary,
             "STRATA_V1_NUMERIC_WORKERS": str(workers),
+            "STRATA_V1_NUMERIC_ENGINE": engine,
         }
         table = directory / "table.bin"
         table.write_bytes(struct.pack("<256d", *oracle.exponent_table()))
@@ -164,17 +175,15 @@ def sweep(root, oracle, library, first, end, workers):
         log = cargo_test(root, "v1_cycle_approximation_midpoints", environment)
         assert f"V1_NUMERICAL_MPFR_DELEGATIONS cases={len(delegated)}" in log.splitlines()
         return {
-            "first": first, "end": end,
+            "engine": engine, "first": first, "end": end,
             "domain_sweep": ranges == DOMAIN,
             "numeric_comparisons": sum(mask.bit_count() * (hi - lo) for mask, lo, hi in ranges),
             "ranges": [{"mask": mask, "first": lo, "end": hi, "mpfr": hard}
                        for mask, lo, hi, hard in completed],
             "mpfr": oracle.version, "mpfr_sha256": sha(library),
             "table_sha256": sha(table), "witnesses_sha256": sha(witnesses),
-            "source_sha256": {name: sha(root / name) for name in [
-                "scripts/v1_approximation_oracle.py", "src/v1/cycle/numerical_audit.rs",
-                "src/v1/cycle/floating.rs", "src/v1/cycle/exp2.rs",
-            ]},
+            "source_sha256": {name: sha(root / name)
+                              for name in (*COMMON_SOURCES, *ENGINE_SOURCES[engine])},
         }
 
 
@@ -184,6 +193,7 @@ def main():
     parser.add_argument("--first", type=lambda x: int(x, 0))
     parser.add_argument("--count", type=lambda x: int(x, 0))
     parser.add_argument("--sweep", action="store_true", help="verify the nontrivial domain with directed enclosures")
+    parser.add_argument("--engine", choices=ENGINE_SOURCES, default="cycle")
     parser.add_argument("--workers", type=int, default=min(os.cpu_count() or 1, 8))
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
@@ -191,14 +201,14 @@ def main():
         args.first, args.count = 0, 2**32
     if args.first is None or args.count is None or not (0 <= args.first < args.first + args.count <= 2**32):
         parser.error("shard must be a nonempty interval of 32-bit encodings")
-    if args.report is not None and not args.sweep:
-        parser.error("--report requires --sweep")
+    if (args.report is not None or args.engine != "cycle") and not args.sweep:
+        parser.error("--report and --engine functional require --sweep")
     root = Path(__file__).resolve().parents[1]
     library = args.mpfr.resolve(strict=True)
     oracle = Oracle(library)
     if args.sweep:
         try:
-            report = sweep(root, oracle, library, args.first, args.first + args.count, args.workers)
+            report = sweep(root, oracle, library, args.first, args.first + args.count, args.workers, args.engine)
         finally:
             oracle.close()
         output = json.dumps(report, indent=2, sort_keys=True)

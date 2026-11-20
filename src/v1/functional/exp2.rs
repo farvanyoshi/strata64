@@ -179,6 +179,11 @@ pub(super) fn round(bits: u64) -> u64 {
     if negative && magnitude >= 0x4316_0000 {
         return 0; // x <= -150
     }
+    // For |x| <= 2^-26 the derivative of 2^x is less than one,
+    // so the exact result is strictly inside both rounding midpoints at 1.
+    if magnitude <= 0x3280_0000 {
+        return 0x3f80_0000;
+    }
     let shift = 150 - (magnitude >> 23);
     let significand = (magnitude & 0x7f_ffff) | if magnitude >= 0x80_0000 { 1 << 23 } else { 0 };
     let whole = significand.checked_shr(shift).unwrap_or(0) as i32;

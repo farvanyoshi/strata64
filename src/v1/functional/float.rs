@@ -455,6 +455,10 @@ fn compare_with_one(x: u128, exp: i32) -> Ordering {
 }
 
 pub(super) fn reciprocal(op: Opcode, bits: u64) -> u64 {
+    approximate(round_reciprocal(op, bits))
+}
+
+pub(super) fn round_reciprocal(op: Opcode, bits: u64) -> u64 {
     let layout = Layout::for_type(LaneType::F32);
     let sqrt = op == Opcode::Vrsq;
     let (negative, value, exponent) = match layout.parse(bits) {
@@ -515,20 +519,21 @@ pub(super) fn reciprocal(op: Opcode, bits: u64) -> u64 {
             }
         }
     };
-    let rounded = approximate(rounded);
     rounded | if negative { layout.sign() } else { 0 }
 }
 
 pub(super) fn approximate(bits: u64) -> u64 {
-    let exponent = bits & 0x7f80_0000;
+    let sign = bits & 0x8000_0000;
+    let magnitude = bits & 0x7fff_ffff;
+    let exponent = magnitude & 0x7f80_0000;
     if exponent == 0 || exponent == 0x7f80_0000 {
         return bits;
     }
-    let rounded = (bits + 1023 + ((bits >> 11) & 1)) & !2047;
+    let rounded = (magnitude + 1023 + ((magnitude >> 11) & 1)) & !2047;
     if rounded >= 0x7f80_0000 {
         bits
     } else {
-        rounded
+        rounded | sign
     }
 }
 
