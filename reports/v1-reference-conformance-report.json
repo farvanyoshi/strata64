@@ -1,14 +1,14 @@
 {
-  "acceptance_checkpoint_sha256": "32ded79c96b76af74ba12f65c9ea3f70fd7d399a1a7cb137564ac105fae08a43",
+  "acceptance_checkpoint_sha256": "449f2e2693a42c90e34694f5c774a206acc739a0ee3382160f6bc7ae8b92ae38",
+  "cycle_approximation_sweep": {
+    "mpfr_delegations": 11266,
+    "numeric_comparisons": 4833279996,
+    "report_sha256": "b4faa9d82f5d7321566cda7e91aa5a38edadbd31eb845cce422da5a8afe768a9"
+  },
   "declared_obligations": 46,
   "format": 1,
-  "matrix_sha256": "54256ac800820c6c33addca58c6f9196db0210accdd8c12a6221e66f34024ac8",
+  "matrix_sha256": "8bcf691ed4654c41a27a14a4993142ae72a493e61fd07f6a410120431d8ad2d7",
   "open_obligations": [
-    {
-      "id": "v1-relocations",
-      "remaining": "Add explicit end-point and one-beyond witnesses for each relocation encoding.",
-      "scope": "reference"
-    },
     {
       "id": "v1-fixed-results",
       "remaining": "Add paired earliest and forbidden consumers for remaining memory and control result forms.",
@@ -16,22 +16,7 @@
     },
     {
       "id": "v1-writeback-ports",
-      "remaining": "Exercise each bank limit and a full four-context collision across phases.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-predicate-joins",
-      "remaining": "Add cross-engine tests of true and false guard overlap around joined blocks.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-preparation-selection",
-      "remaining": "Add duplicate ready entries and false-guard runtime traces; check stale completion against replacement.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-loop-buffer",
-      "remaining": "Add nested eviction and an interrupt or retry through an active full buffer.",
+      "remaining": "Add simultaneous priority and oversubscription evidence for the remaining predicate and control banks.",
       "scope": "reference"
     },
     {
@@ -46,96 +31,16 @@
     },
     {
       "id": "v1-approximation-execution",
-      "remaining": "Bind sweep report into the final matrix and add full-domain evidence for the functional engine.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-crypto",
-      "remaining": "Add independent multi-round AES and CRC fixtures over nonuniform inputs and tails.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-act",
-      "remaining": "Run a single full-boundary differential fixture for eviction, mismatch and overlapping cross-context access.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-dma-size",
-      "remaining": "Exercise successful maximum-length service and maximum legal staging.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-dma-geometry",
-      "remaining": "Migrate negative stride, list and partial scatter failures to complete boundary comparison.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-leases-tags",
-      "remaining": "Challenge conflicting receiver grants and stale events after supervisor discard and retry.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-cache",
-      "remaining": "Compare concurrent fills across contexts and a partial explicit flush error.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-mailbox-handoff",
-      "remaining": "Add contending senders and stale ownership receipts during replay.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-suspended-errors",
-      "remaining": "Repeat the suspended success/error ordering at a fixed-interleave deadline.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-shared-calendar",
-      "remaining": "Add saturated four-context writebacks across MODE changes and shared ACT invalidation. Same-core concurrent DMA and cache publication currently need smaller proof shapes.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-tamper",
-      "remaining": "Map verifier and install mutations to exact stale digest and tamper witnesses for each identity field.",
+      "remaining": "Add a full-domain oracle run for the functional engine.",
       "scope": "reference"
     },
     {
       "id": "v1-c-rust",
       "remaining": "Collect V1 compiler evidence when the backend supports the requested profiles. Use encoded fixtures for reference execution meanwhile.",
       "scope": "compiler"
-    },
-    {
-      "id": "v1-dot",
-      "remaining": "Run encoded V1 dot fixture through both engines, including the independently audited PDF example.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-matrix",
-      "remaining": "Run encoded V1 tile fixture and compare result memory and publication order.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-workload-varint",
-      "remaining": "Exercise mixed-length stream parsing and empty input.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-workload-crypto",
-      "remaining": "Exercise streams and complete AES blocks, including vector tails where applicable.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-workload-dma",
-      "remaining": "Add bounded and delayed multi-request workload scenarios.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-pointer-chase",
-      "remaining": "Compare encoded traversal and memory effects under fixed external event schedules.",
-      "scope": "reference"
     }
   ],
-  "passing_fixtures": 72,
+  "passing_fixtures": 101,
   "profiles": {
     "legacy": {
       "reference-scalar": [
@@ -176,22 +81,42 @@
     "v1-catalog-codec",
     "v1-reserved-bundles",
     "v1-published-words",
+    "v1-relocations",
     "v1-invalid-targets",
     "v1-post-and-rotation",
+    "v1-predicate-joins",
     "v1-preparation-age",
+    "v1-preparation-selection",
     "v1-fetch-cross-bank",
+    "v1-loop-buffer",
+    "v1-crypto",
+    "v1-act",
     "v1-poison",
     "v1-ssb-capacity",
     "v1-commit-drain",
+    "v1-dma-size",
+    "v1-dma-geometry",
+    "v1-leases-tags",
+    "v1-cache",
+    "v1-mailbox-handoff",
     "v1-wait-boundaries",
     "v1-interrupted-wait",
+    "v1-suspended-errors",
     "v1-double-fault",
     "v1-repair",
     "v1-alternate-delay",
     "v1-scheduler",
+    "v1-shared-calendar",
     "v1-two-core",
+    "v1-tamper",
     "v1-staging",
     "v1-returns",
-    "v1-checkpoint"
+    "v1-checkpoint",
+    "v1-dot",
+    "v1-matrix",
+    "v1-workload-varint",
+    "v1-workload-crypto",
+    "v1-workload-dma",
+    "v1-pointer-chase"
   ]
 }
