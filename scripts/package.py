@@ -19,8 +19,10 @@ for engine in ('cycle', 'functional'):
         shutil.copyfile(path, reports/sweep)
 compiler = acceptance.get('v1_scalar_compiler')
 native = acceptance.get('v1_native_compiler')
+control = acceptance.get('v1_control_compiler')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
-                       ('v1-native-compiler-report.json', native)]:
+                       ('v1-native-compiler-report.json', native),
+                       ('v1-control-compiler-report.json', control)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -136,6 +138,12 @@ with tarfile.open(archive) as tar:
                              'scripts/test_v1_native.py']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-native-compiler-checkpoint.json'
+        if control and control['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-control-compiler-report.json',
+                             'scripts/test_v1_control.py']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-control-compiler-checkpoint.json'
+
 
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())

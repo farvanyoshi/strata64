@@ -130,3 +130,5 @@ pub extern "C" fn entry() -> u64 {
 test_v1_frontends()
 
 subprocess.run(["python3", "scripts/test_v1_native.py"], cwd=root, check=True)
+
+subprocess.run(["python3", "scripts/test_v1_control.py"], cwd=root, check=True)

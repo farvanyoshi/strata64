@@ -53,7 +53,7 @@ completed = {
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
     'v1_state_model_revision': 16,
-    'v1_checker_revision': 17,
+    'v1_checker_revision': 18,
     'v1_static_handler_policy_complete': True,
     'v1_static_handler_policy_revision': 1,
     'v1_canonical_resume_contracts_complete': True,
@@ -271,6 +271,14 @@ require(native_digest == load_json(runner.checkpoint)['artifacts']['build/v1-nat
         and native['stack_exhaustion'] == {'cause': 'Data', 'engines': 2}
         and native['rejections'] == 3, 'incomplete V1 native compiler evidence')
 completed['v1_native_compiler'] = {'tested': True, 'report_sha256': native_digest}
+control_path = root / 'build/v1-control-compiler-report.json'
+control = load_json(control_path)
+control_digest = digest(control_path)
+require(control_digest == load_json(runner.checkpoint)['artifacts']['build/v1-control-compiler-report.json']
+        and len(control['cases']) == 23 and control['fallback_verified']
+        and control['option_rejections'] == 3, 'incomplete V1 control-flow compiler evidence')
+completed['v1_control_compiler'] = {'tested': True, 'report_sha256': control_digest}
+
 
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

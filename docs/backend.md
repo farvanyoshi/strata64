@@ -178,3 +178,42 @@ Tests compare nested C/Rust calls, recursion and stack exhaustion in both
 engines. Further compiler work includes additional entry signatures, stack
 arguments, V1 control-flow optimizations and compiler-generated full-profile
 workloads. [Native compiler report](../reports/v1-native-compiler-report.json)
+
+
+### Prepared transfers and counted loops in V1
+
+Both V1 compile commands accept `--control-flow baseline|prepared|counted|all`.
+Baseline remains the default. Use `prepared` to place target preparation in
+existing bundles or `counted` to accelerate supported natural loops. `all`
+enables both:
+
+```sh
+target/debug/strata compile-units-v1 entry kernel.elf entry.c helper.rs --control-flow all
+```
+
+Placement uses the measured bundle distance after register allocation and
+reserves b1 for calls, b2 for continuations and b3 for ordinary branches.
+A taken register branch uses a preparation with four core cycles of lead
+time. Native calls and returns use a matching ready target when available.
+
+For counted Rust builds, the frontend suppresses loop unrolling so the
+backend can recognize the original induction variable. LLVM derives the
+trip count and zero-trip guard before allocation. Counted
+loops initialize LC to N−1 and preserve an enclosing loop's LC across
+accelerated children and real calls through frame slots. The final loop
+iteration transfers its exit values before discarding loop-carried state.
+
+The driver verifies the final STRATA04 image independently. It reports the
+reason if loop recognition retains ordinary lowering or a failed optimized
+image requires a verified baseline retry. Compiler-generated prepared
+targets and counted edges are resolved in the final layout. Existing V1
+instruction encodings and catalog identity remain valid. Handler contracts
+must be regenerated for checker revision 18.
+
+The [control-flow compiler report](../reports/v1-control-compiler-report.json)
+records code and peak frame bytes, scalar local-memory traffic, compile
+time, fetch counters and cycle counts from both engines. Slot utilization
+counts encoded operation slots in accepted bundles over eight slots per
+core cycle. Tests compare the complete state and traces, independently
+check transfer timing, and exercise warm targets, loop-buffer hits, nested
+native calls, zero/one-trip cases and verified baseline fallback.

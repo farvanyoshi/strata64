@@ -205,3 +205,191 @@ fn compiled_v1_native_frames() {
         }
     }
 }
+
+#[test]
+#[ignore = "scripts/test_v1_control.py provides the verified scheduling-mode executables"]
+fn compiled_v1_control_modes() {
+    use strata64::v1::{Bank, decode::Descriptor, metadata::parse_json};
+
+    let manifest = std::env::var_os("STRATA_V1_CONTROL_FIXTURES").unwrap();
+    let cases = parse_json(&std::fs::read(manifest).unwrap()).unwrap();
+    let profile = MachineProfile::reference();
+    for case in cases.array().unwrap() {
+        let name = case.get("name").unwrap().string().unwrap();
+        let mode = case.get("mode").unwrap().string().unwrap();
+        let expected = case.get("result").unwrap().number().unwrap();
+        let path = case.get("image").unwrap().string().unwrap();
+        let data = case.get("data_offset").unwrap().number().unwrap() as usize;
+        let image = InspectedImage::parse(&std::fs::read(path).unwrap(), &profile).unwrap();
+        let approval = verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        let run = differential::run(approval, vec![], vec![], 2000, |_, _, _| {});
+        assert_eq!(run.stop, ExecutionStop::Halted, "{name}");
+        assert_eq!(
+            run.snapshot.contexts[0].bank.registers.scalar[8], expected,
+            "{name}"
+        );
+        let memory = &run
+            .snapshot
+            .memory
+            .iter()
+            .find(|bytes| bytes.space == AddressSpace::Local(0))
+            .unwrap()
+            .bytes;
+        assert_eq!(memory[data..data + 8], expected.to_le_bytes(), "{name}");
+
+        let mut target = None;
+        let mut prepares = [None; 8];
+        let mut branches = [0; 8];
+        let mut predicates = [false; 16];
+        predicates[0] = true;
+        let mut low_sp = 496 * 1024;
+        let mut scalar = [0u64; 64];
+        let mut lc = 0;
+        let mut fast = [0; 3];
+        let mut counted_issues = 0;
+        let mut backedges = 0;
+        let mut counter_saves = 0;
+        let mut counter_restores = 0;
+        let mut saving = None;
+        let mut reloaded = None;
+        let mut saved_counters = std::collections::BTreeMap::new();
+        let mut slots = 0;
+        let mut data_bytes = 0;
+        let mut counted_sites = std::collections::BTreeSet::new();
+        for record in &run.trace {
+            match &record.event {
+                TraceKind::Writeback(w) => match w.destination.bank {
+                    Bank::Branch => branches[w.destination.index as usize] = w.value[0],
+                    Bank::Predicate => predicates[w.destination.index as usize] = w.value[0] != 0,
+                    Bank::Lc => lc = w.value[0],
+                    Bank::Scalar => {
+                        scalar[w.destination.index as usize] = w.value[0];
+                        if w.destination.index == 7 {
+                            low_sp = low_sp.min(w.value[0]);
+                        }
+                    }
+                    _ => {}
+                },
+                TraceKind::Issue { pc } => {
+                    if let Some((next, cycle)) = target.take() {
+                        assert_eq!((*pc, record.cycle), (next, cycle), "{name}");
+                    }
+                    let bundle = &image.structure().bundles()[pc];
+                    slots += bundle.instructions.len();
+                    for inst in &bundle.instructions {
+                        if !predicates[inst.guard as usize] {
+                            if matches!(inst.opcode, Opcode::BrReg | Opcode::Br) {
+                                target = Some((bundle.end, record.cycle + 1));
+                            }
+                            continue;
+                        }
+                        if matches!(inst.descriptor, Descriptor::Memory(_)) {
+                            data_bytes += inst.opcode.spec().width as usize;
+                        }
+                        match inst.opcode {
+                            Opcode::Bprep => {
+                                assert!(matches!(mode, "prepared" | "all"));
+                                prepares[inst.rd as usize] =
+                                    Some((inst.target(bundle.end).unwrap(), record.cycle + 4));
+                            }
+                            Opcode::Bset => prepares[inst.rd as usize] = None,
+                            Opcode::BrReg => {
+                                let (next, ready) = prepares[inst.rd as usize].unwrap();
+                                assert_eq!(branches[inst.rd as usize], next as u64);
+                                assert!(
+                                    ready <= record.cycle,
+                                    "{name} compiler selected a cold branch"
+                                );
+                                fast[0] += 1;
+                                target = Some((next, record.cycle + 1));
+                            }
+                            Opcode::BrCall | Opcode::BrRet => {
+                                let call = inst.opcode == Opcode::BrCall;
+                                let next = if call {
+                                    inst.target(bundle.end).unwrap()
+                                } else {
+                                    branches[0] as usize
+                                };
+                                let ready = prepares
+                                    .iter()
+                                    .flatten()
+                                    .any(|(pc, cycle)| *pc == next && *cycle <= record.cycle);
+                                fast[if call { 1 } else { 2 }] += usize::from(ready);
+                                target = Some((next, record.cycle + if ready { 1 } else { 3 }));
+                                if call {
+                                    prepares[0] = None;
+                                }
+                            }
+                            Opcode::BrCloop => {
+                                assert!(matches!(mode, "counted" | "all"));
+                                counted_sites.insert(*pc);
+                                counted_issues += 1;
+                                backedges += usize::from(lc != 0);
+                                target = Some((
+                                    if lc == 0 {
+                                        bundle.end
+                                    } else {
+                                        inst.target(bundle.end).unwrap()
+                                    },
+                                    record.cycle + 1,
+                                ));
+                            }
+                            Opcode::Br => {
+                                target = Some((inst.target(bundle.end).unwrap(), record.cycle + 3));
+                            }
+                            // r25 holds LC in the backend's explicit save/restore
+                            // sequence. Follow actual issue-time slot addresses.
+                            Opcode::LcGet if inst.rd == 25 => {
+                                assert!(saving.replace(lc).is_none(), "{name}");
+                            }
+                            Opcode::StLsd if inst.rd == 25 && saving.is_some() => {
+                                let value = saving.take().unwrap();
+                                assert_eq!(scalar[25], value);
+                                assert!(
+                                    saved_counters
+                                        .insert(scalar[inst.ra as usize], value)
+                                        .is_none()
+                                );
+                                counter_saves += 1;
+                            }
+                            Opcode::LdLsd if inst.rd == 25 => {
+                                reloaded = Some(scalar[inst.ra as usize]);
+                            }
+                            Opcode::LcSet if inst.ra == 25 => {
+                                let value =
+                                    saved_counters.remove(&reloaded.take().unwrap()).unwrap();
+                                assert_eq!(scalar[25], value, "{name} counter restore");
+                                counter_restores += 1;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(saving.is_none() && saved_counters.is_empty(), "{name}");
+        let core = &run.snapshot.cores[0];
+        let code_bytes: usize = image
+            .regions()
+            .iter()
+            .filter(|segment| segment.executable)
+            .map(|segment| segment.bytes.len())
+            .sum();
+        let [primary, preparation, hits] = core.fetch_counts;
+        println!(
+            "V1_CONTROL {name} {{\"cycles\":{},\"code_bytes\":{code_bytes},\"peak_frame_bytes\":{},\"data_bytes\":{data_bytes},\"slot_utilization\":{},\"primary_fetches\":{primary},\"preparation_fetches\":{preparation},\"loop_hits\":{hits},\"fast_branches\":{},\"fast_calls\":{},\"fast_returns\":{},\"counted_sites\":{},\"counted_issues\":{counted_issues},\"taken_backedges\":{backedges},\"counter_saves\":{counter_saves},\"counter_restores\":{counter_restores}}}",
+            core.cycle,
+            496 * 1024 - low_sp,
+            slots as f64 / (8.0 * core.cycle as f64),
+            fast[0],
+            fast[1],
+            fast[2],
+            counted_sites.len()
+        );
+    }
+}
