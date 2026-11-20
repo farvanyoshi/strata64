@@ -74,6 +74,8 @@ cargo test --offline --lib cycle_increment_runs_installed -- --nocapture
 cargo test --offline --lib independently_expected_register_effects -- --nocapture
 python3 scripts/v1_approximation_oracle.py --mpfr /path/to/libmpfr.so.6 \
   --sweep --report build/v1-cycle-numerical-sweep-report.json
+python3 scripts/v1_approximation_oracle.py --mpfr /path/to/libmpfr.so.6 \
+  --engine functional --sweep --report build/v1-functional-numerical-sweep-report.json
 python3 scripts/check.py --resume
 ```
 
@@ -88,9 +90,10 @@ and its exact writeback boundary. The encoded inventory separately checks
 five-result vector port limit, a prepared target crossing instruction SRAM
 banks, and another context issuing after a dedicated wait publication.
 
-The [numerical sweep](../reports/v1-cycle-numerical-sweep-report.json)
-checked 4,833,279,996 binary32 input/operation pairs through both rounding
-steps. It enumerates positive finite inputs for reciprocal and reciprocal
+The [cycle sweep](../reports/v1-cycle-numerical-sweep-report.json) and
+[functional sweep](../reports/v1-functional-numerical-sweep-report.json)
+each checked 4,833,279,996 binary32 input and operation pairs through both
+rounding steps. Each enumerates positive finite inputs for reciprocal and reciprocal
 square root. Reciprocal restores the input sign after positive-magnitude
 rounding, and precision reduction preserves that sign. Negative finite
 inputs to reciprocal square root yield canonical NaN. Signed zero,

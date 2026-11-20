@@ -5,7 +5,7 @@
 | Planned subsystem | Implemented and tested | Remaining before the full gate |
 |---|---|---|
 | Architecture contract | Complete normative [v1 design baseline](docs/spec/README.md),163 opcode entries,52 formats,FP/vector numerics,privilege/traps,rotation,threads,DMA/cache/atomics,staging and full bare-metal ABI; legacy scalar contract retained | Reference conformance and eventual binary freeze |
-| Software reference | Independent V1 functional and cycle engines covering 163 opcodes, with checked recovery, binary32 approximation evidence and verified `interpret-v1` and `simulate-v1` commands | [Phase 4 matrix and differential harness](docs/v1-reference-conformance.md) in use. Full-capacity, live-checkpoint and encoded workload fixtures are passing. The matrix tracks the remaining cross-context and numerical evidence |
+| Software reference | Independent V1 functional and cycle engines covering 163 opcodes, with checked recovery, binary32 approximation evidence and verified `interpret-v1` and `simulate-v1` commands | [Phase 4 reference conformance](docs/v1-reference-conformance.md) passed all 45 reference obligations, including capacity, live replay, workloads and both binary32 sweeps |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
 | Verifier | Complete static V1 verifier with independent checking, joint multi-image analysis, checked resume contracts and immutable public approval | Installation and engines must enforce dynamic checks and concrete resume contracts |
 | Compiler | LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | Indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
@@ -131,12 +131,11 @@ and current reports describe the current implementation.
 
 ## Next implementation gates
 
-1. Close the remaining Phase 4 reference rows. Use **xhigh** for cross-context ownership and publication checks, verifier bounds and bit-exact numerical evidence.
-2. Extend full-profile compiler coverage. Use **high** for encoded C/Rust programs and their allocation, timing and ABI checks.
-3. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
-4. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.
-5. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
-6. Map register/SRAM ports and arithmetic to a selected FPGA, measure device resources, close timing and test the physical board.
+1. Extend full-profile compiler coverage. Use **high** for encoded C/Rust programs and their allocation, timing and ABI checks.
+2. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
+3. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.
+4. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
+5. Map register/SRAM ports and arithmetic to a selected FPGA, measure device resources, close timing and test the physical board.
 
 Coarse SRAM/operator counts, generic gate counts and FPGA LUT/DSP counts are different measurements. Neither synthesis report establishes clock frequency, FPGA fit, power or physical execution. Reports are in `reports/`; reproducible commands are in README.md.
 

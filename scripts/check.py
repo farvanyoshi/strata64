@@ -6,27 +6,27 @@ import sys
 from acceptance_runner import Runner, atomic_json, digest
 from audit_evidence import approval_mode, bound_rust_log, collect_audits, load_json, require
 from reference_conformance import REPORT as CONFORMANCE_REPORT, measure as measure_reference_conformance
-from v1_approximation_oracle import DOMAIN
+from v1_approximation_oracle import COMMON_SOURCES, DOMAIN, ENGINE_SOURCES
 root=Path(__file__).resolve().parents[1]
 paths=sorted([*root.joinpath('src/v1').rglob('*.rs'),*root.joinpath('tests').glob('v1_*.rs'),*root.joinpath('tests/support').glob('v1_*.rs'),root/'src/main.rs',root/'isa/v1/isa.json',root/'isa/v1/reference-profile.json',root/'Cargo.toml',root/'Cargo.lock',root/'scripts/check.py',root/'scripts/test_v1_deployment_cli.py'])
 def source_identity():
     return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 source_hashes=source_identity()
 
-def numerical_sweep():
-    name = 'v1-cycle-numerical-sweep-report.json'
+def numerical_sweep(engine):
+    name = f'v1-{engine}-numerical-sweep-report.json'
     destination = root / 'build' / name
     for path in (destination, root / 'reports' / name):
         if not path.is_file():
             continue
         evidence = load_json(path)
         sources = evidence.get('source_sha256', {})
-        required_sources = {'scripts/v1_approximation_oracle.py', 'src/v1/cycle/numerical_audit.rs',
-                            'src/v1/cycle/floating.rs', 'src/v1/cycle/exp2.rs'}
+        required_sources = {*COMMON_SOURCES, *ENGINE_SOURCES[engine]}
         if set(sources) != required_sources or any(digest(root / p) != h for p, h in sources.items()):
             continue
         rows = evidence['ranges']
-        require(evidence['domain_sweep'] and evidence['first'] == 0 and evidence['end'] == 2**32
+        require(evidence['engine'] == engine and evidence['domain_sweep']
+                and evidence['first'] == 0 and evidence['end'] == 2**32
                 and [(row['mask'], row['first'], row['end']) for row in rows] == DOMAIN,
                 'V1 numerical sweep has incomplete domain coverage')
         require(evidence['numeric_comparisons'] == sum(mask.bit_count() * (hi - lo) for mask, lo, hi in DOMAIN)
@@ -39,9 +39,9 @@ def numerical_sweep():
             destination.write_bytes(path.read_bytes())
         return evidence
     raise SystemExit('Missing current V1 numerical sweep evidence. Run scripts/v1_approximation_oracle.py '
-                     '--mpfr /path/to/libmpfr.so.6 --sweep --report build/v1-cycle-numerical-sweep-report.json')
+                     f'--mpfr /path/to/libmpfr.so.6 --engine {engine} --sweep --report build/{name}')
 
-numeric_sweep = numerical_sweep()
+numeric_sweeps = {engine: numerical_sweep(engine) for engine in ENGINE_SOURCES}
 steps=[['python3','-W','error','scripts/test_acceptance_runner.py'],['python3','scripts/generate_verifier_obligations.py','--check'],['python3','-W','error','scripts/test_audit_evidence.py'],['python3','scripts/check_spec.py'],['python3','scripts/generate_v1.py','--check'],['python3','scripts/test_llvm_include_order.py'],['python3','scripts/build_llvm.py'],['python3','scripts/test_llvm.py'],['python3','scripts/test_regalloc.py'],['python3','scripts/test_llvm_rtl.py'],['python3','scripts/test_calls.py'],['python3','scripts/test_calls_rtl.py'],['python3','scripts/test_linkage.py'],['python3','scripts/test_units.py'],['python3','scripts/test_linkage_rtl.py'],['python3','scripts/test_division.py'],['python3','scripts/test_division_rtl.py'],['python3','scripts/test_native.py'],['python3','scripts/test_prepared.py'],['python3','scripts/test_prepared.py','--counted'],['python3','scripts/test_prepared.py','--counted','--full'],['python3','scripts/test_control_flow.py'],['python3','scripts/test_control_flow.py','--loop-exits','split'],['python3','scripts/test_loop_exits.py'],['python3','scripts/test_control_defaults.py'],['python3','scripts/test_global.py'],['python3','scripts/test_global_rtl.py'],['python3','scripts/generate_isa.py','--check'],['cargo','fmt','--check'],['cargo','clippy','--offline','--all-targets','--','-D','warnings'],['cargo','test','--offline','--','--nocapture'],['python3','scripts/test_v1_deployment_cli.py'],['python3','scripts/test_frontends.py'],['python3','scripts/test_rtl.py'],['python3','scripts/test_core.py'],['python3','scripts/audit_dot.py'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_i1','rtl/strata_i1.sv'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_scalar_core','rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv']]
 assert sys.argv[1:] in ([],['--resume']), 'usage: check.py [--resume]'
 runner=Runner(root,steps,resume=sys.argv[1:]==['--resume'])
@@ -230,24 +230,31 @@ require(all(f'test {name} ... ok' in rust_log.splitlines() for name in cycle_gat
 require('V1_CYCLE_MEMORY_CONTROL_TIMING cases=28' in rust_log.splitlines()
         and 'V1_REGISTER_EFFECT_AUDIT opcodes=94 cases=479 ' in rust_log,
         'missing independent fixed result timing evidence')
-completed['v1_cycle_numerical_sweep'] = {
-    'numeric_comparisons': numeric_sweep['numeric_comparisons'],
-    'mpfr_delegations': sum(row['mpfr'] for row in numeric_sweep['ranges']),
-    'report_sha256': digest(root / 'build/v1-cycle-numerical-sweep-report.json'),
-}
+for engine, sweep in numeric_sweeps.items():
+    completed[f'v1_{engine}_numerical_sweep'] = {
+        'numeric_comparisons': sweep['numeric_comparisons'],
+        'mpfr_delegations': sum(row['mpfr'] for row in sweep['ranges']),
+        'report_sha256': digest(root / f'build/v1-{engine}-numerical-sweep-report.json'),
+    }
 completed['v1_cycle_engine_complete'] = completed['v1_functional_interpreter_complete']
 conformance = measure_reference_conformance(root, completed, rust_log)
 workloads = {'v1-dot', 'v1-matrix', 'v1-workload-varint', 'v1-workload-crypto',
              'v1-workload-dma', 'v1-pointer-chase'}
 require(workloads <= set(conformance['witnessed_obligations']),
         'missing execution evidence for a V1 workload')
-conformance['cycle_approximation_sweep'] = completed['v1_cycle_numerical_sweep']
+for engine in numeric_sweeps:
+    conformance[f'{engine}_approximation_sweep'] = completed[f'v1_{engine}_numerical_sweep']
+conformance['reference_complete'] = not any(
+    row['scope'] == 'reference' for row in conformance['open_obligations']
+)
+completed['v1_reference_conformance_complete'] = conformance['reference_complete']
 conformance_path = root / 'build' / CONFORMANCE_REPORT
 atomic_json(conformance_path, conformance)
 completed['v1_reference_conformance'] = {
     'harness_tested': True,
     'capacity_and_replay_tested': True,
     'encoded_workloads_tested': True,
+    'reference_complete': conformance['reference_complete'],
     'declared_obligations': conformance['declared_obligations'],
     'witnessed_obligations': len(conformance['witnessed_obligations']),
     'open_obligations': len(conformance['open_obligations']),

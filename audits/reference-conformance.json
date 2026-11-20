@@ -532,6 +532,46 @@
       "file": "src/v1/cycle/denial_tests.rs",
       "test": "v1::cycle::denial_tests::refused_receiver_preserves_original_dma_extent_and_cannot_publish",
       "kind": "component"
+    },
+    "memory-due-read": {
+      "file": "tests/v1_cycle.rs",
+      "test": "memory_results_are_readable_at_due_cycle_and_reject_early_consumers",
+      "kind": "boundary"
+    },
+    "control-ports": {
+      "file": "tests/v1_cycle.rs",
+      "test": "branch_predicate_and_loop_ports_publish_before_issue_at_capacity",
+      "kind": "boundary"
+    },
+    "cache-due-read": {
+      "file": "tests/v1_functional.rs",
+      "test": "cache_hit_and_miss_predicates_have_exact_four_cycle_readiness",
+      "kind": "boundary"
+    },
+    "numeric-ieee": {
+      "file": "tests/v1_numerics.rs",
+      "test": "scalar_and_vector_ieee_special_values_and_rounding_boundaries",
+      "kind": "boundary"
+    },
+    "numeric-integer": {
+      "file": "tests/v1_numerics.rs",
+      "test": "integer_lanes_wrap_and_reduce_at_each_type_width",
+      "kind": "boundary"
+    },
+    "numeric-fused": {
+      "file": "tests/v1_numerics.rs",
+      "test": "fused_results_and_balanced_reductions_match_exact_lanes",
+      "kind": "boundary"
+    },
+    "numeric-conversion": {
+      "file": "tests/v1_numerics.rs",
+      "test": "all_conversion_type_pairs_cover_endpoints_and_lane_counts",
+      "kind": "boundary"
+    },
+    "numeric-approximation-special": {
+      "file": "tests/v1_numerics.rs",
+      "test": "approximation_special_intervals_publish_literal_bits_at_fixed_latency",
+      "kind": "boundary"
     }
   },
   "rows": [
@@ -610,9 +650,12 @@
       "boundary": "Issue, writeback and rejecting early reads",
       "fixtures": [
         "fixed",
-        "timing-inventory"
+        "timing-inventory",
+        "memory-due-read",
+        "cache-due-read",
+        "control-ports"
       ],
-      "remaining": "Add paired earliest and forbidden consumers for remaining memory and control result forms.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -625,9 +668,10 @@
         "writeback-limit",
         "fixed",
         "timing-inventory",
-        "cross-context-writeback"
+        "cross-context-writeback",
+        "control-ports"
       ],
-      "remaining": "Add simultaneous priority and oversubscription evidence for the remaining predicate and control banks.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -719,9 +763,11 @@
       "boundary": "Fixed writebacks",
       "fixtures": [
         "fp",
-        "vector-crypto"
+        "vector-crypto",
+        "numeric-ieee",
+        "numeric-integer"
       ],
-      "remaining": "Expand encoded cases for each scalar and vector type, FP exception class and rounding boundary.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -731,22 +777,26 @@
       "independent_expectation": "Use exact fused results and independently fixed reduction order",
       "boundary": "Typed result publication",
       "fixtures": [
-        "fp"
+        "fp",
+        "numeric-fused",
+        "numeric-conversion",
+        "numeric-integer"
       ],
-      "remaining": "Add encoded all-lane order witnesses and numerical conversion endpoints in both engines.",
+      "remaining": "",
       "scope": "reference"
     },
     {
       "id": "v1-approximation-execution",
       "specification_item": 4,
       "obligation": "Every approximation output against an independent oracle",
-      "independent_expectation": "Phase 3 sweep proves first rounding plus precision reduction in the cycle engine; encoded fixtures compare known bits",
+      "independent_expectation": "Source-bound sweeps check both rounding steps in each engine with directed intervals and MPFR. Exact range bounds and encoded special-value results cover the omitted bit patterns.",
       "boundary": "Published bits and due cycles",
       "fixtures": [
         "approximations",
-        "fp"
+        "fp",
+        "numeric-approximation-special"
       ],
-      "remaining": "Add a full-domain oracle run for the functional engine.",
+      "remaining": "",
       "scope": "reference"
     },
     {

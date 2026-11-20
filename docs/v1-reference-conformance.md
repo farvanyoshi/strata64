@@ -39,8 +39,9 @@ specification bytes, matches each named fixture to its passing Rust test binary
 and checks that the listed legacy stages passed. The
 [conformance report](../reports/v1-reference-conformance-report.json) records
 witnessed and open rows and binds to the
-[workloads checkpoint](../reports/v1-reference-workloads-checkpoint.json).
-The earlier [harness checkpoint](../reports/v1-reference-conformance-checkpoint.json)
+[final reference checkpoint](../reports/v1-reference-gate-checkpoint.json).
+The [workloads checkpoint](../reports/v1-reference-workloads-checkpoint.json)
+records the encoded workload results. The earlier [harness checkpoint](../reports/v1-reference-conformance-checkpoint.json)
 records the initial matrix.
 The report records the reviewed scope of the evidence. A passing test name by
 itself cannot establish that a fixture checks an entire obligation.
@@ -95,13 +96,37 @@ assembler output, with the independent expected results summarized below.
 | DMA copy | A byte-level memmove oracle checks zero size, disjoint ranges and both overlap directions. Two outstanding requests and delayed responses exercise the readback and consuming waits. |
 | Pointer chasing | An independent traversal checks null termination, a bounded cycle, exact response consumption and the stored XOR of visited addresses. |
 
-## Remaining Phase 4 work
+## Fixed results and numerical conformance
 
-- **Finish the reference conformance audit — xhigh.** Remaining rows include
-  the remaining result and write-port boundaries and independent numerical
-  coverage for both engines. The conformance report binds the cycle engine's
-  completed approximation sweep. The functional engine still needs a
-  full-domain oracle run.
-- **Full-profile compiler validation — high.** Extend the C and Rust profile
-  coverage to produce V1 programs and check their scheduling, allocation,
-  stack and workload behavior against independent results.
+The encoded memory tests pair each local load and gather with a consumer at
+the first readable cycle and one cycle early. Cache tests check the
+four-cycle predicate for hits and misses, along with loaded data and stored
+bytes. The control-port test exercises all three branch ports and a
+`loop.set` that writes eight predicate bits, LC, EC and RRB simultaneously.
+Lowering the branch or predicate capacity by one causes the verifier to
+reject the program. Single-cycle consumers observe the old value within the
+producer bundle and the new value in the next bundle.
+
+The [encoded numerical cases](../tests/v1_numerics.rs) check exact
+writebacks for all four floating formats, all six integer lane formats,
+64-bit integer arithmetic, fused sums, both integer dot modes, balanced
+reductions and all 100 vector conversion type pairs. The conversion oracle
+compares the exact source value against neighboring representable endpoints.
+Explicit bit patterns cover signed zero, signaling and quiet NaNs,
+subnormals, overflow, ties and conversion saturation.
+
+The [cycle sweep](../reports/v1-cycle-numerical-sweep-report.json) and
+[functional sweep](../reports/v1-functional-numerical-sweep-report.json)
+each check 4,833,279,996 binary32 input and operation pairs. They check the
+initial binary32 rounding and the subsequent precision reduction separately.
+The directed intervals, MPFR refinements and omitted-range proofs are
+described in [the numerical audit](v1-cycle.md). Encoded fixtures check the
+special branches in both engines.
+
+## Reference gate and next milestone
+
+The final gate closes all 45 reference rows. The compiler row remains open.
+
+- **Full-profile compiler validation — high.** Emit verified V1 binaries
+  from C and Rust and expand the scheduling, allocation, stack and workload
+  tests across the V1 profiles.
