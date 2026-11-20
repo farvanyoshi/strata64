@@ -78,48 +78,98 @@ pub fn compile_v1(
     output: &Path,
     allocation: Allocation,
 ) -> Result<usize> {
-    check_outputs(&[input], &[output])?;
+    compile(&[input], entry, output, allocation, false)
+}
+
+pub fn compile_v1_native(
+    inputs: &[&Path],
+    entry: &str,
+    output: &Path,
+    allocation: Allocation,
+) -> Result<usize> {
+    compile(inputs, entry, output, allocation, true)
+}
+
+fn compile(
+    inputs: &[&Path],
+    entry: &str,
+    output: &Path,
+    allocation: Allocation,
+    native: bool,
+) -> Result<usize> {
+    if inputs.is_empty() {
+        return Err("V1 compilation requires at least one translation unit".into());
+    }
+    check_outputs(inputs, &[output])?;
     let parent = output
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let temp = TemporaryDirectory::new(parent)?;
-    let ir = temp.0.join("unit.ll");
-    let input = input.canonicalize().map_err(|err| err.to_string())?;
-    let module = match input.extension().and_then(|ext| ext.to_str()) {
-        Some("c") => {
-            emit_c_ir(&input, &ir, true)?;
-            &ir
-        }
-        Some("rs") => {
-            emit_rust_ir(&input, &ir, "strata_v1")?;
-            &ir
-        }
-        Some("ll") => &input,
-        _ => return Err("compile-v1 input must be freestanding .c, no_std .rs or .ll".into()),
+    let mut modules = Vec::with_capacity(inputs.len());
+    for (index, input) in inputs.iter().enumerate() {
+        let input = input.canonicalize().map_err(|err| err.to_string())?;
+        let ir = temp.0.join(format!("unit-{index}.ll"));
+        let module = match input.extension().and_then(|ext| ext.to_str()) {
+            Some("c") => {
+                if native {
+                    // This LP64 frontend keeps explicit extension intent for
+                    // signed and unsigned 32-bit C scalar arguments/results.
+                    emit_c_ir(&input, &ir, true, "powerpc64le-unknown-linux-gnu")?;
+                } else {
+                    emit_c_ir(&input, &ir, true, "riscv64-unknown-none-elf")?;
+                }
+                ir
+            }
+            Some("rs") => {
+                emit_rust_ir(&input, &ir, &format!("strata_v1_{index}"))?;
+                ir
+            }
+            Some("ll") => input,
+            _ => return Err("V1 input must be freestanding .c, no_std .rs or .ll".into()),
+        };
+        modules.push(module);
+    }
+    let linked = temp.0.join("linked.ll");
+    let module = if modules.len() == 1 {
+        &modules[0]
+    } else {
+        checked(
+            Command::new(backend())
+                .arg("--link-v1-native")
+                .arg(&linked)
+                .args(&modules),
+            "V1 translation-unit linkage",
+        )?;
+        &linked
     };
     let profile = MachineProfile::reference();
     let stack_top = profile.local_bytes - u64::from(profile.contexts) * profile.trap_stack_bytes;
     let stack_floor = (stack_top / 2).next_multiple_of(32);
     let trap_base = profile.local_bytes - profile.trap_stack_bytes;
     let path = temp.0.join("lowered.s");
+    let mut lower = Command::new(backend());
+    lower
+        .arg(module)
+        .arg(entry)
+        .arg(&path)
+        .arg(stack_top.to_string())
+        .args([
+            "--v1-scalar-abi",
+            "--control-flow",
+            "baseline",
+            "--regalloc",
+            allocation.as_str(),
+            "--verify-profile",
+            "rtl-scalar-core",
+            "--verify-tool",
+        ])
+        .arg(verify_tool());
+    if native {
+        lower.arg("--native-calls");
+    }
     checked(
-        Command::new(backend())
-            .arg(module)
-            .arg(entry)
-            .arg(&path)
-            .arg(stack_top.to_string())
-            .args([
-                "--v1-scalar-abi",
-                "--control-flow",
-                "baseline",
-                "--regalloc",
-                allocation.as_str(),
-                "--verify-profile",
-                "rtl-scalar-core",
-                "--verify-tool",
-            ])
-            .arg(verify_tool()),
+        &mut lower,
         "V1 scalar LLVM lowering (run make backend if unavailable)",
     )?;
     let words = scalar_words(

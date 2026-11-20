@@ -46,6 +46,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 using namespace llvm;
 #if LLVM_VERSION_MAJOR != 22
@@ -137,6 +138,12 @@ class Emitter {
   void frameStore(unsigned src,uint64_t offset){address(offset);emit("st.lsd [r60] = "+r(src));}
   void mask(unsigned reg,unsigned bits){if(bits<64){constant(21,(uint64_t(1)<<bits)-1);emit("and "+r(reg)+" = "+r(reg)+", r21");}}
   void sign(unsigned reg,unsigned bits){if(bits<64){constant(22,64-bits);emit("shl "+r(reg)+" = "+r(reg)+", r22");emit("sra "+r(reg)+" = "+r(reg)+", r22");}}
+  void extendAbi(unsigned reg,Type *type,AttributeSet attributes){
+    unsigned bits=width(type);
+    if(!V1ScalarAbi||bits==64)return;
+    if(attributes.hasAttribute(Attribute::SExt))sign(reg,bits);
+    else mask(reg,bits);
+  }
   void allocateGlobal() {
     using Values=std::set<const Value*>;
     std::vector<const Value*> values;
@@ -357,11 +364,25 @@ class Emitter {
       else{get(b->getCondition(),16);emit("cmp.eq p2, p3 = r16, r0");auto no=fresh();emit("(p2) br "+no);edge(b->getParent(),b->getSuccessor(0));label(no);edge(b->getParent(),b->getSuccessor(1));}return;
     }
     if(auto *ret=dyn_cast<ReturnInst>(&i)){
-      if(ret->getReturnValue())get(ret->getReturnValue(),8);else constant(8,0);
+      if(auto *value=ret->getReturnValue()){
+        get(value,8);
+        extendAbi(8,value->getType(),F.getAttributes().getRetAttrs());
+      }else constant(8,0);
       if(!Calls&&!V1ScalarAbi){emit("halt");return;}
       unsigned savedSp=V1ScalarAbi?23:5;
-      frameLoad(6,8);frameLoad(savedSp,0);emit("mov r7 = "+r(savedSp));
-      if(Native||V1ScalarAbi){emit("bset b0 = r6");emit("br.ret b0");}
+      frameLoad(6,8);frameLoad(savedSp,0);
+      if(V1ScalarAbi){
+        if(Calls){
+          emit("addi r20 = r7, "+std::to_string(Frame));
+          emit("cmp.eq p2, p3 = "+r(savedSp)+", r20");emit("(p3) br L_call_fault");
+        }
+        emit("bset b0 = r6");
+      }
+      emit("mov r7 = "+r(savedSp));
+      if(Native||V1ScalarAbi){
+        if(!V1ScalarAbi)emit("bset b0 = r6");
+        emit("br.ret b0");
+      }
       else emit("br L_return_dispatch");
       return;
     }
@@ -381,7 +402,14 @@ class Emitter {
       if(Calls&&!callee->isIntrinsic()){
         require(!call->isMustTailCall(),"musttail call unsupported");require(call->arg_size()<=8,"more than eight call arguments unsupported");
         auto *active=activeLoop(i.getParent());if(active)saveCounter(*active);
-        unsigned arg=8;for(auto &value:call->args()){get(value.get(),arg);mask(arg,width(value->getType()));arg++;}
+        unsigned index=0;
+        for(auto &value:call->args()){
+          unsigned arg=8+index;
+          get(value.get(),arg);
+          if(V1ScalarAbi)extendAbi(arg,value->getType(),callee->getAttributes().getParamAttrs(index));
+          else mask(arg,width(value->getType()));
+          index++;
+        }
         unsigned site=Sites->at(&i);if(Native)emit("br.call b0 = "+Functions->at(callee));else{constant(6,site);emit("br "+Functions->at(callee));}label("L_call_cont_"+std::to_string(site));
         if(active)restoreCounter(*active);
         if(!call->getType()->isVoidTy()){emit("mov r18 = r8");put(i);}return;
@@ -420,8 +448,8 @@ public:
     for(auto &g:M.globals()){require(!g.isDeclaration()&&!g.isThreadLocal(),"external/thread-local global unsupported");require(g.getAddressSpace()==0,"nonlocal global unsupported");GlobalEnd=alignToValue(GlobalEnd,std::max<uint64_t>(8,g.getAlign().valueOrOne().value()));Globals[&g]=GlobalEnd;require(size(g.getValueType())<=Capacity-std::min(Capacity,GlobalEnd),"globals exceed local memory");GlobalEnd+=alignToValue(size(g.getValueType()),8);}
     StackFloor=alignToValue(std::max(GlobalEnd,Capacity/2),32);
     if(V1ScalarAbi){
-      require(F.arg_empty(),"V1 bootstrap entry must take no arguments");
-      require(F.getReturnType()->isVoidTy()||F.getReturnType()->isIntegerTy(64),
+      require(!Root||F.arg_empty(),"V1 bootstrap entry must take no arguments");
+      require(!Root||F.getReturnType()->isVoidTy()||F.getReturnType()->isIntegerTy(64),
               "V1 bootstrap entry must return a 64-bit integer or void");
       StackFloor=alignToValue(Capacity/2,32);
       require(GlobalEnd<=StackFloor,"V1 globals exceed the arena");
@@ -439,7 +467,7 @@ public:
     for(auto &block:F)for(auto &i:block)if(realCall(i))if(auto *loop=activeLoop(&block))if(!loop->save)loop->save=allocate(8);
     Frame=alignToValue(Next,32);require(Frame<=Capacity && GlobalEnd<=Capacity-Frame,"globals and frame overlap");if(Calls||V1ScalarAbi)require(StackFloor<=Capacity&&Frame<=Capacity-StackFloor,"function frame exceeds reserved stack");
     Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":Global?"global":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(V1ScalarAbi?"v1-scalar":Native?"native":Calls?"direct":"inlined")<<" control-flow="<<ControlMode<<" loop-exits="<<LoopExits<<" counted="<<Counted.size()<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
-    if(V1ScalarAbi){
+    if(V1ScalarAbi&&Root){
       constant(1,32);constant(2,0);constant(3,16);
       constant(4,StackFloor);constant(5,StackFloor);constant(7,Capacity);
     }else if(!Calls)constant(7,Capacity-Frame);else if(Root){constant(7,Capacity);constant(6,0);}
@@ -447,7 +475,7 @@ public:
       std::vector<uint8_t> bytes(alignToValue(size(g.getValueType()),8),0);serialize(g.getInitializer(),g.getValueType(),bytes,0);
       for(uint64_t n=0;n<bytes.size();n+=8){uint64_t value=0;for(unsigned k=0;k<8;k++)value|=uint64_t(bytes[n+k])<<(8*k);constant(16,Globals.at(&g)+n);constant(17,value);emit("st.lsd [r16] = r17");}
     }
-    if(V1ScalarAbi){
+    if(V1ScalarAbi&&!Calls){
       emit("br.call b0 = L_v1_entry");emit("halt");label("L_v1_entry");
       // Only bootstrap can enter this function. Its constant, checked SP
       // makes the aligned frame subtraction safe before the first store.
@@ -457,8 +485,20 @@ public:
     }
     if(Native&&Root){emit("br.call b0 = "+Functions->at(&F));label(fresh());emit("halt");}
     if(Calls){
-      label(Functions->at(&F));constant(20,StackFloor+Frame);emit("cmp.ltu p2, p3 = r7, r20");emit("(p2) br L_call_fault");
-      emit("mov r5 = r7");emit("addi r7 = r7, -"+std::to_string(Frame));frameStore(5,0);if(Native)emit("bget r6 = b0");frameStore(6,8);
+      label(Functions->at(&F));
+      if(V1ScalarAbi){
+        emit("addi r20 = r4, "+std::to_string(Frame));
+        emit("cmp.ltu p2, p3 = r7, r20");emit("(p2) br L_call_fault");
+        constant(20,Capacity);
+        emit("cmp.ltu p2, p3 = r20, r7");emit("(p2) br L_call_fault");
+        constant(20,31);emit("and r20 = r7, r20");
+        emit("cmp.eq p2, p3 = r20, r0");emit("(p3) br L_call_fault");
+      }else{
+        constant(20,StackFloor+Frame);emit("cmp.ltu p2, p3 = r7, r20");emit("(p2) br L_call_fault");
+      }
+      unsigned savedSp=V1ScalarAbi?23:5;
+      emit("mov "+r(savedSp)+" = r7");emit("addi r7 = r7, -"+std::to_string(Frame));
+      frameStore(savedSp,0);if(Native)emit("bget r6 = b0");frameStore(6,8);
     }
     unsigned arg=8;for(auto &a:F.args()){mask(arg,width(a.getType()));if(Homes.count(&a))emit("mov "+r(Homes.at(&a))+" = "+r(arg));else frameStore(arg,Slots.at(&a));arg++;}
     if(Counted.empty()){for(auto &block:F){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
@@ -521,22 +561,49 @@ static std::unique_ptr<Module> readModule(const char *path,LLVMContext &context)
  validateModuleLayout(*module);
  return module;
 }
+static unsigned abiExtension(AttributeSet attrs){
+ if(attrs.hasAttribute(Attribute::SExt))return 1;
+ if(attrs.hasAttribute(Attribute::ZExt))return 2;
+ return 0;
+}
+static unsigned nativeExtension(Type *type,AttributeSet attrs){
+ unsigned bits=width(type),extension=abiExtension(attrs);
+ if(bits==64)return 0;
+ if(bits==1){require(extension!=1,"V1 bool ABI requires zero extension");return 2;}
+ require(extension,"V1 narrow call operand requires explicit signext or zeroext");
+ return extension;
+}
+static void checkNativeSignature(const FunctionType &type,AttributeList a,AttributeList b){
+ for(unsigned n=0;n<type.getNumParams();n++)
+   require(nativeExtension(type.getParamType(n),a.getParamAttrs(n))==
+           nativeExtension(type.getParamType(n),b.getParamAttrs(n)),"incompatible V1 argument extension");
+ if(!type.getReturnType()->isVoidTy())
+   require(nativeExtension(type.getReturnType(),a.getRetAttrs())==
+           nativeExtension(type.getReturnType(),b.getRetAttrs()),"incompatible V1 result extension");
+}
+static void validateNativeCall(const CallBase &call,const Function &callee){
+ require(!callee.isVarArg()&&call.arg_size()<=8,"V1 native calls require zero to eight fixed arguments");
+ checkNativeSignature(*callee.getFunctionType(),callee.getAttributes(),call.getAttributes());
+}
 static void linkModules(int argc,char **argv) {
  require(argc>=4,"usage: strata-llc --link output.ll input.ll...");
+ bool verifyNative=std::string_view(argv[1])=="--link-v1-native";
  LLVMContext context;
  std::vector<std::unique_ptr<Module>> modules;
- struct Signature {Type *type;bool function;unsigned convention,addressSpace;};
+ struct Signature {Type *type;const Function *function;unsigned convention,addressSpace;};
  std::map<std::string,Signature> signatures;
  for(int n=3;n<argc;n++) {
    auto module=readModule(argv[n],context);
    for(auto &value:module->global_values()) {
      if(value.hasLocalLinkage())continue;
      auto *function=dyn_cast<Function>(&value);
-     Signature signature{value.getValueType(),bool(function),function?function->getCallingConv():0,value.getAddressSpace()};
+     Signature signature{value.getValueType(),function,function?function->getCallingConv():0,value.getAddressSpace()};
      auto name=value.getName().str();auto found=signatures.find(name);
      if(found!=signatures.end()) {
        const auto &prior=found->second;
-       require(prior.type==signature.type&&prior.function==signature.function&&prior.convention==signature.convention&&prior.addressSpace==signature.addressSpace,"incompatible external declaration: "+name+" in "+argv[n]);
+       require(prior.type==signature.type&&bool(prior.function)==bool(function)&&prior.convention==signature.convention&&prior.addressSpace==signature.addressSpace,"incompatible external declaration: "+name+" in "+argv[n]);
+       if(verifyNative&&function&&!function->isIntrinsic())
+         checkNativeSignature(*function->getFunctionType(),prior.function->getAttributes(),function->getAttributes());
      }else signatures[name]=signature;
    }
    modules.push_back(std::move(module));
@@ -555,7 +622,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
    for(unsigned n=0;n<call->arg_size();n++)for(auto attribute:{Attribute::ByVal,Attribute::StructRet,Attribute::InAlloca,Attribute::ByRef,Attribute::Preallocated})require(!call->paramHasAttr(n,attribute),"aggregate call argument ABI unsupported");
    require(call->getFunctionType()==callee->getFunctionType()&&call->getCallingConv()==callee->getCallingConv(),"incompatible call signature: "+callee->getName().str());
    if(callee->getName()=="__strata_frame_base" || callee->getName()=="__strata_global_end"){require(callee->isDeclaration()&&callee->arg_empty()&&callee->getReturnType()->isIntegerTy(64),"invalid runtime layout intrinsic declaration");continue;}
-   if(!callee->isIntrinsic()){require(!callee->isDeclaration(),"unresolved external call: "+callee->getName().str());validateCalls(*callee,active,done,calls);}
+   if(!callee->isIntrinsic()){require(!callee->isDeclaration(),"unresolved external call: "+callee->getName().str());if(V1ScalarAbi&&calls)validateNativeCall(*call,*callee);validateCalls(*callee,active,done,calls);}
  }}}
  active.erase(&f);done.insert(&f);
 }
@@ -563,8 +630,8 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 int main(int argc,char **argv){
  bool fallbackAllowed=false;
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v10\n";return 0;}
-   if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v11\n";return 0;}
+   if(argc>=2&&(std::string_view(argv[1])=="--link"||std::string_view(argv[1])=="--link-v1-native")){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
    bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false;
    for(int n=5;n<argc;n++){std::string flag=argv[n];
@@ -580,7 +647,7 @@ int main(int argc,char **argv){
      else throw std::runtime_error("unknown, conflicting or duplicate backend flag");
    }
    uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
-   require(!V1ScalarAbi||(!calls&&ControlMode=="baseline"),"V1 scalar ABI requires baseline control flow and inlined calls");
+   require(!V1ScalarAbi||(ControlMode=="baseline"&&(!calls||native)),"V1 scalar ABI requires baseline control flow and inlined or native calls");
    fallbackAllowed=ControlMode!="baseline";
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}

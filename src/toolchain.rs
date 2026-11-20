@@ -8,7 +8,7 @@ use std::{
     process::Command,
     sync::atomic::{AtomicU64, Ordering},
 };
-pub use v1::compile_v1;
+pub use v1::{compile_v1, compile_v1_native};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Allocation {
@@ -233,10 +233,10 @@ fn checked(command: &mut Command, description: &str) -> Result<()> {
     }
     Ok(())
 }
-fn emit_c_ir(input: &Path, output: &Path, signed_char: bool) -> Result<()> {
+fn emit_c_ir(input: &Path, output: &Path, signed_char: bool, target: &str) -> Result<()> {
     let mut clang = Command::new("clang");
     clang.args([
-        "--target=riscv64-unknown-none-elf",
+        &format!("--target={target}"),
         "-S",
         "-emit-llvm",
         "-O1",
@@ -360,7 +360,7 @@ pub fn compile_units_with_options(
             "ll" => {
                 fs::copy(&input, &out).map_err(|e| e.to_string())?;
             }
-            "c" => emit_c_ir(&input, &out, false)?,
+            "c" => emit_c_ir(&input, &out, false, "riscv64-unknown-none-elf")?,
             "rs" => emit_rust_ir(&input, &out, &format!("strata_unit_{n}"))?,
             _ => return Err(format!("{}: input must be .c, .rs or .ll", path.display())),
         }

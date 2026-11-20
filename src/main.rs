@@ -26,7 +26,7 @@ fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-v1 <input.c|input.rs|input.ll> <entry> <output.elf> [--regalloc spill-all|block-local|global] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | interpret-v1|simulate-v1 <image.elf> [--max-cycles N] | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-v1 <input.c|input.rs|input.ll> <entry> <output.elf> [--native-calls] [--regalloc spill-all|block-local|global] | compile-units-v1 <entry> <output.elf> <input.c|rs|ll>... [--regalloc spill-all|block-local|global] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | interpret-v1|simulate-v1 <image.elf> [--max-cycles N] | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -797,18 +797,65 @@ fn go() -> Result<()> {
             );
         }
         "compile-v1" => {
-            let allocation = match a.len() {
-                4 => Allocation::default(),
-                6 if a[4] == "--regalloc" => Allocation::parse(&a[5])?,
-                _ => return Err(usage()),
+            if a.len() < 4 {
+                return Err(usage());
+            }
+            let mut native = false;
+            let mut allocation = None;
+            let mut n = 4;
+            while n < a.len() {
+                match a[n].as_str() {
+                    "--regalloc" if allocation.is_none() => {
+                        allocation = Some(Allocation::parse(a.get(n + 1).ok_or_else(usage)?)?);
+                        n += 2;
+                    }
+                    "--native-calls" if !native => {
+                        native = true;
+                        n += 1;
+                    }
+                    _ => return Err(usage()),
+                }
+            }
+            let input = Path::new(&a[1]);
+            let output = Path::new(&a[3]);
+            let allocation = allocation.unwrap_or_default();
+            let count = if native {
+                strata64::toolchain::compile_v1_native(&[input], &a[2], output, allocation)?
+            } else {
+                strata64::toolchain::compile_v1(input, &a[2], output, allocation)?
             };
-            let count = strata64::toolchain::compile_v1(
-                Path::new(&a[1]),
-                &a[2],
-                Path::new(&a[3]),
-                allocation,
-            )?;
             println!("compiled and verified {count} V1 syllables");
+        }
+        "compile-units-v1" => {
+            if a.len() < 4 {
+                return Err(usage());
+            }
+            let mut inputs = Vec::new();
+            let mut allocation = None;
+            let mut n = 3;
+            while n < a.len() {
+                match a[n].as_str() {
+                    "--regalloc" if allocation.is_none() => {
+                        allocation = Some(Allocation::parse(a.get(n + 1).ok_or_else(usage)?)?);
+                        n += 2;
+                    }
+                    flag if flag.starts_with("--") => return Err(usage()),
+                    input => {
+                        inputs.push(Path::new(input));
+                        n += 1;
+                    }
+                }
+            }
+            let count = strata64::toolchain::compile_v1_native(
+                &inputs,
+                &a[1],
+                Path::new(&a[2]),
+                allocation.unwrap_or_default(),
+            )?;
+            println!(
+                "compiled and verified {count} V1 syllables from {} units",
+                inputs.len()
+            );
         }
         "compile" | "schedule" | "compile-llvm" | "compile-calls" | "compile-native" => {
             let typed = cmd == "compile-llvm" || cmd == "compile-calls" || cmd == "compile-native";
