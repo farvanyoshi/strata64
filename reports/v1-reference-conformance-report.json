@@ -1,46 +1,26 @@
 {
-  "acceptance_checkpoint_sha256": "449f2e2693a42c90e34694f5c774a206acc739a0ee3382160f6bc7ae8b92ae38",
+  "acceptance_checkpoint_sha256": "00130f4809bed39aff1908a0749c73525fb3f531517fcf2c5dfa85e9e68aaba2",
   "cycle_approximation_sweep": {
     "mpfr_delegations": 11266,
     "numeric_comparisons": 4833279996,
-    "report_sha256": "b4faa9d82f5d7321566cda7e91aa5a38edadbd31eb845cce422da5a8afe768a9"
+    "report_sha256": "bcb610e2329cfe6d8b3c715b9b592b468e52be8b6bff4eb8a334b460f7211f64"
   },
   "declared_obligations": 46,
   "format": 1,
-  "matrix_sha256": "8bcf691ed4654c41a27a14a4993142ae72a493e61fd07f6a410120431d8ad2d7",
+  "functional_approximation_sweep": {
+    "mpfr_delegations": 11266,
+    "numeric_comparisons": 4833279996,
+    "report_sha256": "01ba2321a384c925996d360f01235a5249ea0b5999205e833743d438d7c572d9"
+  },
+  "matrix_sha256": "fbccf93fb642a0625d5e55e864987f9ba436b81e9d345ed15bfdab5629090c8f",
   "open_obligations": [
-    {
-      "id": "v1-fixed-results",
-      "remaining": "Add paired earliest and forbidden consumers for remaining memory and control result forms.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-writeback-ports",
-      "remaining": "Add simultaneous priority and oversubscription evidence for the remaining predicate and control banks.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-integer-fp",
-      "remaining": "Expand encoded cases for each scalar and vector type, FP exception class and rounding boundary.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-fused-conversions",
-      "remaining": "Add encoded all-lane order witnesses and numerical conversion endpoints in both engines.",
-      "scope": "reference"
-    },
-    {
-      "id": "v1-approximation-execution",
-      "remaining": "Add a full-domain oracle run for the functional engine.",
-      "scope": "reference"
-    },
     {
       "id": "v1-c-rust",
       "remaining": "Collect V1 compiler evidence when the backend supports the requested profiles. Use encoded fixtures for reference execution meanwhile.",
       "scope": "compiler"
     }
   ],
-  "passing_fixtures": 101,
+  "passing_fixtures": 109,
   "profiles": {
     "legacy": {
       "reference-scalar": [
@@ -64,6 +44,7 @@
       "full-reference-v1"
     ]
   },
+  "reference_complete": true,
   "specification_items": [
     1,
     2,
@@ -83,12 +64,17 @@
     "v1-published-words",
     "v1-relocations",
     "v1-invalid-targets",
+    "v1-fixed-results",
+    "v1-writeback-ports",
     "v1-post-and-rotation",
     "v1-predicate-joins",
     "v1-preparation-age",
     "v1-preparation-selection",
     "v1-fetch-cross-bank",
     "v1-loop-buffer",
+    "v1-integer-fp",
+    "v1-fused-conversions",
+    "v1-approximation-execution",
     "v1-crypto",
     "v1-act",
     "v1-poison",
