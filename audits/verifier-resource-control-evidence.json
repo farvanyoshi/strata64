@@ -1690,7 +1690,7 @@
         "effect:br.call:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
         "effect:br.call:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
       },
-      "limits": "All derived legal return continuations are checked. The whitelist provides scheduling and membership guarantees; exact call nesting is outside its scope.",
+      "limits": "Checked exact b0 facts may narrow return destinations. Imprecise b0 requires checking every derived legal continuation. The whitelist provides scheduling and membership guarantees. Exact call nesting is outside its scope.",
       "evidence": {
         "positive": [
           {
@@ -1734,7 +1734,7 @@
         "effect:br.ret:reservation:0": "Check the encoded issue class and standalone constraints where specified.",
         "effect:br.ret:reservation:1": "Account for fixed physical destinations and the declared transfer or drain duration."
       },
-      "limits": "All derived legal return continuations are checked. The whitelist provides scheduling and membership guarantees; exact call nesting is outside its scope.",
+      "limits": "Checked exact b0 facts may narrow return destinations. Imprecise b0 requires checking every derived legal continuation. The whitelist provides scheduling and membership guarantees. Exact call nesting is outside its scope.",
       "evidence": {
         "positive": [
           {

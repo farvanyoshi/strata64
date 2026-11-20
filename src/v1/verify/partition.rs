@@ -14,6 +14,16 @@ type CoreShape = (
     [bool; 4],
     Vec<(u64, Option<u64>, Option<u64>)>,
 );
+type FrameHeader = (u64, Option<u64>, Option<u64>, Option<u64>, Option<u64>);
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct FrameShape {
+    context: ContextId,
+    sp: u64,
+    continuation: u64,
+    headers: Vec<FrameHeader>,
+}
+
 type QueueShape = (ContextId, Vec<(u128, Option<ContextId>, Option<u128>)>);
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PartitionKey {
@@ -21,6 +31,7 @@ pub(crate) struct PartitionKey {
     phase: u8,
     cores: Vec<CoreShape>,
     contexts: Vec<(ContextId, ContextShape)>,
+    frames: Vec<FrameShape>,
     ownership: Vec<(u8, u64, u64, RangeKind, OwnerShape)>,
     messages: Vec<QueueShape>,
     policies: BTreeSet<String>,
@@ -282,6 +293,66 @@ impl Labels {
         }
     }
 }
+// Recover precision from ordinary checked scalar and memory facts. Stack
+// frame-shaped pairs only partition the worklist. They never prove a word
+// value, a stack permission or a return target.
+fn frames(state: &AnalysisState) -> Vec<FrameShape> {
+    state
+        .contexts
+        .iter()
+        .filter_map(|(&id, context)| {
+            let bank = context.user_bank();
+            let sp = bank.registers.scalar[7].range.singleton()?;
+            let continuation = bank.registers.branch[0].range.singleton().unwrap_or(0);
+            let stack = state.ownership.iter().find(|object| {
+                object.core == id.core
+                    && object.kind == RangeKind::Stack
+                    && matches!(object.state, Ownership::Owned(owner) if owner == id)
+                    && (object.base..=object.base + object.bytes).contains(&sp)
+            })?;
+            if !sp.is_multiple_of(32) || continuation == 0 {
+                return None;
+            }
+            let top = stack.base + stack.bytes;
+            let core = &state.cores[id.core as usize];
+            let mut headers = BTreeMap::new();
+            for words in [&core.words, &core.pending_words] {
+                for (&address, _) in words.range(sp..top) {
+                    let visible = core.words.get(&address).copied();
+                    let pending = core.pending_words.get(&address).copied();
+                    if address.is_multiple_of(32)
+                        && pending.or(visible).is_some_and(|parent| {
+                            parent.is_multiple_of(32) && (address + 1..=top).contains(&parent)
+                        })
+                    {
+                        headers.insert(
+                            address,
+                            (
+                                address,
+                                visible,
+                                pending,
+                                core.words.get(&(address + 8)).copied(),
+                                core.pending_words.get(&(address + 8)).copied(),
+                            ),
+                        );
+                    }
+                    // Keep the lowest 32 candidates from both publication
+                    // phases. Omitted cells still obey ordinary fact joins.
+                    if headers.len() > 32 {
+                        headers.pop_last();
+                    }
+                }
+            }
+            Some(FrameShape {
+                context: id,
+                sp,
+                continuation,
+                headers: headers.into_values().collect(),
+            })
+        })
+        .collect()
+}
+
 pub(crate) fn key(s: &AnalysisState) -> PartitionKey {
     let mut labels = Labels::default();
     let contexts = s
@@ -336,6 +407,7 @@ pub(crate) fn key(s: &AnalysisState) -> PartitionKey {
         stage: s.stage,
         phase: s.phase,
         contexts,
+        frames: frames(s),
         ownership,
         messages,
         cores: s

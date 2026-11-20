@@ -1755,6 +1755,10 @@ fn successors(
                 prep.age == 4 && prep.targets.len() == 1 && prep.targets.contains(&target)
             }) {
                 vec![1]
+            } else if program.control().preparations.is_empty() {
+                // Reset and repair cannot create a token. An image without a
+                // decoded preparation target can only take the cold transfer.
+                vec![3]
             } else {
                 // The proof records minimum ages and guaranteed tokens. Lost
                 // provenance at a join can hide either a hit or a fallback.
@@ -1800,8 +1804,11 @@ fn successors(
         }
         BrRet => {
             env.check(e, b.pc, DynamicCheckKind::ReturnMembership);
+            let known = before.registers.branch[0].range.singleton();
             for target in &program.control().returns {
-                raw.push((*target, after.clone(), native_costs(*target)));
+                if known.is_none_or(|pc| pc == *target as u64) {
+                    raw.push((*target, after.clone(), native_costs(*target)));
+                }
             }
         }
         ChkS | ChkA if active => {

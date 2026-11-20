@@ -432,3 +432,41 @@ fn trap_and_eret_audit_preserves_drained_state_and_checked_restart() {
     let err = analyze_v1(&image, &p, &Default::default()).err().unwrap();
     assert_eq!(err.obligation, "alternate entry");
 }
+
+#[test]
+fn native_return_edges_use_checked_b0_and_keep_unknown_targets() {
+    let source =
+        "{br.call @callee}\n{halt 0,0,0}\nsecond:\n{br.call @callee}\n{halt 0,0,0}\ncallee:\n";
+    check_at(
+        &(source.to_owned() + "{br.ret 0,0,0}"),
+        Opcode::BrRet,
+        |edges| {
+            assert!(edges.iter().all(|edge| {
+                let context = &edge.state.contexts[&ID];
+                context.pc == 1
+                    && context.suspended.is_none()
+                    && context.execution == Execution::Delay(Countdown::exact(3))
+            }));
+        },
+    );
+    check_at(
+        &(source.to_owned() + "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{bset 0,8,0}\n{br.ret 0,0,0}"),
+        Opcode::BrRet,
+        |edges| {
+            let targets: BTreeSet<_> = edges
+                .iter()
+                .filter_map(|edge| {
+                    let context = &edge.state.contexts[&ID];
+                    context.suspended.is_none().then_some(context.pc)
+                })
+                .collect();
+            assert_eq!(targets, BTreeSet::from([1, 3]));
+            assert!(edges.iter().any(|edge| {
+                edge.state.contexts[&ID]
+                    .suspended
+                    .as_ref()
+                    .is_some_and(|saved| saved.cause == Cause::Fetch)
+            }));
+        },
+    );
+}

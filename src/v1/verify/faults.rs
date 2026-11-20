@@ -383,12 +383,14 @@ pub(crate) fn issue(
                         causes.push(Cause::Fetch);
                     }
                 } else {
-                    causes.push(Cause::Fetch);
-                    must = s.registers.branch[0].range.singleton().is_some_and(|t| {
-                        usize::try_from(t)
-                            .ok()
-                            .is_none_or(|t| !input.program().control().returns.contains(&t))
-                    });
+                    let known = s.registers.branch[0].range.singleton();
+                    let legal = known
+                        .and_then(|t| usize::try_from(t).ok())
+                        .is_some_and(|t| input.program().control().returns.contains(&t));
+                    if !legal {
+                        causes.push(Cause::Fetch);
+                        must = known.is_some();
+                    }
                 }
             }
             Policy::ControlRead => {
