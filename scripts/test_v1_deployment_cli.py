@@ -22,7 +22,7 @@ if enabled:
 else:
     assert p.returncode!=0 and 'completion gate' in p.stderr
 assert summary['execution_approval'] is False and len(summary['images'])==2
-assert summary['state_model_revision']==15 and summary['checker_revision']==15
+assert summary['state_model_revision']==16 and summary['checker_revision']==16
 cases=0
 for flag,word in [('--max-expansions','budget'),('--max-retained-bytes','memory'),('--max-transition-bytes','memory')]:
     reject(manifest,word,flag,'1');cases+=1
