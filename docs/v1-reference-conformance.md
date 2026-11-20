@@ -127,6 +127,6 @@ special branches in both engines.
 
 The final gate closes all 45 reference rows. The compiler row remains open.
 
-- **Full-profile compiler validation — high.** Extend the [scalar compiler](backend.md#verified-v1-scalar-compilation)
-  with separately lowered native calls and run the scheduling, stack and
-  workload tests across the V1 profiles.
+- **Full-profile compiler validation — high.** Extend the [V1 native compiler](backend.md#out-of-line-v1-native-calls)
+  with prepared and counted scheduling and run workload tests across the
+  V1 profiles.

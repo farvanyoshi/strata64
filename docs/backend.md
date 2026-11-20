@@ -139,6 +139,42 @@ The [scalar compiler report](../reports/v1-scalar-compiler-report.json) records
 C and Rust results and cycle counts under all three allocators. The acceptance
 suite also compares both engines' full state and traces for the C fixture,
 checks frame memory and native transfer timing, and tests rejection with an
-existing output file. Separately lowered calls, recursion, additional entry
-signatures, V1 scheduling optimizations and compiler-generated full-profile
-workloads remain open.
+existing output file.
+
+### Out-of-line V1 native calls
+
+```sh
+target/debug/strata compile-v1 kernel.c entry kernel.elf --native-calls
+target/debug/strata compile-units-v1 entry kernel.elf entry.c helpers.c helper.rs
+```
+
+Each translation unit goes through its own frontend. The linker checks
+external declarations and their integer extension attributes before combining
+the LLVM modules. The backend lowers each reachable function independently
+and resolves native calls in the final STRATA04 executable. Machine-code
+object emission is a separate compiler milestone.
+
+The native path supports zero to eight fixed scalar arguments in r8–r15,
+integer and local pointer results in r8, and void functions. Narrow integers
+need declared sign or zero extension. Native C uses Clang's little-endian
+PowerPC64 LP64 frontend to preserve signedness for 32-bit ABI values.
+Rust interfaces can use 64-bit values or pointers when host IR omits a narrow
+extension. LLVM layout checks apply before linking.
+
+The callee checks the incoming stack pointer and available frame space before
+touching frame bytes. It saves caller SP and b0 in the first two words of a
+32-byte-aligned frame and restores both before returning. Live caller values
+are spilled across calls. This supports calls involving a caller's local
+objects and recursion within the verifier's proof budget.
+
+The verifier uses checked b0 facts at a return. Exact legal values select
+their continuation, exact illegal values take the fetch-fault edge, and
+unknown values retain the full return set. The verifier keeps selected known
+stack words distinct across joins to preserve precision. Membership is still
+checked at runtime. Images emitted under the previous catalog identity must
+be rebuilt.
+
+Tests compare nested C/Rust calls, recursion and stack exhaustion in both
+engines. Further compiler work includes additional entry signatures, stack
+arguments, V1 control-flow optimizations and compiler-generated full-profile
+workloads. [Native compiler report](../reports/v1-native-compiler-report.json)

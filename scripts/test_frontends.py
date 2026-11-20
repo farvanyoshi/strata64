@@ -96,7 +96,8 @@ pub extern "C" fn entry() -> u64 {
                     abi_check = image
 
         checked = subprocess.run(
-            ['cargo', 'test', '--offline', '--test', 'v1_compiler', '--', '--ignored'],
+            ['cargo', 'test', '--offline', '--test', 'v1_compiler', '--', '--ignored',
+             'compiled_v1_bootstrap_preserves_abi_and_fixed_transfer_timing'],
             env={**os.environ, 'STRATA_V1_COMPILER_FIXTURE': str(abi_check)},
             cwd=root, check=True, text=True, capture_output=True,
         )
@@ -127,3 +128,5 @@ pub extern "C" fn entry() -> u64 {
 
 
 test_v1_frontends()
+
+subprocess.run(["python3", "scripts/test_v1_native.py"], cwd=root, check=True)

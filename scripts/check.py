@@ -53,7 +53,7 @@ completed = {
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
     'v1_state_model_revision': 16,
-    'v1_checker_revision': 16,
+    'v1_checker_revision': 17,
     'v1_static_handler_policy_complete': True,
     'v1_static_handler_policy_revision': 1,
     'v1_canonical_resume_contracts_complete': True,
@@ -259,6 +259,19 @@ require({(case['frontend'], case['allocator']) for case in compiler['cases']} ==
 } and len(compiler['cases']) == 6 and compiler['abi_trace_and_memory_checked']
    and compiler['rejections'] == 4, 'incomplete V1 compiler checks')
 completed['v1_scalar_compiler'] = {'tested': True, 'report_sha256': compiler_digest}
+native_path = root / 'build/v1-native-compiler-report.json'
+native = load_json(native_path)
+native_digest = digest(native_path)
+require(native_digest == load_json(runner.checkpoint)['artifacts']['build/v1-native-compiler-report.json']
+        and {(case['case'], case['allocator']) for case in native['cases']} == {
+            ('mixed', 'spill-all'), ('mixed', 'block-local'), ('mixed', 'global'),
+            ('recursive', 'block-local')
+        }
+        and len(native['cases']) == 4 and native['abi_trace_and_memory_checked']
+        and native['stack_exhaustion'] == {'cause': 'Data', 'engines': 2}
+        and native['rejections'] == 3, 'incomplete V1 native compiler evidence')
+completed['v1_native_compiler'] = {'tested': True, 'report_sha256': native_digest}
+
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT
 atomic_json(conformance_path, conformance)
