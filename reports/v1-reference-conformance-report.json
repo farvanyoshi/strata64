@@ -1,5 +1,5 @@
 {
-  "acceptance_checkpoint_sha256": "00130f4809bed39aff1908a0749c73525fb3f531517fcf2c5dfa85e9e68aaba2",
+  "acceptance_checkpoint_sha256": "89fe89d86888e649c5d5517f38b129cf5d15db7daa22cc7af3b71c51eb850a5b",
   "cycle_approximation_sweep": {
     "mpfr_delegations": 11266,
     "numeric_comparisons": 4833279996,
@@ -12,11 +12,11 @@
     "numeric_comparisons": 4833279996,
     "report_sha256": "01ba2321a384c925996d360f01235a5249ea0b5999205e833743d438d7c572d9"
   },
-  "matrix_sha256": "fbccf93fb642a0625d5e55e864987f9ba436b81e9d345ed15bfdab5629090c8f",
+  "matrix_sha256": "75703a7bffd0f994496e5bdce73d58d18aa546c7860579af5b56cee0c5244676",
   "open_obligations": [
     {
       "id": "v1-c-rust",
-      "remaining": "Collect V1 compiler evidence when the backend supports the requested profiles. Use encoded fixtures for reference execution meanwhile.",
+      "remaining": "V1 scalar C and Rust images pass a separate compiler checkpoint. Extend native function calls, memory placement, scheduling and workload coverage to the full V1 profiles.",
       "scope": "compiler"
     }
   ],

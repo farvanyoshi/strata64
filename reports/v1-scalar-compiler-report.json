@@ -1,0 +1,54 @@
+{
+  "cases": [
+    {
+      "frontend": "c",
+      "allocator": "spill-all",
+      "result": 81,
+      "cycles": 599,
+      "image_bytes": 5504,
+      "image_sha256": "66731d5c1967bba7058605bf1210fac36b20903e47173bac214907690fc2de6c"
+    },
+    {
+      "frontend": "c",
+      "allocator": "block-local",
+      "result": 81,
+      "cycles": 515,
+      "image_bytes": 5384,
+      "image_sha256": "1f9581e2f052d5bf35f7d51670a9630f88d4dffdb4da1b9f81bfa539e3bf9370"
+    },
+    {
+      "frontend": "c",
+      "allocator": "global",
+      "result": 81,
+      "cycles": 361,
+      "image_bytes": 5208,
+      "image_sha256": "bb1dfe1317be74ecbac0a458ded4350c8e857eb0885420303ac99c5abc12ec53"
+    },
+    {
+      "frontend": "rs",
+      "allocator": "spill-all",
+      "result": 71864690823692,
+      "cycles": 173,
+      "image_bytes": 5416,
+      "image_sha256": "f592dc881fa1206ea9e2d42ad35a781754cc1edcc1b54133033dd32d919b4eea"
+    },
+    {
+      "frontend": "rs",
+      "allocator": "block-local",
+      "result": 71864690823692,
+      "cycles": 113,
+      "image_bytes": 5144,
+      "image_sha256": "2e8109b727ee460122cf644ef7a7993ed1d8785b9cbee9bce2e859adee95fd2c"
+    },
+    {
+      "frontend": "rs",
+      "allocator": "global",
+      "result": 71864690823692,
+      "cycles": 113,
+      "image_bytes": 5144,
+      "image_sha256": "2e8109b727ee460122cf644ef7a7993ed1d8785b9cbee9bce2e859adee95fd2c"
+    }
+  ],
+  "abi_trace_and_memory_checked": true,
+  "rejections": 4
+}
