@@ -218,10 +218,10 @@ branch-register provenance. A continuation must exist immediately after a native
 call. Persisted target sets MUST equal independently derived sets, not be supersets.
 A br.reg requires proven literal/preparation provenance on every incoming path;
 unknown arbitrary indirect targets are rejected. Analyze every possible target.
-Each return joins **all** legal continuations, supporting recursion without
-unbounded verifier call stacks. Runtime checks return membership and current
-image epoch before effects. Substitution of another legal continuation is not
-protected call nesting and remains outside the guarantee.
+Each return joins every legal continuation compatible with checked pre-issue
+facts for b0. An unknown b0 requires checking the entire legal set. Runtime
+checks return membership and current image epoch before effects. Call nesting
+integrity is outside this guarantee.
 
 Track physical-register readiness/poison provenance, pending writebacks, predicate
 exclusion/reduction facts, branch preparations and minimum ages, LC/EC/RRB finite

@@ -114,3 +114,12 @@ a complete eight-byte enqueue, as specified in memory.md B1. Delivery cannot be
 rolled back when the sender later consumes an error. Zero progress establishes
 no enqueue; an eight-byte confirmed prefix establishes enqueue, not reception.
 This makes the general irreversible-external-progress rule explicit for sends.
+
+
+## E-008 — checked native return targets
+
+A checked exact b0 value narrows the verifier's successful return edges to that
+continuation when it belongs to the decoded legal set. An exact value outside
+the set takes the fetch-fault edge. When b0 is imprecise, the verifier checks
+every legal continuation and retains possible fetch failure. Runtime return
+membership checks and the encoded ABI retain their existing behavior.
