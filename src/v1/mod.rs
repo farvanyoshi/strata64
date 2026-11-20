@@ -5,6 +5,7 @@ pub mod cycle;
 pub mod decode;
 pub mod effects;
 pub mod execution;
+mod fabric_pages;
 pub mod functional;
 
 pub use catalog::{Feature, Format, Kind, Opcode};

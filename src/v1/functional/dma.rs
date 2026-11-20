@@ -139,6 +139,14 @@ impl Transfer {
             machine
                 .stages
                 .insert((id, key.tag.index, key.tag.generation), stage);
+            trace.push(machine.trace(
+                id,
+                TraceKind::Publication(MemoryBytes {
+                    space: target.space,
+                    base: target.base,
+                    bytes: data.to_vec(),
+                }),
+            ));
         } else {
             fabric::write(machine, id, target, data, trace)
                 .expect("leased inbound local destination");

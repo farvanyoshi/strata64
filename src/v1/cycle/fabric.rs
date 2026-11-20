@@ -10,12 +10,11 @@ use crate::v1::{
 };
 use std::collections::VecDeque;
 
-const PAGE: usize = 4096;
-const MAX_PAGES: usize = 64 * 1024 * 1024 / PAGE;
+use crate::v1::fabric_pages::{FabricPages, PAGE};
 
 #[derive(Clone, Default)]
 pub(super) struct Fabric {
-    pages: BTreeMap<(AddressSpace, u64), Arc<[u8; PAGE]>>,
+    pages: FabricPages,
     pub mailbox: BTreeMap<ContextId, VecDeque<MailboxEntry>>,
 }
 
@@ -24,14 +23,13 @@ impl Fabric {
         let mut offset = 0;
         while offset < data.bytes.len() {
             let address = data.base + offset as u64;
-            let key = (data.space, address / PAGE as u64);
-            if self.pages.len() == MAX_PAGES && !self.pages.contains_key(&key) {
-                return Err("cycle simulator fabric memory budget exhausted".into());
-            }
-            let page = self.pages.entry(key).or_insert_with(|| Arc::new([0; PAGE]));
+            let page = self
+                .pages
+                .write_page(data.space, address / PAGE as u64)
+                .ok_or("cycle simulator fabric memory budget exhausted")?;
             let page_offset = address as usize % PAGE;
             let length = (PAGE - page_offset).min(data.bytes.len() - offset);
-            Arc::make_mut(page)[page_offset..page_offset + length]
+            page[page_offset..page_offset + length]
                 .copy_from_slice(&data.bytes[offset..offset + length]);
             offset += length;
         }
@@ -41,10 +39,9 @@ impl Fabric {
     pub fn read(&self, space: AddressSpace, base: u64, bytes: usize, output: &mut Vec<u8>) {
         for offset in 0..bytes {
             let address = base + offset as u64;
-            let key = (space, address / PAGE as u64);
             output.push(
                 self.pages
-                    .get(&key)
+                    .get(space, address / PAGE as u64)
                     .map_or(0, |page| page[address as usize % PAGE]),
             );
         }
@@ -53,7 +50,7 @@ impl Fabric {
     pub fn snapshot(&self, p: &MachineProfile) -> impl Iterator<Item = MemoryBytes> + '_ {
         let dram = p.dram_bytes();
         let shared = p.shared_bytes();
-        self.pages.iter().map(move |(&(space, page), bytes)| {
+        self.pages.iter().map(move |(space, page, bytes)| {
             let base = page * PAGE as u64;
             let end = if space == AddressSpace::Dram {
                 dram

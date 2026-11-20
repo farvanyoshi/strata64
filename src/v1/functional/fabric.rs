@@ -10,27 +10,23 @@ use crate::v1::{
     },
 };
 
+use crate::v1::fabric_pages::{FabricPages, PAGE};
+
 const REGION_OFFSET: u64 = (1 << 60) - 1;
-const PAGE: usize = 4096;
-const MAX_FABRIC_PAGES: usize = 16384;
 
 #[derive(Clone, Default)]
 pub(super) struct Fabric {
-    pages: BTreeMap<(AddressSpace, u64), std::sync::Arc<[u8; PAGE]>>,
+    pages: FabricPages,
 }
 impl Fabric {
     pub fn seed(&mut self, m: &MemoryBytes) -> Result<()> {
         for (n, &byte) in m.bytes.iter().enumerate() {
             let address = m.base + n as u64;
-            let key = (m.space, address / PAGE as u64);
-            if self.pages.len() == MAX_FABRIC_PAGES && !self.pages.contains_key(&key) {
-                return Err("functional fabric memory exceeds 64 MiB of materialized pages".into());
-            }
             let page = self
                 .pages
-                .entry(key)
-                .or_insert_with(|| std::sync::Arc::new([0; PAGE]));
-            std::sync::Arc::make_mut(page)[address as usize % PAGE] = byte;
+                .write_page(m.space, address / PAGE as u64)
+                .ok_or("functional fabric memory exceeds 64 MiB of materialized pages")?;
+            page[address as usize % PAGE] = byte;
         }
         Ok(())
     }
@@ -40,7 +36,7 @@ impl Fabric {
             .map(|n| {
                 let address = base + n as u64;
                 self.pages
-                    .get(&(space, address / PAGE as u64))
+                    .get(space, address / PAGE as u64)
                     .map_or(0, |page| page[address as usize % PAGE])
             })
             .collect()
@@ -51,7 +47,7 @@ impl Fabric {
         profile: &crate::v1::profile::MachineProfile,
     ) -> impl Iterator<Item = MemoryBytes> + '_ {
         let (dram, shared) = (profile.dram_bytes(), profile.shared_bytes());
-        self.pages.iter().map(move |(&(space, page), bytes)| {
+        self.pages.iter().map(move |(space, page, bytes)| {
             let base = page * PAGE as u64;
             let capacity = if space == AddressSpace::Dram {
                 dram

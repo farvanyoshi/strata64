@@ -160,6 +160,14 @@ impl Transfer {
                     || stage.destination >= last
                     || stage.destination + stage.bytes.len() as u64 <= target.offset
             });
+            trace.push(m.trace(
+                key.context,
+                TraceKind::Publication(MemoryBytes {
+                    space: target.space,
+                    base: target.offset,
+                    bytes: bytes.to_vec(),
+                }),
+            ));
             m.stages.insert(
                 id,
                 StagedCode {

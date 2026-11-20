@@ -573,11 +573,108 @@ pub(crate) fn complete(
     }
     Ok(())
 }
+/// Each concrete eligible success uses min(remaining, capacity) bytes.
+/// Preserve amounts admitted by the countdown's residues and charge each
+/// alternative before retaining it.
+fn service_wait(
+    state: AnalysisState,
+    id: ContextId,
+    may_be_unready: bool,
+    out: &mut Vec<AnalysisState>,
+    limit: usize,
+) -> Result<()> {
+    let publication = state.contexts[&id].waiting().unwrap().publication;
+    let capacity = u64::from(state.cores[id.core as usize].dma_available);
+    if capacity == 0 || publication.zero() {
+        out.push(state);
+        return Ok(());
+    }
+    let lo = publication.lo.min(capacity);
+    let hi = publication.hi.min(capacity);
+    if may_be_unready {
+        working(out.len() + 3, state.estimated_bytes(), limit)?;
+        out.push(state.clone());
+    }
+    for used in (lo..=hi).filter(|&n| n == capacity || publication.contains(n)) {
+        working(out.len() + 3, state.estimated_bytes(), limit)?;
+        let mut next = state.clone();
+        next.contexts
+            .get_mut(&id)
+            .unwrap()
+            .waiting_mut()
+            .unwrap()
+            .publication = if used < capacity {
+            Countdown::exact(0)
+        } else {
+            publication.subtract(used)
+        };
+        next.cores[id.core as usize].dma_available -= used as u32;
+        out.push(next);
+    }
+    Ok(())
+}
+/// A possible local-endpoint write can consume service during the
+/// external phase. Chunks are 32 bytes except at descriptor boundaries.
+/// Keep the possible remainders for later arrivals in this boundary.
+fn debit_external_service(
+    state: AnalysisState,
+    requests: &[&Request],
+    limit: usize,
+) -> Result<Vec<AnalysisState>> {
+    let mut states = vec![state];
+    for core in 0..states[0].cores.len() {
+        let step = requests
+            .iter()
+            .filter_map(|r| {
+                if !externally_writing(r)
+                    || r.work.max() == 0
+                    || !r
+                        .leases
+                        .iter()
+                        .any(|f| f.space == Space::Local(core as u8) && !f.empty())
+                {
+                    return None;
+                }
+                let width = match r.operation {
+                    Opcode::ScFill | Opcode::ScFlush => 32,
+                    Opcode::DmaPut | Opcode::DmaCopy => r.extent.singleton().unwrap_or(1),
+                    Opcode::DmaScatter => r
+                        .extent
+                        .singleton()
+                        .zip(r.operands[1].range.singleton())
+                        .and_then(|(extent, count)| extent.checked_div(count))
+                        .unwrap_or(1),
+                    _ => return None,
+                };
+                Some(1u32 << width.trailing_zeros().min(5))
+            })
+            .min();
+        let Some(step) = step else { continue };
+        let mut next = vec![];
+        for s in states {
+            let capacity = s.cores[core].dma_available;
+            working(
+                next.len() + (capacity / step) as usize + 3,
+                s.estimated_bytes(),
+                limit,
+            )?;
+            for used in (0..=capacity).step_by(step as usize) {
+                let mut alternative = s.clone();
+                alternative.cores[core].dma_available -= used;
+                next.push(alternative);
+            }
+        }
+        states = next;
+    }
+    Ok(states)
+}
+
 fn external(
     s: &AnalysisState,
     n: usize,
     inputs: &AnalysisInputs<'_>,
     names: &mut Names,
+    working_limit: usize,
 ) -> Result<Vec<Transition>> {
     if n >= s.contexts.len() {
         let mut next = s.clone();
@@ -586,11 +683,14 @@ fn external(
     }
     let id = ids(s)[n];
     let mut out = vec![];
+    let slots = request_slots(s, id);
+    let mut possible_writes = vec![];
     let mut none = s.clone();
     next_stage(&mut none, inputs);
-    for (dma, _, request, _) in request_slots(s, id) {
+    for &(dma, _, request, _) in &slots {
         let r = none.request_mut(id, request).unwrap();
         if dma && r.eligible && r.status.may_pending() {
+            possible_writes.push(s.request(id, request).unwrap());
             r.progress.confirmed =
                 super::domain::WordRange::new(r.progress.confirmed.min(), r.progress_bound(), 1)
                     .unwrap();
@@ -602,10 +702,11 @@ fn external(
             }
         }
     }
-    out.push(edge(format!("external-none:{id:?}"), none));
+    for next in debit_external_service(none, &possible_writes, working_limit)? {
+        out.push(edge(format!("external-none:{id:?}"), next));
+    }
     // Re-enter this context stage after completion so any ordered prefix can
     // finish in one boundary. Completed entries cannot complete twice.
-    let slots = request_slots(s, id);
     let mut prefix = s.clone();
     for (_, _, request, _) in &slots {
         let r = prefix.request(id, *request).unwrap();
@@ -674,7 +775,24 @@ fn external(
                             );
                         }
                     }
-                    out.push(edge(format!("external:{id:?}:{}:{success}", r.order), next));
+                    let label = format!("external:{id:?}:{}:{success}", r.order);
+                    for next in debit_external_service(next, &[r], working_limit)? {
+                        if success
+                            && next.contexts[&id].waiting().is_some_and(|wait| {
+                                wait.kind == WaitKind::Dma && wait.request == Some(*request)
+                            })
+                        {
+                            // Serve the newly arrived wait with the capacity
+                            // left by fixed work and earlier external chunks.
+                            let mut serviced = vec![];
+                            service_wait(next, id, false, &mut serviced, working_limit)?;
+                            out.extend(
+                                serviced.into_iter().map(|state| edge(label.clone(), state)),
+                            );
+                        } else {
+                            out.push(edge(label.clone(), next));
+                        }
+                    }
                 }
             }
         }
@@ -2153,55 +2271,7 @@ fn fixed(
     }
     let mut states = vec![state];
     for core in 0..inputs.profile().cores() {
-        let mut available = vec![];
-        for s in states {
-            let ids: Vec<_> = s
-                .contexts
-                .keys()
-                .filter(|id| id.core == core)
-                .copied()
-                .collect();
-            let publication = ids.iter().any(|id| {
-                s.contexts[id]
-                    .waiting()
-                    .is_some_and(|w| !w.publication.zero())
-                    && s.contexts[id]
-                        .waiting()
-                        .and_then(|w| w.request)
-                        .and_then(|r| s.request(*id, r))
-                        .is_some_and(|r| r.status.may_success())
-            });
-            let background = s.contexts.iter().any(|(id, c)| {
-                c.user_bank()
-                    .resources
-                    .tags
-                    .iter()
-                    .chain(&c.user_bank().resources.dma)
-                    .flatten()
-                    .any(|r| {
-                        r.eligible
-                            && r.status.may_pending()
-                            && r.work.max() != 0
-                            && c.waiting().and_then(|w| w.request) != r.identity
-                            && (id.core == core
-                                || r.leases
-                                    .iter()
-                                    .any(|f| f.space == Space::Local(core) && !f.empty()))
-                    })
-            });
-            let budget = s.cores[core as usize].dma_available;
-            let start = if publication && background { 0 } else { budget };
-            working(
-                available.len() + (budget - start + 1) as usize + 2,
-                s.estimated_bytes(),
-                limit,
-            )?;
-            for capacity in start..=budget {
-                let mut next = s.clone();
-                next.cores[core as usize].dma_available = capacity;
-                available.push(next);
-            }
-        }
+        let mut available = states;
         let owners: Vec<_> = available[0]
             .contexts
             .keys()
@@ -2222,26 +2292,8 @@ fn fixed(
                         after.push(s);
                         continue;
                     };
-                    let publication = s.contexts[&id].waiting().unwrap().publication;
-                    let capacity = s.cores[core as usize].dma_available as u64;
-                    let lo = publication.lo.min(capacity);
-                    let hi = publication.hi.min(capacity);
-                    let mut uses: BTreeSet<_> = (lo..=hi).collect();
-                    if r.status.may_pending() || r.status.may_error() {
-                        uses.insert(0);
-                    }
-                    working(after.len() + uses.len() + 2, s.estimated_bytes(), limit)?;
-                    for used in uses {
-                        let mut next = s.clone();
-                        next.contexts
-                            .get_mut(&id)
-                            .unwrap()
-                            .waiting_mut()
-                            .unwrap()
-                            .publication = publication.subtract(used);
-                        next.cores[core as usize].dma_available -= used as u32;
-                        after.push(next);
-                    }
+                    let may_be_unready = r.status.may_pending() || r.status.may_error();
+                    service_wait(s, id, may_be_unready, &mut after, limit)?;
                 }
                 available = after;
             }
@@ -2429,7 +2481,7 @@ pub(crate) fn successors(
             vec![edge("advance", state)]
         }
         Stage::Fixed => fixed(state, inputs, working_limit)?,
-        Stage::External(n) => external(&state, n, inputs, names)?,
+        Stage::External(n) => external(&state, n, inputs, names, working_limit)?,
         Stage::Latch(n) => latch(&state, n, inputs)?,
         Stage::Interrupt(n) => interrupt(&state, n, inputs)?,
         Stage::Publish(n) => publish(&state, n, inputs)?,
