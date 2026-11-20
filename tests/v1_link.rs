@@ -312,3 +312,125 @@ fn simulate_v1_cli_requires_approval_and_reports_halt_fault_and_budget() {
     }
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn relocations_preserve_field_endpoints_and_reject_first_overflow() {
+    let p = MachineProfile::reference();
+    let dst = assemble_object(
+        "first:\n{halt 0,0,0}\nsecond:\n{halt 0,0,0}",
+        &BTreeSet::from(["first".into(), "second".into()]),
+        false,
+        &p,
+    )
+    .unwrap();
+    for (text, bits, end) in [
+        ("{addi 8,0,1; br @first}", 18, 2u64),
+        ("{br.call @first}", 18, 1),
+        ("{chk.a 9,@first}", 12, 1),
+        ("{addi 8,0,1; bprep 3,@first}", 40, 3),
+    ] {
+        let src = assemble_object(text, &BTreeSet::new(), false, &p).unwrap();
+        // Exercise the relocation fields in isolation from instruction-store
+        // placement. A verified link additionally checks the profile's bounds.
+        let base = 1u64 << 40;
+        let limit = 1i64 << (bits - 1);
+        for (disp, valid) in [
+            (-limit - 1, false),
+            (-limit, true),
+            (limit - 1, true),
+            (limit, false),
+        ] {
+            let result = relocate(
+                &[
+                    LinkMember {
+                        object: &src,
+                        bases: &[base],
+                    },
+                    LinkMember {
+                        object: &dst,
+                        bases: &[(base + end).checked_add_signed(disp).unwrap()],
+                    },
+                ],
+                &p,
+            );
+            if valid {
+                let linked = result.unwrap();
+                let SegmentContents::Code(words) = &linked[0].contents else {
+                    panic!()
+                };
+                let bundles = strata64::v1::decode(words).unwrap();
+                let instruction = bundles[0].instructions.last().unwrap();
+                assert_eq!(instruction.immediate(), Some(disp));
+                if bits == 40 {
+                    assert_eq!(instruction.rd, 3);
+                }
+                if bits == 12 {
+                    assert_eq!(instruction.rd, 9);
+                }
+            } else {
+                assert!(result.unwrap_err().contains(&format!("signed{bits}")));
+            }
+        }
+    }
+
+    for (kind, width, end) in [
+        (RelocationKind::Abs32, 4, u64::from(u32::MAX)),
+        (RelocationKind::Abs64, 8, u64::MAX),
+    ] {
+        let src = ObjectFile::new(
+            vec![ObjectSection {
+                contents: SegmentContents::Data {
+                    initialized: vec![0; width],
+                    memory_size: width,
+                    writable: false,
+                },
+                supervisor: false,
+            }],
+            vec![],
+            vec![Relocation {
+                section: 0,
+                offset: 0,
+                kind,
+                symbol: "first".into(),
+                addend: 0,
+            }],
+            &p,
+        )
+        .unwrap();
+        let linked = relocate(
+            &[
+                LinkMember {
+                    object: &src,
+                    bases: &[0],
+                },
+                LinkMember {
+                    object: &dst,
+                    bases: &[end],
+                },
+            ],
+            &p,
+        )
+        .unwrap();
+        let SegmentContents::Data { initialized, .. } = &linked[0].contents else {
+            panic!()
+        };
+        assert_eq!(initialized, &end.to_le_bytes()[..width]);
+        let mut next = src;
+        next.relocations[0].symbol = "second".into();
+        let error = relocate(
+            &[
+                LinkMember {
+                    object: &next,
+                    bases: &[0],
+                },
+                LinkMember {
+                    object: &dst,
+                    bases: &[end],
+                },
+            ],
+            &p,
+        )
+        .unwrap_err();
+        assert!(error.contains("overflow"), "{error}");
+    }
+}

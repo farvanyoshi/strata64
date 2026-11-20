@@ -116,6 +116,7 @@ fn manifest_claims_cannot_add_targets_or_change_identity() {
         ("preparations", a(vec![n(0)])),
         ("entry", n(1)),
         ("proofs_digest", s(&"0".repeat(64))),
+        ("deployment_digest", s(&"0".repeat(64))),
         ("profile_digest", s(&"0".repeat(64))),
     ] {
         let bytes = fixture(&code, |m| {

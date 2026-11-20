@@ -188,9 +188,21 @@ impl Labels {
                 })
             })
             .collect();
+        // LC and RRB advance together in a software-pipelined loop.
+        // Preserve exact short rotating countdowns across RRB wraparound.
+        let precise_lc_limit = if b.registers.ec.range.min() > 0 {
+            512
+        } else {
+            128
+        };
         BankShape {
             rrb: b.registers.rrb,
-            lc: b.registers.lc.range.singleton().filter(|n| *n <= 128),
+            lc: b
+                .registers
+                .lc
+                .range
+                .singleton()
+                .filter(|n| *n <= precise_lc_limit),
             ec: b.registers.ec.range.singleton().filter(|n| *n <= 128),
             supervisor: b.supervisor,
             handler: b.handler,

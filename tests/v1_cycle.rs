@@ -762,3 +762,120 @@ fn v1_cycle_publishes_split_post_increment_and_wrapped_predicate_pair() {
         .collect();
     assert_eq!(writes, [(4, 15, 1), (4, 8, 1)]);
 }
+
+#[test]
+fn duplicate_ready_preparations_support_native_handoff_and_false_guard() {
+    let code = "{bprep 1,@callee}\n{bprep 2,@callee}\n{bprep 3,@done}\n{bprep 7,@callee}\n{nop.n 0,0,1}\n{br.call @callee}\ndone:\n{(p1) br.reg 7,0,0}\n{halt 0,0,0}\ncallee:\n{br.ret 0,0,0}";
+    let trace = agree(code, 0, &[1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert!(!trace.iter().any(|r| matches!(r.event, TraceKind::Fault(_))));
+}
+
+#[test]
+fn complementary_writers_keep_their_predicate_proof_at_a_join() {
+    let code = "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{cmp.eq 2,8,0}\n{(p2) br @left}\n{movi 9,0,22}\n{br @join}\nleft:\n{movi 9,0,11}\njoin:\n{(p2) addi 10,9,1; (p3) addi 10,9,2}\n{halt 0,0,0}";
+    let approval = approved(code, 0);
+    for (bits, value) in [(0u64, 12), (1, 24)] {
+        let run = differential::run(
+            approval.clone(),
+            vec![MemoryBytes {
+                space: AddressSpace::Local(0),
+                base: 0,
+                bytes: bits.to_le_bytes().to_vec(),
+            }],
+            vec![],
+            20,
+            |_, _, _| {},
+        );
+        assert_eq!(run.stop, ExecutionStop::Halted);
+        let writes: Vec<_> = run
+            .trace
+            .iter()
+            .filter_map(|r| match &r.event {
+                TraceKind::Writeback(w)
+                    if w.destination.bank == strata64::v1::Bank::Scalar
+                        && w.destination.index == 10 =>
+                {
+                    Some(w.value[0])
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(writes, [value]);
+    }
+    let bad = code.replace("join:\n", "{pnot 3,1,0}\njoin:\n");
+    let image = fixture::state_model_image(&bad, 0, false, 5);
+    let p = MachineProfile::reference();
+    let error = verify_v1(
+        &AnalysisInputs::new(&image, &p).unwrap(),
+        &Default::default(),
+    )
+    .unwrap_err();
+    assert!(error.detail.contains("write"), "{error}");
+}
+
+#[test]
+fn replacement_rebinds_prepared_targets_and_scheduler_to_the_new_epoch() {
+    use strata64::v1::functional::Functional;
+    let old = approved(
+        "{bprep 1,@target}\n{nop.n 0,0,3}\n{br.reg 1,0,0}\ntarget:\n{halt 0,0,0}",
+        0,
+    );
+    let new = approved(
+        "{br @target}\n{halt 0,0,0}\n{halt 0,0,0}\n{halt 0,0,0}\n\
+         target:\n{movi 8,0,29}\n{halt 0,0,0}",
+        2,
+    );
+    replace_prepared::<CycleSimulator>(&old, &new, |backend, image| {
+        let step = backend.step(image)?;
+        Ok((step.stop, step.trace))
+    });
+    replace_prepared::<Functional>(&old, &new, |backend, image| {
+        let step = backend.step(image)?;
+        Ok((step.stop, step.trace))
+    });
+}
+
+fn replace_prepared<B: Default + strata64::v1::execution::ExecutionBackend>(
+    first: &VerifiedDeployment,
+    second: &VerifiedDeployment,
+    step: impl Fn(
+        &mut B,
+        &InstalledDeployment,
+    ) -> strata64::Result<(Option<ExecutionStop>, Vec<TraceRecord>)>,
+) {
+    let mut loader = Installer::new(B::default()).unwrap();
+    let old = loader.activate(first.clone()).unwrap();
+    let (stop, _) = (0..8)
+        .find_map(|_| {
+            let result = step(loader.backend_mut(), &old).unwrap();
+            result.0.is_some().then_some(result)
+        })
+        .unwrap();
+    assert_eq!(stop, Some(ExecutionStop::Halted));
+    let binding = ExecutionBinding::installed(&old);
+    let (state, _) = loader.backend().capture_checkpoint(binding).unwrap();
+    let prep = &state.contexts[0].bank.preparations[0];
+    assert_eq!((prep.slot, prep.pc, prep.generation), (1, 4, 1));
+
+    let new = loader.activate(second.clone()).unwrap();
+    assert_eq!(new.identity().epoch, old.identity().epoch + 1);
+    assert!(step(loader.backend_mut(), &old).is_err());
+    let binding = ExecutionBinding::installed(&new);
+    let (state, _) = loader.backend().capture_checkpoint(binding).unwrap();
+    assert!(state.contexts[0].bank.preparations.is_empty());
+    assert_eq!(state.contexts[0].bank.preparation_generation, [0; 8]);
+    assert_eq!(state.cores[0].mode, 2);
+    let mut trace = vec![];
+    let stop = (0..15)
+        .find_map(|_| {
+            let (stop, issued) = step(loader.backend_mut(), &new).unwrap();
+            trace.extend(issued);
+            stop
+        })
+        .unwrap();
+    assert_eq!(stop, ExecutionStop::Halted);
+    assert_eq!(issue_cycles(&trace), [4, 8, 12]);
+    let (state, _) = loader.backend().capture_checkpoint(binding).unwrap();
+    assert_eq!(state.contexts[0].bank.registers.scalar[8], 29);
+    assert_eq!(state.cores[0].fetch_counts, [3, 0, 0]);
+}
