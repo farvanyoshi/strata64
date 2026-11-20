@@ -879,3 +879,159 @@ fn replace_prepared<B: Default + strata64::v1::execution::ExecutionBackend>(
     assert_eq!(state.contexts[0].bank.registers.scalar[8], 29);
     assert_eq!(state.cores[0].fetch_counts, [3, 0, 0]);
 }
+
+#[test]
+fn memory_results_are_readable_at_due_cycle_and_reject_early_consumers() {
+    let profile = MachineProfile::reference();
+    let bytes = (0..128)
+        .map(|index| 0x80 | (index & 0x3f))
+        .collect::<Vec<u8>>();
+    for (producer, consumer, due, expected) in [
+        ("ld.lsb 8,1,0", "mov 9,8,0", 5, 0xffff_ffff_ffff_ffa0),
+        ("ld.lsb.u 8,1,0", "mov 9,8,0", 5, 0xa0),
+        ("ld.lsh 8,1,0", "mov 9,8,0", 5, 0xffff_ffff_ffff_a1a0),
+        ("ld.lsh.u 8,1,0", "mov 9,8,0", 5, 0xa1a0),
+        ("ld.lsw 8,1,0", "mov 9,8,0", 5, 0xffff_ffff_a3a2_a1a0),
+        ("ld.lsw.u 8,1,0", "mov 9,8,0", 5, 0xa3a2_a1a0),
+        ("ld.lsd 8,1,0", "mov 9,8,0", 5, 0xa7a6_a5a4_a3a2_a1a0),
+        ("ld.s 8,1,0", "mov 9,8,0", 5, 0xa7a6_a5a4_a3a2_a1a0),
+        ("ld.a 8,1,0", "mov 9,8,0", 5, 0xa7a6_a5a4_a3a2_a1a0),
+        ("ld.sa 8,1,0", "mov 9,8,0", 5, 0xa7a6_a5a4_a3a2_a1a0),
+        ("ld.c 8,1,0", "mov 9,8,0", 5, 0xa7a6_a5a4_a3a2_a1a0),
+        ("vld 3,1,0", "vext 9,3,0 [1]", 5, 0xa3a2_a1a0),
+        ("vgather 3,1,0", "vext 9,3,0 [17]", 7, 0xa3a2_a1a0),
+    ] {
+        let program = |delay| {
+            format!(
+                "{{movi 1,0,32 [0]}}\n{{{producer}}}\n{{nop.n 0,0,{delay}}}\n{{{consumer}}}\n{{halt 0,0,0}}"
+            )
+        };
+        let early = fixture::state_model_image(&program(due - 4), 0, false, 5);
+        let error = verify_v1(
+            &AnalysisInputs::new(&early, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap_err();
+        assert!(
+            error.obligation.contains("readiness"),
+            "{producer}: {error}"
+        );
+        let run = differential::run(
+            approved(&program(due - 3), 0),
+            vec![MemoryBytes {
+                space: AddressSpace::Local(0),
+                base: 0,
+                bytes: bytes.clone(),
+            }],
+            vec![],
+            12,
+            |_, _, _| {},
+        );
+        assert_eq!(run.stop, ExecutionStop::Halted);
+        assert_eq!(issue_cycles(&run.trace), [1, 2, 3, due, due + 1]);
+        assert_eq!(
+            run.snapshot.contexts[0].bank.registers.scalar[9], expected,
+            "{producer}"
+        );
+    }
+}
+
+#[test]
+fn branch_predicate_and_loop_ports_publish_before_issue_at_capacity() {
+    use strata64::v1::Bank;
+    use strata64::v1::{
+        assembly::assemble,
+        deployment::{Deployment, ProofInputs},
+        image::InspectedImage,
+        image_writer::{ImageSegment, ImageSpec, SegmentContents},
+        metadata::{Json, parse_json},
+    };
+    let source = "{movi 1,0,1; movi 2,0,2}\n{bset 1,1,0; bset 2,2,0; bprep 3,@target}\n{bget 8,1,0; bget 9,2,0}\n{loop.set 0,1,2}\ntarget:\n{lc.get 10,0,0; mov.sr 11,3,0; br.cloop @target}\n{halt 0,0,0}";
+    let trace = agree(source, 0, &[1, 2, 3, 4, 5, 6, 7]);
+    let writes_at = |cycle| {
+        trace
+            .iter()
+            .filter_map(move |record| {
+                if record.cycle != cycle {
+                    return None;
+                }
+                match &record.event {
+                    TraceKind::Writeback(w) => {
+                        Some((w.destination.bank, w.destination.index, w.value[0]))
+                    }
+                    _ => None,
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    let branches = writes_at(3);
+    assert_eq!(branches.len(), 3);
+    // Two movi, two bset, the two-syllable bprep, two bget and loop.set.
+    let pc = 9;
+    assert_eq!(
+        branches,
+        [
+            (Bank::Branch, 1, 1),
+            (Bank::Branch, 2, 2),
+            (Bank::Branch, 3, pc)
+        ]
+    );
+    assert_eq!(writes_at(4), [(Bank::Scalar, 8, 1), (Bank::Scalar, 9, 2)]);
+    let mut loop_writes = vec![(Bank::Lc, 0, 1), (Bank::Ec, 0, 2), (Bank::Rrb, 0, 0)];
+    loop_writes.extend((8..16).map(|p| (Bank::Predicate, p, u64::from(p == 8))));
+    let mut observed = writes_at(5);
+    loop_writes.sort_unstable();
+    observed.sort_unstable();
+    assert_eq!(observed, loop_writes);
+    assert_eq!(
+        writes_at(6),
+        [
+            (Bank::Scalar, 10, 1),
+            (Bank::Scalar, 11, 2),
+            (Bank::Lc, 0, 0)
+        ]
+    );
+    assert_eq!(writes_at(7), [(Bank::Scalar, 10, 0), (Bank::Scalar, 11, 2)]);
+
+    // These two fields can be reduced in otherwise valid reference-shaped
+    // profiles. The first excess reservation must fail during public verification.
+    for (field, ports) in [("branch", 2), ("predicate_bits", 7)] {
+        let Json::Object(mut config) =
+            parse_json(include_bytes!("../isa/v1/reference-profile.json")).unwrap()
+        else {
+            unreachable!()
+        };
+        let Json::Object(limits) = config.get_mut("writeback_ports").unwrap() else {
+            unreachable!()
+        };
+        limits.insert(field.into(), Json::Number(ports));
+        let profile = MachineProfile::parse(&Json::Object(config).canonical()).unwrap();
+        let deployment = Deployment::parse(
+            br#"{"contexts":[{"core":0,"entry":0,"thread":0}],"mode":0,"ranges":[{"base":32768,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}],"wait_budgets":[5,5,5,5]}"#,
+            &profile,
+        ).unwrap();
+        let file = ImageSpec {
+            entry: 0,
+            core: None,
+            segments: &[ImageSegment {
+                id: 0,
+                base: 0,
+                supervisor: false,
+                contents: SegmentContents::Code(assemble(source, profile.bundle_limits()).unwrap()),
+            }],
+            handlers: &[],
+            overlays: &[],
+            deployment: &deployment,
+            proofs: &ProofInputs::parse(b"[]", &profile).unwrap(),
+        }
+        .emit(&profile)
+        .unwrap();
+        let image = InspectedImage::parse(&file, &profile).unwrap();
+        let error = verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap_err();
+        assert!(error.obligation.contains("writeback"), "{field}: {error}");
+    }
+}

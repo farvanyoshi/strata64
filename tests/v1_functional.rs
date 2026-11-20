@@ -3685,3 +3685,94 @@ fn stale_after_discard<B: Default + strata64::v1::execution::ExecutionBackend>(
     );
     assert!(last.snapshot().mailboxes.is_empty());
 }
+
+#[test]
+fn cache_hit_and_miss_predicates_have_exact_four_cycle_readiness() {
+    use strata64::v1::{Bank, execution::AddressSpace::Dram};
+    let setup = "{movi 1,0,0 [64]; movi 2,0,6 [32]}\n{sc.cfg 0,1,2}\n{sc.fill 0,0,0 [0]}\n{dma.wait 0,0,0}\n{movi 8,0,19; movi 4,0,0 [1]}\n";
+    let bytes: Vec<_> = (1..=64).collect();
+    for (command, output, memory, hit) in [
+        (
+            "sc.ldd 8,0,2",
+            0x0807_0605_0403_0201,
+            0x0807_0605_0403_0201,
+            true,
+        ),
+        ("sc.ldw 8,0,2", 0x0403_0201, 0x0807_0605_0403_0201, true),
+        ("sc.ldd 8,4,2", 19, 0x0807_0605_0403_0201, false),
+        ("sc.std 8,0,2", 19, 19, true),
+        ("sc.stw 8,0,2", 19, 0x0807_0605_0000_0013, true),
+        ("sc.std 8,4,2", 19, 0x0807_0605_0403_0201, false),
+    ] {
+        let program = |n, read| {
+            format!("{setup}{{{command}}}\n{{nop.n 0,0,{n}}}\n{{{read}}}\n{{halt 0,0,0}}")
+        };
+        let predicate_read = "pnot 3,2,0";
+        let approval = approve_with_ranges(
+            &program(3, "pnot 3,2,0; mov 9,8,0"),
+            0,
+            &[(0, 0, 0)],
+            &CACHE_RANGES,
+            &[],
+        );
+        let run = differential::run(
+            approval,
+            vec![seed(Dram, 0, bytes.clone())],
+            vec![dma_event(4, 0, 1, 1)],
+            24,
+            |_, _, _| {},
+        );
+        assert_eq!(run.stop, ExecutionStop::Halted);
+        let bank = &run.snapshot.contexts[0].bank;
+        assert_eq!(bank.registers.scalar[9], output, "{command}");
+        assert_eq!(bank.registers.predicate[3], hit, "{command}");
+        let local = run
+            .snapshot
+            .memory
+            .iter()
+            .find(|m| m.space == strata64::v1::execution::AddressSpace::Local(0))
+            .unwrap();
+        assert_eq!(
+            u64::from_le_bytes(local.bytes[4096..4104].try_into().unwrap()),
+            memory,
+            "{command}"
+        );
+        let command_pc = assemble(setup, Default::default()).unwrap().len() as u64;
+        let issue = run
+            .trace
+            .iter()
+            .find(|r| matches!(r.event, TraceKind::Issue {pc} if pc as u64 == command_pc))
+            .unwrap()
+            .cycle;
+        let boundary = run
+            .trace
+            .iter()
+            .filter(|r| r.cycle == issue + 4)
+            .collect::<Vec<_>>();
+        assert!(
+            boundary.iter().any(|r| matches!(&r.event, TraceKind::Writeback(w) if w.destination.bank == Bank::Predicate && w.destination.index == 2 && w.value[0] == u64::from(!hit)))
+        );
+        assert!(matches!(
+            boundary.last().unwrap().event,
+            TraceKind::Issue { .. }
+        ));
+
+        let early = |read| {
+            let profile = MachineProfile::reference();
+            let image =
+                image_with_ranges(&program(2, read), 0, &[(0, 0, 0)], &CACHE_RANGES, &profile);
+            let result = verify_v1(
+                &AnalysisInputs::new(&image, &profile).unwrap(),
+                &Default::default(),
+            );
+            let Err(error) = result else {
+                panic!("{command} accepted early {read}");
+            };
+            assert!(error.obligation.contains("readiness"), "{command}: {error}");
+        };
+        early(predicate_read);
+        if hit && command.starts_with("sc.ld") {
+            early("mov 9,8,0");
+        }
+    }
+}
