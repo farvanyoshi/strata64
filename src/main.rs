@@ -26,7 +26,7 @@ fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | interpret-v1|simulate-v1 <image.elf> [--max-cycles N] | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-v1 <input.c|input.rs|input.ll> <entry> <output.elf> [--regalloc spill-all|block-local|global] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | interpret-v1|simulate-v1 <image.elf> [--max-cycles N] | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -795,6 +795,20 @@ fn go() -> Result<()> {
                 objects.len(),
                 linked.profile.name()
             );
+        }
+        "compile-v1" => {
+            let allocation = match a.len() {
+                4 => Allocation::default(),
+                6 if a[4] == "--regalloc" => Allocation::parse(&a[5])?,
+                _ => return Err(usage()),
+            };
+            let count = strata64::toolchain::compile_v1(
+                Path::new(&a[1]),
+                &a[2],
+                Path::new(&a[3]),
+                allocation,
+            )?;
+            println!("compiled and verified {count} V1 syllables");
         }
         "compile" | "schedule" | "compile-llvm" | "compile-calls" | "compile-native" => {
             let typed = cmd == "compile-llvm" || cmd == "compile-calls" || cmd == "compile-native";

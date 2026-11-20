@@ -1,5 +1,6 @@
 //! Frontend/driver support. Intermediate files are private to an invocation.
 use crate::{Result, asm, elf, linker, profile::Profile};
+mod v1;
 use std::{
     collections::BTreeSet,
     fs,
@@ -7,6 +8,7 @@ use std::{
     process::Command,
     sync::atomic::{AtomicU64, Ordering},
 };
+pub use v1::compile_v1;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Allocation {
@@ -132,18 +134,7 @@ pub fn emit_typed(
             .arg("--verify-profile")
             .arg(options.profile.name())
             .arg("--verify-tool")
-            .arg(
-                std::env::var_os("STRATA_VERIFY_TOOL")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| {
-                        std::env::current_exe()
-                            .ok()
-                            .filter(|path| path.file_stem().is_some_and(|name| name == "strata"))
-                            .unwrap_or_else(|| {
-                                Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/strata")
-                            })
-                    }),
-            );
+            .arg(verify_tool());
         checked(&mut command, "STRATA LLVM code generation")?;
         let assembly = fs::read_to_string(output).map_err(|e| e.to_string())?;
         options.profile.verify(&asm::assemble(&assembly)?)?;
@@ -242,6 +233,62 @@ fn checked(command: &mut Command, description: &str) -> Result<()> {
     }
     Ok(())
 }
+fn emit_c_ir(input: &Path, output: &Path, signed_char: bool) -> Result<()> {
+    let mut clang = Command::new("clang");
+    clang.args([
+        "--target=riscv64-unknown-none-elf",
+        "-S",
+        "-emit-llvm",
+        "-O1",
+        "-ffreestanding",
+        "-fno-vectorize",
+        "-fno-slp-vectorize",
+    ]);
+    if signed_char {
+        clang.arg("-fsigned-char");
+    }
+    clang.arg(input).arg("-o").arg(output);
+    checked(&mut clang, &format!("C frontend {}", input.display()))
+}
+
+fn emit_rust_ir(input: &Path, output: &Path, name: &str) -> Result<()> {
+    checked(
+        Command::new("rustc")
+            .args([
+                "--crate-type",
+                "lib",
+                "--edition=2024",
+                "--crate-name",
+                name,
+            ])
+            .args([
+                "-C",
+                "opt-level=1",
+                "-C",
+                "overflow-checks=off",
+                "-C",
+                "panic=abort",
+                "--emit=llvm-ir",
+            ])
+            .arg(input)
+            .arg("-o")
+            .arg(output),
+        &format!("Rust frontend {}", input.display()),
+    )
+}
+
+fn verify_tool() -> PathBuf {
+    std::env::var_os("STRATA_VERIFY_TOOL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .filter(|path| path.file_stem().is_some_and(|name| name == "strata"))
+                .unwrap_or_else(|| {
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/strata")
+                })
+        })
+}
 pub fn backend() -> PathBuf {
     std::env::var_os("STRATA_LLC")
         .map(PathBuf::from)
@@ -313,40 +360,8 @@ pub fn compile_units_with_options(
             "ll" => {
                 fs::copy(&input, &out).map_err(|e| e.to_string())?;
             }
-            "c" => checked(
-                Command::new("clang")
-                    .args([
-                        "--target=riscv64-unknown-none-elf",
-                        "-S",
-                        "-emit-llvm",
-                        "-O1",
-                        "-ffreestanding",
-                        "-fno-vectorize",
-                        "-fno-slp-vectorize",
-                    ])
-                    .arg(&input)
-                    .arg("-o")
-                    .arg(&out),
-                &format!("C frontend {}", path.display()),
-            )?,
-            "rs" => checked(
-                Command::new("rustc")
-                    .args(["--crate-type", "lib", "--edition=2024", "--crate-name"])
-                    .arg(format!("strata_unit_{n}"))
-                    .args([
-                        "-C",
-                        "opt-level=1",
-                        "-C",
-                        "overflow-checks=off",
-                        "-C",
-                        "panic=abort",
-                        "--emit=llvm-ir",
-                    ])
-                    .arg(&input)
-                    .arg("-o")
-                    .arg(&out),
-                &format!("Rust frontend {}", path.display()),
-            )?,
+            "c" => emit_c_ir(&input, &out, false)?,
+            "rs" => emit_rust_ir(&input, &out, &format!("strata_unit_{n}"))?,
             _ => return Err(format!("{}: input must be .c, .rs or .ll", path.display())),
         }
         modules.push(out);

@@ -54,6 +54,7 @@ using namespace llvm;
 static constexpr const char *Layout="e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256";
 static Target StrataTarget;
 static std::string ControlMode="all",LoopExits="split";
+static bool V1ScalarAbi=false;
 #include "control-emission.h"
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
@@ -355,7 +356,15 @@ class Emitter {
       if(b->isUnconditional())edge(b->getParent(),b->getSuccessor(0));
       else{get(b->getCondition(),16);emit("cmp.eq p2, p3 = r16, r0");auto no=fresh();emit("(p2) br "+no);edge(b->getParent(),b->getSuccessor(0));label(no);edge(b->getParent(),b->getSuccessor(1));}return;
     }
-    if(auto *ret=dyn_cast<ReturnInst>(&i)){if(ret->getReturnValue())get(ret->getReturnValue(),8);else constant(8,0);if(Calls){frameLoad(6,8);frameLoad(5,0);emit("mov r7 = r5");if(Native){emit("bset b0 = r6");emit("br.ret b0");}else emit("br L_return_dispatch");}else emit("halt");return;}
+    if(auto *ret=dyn_cast<ReturnInst>(&i)){
+      if(ret->getReturnValue())get(ret->getReturnValue(),8);else constant(8,0);
+      if(!Calls&&!V1ScalarAbi){emit("halt");return;}
+      unsigned savedSp=V1ScalarAbi?23:5;
+      frameLoad(6,8);frameLoad(savedSp,0);emit("mov r7 = "+r(savedSp));
+      if(Native||V1ScalarAbi){emit("bset b0 = r6");emit("br.ret b0");}
+      else emit("br L_return_dispatch");
+      return;
+    }
     if(auto *s=dyn_cast<SelectInst>(&i)){get(s->getCondition(),16);get(s->getTrueValue(),17);get(s->getFalseValue(),18);emit("cmp.eq p2, p3 = r16, r0");emit("(p3) mov r18 = r17");put(i);return;}
     if(auto *c=dyn_cast<CastInst>(&i)){
       auto code=c->getOpcode();require(code==Instruction::Trunc||code==Instruction::ZExt||code==Instruction::SExt||code==Instruction::PtrToInt||code==Instruction::IntToPtr||code==Instruction::BitCast,"unsupported cast");
@@ -410,7 +419,14 @@ public:
     require(!F.isVarArg(),"variadic entry unsupported");require(F.arg_size()<=8,"at most eight scalar arguments supported");if(!F.getReturnType()->isVoidTy())width(F.getReturnType());
     for(auto &g:M.globals()){require(!g.isDeclaration()&&!g.isThreadLocal(),"external/thread-local global unsupported");require(g.getAddressSpace()==0,"nonlocal global unsupported");GlobalEnd=alignToValue(GlobalEnd,std::max<uint64_t>(8,g.getAlign().valueOrOne().value()));Globals[&g]=GlobalEnd;require(size(g.getValueType())<=Capacity-std::min(Capacity,GlobalEnd),"globals exceed local memory");GlobalEnd+=alignToValue(size(g.getValueType()),8);}
     StackFloor=alignToValue(std::max(GlobalEnd,Capacity/2),32);
-    if(Calls){allocate(8);allocate(8);}
+    if(V1ScalarAbi){
+      require(F.arg_empty(),"V1 bootstrap entry must take no arguments");
+      require(F.getReturnType()->isVoidTy()||F.getReturnType()->isIntegerTy(64),
+              "V1 bootstrap entry must return a 64-bit integer or void");
+      StackFloor=alignToValue(Capacity/2,32);
+      require(GlobalEnd<=StackFloor,"V1 globals exceed the arena");
+    }
+    if(Calls||V1ScalarAbi){allocate(8);allocate(8);}
     recognizeLoops();
     allocateRegisters();
     for(auto &a:F.args()){require(!a.hasByValAttr()&&!a.hasStructRetAttr()&&!a.hasInAllocaAttr()&&!a.hasByRefAttr()&&!a.hasPreallocatedAttr(),"aggregate argument ABI unsupported");width(a.getType());if(!Homes.count(&a))Slots[&a]=allocate(8);}
@@ -421,12 +437,23 @@ public:
     }}
     for(auto &block:F)if(Setups.count(&block)){auto &child=Counted.at(Setups.at(&block));(void)child;if(auto *parent=activeLoop(&block))if(!parent->save)parent->save=allocate(8);}
     for(auto &block:F)for(auto &i:block)if(realCall(i))if(auto *loop=activeLoop(&block))if(!loop->save)loop->save=allocate(8);
-    Frame=alignToValue(Next,32);require(Frame<=Capacity && GlobalEnd<=Capacity-Frame,"globals and frame overlap");if(Calls)require(StackFloor<=Capacity&&Frame<=Capacity-StackFloor,"function frame exceeds reserved stack");
-    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":Global?"global":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(Native?"native":Calls?"direct":"inlined")<<" control-flow="<<ControlMode<<" loop-exits="<<LoopExits<<" counted="<<Counted.size()<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
-    if(!Calls)constant(7,Capacity-Frame);else if(Root){constant(7,Capacity);constant(6,0);}
+    Frame=alignToValue(Next,32);require(Frame<=Capacity && GlobalEnd<=Capacity-Frame,"globals and frame overlap");if(Calls||V1ScalarAbi)require(StackFloor<=Capacity&&Frame<=Capacity-StackFloor,"function frame exceeds reserved stack");
+    Out<<"// LLVM "<<LLVM_VERSION_STRING<<" custom TargetMachine; frame="<<Frame<<" local="<<Capacity<<" regalloc="<<(SpillAll?"spill-all":Global?"global":"block-local")<<" homes="<<Homes.size()<<" spills="<<Slots.size()<<" abi="<<(V1ScalarAbi?"v1-scalar":Native?"native":Calls?"direct":"inlined")<<" control-flow="<<ControlMode<<" loop-exits="<<LoopExits<<" counted="<<Counted.size()<<" stack_floor="<<(Calls?StackFloor:Capacity-Frame)<<"\n";
+    if(V1ScalarAbi){
+      constant(1,32);constant(2,0);constant(3,16);
+      constant(4,StackFloor);constant(5,StackFloor);constant(7,Capacity);
+    }else if(!Calls)constant(7,Capacity-Frame);else if(Root){constant(7,Capacity);constant(6,0);}
     if(!Calls||Root)for(auto &g:M.globals()){
       std::vector<uint8_t> bytes(alignToValue(size(g.getValueType()),8),0);serialize(g.getInitializer(),g.getValueType(),bytes,0);
       for(uint64_t n=0;n<bytes.size();n+=8){uint64_t value=0;for(unsigned k=0;k<8;k++)value|=uint64_t(bytes[n+k])<<(8*k);constant(16,Globals.at(&g)+n);constant(17,value);emit("st.lsd [r16] = r17");}
+    }
+    if(V1ScalarAbi){
+      emit("br.call b0 = L_v1_entry");emit("halt");label("L_v1_entry");
+      // Only bootstrap can enter this function. Its constant, checked SP
+      // makes the aligned frame subtraction safe before the first store.
+      emit("mov r23 = r7");
+      emit("addi r7 = r7, -"+std::to_string(Frame));
+      frameStore(23,0);emit("bget r6 = b0");frameStore(6,8);
     }
     if(Native&&Root){emit("br.call b0 = "+Functions->at(&F));label(fresh());emit("halt");}
     if(Calls){
@@ -536,7 +563,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 int main(int argc,char **argv){
  bool fallbackAllowed=false;
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v9\n";return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v10\n";return 0;}
    if(argc>=2&&std::string(argv[1])=="--link"){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
    bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false;
@@ -547,11 +574,13 @@ int main(int argc,char **argv){
      else if(flag=="--verify-profile"&&VerifyProfile.empty()){require(n+1<argc,"missing verification profile");VerifyProfile=argv[++n];}
      else if(flag=="--spill-all"&&!allocationSet){spillAll=true;allocationSet=true;}
      else if(flag=="--regalloc"&&!allocationSet){require(n+1<argc,"missing register-allocation strategy");std::string strategy=argv[++n];require(strategy=="spill-all"||strategy=="block-local"||strategy=="global","unknown register-allocation strategy");spillAll=strategy=="spill-all";global=strategy=="global";allocationSet=true;}
+     else if(flag=="--v1-scalar-abi"&&!V1ScalarAbi)V1ScalarAbi=true;
      else if(flag=="--calls"&&!calls)calls=true;
      else if(flag=="--native-calls"&&!calls){calls=true;native=true;}
      else throw std::runtime_error("unknown, conflicting or duplicate backend flag");
    }
    uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
+   require(!V1ScalarAbi||(!calls&&ControlMode=="baseline"),"V1 scalar ABI requires baseline control flow and inlined calls");
    fallbackAllowed=ControlMode!="baseline";
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}

@@ -1,0 +1,164 @@
+//! Scalar compiler entry point for the reference V1 deployment.
+use super::{
+    Allocation, TemporaryDirectory, backend, check_outputs, checked, emit_c_ir, emit_rust_ir,
+    verify_tool,
+};
+use crate::{
+    Result, asm, isa,
+    v1::{
+        assembly,
+        deployment::{Deployment, ProofInputs},
+        image::InspectedImage,
+        image_writer::{ImageSegment, ImageSpec, SegmentContents},
+        metadata::parse_json,
+        profile::MachineProfile,
+        verify::{inputs::AnalysisInputs, verify_v1},
+    },
+};
+use std::{fmt::Write, fs, path::Path, process::Command};
+
+/// Re-encode the backend's scalar lowering with V1 field meanings. Relative
+/// branches name old bundle starts so the V1 assembler can resolve them after
+/// any instruction changes length.
+fn scalar_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
+    let mut fields = String::new();
+    for bundle in isa::decode(&asm::assemble(source)?)? {
+        write!(fields, "L_{}:\n{{", bundle.pc).unwrap();
+        for (index, inst) in bundle.insts.iter().enumerate() {
+            if index != 0 {
+                fields.push_str("; ");
+            }
+            if inst.qp != 0 {
+                write!(fields, "(p{}) ", inst.qp).unwrap();
+            }
+            let (rd, ra, rb) = (inst.rd, inst.ra, inst.rb);
+            let name = inst.op.name;
+            match name {
+                "br" | "br.call" => {
+                    write!(fields, "{name} @L_{}", isa::target(&bundle, inst)?).unwrap();
+                }
+                "movi" | "addi" | "nop.n" => {
+                    let value = inst.imm;
+                    write!(fields, "{name} {rd},{ra},{}", value & 63).unwrap();
+                    if !(-32..32).contains(&value) {
+                        let low = (value >> 6) & 0x0fff_ffff;
+                        if (-(1i64 << 33)..(1i64 << 33)).contains(&value) {
+                            write!(fields, " [{low}]").unwrap();
+                        } else {
+                            let high = (value >> 34) & 0x0fff_ffff;
+                            write!(fields, " [{low},{high}]").unwrap();
+                        }
+                    }
+                }
+                // The scalar backend uses a zero-extending word load.
+                "ld.lsw" => write!(fields, "ld.lsw.u {rd},{ra},0").unwrap(),
+                "ld.lsd" | "ld.lsb.u" | "st.lsd" | "st.lsw" | "st.lsb" | "add" | "sub" | "mul"
+                | "and" | "or" | "xor" | "shl" | "shr" | "sra" | "mov" | "clz" | "ctz" | "popc"
+                | "cmp.eq" | "cmp.lt" | "cmp.ltu" | "bget" | "bset" | "br.ret" | "halt" => {
+                    write!(fields, "{name} {rd},{ra},{rb}").unwrap()
+                }
+                _ => {
+                    return Err(format!(
+                        "V1 scalar lowering does not support {name} at PC {}",
+                        bundle.pc
+                    ));
+                }
+            }
+        }
+        fields.push_str("}\n");
+    }
+    assembly::assemble(&fields, profile.bundle_limits())
+}
+
+/// Compile one freestanding C, Rust no_std or LLVM IR unit into an independently verified
+/// STRATA04 reference image. Only a successful verification replaces output.
+pub fn compile_v1(
+    input: &Path,
+    entry: &str,
+    output: &Path,
+    allocation: Allocation,
+) -> Result<usize> {
+    check_outputs(&[input], &[output])?;
+    let parent = output
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let temp = TemporaryDirectory::new(parent)?;
+    let ir = temp.0.join("unit.ll");
+    let input = input.canonicalize().map_err(|err| err.to_string())?;
+    let module = match input.extension().and_then(|ext| ext.to_str()) {
+        Some("c") => {
+            emit_c_ir(&input, &ir, true)?;
+            &ir
+        }
+        Some("rs") => {
+            emit_rust_ir(&input, &ir, "strata_v1")?;
+            &ir
+        }
+        Some("ll") => &input,
+        _ => return Err("compile-v1 input must be freestanding .c, no_std .rs or .ll".into()),
+    };
+    let profile = MachineProfile::reference();
+    let stack_top = profile.local_bytes - u64::from(profile.contexts) * profile.trap_stack_bytes;
+    let stack_floor = (stack_top / 2).next_multiple_of(32);
+    let trap_base = profile.local_bytes - profile.trap_stack_bytes;
+    let path = temp.0.join("lowered.s");
+    checked(
+        Command::new(backend())
+            .arg(module)
+            .arg(entry)
+            .arg(&path)
+            .arg(stack_top.to_string())
+            .args([
+                "--v1-scalar-abi",
+                "--control-flow",
+                "baseline",
+                "--regalloc",
+                allocation.as_str(),
+                "--verify-profile",
+                "rtl-scalar-core",
+                "--verify-tool",
+            ])
+            .arg(verify_tool()),
+        "V1 scalar LLVM lowering (run make backend if unavailable)",
+    )?;
+    let words = scalar_words(
+        &fs::read_to_string(&path).map_err(|err| err.to_string())?,
+        &profile,
+    )?;
+    let count = words.len();
+    let manifest = format!(
+        r#"{{"contexts":[{{"core":0,"entry":0,"thread":0}}],"mode":0,"ranges":[
+          {{"base":{stack_floor},"bytes":{},"core":0,"kind":"stack","thread":0}},
+          {{"base":0,"bytes":{stack_floor},"core":0,"kind":"arena","thread":0}},
+          {{"base":{trap_base},"bytes":{},"core":0,"kind":"trap","thread":0}}],"wait_budgets":[64,64,64,64]}}"#,
+        stack_top - stack_floor,
+        profile.trap_stack_bytes
+    );
+    let deployment = Deployment::parse(&parse_json(manifest.as_bytes())?.canonical(), &profile)?;
+    let bytes = ImageSpec {
+        entry: 0,
+        core: None,
+        segments: &[ImageSegment {
+            id: 0,
+            base: 0,
+            supervisor: false,
+            contents: SegmentContents::Code(words),
+        }],
+        handlers: &[],
+        overlays: &[],
+        deployment: &deployment,
+        proofs: &ProofInputs::parse(b"[]", &profile)?,
+    }
+    .emit(&profile)?;
+    let image = InspectedImage::parse(&bytes, &profile)?;
+    let inputs = AnalysisInputs::new(&image, &profile).map_err(|err| err.to_string())?;
+    verify_v1(&inputs, &Default::default())
+        .map_err(|err| format!("V1 executable verification failed: {err}"))?;
+
+    let staged = temp.0.join("verified.elf");
+    fs::write(&staged, bytes)
+        .and_then(|()| fs::rename(&staged, output))
+        .map_err(|err| err.to_string())?;
+    Ok(count)
+}
