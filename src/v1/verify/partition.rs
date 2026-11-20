@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 type CoreShape = (
     Option<u8>,
     u8,
-    u32,
+    Option<u32>,
     usize,
     [bool; 4],
     Vec<(u64, Option<u64>, Option<u64>)>,

@@ -14,7 +14,7 @@ upper bounds added by model revision 7/checker revision 8. Immutable origins wer
 handler admission at checker revision 5. Historical Step 2 evidence remains bound
 to its original source and versions.
 
-Contract format 6 binds execution-content format 2, its digest, model/checker
+Contract format 7 binds execution-content format 2, its digest, model/checker
 revisions and builtin solver/tool identity. It excludes the exact ELF identity
 from its canonical payload to avoid a digest fixed point. The owning evidence
 object separately retains the exact analysis identity. A changed persisted claim
@@ -103,6 +103,8 @@ origins, scaled aliases, predicate conditions, ordered store values, possible AC
 validity and counter-spill precision facts. Earlier checkpoints retain their
 original source/version identities; current claims must be regenerated.
 
-The accepted verifier uses model 15, checker 15 and format 6. Per-core handler
+Model and checker revision 16 use contract format 7. Earlier handler digests
+must be rederived because DMA service facts now distinguish exact remainders
+from bounded remainders that no pending response can use. Per-core handler
 metadata and exact/noncircular joint bindings are documented in
 [v1-approval-design.md](v1-approval-design.md).

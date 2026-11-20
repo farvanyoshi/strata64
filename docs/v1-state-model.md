@@ -4,7 +4,10 @@ This document describes abstract verification machinery. It does not describe a
 third simulator or grant execution approval. Revision 2 replaces the old
 per-context partial `State` and the separate mutable entry/wait proposals.
 The [final verifier audit](v1-final-acceptance.md) records subsequent changes
-through revision 15.
+through revision 15. Revision 16 reserves shared DMA service in fixed and
+external order. It retains exact service whenever an arriving response can
+use it. Otherwise, the next fixed phase resets the unobserved remainder, and
+the checker accepts any concrete value within the profile budget.
 
 Revision 3 adds separate possible DMA extents and maximum reservation envelopes,
 complete decoded scalar-parameter capture, and size-dependent publication covering

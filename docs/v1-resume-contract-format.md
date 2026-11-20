@@ -1,4 +1,4 @@
-# Resume-contract format 6
+# Resume-contract format 7
 
 This is the builtin verifier's evidence format, separate from instruction
 encoding and concrete checkpoint/replay formats. It uses the architecture's
@@ -148,7 +148,11 @@ cannot rewrite the immutable dispatch/fault origins above.
 
 Cores appear in physical order as
 `{known_words,pending_words,partition_words,owner,cursor,ports,DMA_available,DMA_cursor,commit_used}`. Owner is optional;
-ports uses the same bank/distance order; commit_used has four context flags.
+ports uses the same bank/distance order, and commit_used has four context flags.
+`DMA_available` is an exact byte count when a response can use it in the
+current boundary. A null count permits any profile-valid remainder when
+further arrivals cannot observe it. Concrete captures retain the actual
+count and bind it to the repair; the next fixed phase resets the capacity.
 Ownership retains deployment order with `{core,base,bytes,kind,state}`. Kinds are
 `stack`, `arena`, `globals`, `cache`, `trap`, `owned`; state is `unknown`,
 `{owned:context}` or `{from,to,request}`. Mailboxes sort by destination and hold

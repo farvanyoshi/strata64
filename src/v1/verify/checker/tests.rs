@@ -293,7 +293,9 @@ fn malformed_shapes_return_diagnostics_without_panics() {
             })
         }),
         ("invalid scheduler", |s| s.cores[0].owner = Some(3)),
-        ("invalid service", |s| s.cores[0].dma_available = u32::MAX),
+        ("invalid service", |s| {
+            s.cores[0].dma_available = Some(u32::MAX)
+        }),
         ("invalid ownership", |s| {
             s.ownership.clear();
         }),
@@ -828,4 +830,21 @@ fn scaled_affine_aliases_require_consistent_coefficients_and_translations() {
         .offset = 41;
     assert!(included(&a, &b, &mut Budget::new(&Default::default()).unwrap()).is_err());
     println!("V1_BE_AFFINE_CHECK positives=1 forged_rejections=2");
+}
+
+#[test]
+fn certificate_rejects_an_abstract_dma_remainder_while_a_response_can_use_it() {
+    let image = inspect("{movi 2,0,0 [1]}\n{dma.get 0,0,2 [0]}\n{dma.wait 0,0,0}\n{halt 0,0,0}");
+    let mut certificate = inferred(&image);
+    run(&certificate, &image).unwrap();
+    let state = certificate
+        .facts
+        .values_mut()
+        .find(|s| matches!(s.stage, Stage::External(_)) && s.can_admit_inbound(0))
+        .unwrap();
+    state.cores[0].dma_available = None;
+    reindex(&mut certificate);
+    let err = run(&certificate, &image).err().unwrap();
+    assert_eq!(err.obligation, "certificate structure");
+    assert!(err.detail.contains("service capacity"), "{err}");
 }

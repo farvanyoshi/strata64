@@ -788,7 +788,10 @@ impl Encoder {
                         "ports",
                         list(ports, |row| list(row.iter().copied(), number)),
                     ),
-                    ("DMA_available", number(*dma_available)),
+                    (
+                        "DMA_available",
+                        dma_available.map(number).unwrap_or(Json::Null),
+                    ),
                     ("DMA_cursor", count(*dma_cursor)),
                     ("commit_used", list(commit_used.iter().copied(), boolean)),
                 ])

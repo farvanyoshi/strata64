@@ -597,7 +597,7 @@ fn literal_concrete_trap_snapshot_matches_without_using_inferred_runtime_values(
         owner,
         cursor,
         ports: [[0; 17]; 7],
-        dma_available: 32,
+        dma_available: Some(32),
         dma_cursor: 0,
         commit_used: [false; 4],
     };

@@ -1004,7 +1004,11 @@ pub(super) fn state(
                     thread: t,
                 })
             }) && c.cursor < 4
-                && c.dma_available <= p.local_ports().dma_bytes
+                && c.dma_available
+                    .is_none_or(|n| n <= p.local_ports().dma_bytes)
+                && !(c.dma_available.is_none()
+                    && matches!(s.stage, Stage::External(_))
+                    && s.can_admit_inbound(core))
                 && (threads == 0 && c.dma_cursor == 0 || threads != 0 && c.dma_cursor < threads),
             "scheduler owner/cursor/service capacity",
         )?;

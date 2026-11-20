@@ -2491,7 +2491,7 @@ fn commit_dma_and_ordinary_memory_use_separate_services_at_fixed_boundaries() {
                     == crate::v1::Opcode::LdLsd
                 && s.cores[0].commit_used[0]
                 && a.bank.resources.commit_remaining == 0
-                && s.cores[0].dma_available < 32
+                && s.cores[0].dma_available.is_some_and(|bytes| bytes < 32)
                 && b.suspended.is_none()
                 && b.wait.is_none()
                 && b.bank.resources.dma[0].is_none()

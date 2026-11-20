@@ -621,24 +621,15 @@ fn compare(a: &AnalysisState, b: &AnalysisState, budget: &mut Budget, runtime: b
         {
             return Err(fail("known local words"));
         }
-        if (
-            a.owner,
-            a.cursor,
-            a.dma_available,
-            a.dma_cursor,
-            a.commit_used,
-        ) != (
-            b.owner,
-            b.cursor,
-            b.dma_available,
-            b.dma_cursor,
-            b.commit_used,
-        ) || !a
-            .ports
-            .iter()
-            .flatten()
-            .zip(b.ports.iter().flatten())
-            .all(|(a, b)| a <= b)
+        if (a.owner, a.cursor, a.dma_cursor, a.commit_used)
+            != (b.owner, b.cursor, b.dma_cursor, b.commit_used)
+            || b.dma_available.is_some() && a.dma_available != b.dma_available
+            || !a
+                .ports
+                .iter()
+                .flatten()
+                .zip(b.ports.iter().flatten())
+                .all(|(a, b)| a <= b)
         {
             return Err(fail("shared scheduler calendars"));
         }

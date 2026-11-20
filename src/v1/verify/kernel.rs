@@ -584,8 +584,18 @@ fn service_wait(
     limit: usize,
 ) -> Result<()> {
     let publication = state.contexts[&id].waiting().unwrap().publication;
-    let capacity = u64::from(state.cores[id.core as usize].dma_available);
-    if capacity == 0 || publication.zero() {
+    if publication.zero() {
+        out.push(state);
+        return Ok(());
+    }
+    let capacity = u64::from(state.cores[id.core as usize].dma_available.ok_or_else(|| {
+        error(
+            "DMA wait service",
+            "an arriving DMA wait observes an abstract service remainder",
+            "retain exact service while an inbound wait can receive a response",
+        )
+    })?);
+    if capacity == 0 {
         out.push(state);
         return Ok(());
     }
@@ -608,7 +618,7 @@ fn service_wait(
         } else {
             publication.subtract(used)
         };
-        next.cores[id.core as usize].dma_available -= used as u32;
+        next.cores[id.core as usize].dma_available = Some((capacity - used) as u32);
         out.push(next);
     }
     Ok(())
@@ -618,12 +628,13 @@ fn service_wait(
 /// Keep the possible remainders for later arrivals in this boundary.
 fn debit_external_service(
     state: AnalysisState,
+    before: &AnalysisState,
     requests: &[&Request],
     limit: usize,
 ) -> Result<Vec<AnalysisState>> {
     let mut states = vec![state];
     for core in 0..states[0].cores.len() {
-        let step = requests
+        let (step, remaining) = requests
             .iter()
             .filter_map(|r| {
                 if !externally_writing(r)
@@ -646,13 +657,38 @@ fn debit_external_service(
                         .unwrap_or(1),
                     _ => return None,
                 };
-                Some(1u32 << width.trailing_zeros().min(5))
+                let bound = if r.progress.blocks {
+                    r.work.max()
+                } else {
+                    r.work.max().saturating_sub(r.progress.confirmed.min())
+                };
+                Some((1u32 << width.trailing_zeros().min(5), bound))
             })
-            .min();
-        let Some(step) = step else { continue };
+            .fold((32, 0u64), |(step, total), (width, bound)| {
+                (step.min(width), total.saturating_add(bound))
+            });
+        if remaining == 0 {
+            continue;
+        }
+        // Nothing can start a wait until issue, and the next fixed phase
+        // replenishes service before it could be used. Keep the uncertainty
+        // in the checked state instead of branching on an unobservable count.
+        if !before.can_admit_inbound(core) {
+            for state in &mut states {
+                state.cores[core].dma_available = None;
+            }
+            continue;
+        }
         let mut next = vec![];
         for s in states {
-            let capacity = s.cores[core].dma_available;
+            let available = s.cores[core].dma_available.ok_or_else(|| {
+                error(
+                    "DMA wait service",
+                    "pending inbound response requires exact remaining service",
+                    "keep the service reservation until after external arrivals",
+                )
+            })?;
+            let capacity = u64::from(available).min(remaining) as u32;
             working(
                 next.len() + (capacity / step) as usize + 3,
                 s.estimated_bytes(),
@@ -660,7 +696,7 @@ fn debit_external_service(
             )?;
             for used in (0..=capacity).step_by(step as usize) {
                 let mut alternative = s.clone();
-                alternative.cores[core].dma_available -= used;
+                alternative.cores[core].dma_available = Some(available - used);
                 next.push(alternative);
             }
         }
@@ -702,7 +738,7 @@ fn external(
             }
         }
     }
-    for next in debit_external_service(none, &possible_writes, working_limit)? {
+    for next in debit_external_service(none, s, &possible_writes, working_limit)? {
         out.push(edge(format!("external-none:{id:?}"), next));
     }
     // Re-enter this context stage after completion so any ordered prefix can
@@ -776,7 +812,7 @@ fn external(
                         }
                     }
                     let label = format!("external:{id:?}:{}:{success}", r.order);
-                    for next in debit_external_service(next, &[r], working_limit)? {
+                    for next in debit_external_service(next, s, &[r], working_limit)? {
                         if success
                             && next.contexts[&id].waiting().is_some_and(|wait| {
                                 wait.kind == WaitKind::Dma && wait.request == Some(*request)
@@ -2267,7 +2303,7 @@ fn fixed(
     }
     for c in &mut state.cores {
         c.words.extend(std::mem::take(&mut c.pending_words));
-        c.dma_available = inputs.profile().local_ports().dma_bytes;
+        c.dma_available = Some(inputs.profile().local_ports().dma_bytes);
     }
     let mut states = vec![state];
     for core in 0..inputs.profile().cores() {

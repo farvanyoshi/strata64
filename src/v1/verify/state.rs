@@ -12,7 +12,7 @@ use crate::v1::{
     effects::Register,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-pub const MODEL_REVISION: u32 = 15;
+pub const MODEL_REVISION: u32 = 16;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EntryKind {
     Bootstrap,
@@ -286,7 +286,9 @@ pub(crate) struct CoreFacts {
     pub owner: Option<u8>,
     pub cursor: u8,
     pub ports: [[u16; 17]; 7],
-    pub dma_available: u32,
+    /// Exact until the remainder cannot affect a newly arriving DMA response
+    /// at this boundary. None denotes any profile-limited remainder.
+    pub dma_available: Option<u32>,
     pub dma_cursor: usize,
     pub commit_used: [bool; 4],
 }
@@ -404,7 +406,7 @@ impl AnalysisState {
                     .map(|e| e.context.thread),
                 cursor: 0,
                 ports: [[0; 17]; 7],
-                dma_available: p.local_ports().dma_bytes,
+                dma_available: Some(p.local_ports().dma_bytes),
                 dma_cursor: 0,
                 commit_used: [false; 4],
             })
@@ -802,6 +804,20 @@ impl AnalysisState {
     pub fn unsupported(&mut self, s: &str) {
         self.policies.insert(s.into());
     }
+    pub(super) fn can_admit_inbound(&self, core: usize) -> bool {
+        self.contexts.iter().any(|(id, context)| {
+            id.core as usize == core
+                && context.waiting().is_some_and(|wait| {
+                    wait.kind == WaitKind::Dma
+                        && !wait.publication.zero()
+                        && wait
+                            .request
+                            .and_then(|name| self.request(*id, name))
+                            .is_some_and(|request| request.status.may_pending())
+                })
+        })
+    }
+
     pub fn request(&self, ctx: ContextId, id: RequestId) -> Option<&Request> {
         let b = self.contexts.get(&ctx)?.user_bank();
         b.resources

@@ -320,7 +320,9 @@ fn complete_joint_fact_encoding_binds_every_component() {
         ("scheduler cursor", |s| {
             s.cores[0].cursor = (s.cores[0].cursor + 1) % 4
         }),
-        ("DMA service", |s| s.cores[0].dma_available -= 1),
+        ("DMA service", |s| {
+            s.cores[0].dma_available = s.cores[0].dma_available.map(|n| n - 1)
+        }),
         ("shared writeback", |s| s.cores[0].ports[0][1] = 1),
         ("commit service", |s| s.cores[0].commit_used[0] = true),
         ("ownership", |s| s.ownership[0].state = Ownership::Unknown),

@@ -93,7 +93,7 @@ pub(super) fn derive(input: &AnalysisInputs<'_>) -> AnalysisState {
                     .map(|e| e.context.thread),
                 cursor: 0,
                 ports: [[0; 17]; 7],
-                dma_available: p.local_ports().dma_bytes,
+                dma_available: Some(p.local_ports().dma_bytes),
                 dma_cursor: 0,
                 commit_used: [false; 4],
             })

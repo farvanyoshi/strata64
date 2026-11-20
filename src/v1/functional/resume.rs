@@ -353,7 +353,7 @@ impl Projection {
                 src.owner
             };
             dst.cursor = src.cursor;
-            dst.dma_available = src.dma_available as u32;
+            dst.dma_available = Some(src.dma_available as u32);
             dst.dma_cursor = src.dma_cursor;
             dst.commit_used = m.commit_used[n];
             dst.words = src.observed_words.clone();

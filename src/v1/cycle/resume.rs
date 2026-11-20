@@ -225,7 +225,7 @@ impl Point {
                 core_state.owner
             };
             facts.cursor = core_state.cursor;
-            facts.dma_available = core_state.dma_available as u32;
+            facts.dma_available = Some(core_state.dma_available as u32);
             facts.dma_cursor = core_state.dma_cursor;
             facts.commit_used = core_state.commit_used;
             facts.words = core_state.known_words.clone();
