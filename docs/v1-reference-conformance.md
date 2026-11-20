@@ -39,7 +39,9 @@ specification bytes, matches each named fixture to its passing Rust test binary
 and checks that the listed legacy stages passed. The
 [conformance report](../reports/v1-reference-conformance-report.json) records
 witnessed and open rows and binds to the
-[Phase 4 harness checkpoint](../reports/v1-reference-conformance-checkpoint.json).
+[workloads checkpoint](../reports/v1-reference-workloads-checkpoint.json).
+The earlier [harness checkpoint](../reports/v1-reference-conformance-checkpoint.json)
+records the initial matrix.
 The report records the reviewed scope of the evidence. A passing test name by
 itself cannot establish that a fixture checks an entire obligation.
 
@@ -58,24 +60,48 @@ handoff and dirty-victim writeback progress.
 | Case | Independent expectation |
 |---|---|
 | Maximum bundle | Execute eight active operations in 12 syllables at the end of the 32,768-syllable instruction store. Observe each due write and the branch back to a drain and halt. |
-| Loop buffer | Run 127, 128 and 129 syllables without a delayed back-edge. The 129-syllable loop latches its head before the aliased tail fill, then misses at the tail on the second traversal. |
+| Loop buffer | Run 127, 128 and 129 syllables without a delayed back-edge. The 129-syllable loop latches its head before the aliased tail fill. The nested-loop fixture keeps all 128 inner-loop syllables across an interrupt and restores both levels of loop progress. |
 | Store epoch | Forward the newest bytes to 32-bit and 64-bit loads. Publish all 16 stores in issue order at cycle 52 on commit, keep memory unchanged on abort and reject a seventeenth store. |
-| DMA and tags | Complete zero work without fabric events. Capture a 16 MiB copy, confirm a 32-byte prefix and preserve only that prefix when the operation faults. Restore all 16 async and eight DMA tags with their original generations and result status. |
+| DMA and tags | Complete zero work without fabric events. Check all 524,288 ordered chunks of a successful 16 MiB copy and the retained 32-byte prefix of a failed copy. Restore all 16 async and eight DMA tags with their original generations and result status. |
 | Mailbox | Keep 16 ordered messages and the seventeenth send pending until a receive frees the head. All 17 payloads arrive in FIFO order. |
-| Fault ordering | Latch exact-deadline DMA before interrupt recognition. Preserve the original deadline for suspended late responses and failures. Publish an older commit before an interrupt at the same cycle. |
+| Fault ordering | Latch exact-deadline DMA before interrupt recognition in both scheduling modes. Preserve the original deadline for suspended late responses and failures. Publish an older commit before an interrupt at the same cycle. |
 | Rejected actions | Preserve snapshots and revisions across malformed event batches, stale generations, forged repairs and non-quiescent installation/removal. Replace an old nonzero return bitmap with all 1,024 zero words after quiescence. |
+
+Same-core cache fills exercise the shared 32-byte service calendar under both
+schedulers. A DMA deadline fixture varies whether an older waiter has already
+obtained a response, which changes the service left when a peer response
+arrives. The verifier accounts for that arrival at the external phase before
+deadline latching. Potential dirty-victim writes retain a separate service
+alternative. Both engines publish staged instruction bytes in the trace at
+consumption. The staging case fills all instruction-store bytes after a
+seven-syllable loader and verifies activation and removal.
+
+The maximum DMA copy compares traces and checks the memory write on every
+boundary. It compares complete snapshots at reset, request allocation, first
+chunk, halfway and completion. Copy-on-write groups keep a transaction trial
+or checkpoint from copying the whole sparse fabric directory for each chunk.
+
+## Encoded workloads
+
+Each verified fixture exercises both engines. The workload suite uses V1
+assembler output, with the independent expected results summarized below.
+
+| Workload | Independent expectation |
+|---|---|
+| Dot product | Integer-valued f32 inputs give exact sums from a scalar integer oracle, including zero length and scalar tails. The PDF's rotating 4,096-element kernel runs 512 loaded iterations and three drain iterations. The warmed native call measures 535 cycles inside the kernel with one quiet RRB restoration, matching the 534-cycle PDF schedule plus that operation. |
+| Matrix multiply | Signed integer host multiplication checks a two-row by eight-column tile, zero-depth output and writes at the row and column fringes. Output canaries verify the valid byte extents. |
+| LEB128 | A contiguous stream covers one-, two-, three- and ten-byte values, a redundant zero encoding, empty input, truncation and overflow. An error preserves the already decoded prefix. |
+| CRC32C and AES | The CRC uses a normal-polynomial oracle for full chunks and scalar tails. AES-128 uses the ten encryption rounds with known outputs, two packed blocks and a one-block output that preserves its neighbor. |
+| DMA copy | A byte-level memmove oracle checks zero size, disjoint ranges and both overlap directions. Two outstanding requests and delayed responses exercise the readback and consuming waits. |
+| Pointer chasing | An independent traversal checks null termination, a bounded cycle, exact response consumption and the stored XOR of visited addresses. |
 
 ## Remaining Phase 4 work
 
-- **Remaining capacity and fault cases — xhigh.** The open matrix rows include
-  successful maximum-size DMA and staging, nested loop-buffer fault/retry,
-  concurrent cache fills, contending mailbox senders, saturated shared
-  writeback calendars and fixed-interleave suspended errors. These involve
-  multiple service paths and exact cross-context ordering. The attempted
-  concurrent-fill and timed-DMA stress cases exceeded the verifier's finite
-  proof limits. These combinations still need smaller proof shapes or
-  more precise resource analysis.
-- **End-to-end workloads — high.** Check encoded V1 dot product, tiled matrix
-  multiply, varint, CRC/AES, DMA and pointer chasing against independent results
-  and memory expectations. Record compiler-produced coverage as it becomes
-  available for V1.
+- **Finish the reference conformance audit — xhigh.** Remaining rows include
+  the remaining result and write-port boundaries and independent numerical
+  coverage for both engines. The conformance report binds the cycle engine's
+  completed approximation sweep. The functional engine still needs a
+  full-domain oracle run.
+- **Full-profile compiler validation — high.** Extend the C and Rust profile
+  coverage to produce V1 programs and check their scheduling, allocation,
+  stack and workload behavior against independent results.

@@ -176,7 +176,7 @@
     "dma-list": {
       "file": "tests/v1_functional.rs",
       "test": "strided_dma_and_list_dma_use_captured_geometry_and_slot_order",
-      "kind": "single-engine"
+      "kind": "boundary"
     },
     "dma-error": {
       "file": "tests/v1_functional.rs",
@@ -291,7 +291,7 @@
     "ifetch": {
       "file": "tests/v1_functional.rs",
       "test": "cycle_engine_activates_only_consumed_verified_staging",
-      "kind": "timing"
+      "kind": "boundary"
     },
     "replace": {
       "file": "tests/v1_install.rs",
@@ -387,6 +387,151 @@
       "file": "tests/v1_functional.rs",
       "test": "timed_dma_wait_accounts_for_publication_service_at_the_deadline",
       "kind": "boundary"
+    },
+    "relocation-endpoints": {
+      "file": "tests/v1_link.rs",
+      "test": "relocations_preserve_field_endpoints_and_reject_first_overflow",
+      "kind": "component"
+    },
+    "guard-join-replay": {
+      "file": "tests/v1_cycle.rs",
+      "test": "complementary_writers_keep_their_predicate_proof_at_a_join",
+      "kind": "boundary"
+    },
+    "duplicate-preparations": {
+      "file": "tests/v1_cycle.rs",
+      "test": "duplicate_ready_preparations_support_native_handoff_and_false_guard",
+      "kind": "boundary"
+    },
+    "nested-buffer-replay": {
+      "file": "tests/v1_functional.rs",
+      "test": "nested_full_loop_buffer_survives_interrupt_and_checkpoint_restore",
+      "kind": "boundary"
+    },
+    "act-capacity-replay": {
+      "file": "tests/v1_functional.rs",
+      "test": "alias_checks_distinguish_eviction_partial_writes_and_mismatched_reload",
+      "kind": "boundary"
+    },
+    "cross-context-writeback": {
+      "file": "tests/v1_functional.rs",
+      "test": "four_contexts_share_all_nine_scalar_write_ports_at_one_cycle",
+      "kind": "boundary"
+    },
+    "max-dma-success": {
+      "file": "tests/v1_workloads.rs",
+      "test": "maximum_dma_copy_completes_all_524288_chunks_in_order",
+      "kind": "boundary"
+    },
+    "scatter-error-replay": {
+      "file": "tests/v1_functional.rs",
+      "test": "scatter_fault_reports_full_blocks_and_preserves_partial_next_block",
+      "kind": "boundary"
+    },
+    "bad-gather-replay": {
+      "file": "tests/v1_functional.rs",
+      "test": "invalid_gather_list_element_retains_the_destination_without_partial_publication",
+      "kind": "boundary"
+    },
+    "competing-dma": {
+      "file": "tests/v1_functional.rs",
+      "test": "dma_arrival_uses_only_service_left_by_an_older_wait_at_the_deadline",
+      "kind": "boundary"
+    },
+    "competing-cache": {
+      "file": "tests/v1_functional.rs",
+      "test": "concurrent_clean_cache_fills_share_the_core_service_calendar",
+      "kind": "boundary"
+    },
+    "flush-prefix": {
+      "file": "tests/v1_functional.rs",
+      "test": "explicit_flush_error_retains_dirty_line_and_only_confirmed_bytes",
+      "kind": "boundary"
+    },
+    "contending-senders": {
+      "file": "tests/v1_functional.rs",
+      "test": "mailbox_fifo_selects_fabric_order_for_contending_senders",
+      "kind": "boundary"
+    },
+    "encoded-dot": {
+      "file": "tests/v1_workloads.rs",
+      "test": "encoded_pdf_dot_runs_rotating_kernel_with_zero_and_scalar_tails",
+      "kind": "boundary"
+    },
+    "encoded-matrix": {
+      "file": "tests/v1_workloads.rs",
+      "test": "tiled_matrix_product_preserves_row_and_column_fringe_canaries",
+      "kind": "boundary"
+    },
+    "encoded-varint": {
+      "file": "tests/v1_workloads.rs",
+      "test": "leb128_stream_decodes_mixed_width_records_and_preserves_prefix_on_fault",
+      "kind": "boundary"
+    },
+    "encoded-aes": {
+      "file": "tests/v1_workloads.rs",
+      "test": "aes128_ten_rounds_match_two_known_blocks_and_preserve_single_block_tail",
+      "kind": "boundary"
+    },
+    "encoded-crc": {
+      "file": "tests/v1_workloads.rs",
+      "test": "crc32c_stream_matches_polynomial_with_byte_tail",
+      "kind": "boundary"
+    },
+    "encoded-dma": {
+      "file": "tests/v1_workloads.rs",
+      "test": "overlapping_dma_copy_and_readback_follow_explicit_completion_order",
+      "kind": "boundary"
+    },
+    "encoded-pointer-chase": {
+      "file": "tests/v1_workloads.rs",
+      "test": "pointer_chase_uses_only_consumed_links_and_stops_at_null_or_budget",
+      "kind": "boundary"
+    },
+    "installation-target-rebind": {
+      "file": "tests/v1_cycle.rs",
+      "test": "replacement_rebinds_prepared_targets_and_scheduler_to_the_new_epoch",
+      "kind": "component"
+    },
+    "ownership-replay-act": {
+      "file": "tests/v1_functional.rs",
+      "test": "ownership_handoff_invalidates_the_old_contexts_act_and_retires_the_receipt",
+      "kind": "boundary"
+    },
+    "outbound-service": {
+      "file": "tests/v1_functional.rs",
+      "test": "outbound_dma_chunk_precedes_inbound_publication_on_the_same_core",
+      "kind": "boundary"
+    },
+    "foreign-manifest-identity": {
+      "file": "tests/v1_image.rs",
+      "test": "manifest_claims_cannot_add_targets_or_change_identity",
+      "kind": "component"
+    },
+    "tampered-resume-claim": {
+      "file": "tests/v1_resume_contracts.rs",
+      "test": "unused_and_tampered_handler_claims_are_still_checked",
+      "kind": "component"
+    },
+    "deployment-id-proof-overlay": {
+      "file": "tests/v1_binding.rs",
+      "test": "deployment_proofs_overlays_and_analysis_control_intentions_are_bound",
+      "kind": "component"
+    },
+    "stale-discarded-tag": {
+      "file": "tests/v1_functional.rs",
+      "test": "discarded_terminal_request_cannot_ack_a_later_allocation",
+      "kind": "component"
+    },
+    "remote-lease-conflict": {
+      "file": "src/v1/verify/ac_tests.rs",
+      "test": "v1::verify::ac_tests::receiver_access_without_acquire_or_with_live_write_lease_rejects",
+      "kind": "timing"
+    },
+    "receiver-grant-denial": {
+      "file": "src/v1/cycle/denial_tests.rs",
+      "test": "v1::cycle::denial_tests::refused_receiver_preserves_original_dma_extent_and_cannot_publish",
+      "kind": "component"
     }
   },
   "rows": [
@@ -438,9 +583,10 @@
       "independent_expectation": "Compute displacements from the full bundle end and reject overflow or forged sites",
       "boundary": "After relocation",
       "fixtures": [
-        "relocations"
+        "relocations",
+        "relocation-endpoints"
       ],
-      "remaining": "Add explicit end-point and one-beyond witnesses for each relocation encoding.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -478,9 +624,10 @@
       "fixtures": [
         "writeback-limit",
         "fixed",
-        "timing-inventory"
+        "timing-inventory",
+        "cross-context-writeback"
       ],
-      "remaining": "Exercise each bank limit and a full four-context collision across phases.",
+      "remaining": "Add simultaneous priority and oversubscription evidence for the remaining predicate and control banks.",
       "scope": "reference"
     },
     {
@@ -505,9 +652,10 @@
       "fixtures": [
         "guard",
         "joins",
-        "split"
+        "split",
+        "guard-join-replay"
       ],
-      "remaining": "Add cross-engine tests of true and false guard overlap around joined blocks.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -529,9 +677,11 @@
       "independent_expectation": "Select the lowest-index ready match and preserve true old-state handoff when the issuing bundle invalidates a token",
       "boundary": "Issue and target delivery",
       "fixtures": [
-        "prep"
+        "prep",
+        "duplicate-preparations",
+        "installation-target-rebind"
       ],
-      "remaining": "Add duplicate ready entries and false-guard runtime traces; check stale completion against replacement.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -555,9 +705,10 @@
       "boundary": "Fetch counters and issue timeline",
       "fixtures": [
         "loop",
-        "full-loop-buffer"
+        "full-loop-buffer",
+        "nested-buffer-replay"
       ],
-      "remaining": "Add nested eviction and an interrupt or retry through an active full buffer.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -595,7 +746,7 @@
         "approximations",
         "fp"
       ],
-      "remaining": "Bind sweep report into the final matrix and add full-domain evidence for the functional engine.",
+      "remaining": "Add a full-domain oracle run for the functional engine.",
       "scope": "reference"
     },
     {
@@ -606,9 +757,11 @@
       "boundary": "Typed and scalar writeback",
       "fixtures": [
         "sha",
-        "vector-crypto"
+        "vector-crypto",
+        "encoded-crc",
+        "encoded-aes"
       ],
-      "remaining": "Add independent multi-round AES and CRC fixtures over nonuniform inputs and tails.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -619,9 +772,11 @@
       "boundary": "Write, rotation, validation and retry",
       "fixtures": [
         "act",
-        "ssb"
+        "ssb",
+        "act-capacity-replay",
+        "ownership-replay-act"
       ],
-      "remaining": "Run a single full-boundary differential fixture for eviction, mismatch and overlapping cross-context access.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -671,9 +826,11 @@
       "fixtures": [
         "dma-overlap",
         "dma-service",
-        "largest-dma-prefix"
+        "largest-dma-prefix",
+        "max-dma-success",
+        "ifetch"
       ],
-      "remaining": "Exercise successful maximum-length service and maximum legal staging.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -685,9 +842,11 @@
       "fixtures": [
         "dma-list",
         "dma-error",
-        "largest-dma-prefix"
+        "largest-dma-prefix",
+        "scatter-error-replay",
+        "bad-gather-replay"
       ],
-      "remaining": "Migrate negative stride, list and partial scatter failures to complete boundary comparison.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -700,9 +859,14 @@
         "lease",
         "atomic",
         "full-tag-banks",
-        "stale-actions"
+        "stale-actions",
+        "competing-dma",
+        "stale-discarded-tag",
+        "remote-lease-conflict",
+        "receiver-grant-denial",
+        "outbound-service"
       ],
-      "remaining": "Challenge conflicting receiver grants and stale events after supervisor discard and retry.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -715,9 +879,11 @@
         "cache",
         "cache-policy",
         "cache-error",
-        "cache-prefix-replay"
+        "cache-prefix-replay",
+        "competing-cache",
+        "flush-prefix"
       ],
-      "remaining": "Compare concurrent fills across contexts and a partial explicit flush error.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -730,9 +896,11 @@
         "handoff",
         "interrupted-release",
         "irreversible",
-        "full-mailbox"
+        "full-mailbox",
+        "contending-senders",
+        "ownership-replay-act"
       ],
-      "remaining": "Add contending senders and stale ownership receipts during replay.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -745,7 +913,8 @@
         "wait",
         "late",
         "deadline-tie-replay",
-        "dma-service-deadline"
+        "dma-service-deadline",
+        "outbound-service"
       ],
       "remaining": "",
       "scope": "reference"
@@ -776,7 +945,7 @@
         "deadline-tie-replay",
         "largest-dma-prefix"
       ],
-      "remaining": "Repeat the suspended success/error ordering at a fixed-interleave deadline.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -839,9 +1008,15 @@
       "boundary": "Cross-context and MODE transition",
       "fixtures": [
         "contexts",
-        "writeback-limit"
+        "writeback-limit",
+        "cross-context-writeback",
+        "competing-cache",
+        "competing-dma",
+        "installation-target-rebind",
+        "ownership-replay-act",
+        "outbound-service"
       ],
-      "remaining": "Add saturated four-context writebacks across MODE changes and shared ACT invalidation. Same-core concurrent DMA and cache publication currently need smaller proof shapes.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -867,9 +1042,13 @@
       "fixtures": [
         "tamper",
         "identity",
-        "foreign"
+        "foreign",
+        "foreign-manifest-identity",
+        "tampered-resume-claim",
+        "deployment-id-proof-overlay",
+        "bitmap"
       ],
-      "remaining": "Map verifier and install mutations to exact stale digest and tamper witnesses for each identity field.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -945,8 +1124,10 @@
       "obligation": "Dot product with zero trips and tails",
       "independent_expectation": "Integer or exact fused reference result and independent rotation schedule",
       "boundary": "End-to-end result, memory and trace",
-      "fixtures": [],
-      "remaining": "Run encoded V1 dot fixture through both engines, including the independently audited PDF example.",
+      "fixtures": [
+        "encoded-dot"
+      ],
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -955,8 +1136,10 @@
       "obligation": "Tiled matrix multiply with tails",
       "independent_expectation": "Host matrix multiplication and untouched fringe canaries",
       "boundary": "End-to-end result, memory and trace",
-      "fixtures": [],
-      "remaining": "Run encoded V1 tile fixture and compare result memory and publication order.",
+      "fixtures": [
+        "encoded-matrix"
+      ],
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -966,9 +1149,10 @@
       "independent_expectation": "Canonical bytes, decoded counts, overflow and zero-length behavior",
       "boundary": "End-to-end result, memory and trace",
       "fixtures": [
-        "varint"
+        "varint",
+        "encoded-varint"
       ],
-      "remaining": "Exercise mixed-length stream parsing and empty input.",
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -977,8 +1161,11 @@
       "obligation": "CRC/AES workloads",
       "independent_expectation": "CRC polynomial and known AES block outputs",
       "boundary": "End-to-end result, memory and trace",
-      "fixtures": [],
-      "remaining": "Exercise streams and complete AES blocks, including vector tails where applicable.",
+      "fixtures": [
+        "encoded-crc",
+        "encoded-aes"
+      ],
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -987,8 +1174,10 @@
       "obligation": "DMA copy workload under adverse schedules",
       "independent_expectation": "Memmove byte oracle for zero, disjoint and overlapping transfers",
       "boundary": "End-to-end result, memory and trace",
-      "fixtures": [],
-      "remaining": "Add bounded and delayed multi-request workload scenarios.",
+      "fixtures": [
+        "encoded-dma"
+      ],
+      "remaining": "",
       "scope": "reference"
     },
     {
@@ -997,8 +1186,10 @@
       "obligation": "Pointer chasing",
       "independent_expectation": "Independent link traversal with null and short-loop behavior",
       "boundary": "End-to-end result, memory and trace",
-      "fixtures": [],
-      "remaining": "Compare encoded traversal and memory effects under fixed external event schedules.",
+      "fixtures": [
+        "encoded-pointer-chase"
+      ],
+      "remaining": "",
       "scope": "reference"
     }
   ]

@@ -273,7 +273,7 @@ class ReferenceConformanceTests(unittest.TestCase):
         for mutate, message in [
             (lambda m: m.update(rows=[r for r in m['rows'] if r['specification_item'] != 10]),
              'omits specification items'),
-            (lambda m: m['rows'][-1].update(remaining=''), 'required kind of witness'),
+            (lambda m: m['rows'][-1].update(remaining='', fixtures=[]), 'required kind of witness'),
             (lambda m: m['specification'].update(sha256='stale'), 'specification changed'),
             (lambda m: m['rows'].append(m['rows'][0]), 'duplicate reference obligation'),
         ]:

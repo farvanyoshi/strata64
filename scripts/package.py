@@ -100,6 +100,10 @@ with tarfile.open(archive) as tar:
             if conformance.get('capacity_and_replay_tested'):
                 assert 'strata64/reports/' + current_checkpoint in names
                 current_checkpoint = 'v1-reference-capacity-checkpoint.json'
+            if conformance.get('encoded_workloads_tested'):
+                for required in ['reports/'+current_checkpoint, 'tests/v1_workloads.rs']:
+                    assert 'strata64/'+required in names
+                current_checkpoint = 'v1-reference-workloads-checkpoint.json'
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])
         assert hashlib.sha256((reports/'v1-phase1-checkpoint.json').read_bytes()).hexdigest()==phase1['acceptance_checkpoint_sha256']

@@ -237,11 +237,17 @@ completed['v1_cycle_numerical_sweep'] = {
 }
 completed['v1_cycle_engine_complete'] = completed['v1_functional_interpreter_complete']
 conformance = measure_reference_conformance(root, completed, rust_log)
+workloads = {'v1-dot', 'v1-matrix', 'v1-workload-varint', 'v1-workload-crypto',
+             'v1-workload-dma', 'v1-pointer-chase'}
+require(workloads <= set(conformance['witnessed_obligations']),
+        'missing execution evidence for a V1 workload')
+conformance['cycle_approximation_sweep'] = completed['v1_cycle_numerical_sweep']
 conformance_path = root / 'build' / CONFORMANCE_REPORT
 atomic_json(conformance_path, conformance)
 completed['v1_reference_conformance'] = {
     'harness_tested': True,
     'capacity_and_replay_tested': True,
+    'encoded_workloads_tested': True,
     'declared_obligations': conformance['declared_obligations'],
     'witnessed_obligations': len(conformance['witnessed_obligations']),
     'open_obligations': len(conformance['open_obligations']),
