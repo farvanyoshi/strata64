@@ -1,0 +1,42 @@
+{
+  "cases": [
+    {
+      "case": "mixed",
+      "allocator": "spill-all",
+      "result": 8321562660,
+      "cycles": 465,
+      "image_bytes": 6688,
+      "image_sha256": "655ca950273d056e071c8e780d4b3c12242cc1fab8b85dde951eac5685aaa432"
+    },
+    {
+      "case": "mixed",
+      "allocator": "block-local",
+      "result": 8321562660,
+      "cycles": 374,
+      "image_bytes": 6240,
+      "image_sha256": "3fc1fe936e613bd88fac9b7f5cbd19a383762c979dcf6f6291bacf5f7570fb1d"
+    },
+    {
+      "case": "mixed",
+      "allocator": "global",
+      "result": 8321562660,
+      "cycles": 359,
+      "image_bytes": 6184,
+      "image_sha256": "2c25b4b873c7d534178770a1dff2017a6569b81cf12600afe0beaaa73e40fb6b"
+    },
+    {
+      "case": "recursive",
+      "allocator": "block-local",
+      "result": 17003,
+      "cycles": 741,
+      "image_bytes": 5464,
+      "image_sha256": "069a177040d6715ba7c610c6158880a18470381c02619035b2e9ed59c5ad6653"
+    }
+  ],
+  "abi_trace_and_memory_checked": true,
+  "stack_exhaustion": {
+    "cause": "Data",
+    "engines": 2
+  },
+  "rejections": 3
+}

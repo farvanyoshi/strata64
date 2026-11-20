@@ -4,7 +4,7 @@
   "partial_state_model_replaced": true,
   "state_model_revision": 16,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 16,
+  "checker_revision": 17,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
@@ -36,15 +36,15 @@
     "open_obligations": 1,
     "passing_fixtures": 109,
     "reference_complete": true,
-    "report_sha256": "d14e2513cc513db2abe7f2c516214f626ff6ee906d8cb721fcaafcc1c42b81b2",
+    "report_sha256": "32c53e8e084384180a19844a38294758d40a840634d33b7c2cbb4122af0efc68",
     "witnessed_obligations": 45
   },
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 437,
+  "new_rust_tests": 439,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 520,
+  "total_rust_tests": 522,
   "step_4_implementation_complete": true,
   "acceptance_stages_passed": 38,
   "negative_evidence": {
@@ -80,7 +80,7 @@
     "concrete execution, checkpoint, replay and atomic resume contracts"
   ],
   "remaining_phase_1": [],
-  "catalog_sha256": "bf008634f52f130e7e46026745021ac02237a02d0f3606e8a84106fa2939a61b",
+  "catalog_sha256": "961c8b4c4d7ea483447966755eb309aa0518cebad29d66dfa2790fddf62682cc",
   "profile_sha256": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
   "legacy_compiler_defaults_unchanged": true,
   "rtl_unchanged": true,

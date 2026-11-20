@@ -1,5 +1,5 @@
 {
-  "acceptance_checkpoint_sha256": "89fe89d86888e649c5d5517f38b129cf5d15db7daa22cc7af3b71c51eb850a5b",
+  "acceptance_checkpoint_sha256": "a6b64ccaa10bc8ca36f6840b0d4ff677954c7b485ac80fa9765ff1fe9a9c8d72",
   "cycle_approximation_sweep": {
     "mpfr_delegations": 11266,
     "numeric_comparisons": 4833279996,
@@ -12,11 +12,11 @@
     "numeric_comparisons": 4833279996,
     "report_sha256": "01ba2321a384c925996d360f01235a5249ea0b5999205e833743d438d7c572d9"
   },
-  "matrix_sha256": "75703a7bffd0f994496e5bdce73d58d18aa546c7860579af5b56cee0c5244676",
+  "matrix_sha256": "9c15167d13adaed59f013a8b9b19813432c73b3f1a300575e47c6f7f62be3fdf",
   "open_obligations": [
     {
       "id": "v1-c-rust",
-      "remaining": "V1 scalar C and Rust images pass a separate compiler checkpoint. Extend native function calls, memory placement, scheduling and workload coverage to the full V1 profiles.",
+      "remaining": "Scalar V1 C and Rust images cover out-of-line native calls, recursion and stack exhaustion. Extend memory placement, scheduling and workload coverage to the full V1 profiles.",
       "scope": "compiler"
     }
   ],
