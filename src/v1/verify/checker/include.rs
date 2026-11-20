@@ -6,7 +6,11 @@ use super::super::{
 };
 use super::*;
 #[derive(Default)]
-struct Symbols(BTreeMap<u32, Binding>, BTreeMap<usize, usize>);
+struct Symbols {
+    bindings: BTreeMap<u32, Binding>,
+    dependencies: BTreeMap<usize, usize>,
+    use_nominal_points: bool,
+}
 #[derive(Clone, Copy)]
 enum Binding {
     Nominal {
@@ -27,7 +31,7 @@ fn point(n: u64, b: Option<Affine>, s: &mut Symbols) -> bool {
     let Some(numerator) = (n as i128).checked_sub(b.offset) else {
         return false;
     };
-    match s.0.get(&b.symbol) {
+    match s.bindings.get(&b.symbol) {
         Some(Binding::Point {
             numerator: old,
             denominator,
@@ -37,7 +41,7 @@ fn point(n: u64, b: Option<Affine>, s: &mut Symbols) -> bool {
             .is_some_and(|(a, b)| a == b),
         Some(_) => false,
         None => {
-            s.0.insert(
+            s.bindings.insert(
                 b.symbol,
                 Binding::Point {
                     numerator,
@@ -84,7 +88,7 @@ fn affine(a: Option<Affine>, b: Option<Affine>, symbols: &mut Symbols) -> bool {
     let Some(delta) = a.offset.checked_sub(b.offset) else {
         return false;
     };
-    match symbols.0.get(&b.symbol) {
+    match symbols.bindings.get(&b.symbol) {
         Some(Binding::Nominal {
             symbol,
             left,
@@ -100,7 +104,7 @@ fn affine(a: Option<Affine>, b: Option<Affine>, symbols: &mut Symbols) -> bool {
         }
         Some(_) => false,
         None => {
-            symbols.0.insert(
+            symbols.bindings.insert(
                 b.symbol,
                 Binding::Nominal {
                     symbol: a.symbol,
@@ -117,25 +121,35 @@ fn value(a: &Value, b: &Value, s: &mut Symbols) -> bool {
     range(a.range, b.range)
         && (!a.poison || b.poison)
         && a.dependencies.iter().all(|id| {
-            s.1.get(id)
+            s.dependencies
+                .get(id)
                 .is_some_and(|other| b.dependencies.contains(other))
         })
-        && if let Some(n) = a.range.singleton() {
-            point(n, b.affine, s)
-        } else {
-            affine(a.affine, b.affine, s)
-        }
+        && numeric_relation(a.range, a.affine, b.affine, s)
 }
 fn footprint(a: &Footprint, b: &Footprint, s: &mut Symbols) -> bool {
     a.space == b.space
         && a.bytes == b.bytes
         && a.write == b.write
         && range(a.starts, b.starts)
-        && if let Some(n) = a.starts.singleton() {
-            point(n, b.affine, s)
-        } else {
-            affine(a.affine, b.affine, s)
-        }
+        && numeric_relation(a.starts, a.affine, b.affine, s)
+}
+fn numeric_relation(
+    source: WordRange,
+    a: Option<Affine>,
+    b: Option<Affine>,
+    symbols: &mut Symbols,
+) -> bool {
+    if symbols.use_nominal_points && a.is_some() && affine(a, b, symbols) {
+        // A refined singleton can still share its checked base with other
+        // ranges. Runtime captures instead establish concrete point equality.
+        return true;
+    }
+    if let Some(n) = source.singleton() {
+        point(n, b, symbols)
+    } else {
+        affine(a, b, symbols)
+    }
 }
 fn progress(a: &Progress, b: &Progress) -> bool {
     a.blocks == b.blocks && (!a.irreversible || b.irreversible) && range(a.confirmed, b.confirmed)
@@ -148,7 +162,10 @@ fn bank(
     runtime: bool,
 ) -> bool {
     *path = "privilege and RRB";
-    let mut symbols = Symbols::default();
+    let mut symbols = Symbols {
+        use_nominal_points: !runtime,
+        ..Symbols::default()
+    };
     let ar = &a.registers;
     let br = &b.registers;
     let ax = &a.resources;
@@ -165,7 +182,7 @@ fn bank(
         if (a.load, a.slot, a.destination, a.alias) != (b.load, b.slot, b.destination, b.alias) {
             return false;
         }
-        symbols.1.insert(**a_id, **b_id);
+        symbols.dependencies.insert(**a_id, **b_id);
     }
 
     if a.supervisor != b.supervisor || a.handler != b.handler || ar.rrb != br.rrb {
@@ -201,7 +218,7 @@ fn bank(
             })
             && a.dependencies.iter().all(|id| {
                 symbols
-                    .1
+                    .dependencies
                     .get(id)
                     .is_some_and(|other| b.dependencies.contains(other))
             })
@@ -345,7 +362,7 @@ fn bank(
         for (a, b) in ax.act.iter().zip(&bx.act) {
             if match (a.origin, b.origin) {
                 (None, None) => false,
-                (Some(a), Some(b)) => symbols.1.get(&a) != Some(&b),
+                (Some(a), Some(b)) => symbols.dependencies.get(&a) != Some(&b),
                 _ => true,
             } || a.destination != b.destination
                 || (!a.valid && b.valid)
@@ -357,7 +374,7 @@ fn bank(
     }
     *path = "speculation dependencies and established checks";
     for (key, a) in &ax.speculation {
-        let b = &bx.speculation[&symbols.1[key]];
+        let b = &bx.speculation[&symbols.dependencies[key]];
         if a.load != b.load
             || a.destination != b.destination
             || (!a.checked && b.checked)

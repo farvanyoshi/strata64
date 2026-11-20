@@ -848,3 +848,55 @@ fn certificate_rejects_an_abstract_dma_remainder_while_a_response_can_use_it() {
     assert_eq!(err.obligation, "certificate structure");
     assert!(err.detail.contains("service capacity"), "{err}");
 }
+
+#[test]
+fn refined_point_and_ranges_keep_a_shared_affine_base() {
+    let image = inspect("{halt 0,0,0}");
+    let profile = MachineProfile::reference();
+    let inputs = AnalysisInputs::new(&image, &profile).unwrap();
+    let mut facts = AnalysisState::bootstrap(&inputs).unwrap();
+    let scalar = &mut facts.contexts.get_mut(&ID).unwrap().bank.registers.scalar;
+    let alias = Some(Affine {
+        symbol: 1,
+        scale: 1,
+        offset: 0,
+    });
+    scalar[16] = Value {
+        affine: alias,
+        ..Value::constant(1)
+    };
+    scalar[18] = Value {
+        affine: alias,
+        range: WordRange::new(0, 1, 1).unwrap(),
+        ..Value::unknown()
+    };
+    let mut renamed = facts.clone();
+    for register in [16, 18] {
+        renamed.contexts.get_mut(&ID).unwrap().bank.registers.scalar[register]
+            .affine
+            .as_mut()
+            .unwrap()
+            .symbol = 7;
+    }
+    assert!(
+        included(
+            &facts,
+            &renamed,
+            &mut Budget::new(&Default::default()).unwrap()
+        )
+        .is_ok()
+    );
+    renamed.contexts.get_mut(&ID).unwrap().bank.registers.scalar[18]
+        .affine
+        .as_mut()
+        .unwrap()
+        .offset = 1;
+    assert!(
+        included(
+            &facts,
+            &renamed,
+            &mut Budget::new(&Default::default()).unwrap()
+        )
+        .is_err()
+    );
+}

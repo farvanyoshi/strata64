@@ -103,9 +103,11 @@ origins, scaled aliases, predicate conditions, ordered store values, possible AC
 validity and counter-spill precision facts. Earlier checkpoints retain their
 original source/version identities; current claims must be regenerated.
 
-Model revision 16 and checker revision 17 use contract format 7. Earlier handler digests
+Model revision 16 and checker revision 18 use contract format 7. Earlier handler digests
 must be rederived because DMA service facts now distinguish exact remainders
 from bounded remainders that no pending response can use. Checker revision 17
-also derives native return edges from checked b0 values. Per-core handler
+also derived native return edges from checked b0 values. Revision 18 retains
+checked affine relations when an abstract operand has a singleton range.
+Concrete resume matching still uses exact captured values. Per-core handler
 metadata and exact/noncircular joint bindings are documented in
 [v1-approval-design.md](v1-approval-design.md).

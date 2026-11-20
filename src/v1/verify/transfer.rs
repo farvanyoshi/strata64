@@ -1755,9 +1755,9 @@ fn successors(
                 prep.age == 4 && prep.targets.len() == 1 && prep.targets.contains(&target)
             }) {
                 vec![1]
-            } else if program.control().preparations.is_empty() {
-                // Reset and repair cannot create a token. An image without a
-                // decoded preparation target can only take the cold transfer.
+            } else if !program.control().preparations.contains(&target) {
+                // Reset and repair cannot create a token. An address absent
+                // from decoded preparation targets can only use a cold transfer.
                 vec![3]
             } else {
                 // The proof records minimum ages and guaranteed tokens. Lost
