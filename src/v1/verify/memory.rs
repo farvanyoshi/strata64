@@ -213,7 +213,12 @@ impl Environment<'_> {
             {
                 return Err(error(
                     "deployment ownership",
-                    "possible successful access has unknown, transferring or another context's ownership",
+                    &format!(
+                        "possible successful access at {:#x}..={:#x} (width {}) has unknown, transferring or another context's ownership",
+                        f.starts.min(),
+                        f.starts.max(),
+                        f.bytes,
+                    ),
                     "establish a checked ownership transition before access",
                 ));
             }

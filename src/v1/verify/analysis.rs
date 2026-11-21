@@ -138,14 +138,27 @@ pub(super) fn infer(
         let edges = kernel::successors(&before, inputs, names, budget.working_limit)
             .map_err(|e| locate(e, &before, predecessor.get(&key)))?;
         budget.charge(edges.len())?;
-        for Transition { state, label, .. } in edges {
+        for Transition {
+            state,
+            label,
+            actor,
+            issue_pc,
+            ..
+        } in edges
+        {
             let next = state.key();
             let changed = if let Some(previous) = facts.get_mut(&next) {
                 let old_bytes = previous.estimated_bytes();
                 let n = updates.entry(next.clone()).or_default();
                 *n += 1;
+                // Widen actual feedback into a PC, not every instruction
+                // after a loop header. Acyclic joins keep the range produced
+                // by explicit masks and address arithmetic.
+                let feedback = actor
+                    .zip(issue_pc)
+                    .is_some_and(|(id, issued)| state.contexts[&id].pc <= issued);
                 let changed = previous
-                    .join(&state, *n > 3)
+                    .join(&state, feedback && *n > 3)
                     .map_err(|e| locate(e, &before, predecessor.get(&key)))?;
                 budget.replace_memory(old_bytes, previous.estimated_bytes())?;
                 changed

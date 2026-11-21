@@ -1002,7 +1002,14 @@ fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<
         Sub => a.range.wrapping_sub(c.range),
         Mul => a.range.wrapping_mul(c.range),
         And => a.range.bit_and(c.range),
-        Or | Xor | Andn | Shl | Shr | Sra | Shli | Shri | Srai | Roti | Rot => {
+        Or => a.range.bit_or(c.range),
+        Shl | Shli => {
+            let count = if i.opcode == Shli { imm } else { c.range };
+            count
+                .singleton()
+                .map_or(WordRange::TOP, |n| a.range.wrapping_shl(n))
+        }
+        Xor | Andn | Shr | Sra | Shri | Srai | Roti | Rot => {
             if let Some(x) = a.range.singleton() {
                 let y = if matches!(i.opcode, Shli | Shri | Srai | Roti) {
                     imm.singleton()
@@ -1011,10 +1018,8 @@ fn scalar_result(i: &Instruction, b: &BankFacts, _end: usize, env: &Environment<
                 };
                 if let Some(y) = y {
                     WordRange::constant(match i.opcode {
-                        Or => x | y,
                         Xor => x ^ y,
                         Andn => x & !y,
-                        Shl | Shli => x.wrapping_shl((y & 63) as u32),
                         Shr | Shri => x >> (y & 63),
                         Sra | Srai => ((x as i64) >> (y & 63)) as u64,
                         _ => x.rotate_right((y & 63) as u32),

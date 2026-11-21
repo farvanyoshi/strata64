@@ -76,15 +76,19 @@ impl WordRange {
     }
     pub fn widen(self, other: Self) -> Self {
         let joined = self.join(other);
-        // Widening changes the anchor: retaining the old stride here would be unsound.
+        // Use the joined congruence and keep its residue if the lower bound moves.
         Self::new(
-            if other.min < self.min { 0 } else { joined.min },
+            if other.min < self.min {
+                joined.min % joined.stride
+            } else {
+                joined.min
+            },
             if other.max > self.max {
                 u64::MAX
             } else {
                 joined.max
             },
-            1,
+            joined.stride,
         )
         .unwrap()
     }
@@ -163,9 +167,43 @@ impl WordRange {
                 if mask & !fixed == 0 {
                     return Self::constant(range.min & mask);
                 }
+                // Masking can add fixed zero bits below its first set bit.
+                let stride = 1_u64 << (range.stride.trailing_zeros().max(mask.trailing_zeros()));
+                return Self::new((range.min & mask) % stride, mask.min(range.max), stride)
+                    .unwrap();
             }
         }
         Self::new(0, self.max.min(b.max), 1).unwrap()
+    }
+    pub fn wrapping_shl(self, count: u64) -> Self {
+        let scale = 1_u64 << (count & 63);
+        let scaled = self.wrapping_mul(Self::constant(scale));
+        if scaled == Self::TOP {
+            // Wrapping can widen the bounds but cannot set the vacated bits.
+            Self::new(0, u64::MAX, scale).unwrap()
+        } else {
+            scaled
+        }
+    }
+    pub fn bit_or(self, other: Self) -> Self {
+        if let (Some(a), Some(b)) = (self.singleton(), other.singleton()) {
+            return Self::constant(a | b);
+        }
+        for (range, mask) in [(self, other), (other, self)] {
+            if let Some(mask) = mask.singleton() {
+                let fixed = (1_u64 << range.stride.trailing_zeros()) - 1;
+                if mask & !fixed == 0 {
+                    return range.wrapping_add(Self::constant(mask & !range.min));
+                }
+            }
+        }
+        // Setting bits cannot decrease either operand or exceed their sum.
+        Self::new(
+            self.min.max(other.min),
+            self.max.saturating_add(other.max),
+            1,
+        )
+        .unwrap()
     }
     /// Exact signed interpretation only when the unsigned interval stays on one side of 2^63.
     pub fn signed(self) -> Option<(i64, i64)> {
@@ -175,6 +213,33 @@ impl WordRange {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shifted_and_or_ranges_cover_every_reduced_value_and_wrap() {
+        for min in [0, 1, 7, 13, u64::MAX - 100] {
+            for stride in 1..=8 {
+                let input = WordRange::new(min, min + 10 * stride, stride).unwrap();
+                for operand in [0, 1, 7, 56, 63, 64, 65, u64::MAX] {
+                    let mask = WordRange::constant(operand);
+                    for value in (input.min..=input.max).step_by(stride as usize) {
+                        assert!(input.bit_or(mask).contains(value | operand));
+                        assert!(input.bit_and(mask).contains(value & operand));
+                        assert!(
+                            input
+                                .wrapping_shl(operand)
+                                .contains(value.wrapping_shl(operand as u32))
+                        );
+                    }
+                }
+            }
+        }
+        let aligned = WordRange::TOP.bit_and(WordRange::constant(56));
+        assert_eq!(aligned, WordRange::new(0, 56, 8).unwrap());
+        let a = WordRange::new(13, 45, 8).unwrap();
+        let b = WordRange::new(5, 61, 8).unwrap();
+        let wider = a.widen(b);
+        assert!(a.entails(wider) && b.entails(wider));
+        assert_eq!((wider.min(), wider.stride()), (5, 8));
+    }
     #[test]
     fn congruence_masks_preserve_known_low_bits_without_guessing_upper_bits() {
         for power in 0..=8 {
