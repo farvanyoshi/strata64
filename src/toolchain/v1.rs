@@ -99,6 +99,7 @@ pub enum V1Backend {
     #[default]
     Assembly,
     Mc,
+    Machine,
 }
 
 impl V1Backend {
@@ -106,7 +107,8 @@ impl V1Backend {
         match name {
             "assembly" => Ok(Self::Assembly),
             "mc" => Ok(Self::Mc),
-            _ => Err("expected V1 backend assembly or mc".into()),
+            "machine" => Ok(Self::Machine),
+            _ => Err("expected V1 backend assembly, mc or machine".into()),
         }
     }
 }
@@ -259,8 +261,14 @@ pub fn compile_v1_with_backend(
         if native {
             lower.arg("--native-calls");
         }
-        if emission == V1Backend::Mc {
-            lower.arg("--v1-mc-stream");
+        match emission {
+            V1Backend::Assembly => {}
+            V1Backend::Mc => {
+                lower.arg("--v1-mc-stream");
+            }
+            V1Backend::Machine => {
+                lower.arg("--v1-machine-stream");
+            }
         }
         checked(
             &mut lower,
@@ -283,7 +291,7 @@ pub fn compile_v1_with_backend(
             deployment: &deployment,
             proofs: &proofs,
         };
-        if emission == V1Backend::Mc {
+        if emission != V1Backend::Assembly {
             use crate::v1::object::{LinkMember, link_verified};
             let object = assembly::mc_object(&contents, &profile)?;
             let SegmentContents::Code(words) = &object.sections[0].contents else {

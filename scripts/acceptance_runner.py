@@ -25,7 +25,7 @@ def tool_description(executable,args):
     return (p.stdout+p.stderr).decode(errors='replace')[:8192]
 def tools_identity():
     result={}
-    for name,args in [('python3',['--version']),('cargo',['--version']),('rustc',['-vV']),('verilator',['--version']),('yosys',['-V']),('clang',['--version']),('clang++',['--version']),('gcc',['--version']),('g++',['--version']),('rustup',['--help']),('llvm-config',['--version']),('iverilog',['-V']),('vvp',['-V']),('c++',['--version']),('make',['--version'])]:
+    for name,args in [('python3',['--version']),('cargo',['--version']),('rustc',['-vV']),('verilator',['--version']),('yosys',['-V']),('clang',['--version']),('clang++',['--version']),('gcc',['--version']),('g++',['--version']),('rustup',['--help']),('llvm-config',['--version']),('llvm-tblgen-22',['--version']),('llvm-tblgen',['--version']),('iverilog',['-V']),('vvp',['-V']),('c++',['--version']),('make',['--version'])]:
         executable=shutil.which(name)
         if executable is None:result[name]=None;continue
         if name in ('cargo','rustc') and Path(executable).resolve().name=='rustup':

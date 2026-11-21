@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 import tempfile
 from time import perf_counter
-from v1_mc_parity import check_mc
+from v1_mc_parity import check_emission
 
 from acceptance_runner import atomic_json, digest
 from test_v1_control import BUILD, ROOT, STRATA, call
@@ -31,7 +31,7 @@ def main():
                         "--regalloc", "global", "--control-flow", mode)
                 result = call(*args)
                 elapsed = perf_counter() - start
-                check_mc(args, ROOT)
+                check_emission(args, ROOT)
                 images[label] = {
                     "source": str(source.relative_to(ROOT)),
                     "requested_control_flow": mode,
@@ -100,6 +100,7 @@ def main():
         "allocator": "global",
         "rejections": 2,
         "mc_identical_images": len(images),
+        "machine_identical_images": len(images),
         "differential_state_trace_and_memory_checked": True,
     }
     atomic_json(BUILD / "v1-workload-compiler-report.json", report)

@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-from v1_mc_parity import check_mc
+from v1_mc_parity import check_emission
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
@@ -117,19 +117,19 @@ def main():
             image = directory / f"mixed-{allocator}.elf"
             args = (STRATA, "compile-units-v1", "entry", image, *mixed, "--regalloc", allocator)
             call(*args)
-            check_mc(args, ROOT)
+            check_emission(args, ROOT)
             cases.append({"case": "mixed", "allocator": allocator,
                           **check_image(image, expected, 4)})
         image = directory / "recursive.elf"
         args = (STRATA, "compile-v1", directory / "recursive.c", "entry", image, "--native-calls")
         call(*args)
-        check_mc(args, ROOT)
+        check_emission(args, ROOT)
         cases.append({"case": "recursive", "allocator": "block-local",
                       **check_image(image, expected_recursion(), 3)})
         fault = directory / "exhaust.elf"
         args = (STRATA, "compile-v1", directory / "exhaust.c", "entry", fault, "--native-calls")
         call(*args)
-        check_mc(args, ROOT)
+        check_emission(args, ROOT)
         assert json.loads(call(STRATA, "verify-v1", fault))["verified"]
         for engine in ("interpret-v1", "simulate-v1"):
             assert "Data" in call(STRATA, engine, fault, success=False)
@@ -163,6 +163,7 @@ def main():
         "stack_exhaustion": {"cause": "Data", "engines": 2},
         "rejections": 3,
         "mc_identical_images": len(cases) + 1,
+        "machine_identical_images": len(cases) + 1,
     }
     (BUILD / "v1-native-compiler-report.json").write_text(json.dumps(report, indent=2) + "\n")
     print("PASS: V1 native C/Rust units, nested and recursive frames, stack exhaustion, and signature rejection")

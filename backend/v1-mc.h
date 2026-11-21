@@ -25,6 +25,9 @@ class V1MCStream {
     return number(token);
   }
 
+public:
+  MCContext &context() { return Context; }
+
   // The selector still describes operations with the old emitter's syntax.
   // Convert each scheduled operation here before crossing the driver boundary.
   MCInst lower(StringRef text) {
@@ -118,6 +121,7 @@ class V1MCStream {
     return inst;
   }
 
+private:
   void byte(int64_t value) {
     require(value >= 0 && value <= 255, "scheduled MC byte out of range");
     Records.push_back(static_cast<char>(value));
@@ -157,9 +161,15 @@ public:
   void bundle(StringRef body) {
     SmallVector<StringRef, 8> operations;
     body.split(operations, ';');
+    SmallVector<MCInst, 8> instructions;
+    for (auto op : operations) instructions.push_back(lower(op));
+    packet(instructions);
+  }
+
+  void packet(ArrayRef<MCInst> instructions) {
     byte(2);
-    byte(operations.size());
-    for (auto op : operations) instruction(lower(op));
+    byte(instructions.size());
+    for (const auto &inst : instructions) instruction(inst);
   }
 
   StringRef bytes() const { return Records; }

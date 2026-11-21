@@ -32,7 +32,7 @@ class ControlEmission {
 public:
   void emit(const std::string &text){Lines.push_back({EmittedLine::Bundle,text});}
   void label(const std::string &text){Lines.push_back({EmittedLine::Label,text});}
-  void write(raw_ostream &out,bool prepared) {
+  void write(raw_ostream &out,bool prepared,Function &function,const TargetMachine &target) {
     if(prepared) {
       size_t begin=0;
       for(size_t n=0;n<Lines.size();n++) {
@@ -53,14 +53,19 @@ public:
         if(transfer(op))begin=n+1;
       }
     }
+    std::optional<V1MachineStream> machine;
+    if(V1UseMachine)machine.emplace(*MCStream,function,target);
     for(const auto &line:Lines) {
       if(line.kind==EmittedLine::Label) {
-        if(MCStream)MCStream->label(line.text);
+        if(machine)machine->label(line.text);
+        else if(MCStream)MCStream->label(line.text);
         out<<line.text<<":\n";
       } else {
-        if(MCStream)MCStream->bundle(line.text);
+        if(machine)machine->bundle(line.text);
+        else if(MCStream)MCStream->bundle(line.text);
         out<<"{ "<<line.text<<" }\n";
       }
     }
+    if(machine)machine->write();
   }
 };

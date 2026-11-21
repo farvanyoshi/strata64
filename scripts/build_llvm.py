@@ -4,6 +4,7 @@ No downloads or system package modifications are performed by this script.
 """
 from pathlib import Path
 import hashlib,json,os,subprocess
+from build_v1_machine import generate as generate_machine
 def include_arguments(include):
     # Preserve the C++ standard library's include_next search for C headers.
     return [] if include.resolve()==Path('/usr/include') else ['-isystem',str(include)]
@@ -16,7 +17,9 @@ def main():
     build=root/'build'
     build.mkdir(exist_ok=True)
     catalog=(root/'isa/v1/isa.json').read_bytes()
-    names=',\n'.join(json.dumps(row['name']) for row in json.loads(catalog)['instructions'])
+    instructions=json.loads(catalog)['instructions']
+    generate_machine(build,include,instructions)
+    names=',\n'.join(json.dumps(row['name']) for row in instructions)
     identity=','.join(str(byte) for byte in hashlib.sha256(catalog).digest())
     (build/'v1-mc-catalog.h').write_text(
         f'static constexpr llvm::StringRef V1MCNames[] = {{\n{names}\n}};\n'

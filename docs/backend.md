@@ -272,3 +272,18 @@ only after verification. Both paths use the same allocator, ABI,
 control-flow options and final verification requirements. Frontend acceptance
 compares the final image bytes across both paths before executing the fixtures
 in the reference engines.
+
+### Post-allocation MachineInstr path
+
+`--v1-backend machine` adds an opt-in LLVM machine representation between
+the current allocator and the MC emitter. Build with LLVM 22 TableGen
+(`llvm-tblgen-22` or an LLVM 22 `llvm-tblgen`). The build derives register
+banks and instruction descriptors from the V1 catalog and architecture
+register inventory. The backend builds one LLVM machine function per
+emitted function, retaining label boundaries and bundles. It attaches the
+physical register operands and implicit effects of the current lowering
+subset before lowering the bundles back to MC.
+
+Run the existing frontend acceptance to check byte parity among assembly,
+MC, and the post-allocation machine path. Virtual registers, machine CFG
+lowering, and machine-level scheduling still belong to the next increment.

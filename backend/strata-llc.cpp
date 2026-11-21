@@ -60,6 +60,9 @@ static bool V1ScalarAbi=false;
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 #include "v1-mc.h"
 static std::unique_ptr<V1MCStream> MCStream;
+static bool V1UseMachine=false;
+#include "v1-machine-target.h"
+#include "v1-machine-stream.h"
 #include "control-emission.h"
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
 static unsigned width(Type *t){if(t->isPointerTy()){require(t->getPointerAddressSpace()==0,"only local address space zero supported");return 64;}require(t->isIntegerTy(),"only scalar integer/pointer values supported");auto n=t->getIntegerBitWidth();require(n==1||n==8||n==16||n==32||n==64,"unsupported integer width");return n;}
@@ -68,7 +71,7 @@ static std::string r(unsigned n){return "r"+std::to_string(n);}
 #include "v1-builtins.h"
 
 class Emitter {
-  Module &M; Function &F; const DataLayout &DL; raw_ostream &Out;
+  Module &M; Function &F; const TargetMachine &Target; const DataLayout &DL; raw_ostream &Out;
   uint64_t Capacity,Next=0,Frame=0,GlobalEnd=32;
   std::map<const Value*,uint64_t> Slots,Objects,Globals,Temps;
   std::map<const BasicBlock*,std::string> Labels;
@@ -548,7 +551,7 @@ class Emitter {
     throw std::runtime_error("unsupported global initializer");
   }
 public:
-  Emitter(Module &m,Function &f,raw_ostream &out,uint64_t capacity,bool spillAll,bool calls=false,bool root=true,const std::map<const Function*,std::string>* functions=nullptr,const std::map<const Instruction*,unsigned>* sites=nullptr,bool native=false,bool global=false):M(m),F(f),DL(m.getDataLayout()),Out(out),Capacity(capacity),SpillAll(spillAll),Global(global),Calls(calls),Root(root),Native(native),Functions(functions),Sites(sites){}
+  Emitter(Module &m,Function &f,const TargetMachine &target,raw_ostream &out,uint64_t capacity,bool spillAll,bool calls=false,bool root=true,const std::map<const Function*,std::string>* functions=nullptr,const std::map<const Instruction*,unsigned>* sites=nullptr,bool native=false,bool global=false):M(m),F(f),Target(target),DL(m.getDataLayout()),Out(out),Capacity(capacity),SpillAll(spillAll),Global(global),Calls(calls),Root(root),Native(native),Functions(functions),Sites(sites){}
   void run(){
     require(!F.isVarArg(),"variadic entry unsupported");require(F.arg_size()<=8,"at most eight scalar arguments supported");if(!F.getReturnType()->isVoidTy())width(F.getReturnType());
     for(auto &g:M.globals()){require(!g.isDeclaration()&&!g.isThreadLocal(),"external/thread-local global unsupported");require(g.getAddressSpace()==0,"nonlocal global unsupported");GlobalEnd=alignToValue(GlobalEnd,std::max<uint64_t>(8,g.getAlign().valueOrOne().value()));Globals[&g]=GlobalEnd;require(size(g.getValueType())<=Capacity-std::min(Capacity,GlobalEnd),"globals exceed local memory");GlobalEnd+=alignToValue(size(g.getValueType()),8);}
@@ -617,21 +620,21 @@ public:
     unsigned arg=8;for(auto &a:F.args()){mask(arg,width(a.getType()));if(Homes.count(&a))emit("mov "+r(Homes.at(&a))+" = "+r(arg));else frameStore(arg,Slots.at(&a));arg++;}
     if(Counted.empty()){for(auto &block:F){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
     else {std::set<BasicBlock*> seen;for(auto *block:ReversePostOrderTraversal<Function*>(&F)){seen.insert(block);label(Labels.at(block));for(auto &i:*block)instruction(i);}for(auto &block:F)if(!seen.count(&block)){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
-    Code.write(Out,ControlMode=="prepared"||ControlMode=="all");
+    Code.write(Out,ControlMode=="prepared"||ControlMode=="all",F,Target);
   }
 };
 class EmitPass final:public ModulePass {
- raw_ostream &Out;std::string Entry;uint64_t Capacity;bool SpillAll,Calls,Native,Global;
-public:static char ID;EmitPass(raw_ostream &out,std::string entry,uint64_t capacity,bool spillAll,bool calls,bool native,bool global):ModulePass(ID),Out(out),Entry(std::move(entry)),Capacity(capacity),SpillAll(spillAll),Calls(calls),Native(native),Global(global){}
+ const TargetMachine &Target;raw_ostream &Out;std::string Entry;uint64_t Capacity;bool SpillAll,Calls,Native,Global;
+public:static char ID;EmitPass(const TargetMachine &target,raw_ostream &out,std::string entry,uint64_t capacity,bool spillAll,bool calls,bool native,bool global):ModulePass(ID),Target(target),Out(out),Entry(std::move(entry)),Capacity(capacity),SpillAll(spillAll),Calls(calls),Native(native),Global(global){}
  bool runOnModule(Module &m)override{
    auto *f=m.getFunction(Entry);require(f&&!f->isDeclaration(),"entry function missing");
-   if(!Calls){Emitter(m,*f,Out,Capacity,SpillAll,false,true,nullptr,nullptr,false,Global).run();return false;}
+   if(!Calls){Emitter(m,*f,Target,Out,Capacity,SpillAll,false,true,nullptr,nullptr,false,Global).run();return false;}
    std::set<Function*> reachable;std::vector<Function*> queue{f};
    while(!queue.empty()){auto *next=queue.back();queue.pop_back();if(!reachable.insert(next).second)continue;for(auto &block:*next)for(auto &i:block)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");if(!loweredCall(*callee))queue.push_back(callee);}}
    std::map<const Function*,std::string> functions;std::map<const Instruction*,unsigned> sites;unsigned id=0,site=1;
    for(auto &fn:m)if(reachable.count(&fn)){functions[&fn]="L_function_"+std::to_string(id++);for(auto &block:fn)for(auto &i:block)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();if(!loweredCall(*callee))sites[&i]=site++;}}
-   Emitter(m,*f,Out,Capacity,SpillAll,true,true,&functions,&sites,Native,Global).run();
-   for(auto &fn:m)if(&fn!=f&&reachable.count(&fn))Emitter(m,fn,Out,Capacity,SpillAll,true,false,&functions,&sites,Native,Global).run();
+   Emitter(m,*f,Target,Out,Capacity,SpillAll,true,true,&functions,&sites,Native,Global).run();
+   for(auto &fn:m)if(&fn!=f&&reachable.count(&fn))Emitter(m,fn,Target,Out,Capacity,SpillAll,true,false,&functions,&sites,Native,Global).run();
    if(!Native){Out<<"L_return_dispatch:\n{ cmp.eq p2, p3 = r6, r0 }\n{ (p2) br L_program_halt }\n";
    for(unsigned n=1;n<site;n++)Out<<"{ movi r16 = "<<n<<" }\n{ cmp.eq p2, p3 = r6, r16 }\n{ (p2) br L_call_cont_"<<n<<" }\n";
    Out<<"{ br L_call_fault }\nL_program_halt:\n{ halt }\n";}
@@ -641,17 +644,19 @@ public:static char ID;EmitPass(raw_ostream &out,std::string entry,uint64_t capac
    fault.emit("ld.lsd r0 = [r60]");
    fault.emit("nop.n 2");
    fault.emit("halt");
-   fault.write(Out,false);
+   fault.write(Out,false,*f,Target);
    return false;
  }
 };char EmitPass::ID=0;
 class StrataTargetMachine final:public TargetMachine {
+ std::unique_ptr<V1Subtarget> V1Machine;
  std::string Entry;uint64_t Capacity;bool SpillAll=false,Calls=false,Native=false,Global=false;
 public:
- StrataTargetMachine(const Target &t,const Triple &triple,StringRef cpu,StringRef fs,const TargetOptions &options,std::optional<Reloc::Model>,std::optional<CodeModel::Model>,CodeGenOptLevel,bool):TargetMachine(t,Layout,triple,cpu,fs,options),Capacity(524288){}
+ StrataTargetMachine(const Target &t,const Triple &triple,StringRef cpu,StringRef fs,const TargetOptions &options,std::optional<Reloc::Model>,std::optional<CodeModel::Model>,CodeGenOptLevel,bool):TargetMachine(t,Layout,triple,cpu,fs,options),Capacity(524288){if(V1UseMachine)V1Machine=std::make_unique<V1Subtarget>(*this);}
+ const TargetSubtargetInfo *getSubtargetImpl(const Function &)const override{return V1Machine.get();}
  void configure(std::string entry,uint64_t capacity,bool spillAll,bool calls,bool native,bool global){Entry=std::move(entry);Capacity=capacity;SpillAll=spillAll;Calls=calls;Native=native;Global=global;}
  bool addPassesToEmitFile(PassManagerBase &pm,raw_pwrite_stream &out,raw_pwrite_stream*,CodeGenFileType type,bool,MachineModuleInfoWrapperPass*)override{
-   if(type!=CodeGenFileType::AssemblyFile)return true;pm.add(new EmitPass(out,Entry,Capacity,SpillAll,Calls,Native,Global));return false;
+   if(type!=CodeGenFileType::AssemblyFile)return true;pm.add(new EmitPass(*this,out,Entry,Capacity,SpillAll,Calls,Native,Global));return false;
  }
 };
 static void validateMemory(Type *t,const DataLayout &input,const DataLayout &target) {
@@ -763,6 +768,7 @@ int main(int argc,char **argv){
      else if(flag=="--spill-all"&&!allocationSet){spillAll=true;allocationSet=true;}
      else if(flag=="--regalloc"&&!allocationSet){require(n+1<argc,"missing register-allocation strategy");std::string strategy=argv[++n];require(strategy=="spill-all"||strategy=="block-local"||strategy=="global","unknown register-allocation strategy");spillAll=strategy=="spill-all";global=strategy=="global";allocationSet=true;}
      else if(flag=="--v1-mc-stream"&&!mc)mc=true;
+     else if(flag=="--v1-machine-stream"&&!mc){mc=true;V1UseMachine=true;}
      else if(flag=="--v1-scalar-abi"&&!V1ScalarAbi)V1ScalarAbi=true;
      else if(flag=="--calls"&&!calls)calls=true;
      else if(flag=="--native-calls"&&!calls){calls=true;native=true;}

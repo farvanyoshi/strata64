@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from time import perf_counter
-from v1_mc_parity import check_mc
+from v1_mc_parity import check_emission
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
@@ -123,7 +123,7 @@ def main():
                 args = (STRATA, "compile-units-v1", "entry", image, *paths, *flags)
             result = call(*args)
             elapsed = perf_counter() - start
-            check_mc(args, ROOT)
+            check_emission(args, ROOT)
             cases.append({
                 "name": name, "case": label, "mode": mode, "allocator": allocator,
                 "result": expected, "data_offset": data_offset, "image": str(image),
@@ -250,6 +250,7 @@ def main():
         "cases": cases,
         "fallback_verified": True,
         "mc_identical_images": len(cases),
+        "machine_identical_images": len(cases),
         "mc_malformed_output_preserved": True,
         "option_rejections": 3,
         "slot_utilization": "encoded operation slots in issued bundles divided by eight slots per core cycle",
