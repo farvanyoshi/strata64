@@ -122,7 +122,7 @@ impl WaitFacts {
     fn shape(&self) -> impl PartialEq + use<> {
         super::partition::wait_shape(self)
     }
-    fn join(&mut self, b: &Self, widen: bool) -> Result<()> {
+    fn join(&mut self, b: &Self, widen: Widening) -> Result<()> {
         if self.shape() != b.shape()
             || self.identity != b.identity
             || self.request != b.request
@@ -143,13 +143,14 @@ impl WaitFacts {
             ));
         }
         if let (Some(a), Some(b)) = (&mut self.deadline, b.deadline) {
-            a.join(b, widen)?;
+            a.join(b, widen.time)?;
         }
         if let (Some(a), Some(b)) = (&mut self.message, &b.message) {
-            a.value = a.value.join(&b.value, widen);
+            a.value = a.value.join(&b.value, widen.values);
         }
-        self.minimum.join(b.minimum, widen)?;
-        self.publication.join_publication(b.publication, widen)?;
+        self.minimum.join(b.minimum, widen.time)?;
+        self.publication
+            .join_publication(b.publication, widen.time)?;
         Ok(())
     }
 }
@@ -244,7 +245,7 @@ impl ContextFacts {
     fn shape(&self) -> super::partition::ContextShape {
         super::partition::context_shape(self)
     }
-    fn join(&mut self, b: &Self, widen: bool) -> Result<()> {
+    fn join(&mut self, b: &Self, widen: Widening) -> Result<()> {
         if self.shape() != b.shape() {
             return Err(error(
                 "context join",
@@ -253,7 +254,7 @@ impl ContextFacts {
             ));
         }
         self.bank.join(&b.bank, widen)?;
-        self.execution.join(&b.execution, widen)?;
+        self.execution.join(&b.execution, widen.time)?;
         if let (Some(a), Some(b)) = (&mut self.wait, &b.wait) {
             a.join(b, widen)?;
         }
@@ -266,7 +267,7 @@ impl ContextFacts {
                 a.progress.join(&b.progress)?;
             }
             a.bank.join(&b.bank, widen)?;
-            a.execution.join(&b.execution, widen)?;
+            a.execution.join(&b.execution, widen.time)?;
             if let (Some(a), Some(b)) = (&mut a.wait, &b.wait) {
                 a.join(b, widen)?;
             }
@@ -654,7 +655,7 @@ impl AnalysisState {
         self.rename(&map);
         Ok(())
     }
-    pub fn join(&mut self, b: &Self, widen: bool) -> Result<bool> {
+    pub fn join(&mut self, b: &Self, widen: Widening) -> Result<bool> {
         if self.identity != b.identity {
             return Err(error(
                 "analysis identity",
@@ -700,7 +701,7 @@ impl AnalysisState {
                         "partition delivery histories",
                     ));
                 }
-                a.value = a.value.join(&b.value, widen);
+                a.value = a.value.join(&b.value, widen.values);
             }
         }
         Ok(*self != old)

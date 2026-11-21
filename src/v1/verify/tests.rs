@@ -516,7 +516,15 @@ fn driver_joins_do_not_erase_status_progress_or_suspend_and_ownership_shapes() {
         .progress
         .irreversible = true;
     let mut joined = a.clone();
-    joined.join(&b, true).unwrap();
+    joined
+        .join(
+            &b,
+            Widening {
+                values: true,
+                time: true,
+            },
+        )
+        .unwrap();
     assert!(
         super::checker::inclusion(&a, &joined, &mut Budget::new(&Default::default()).unwrap())
             .is_ok()
@@ -533,7 +541,17 @@ fn driver_joins_do_not_erase_status_progress_or_suspend_and_ownership_shapes() {
     assert!(r.status.may_success() && r.status.may_error() && r.progress.irreversible);
     let mut incompatible = state.clone();
     incompatible.ownership[0].state = Ownership::Unknown;
-    assert!(joined.join(&incompatible, false).is_err());
+    assert!(
+        joined
+            .join(
+                &incompatible,
+                Widening {
+                    values: false,
+                    time: false
+                }
+            )
+            .is_err()
+    );
     let mut incompatible = state.clone();
     incompatible
         .contexts
@@ -543,7 +561,17 @@ fn driver_joins_do_not_erase_status_progress_or_suspend_and_ownership_shapes() {
         .as_mut()
         .unwrap()
         .pc += 1;
-    assert!(joined.join(&incompatible, false).is_err());
+    assert!(
+        joined
+            .join(
+                &incompatible,
+                Widening {
+                    values: false,
+                    time: false
+                }
+            )
+            .is_err()
+    );
 }
 #[test]
 fn tag_discard_releases_only_a_completed_or_error_allocation() {

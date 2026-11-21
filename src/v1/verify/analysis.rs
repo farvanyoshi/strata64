@@ -158,7 +158,13 @@ pub(super) fn infer(
                     .zip(issue_pc)
                     .is_some_and(|(id, issued)| state.contexts[&id].pc <= issued);
                 let changed = previous
-                    .join(&state, feedback && *n > 3)
+                    .join(
+                        &state,
+                        super::model::Widening {
+                            values: feedback && *n > 3,
+                            time: *n > 3,
+                        },
+                    )
                     .map_err(|e| locate(e, &before, predecessor.get(&key)))?;
                 budget.replace_memory(old_bytes, previous.estimated_bytes())?;
                 changed

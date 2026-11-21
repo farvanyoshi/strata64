@@ -236,7 +236,8 @@ typed operations in the final image. It uses direct predicates for comparisons
 immediately followed by their sole branch and stages small parallel PHI copies
 in scratch registers under global allocation. The verifier preserves ranges
 and alignment through constant shifts, bit masks and congruence joins. It
-widens numerical facts on feedback edges and independently checks the full
+widens numerical facts on feedback edges and keeps time and external progress
+bounded across repeated waits. The checker independently validates the
 resulting certificate. Existing compiler command defaults and the V1 encoding
 are unchanged.
 

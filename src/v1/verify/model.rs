@@ -4,6 +4,12 @@ use crate::v1::{
     deployment::{ContextId, Deployment, RangeKind},
 };
 use std::collections::{BTreeMap, BTreeSet};
+#[derive(Clone, Copy)]
+pub(crate) struct Widening {
+    pub values: bool,
+    pub time: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Affine {
     pub symbol: u32,
@@ -816,7 +822,7 @@ impl BankFacts {
             }
         }
     }
-    pub fn join(&mut self, b: &Self, widen: bool) -> Result<bool> {
+    pub fn join(&mut self, b: &Self, widen: Widening) -> Result<bool> {
         let old = self.clone();
         if self.registers.rrb != b.registers.rrb
             || self.supervisor != b.supervisor
@@ -844,7 +850,7 @@ impl BankFacts {
                     .chain([&b.registers.lc, &b.registers.ec]),
             )
         {
-            *a = a.join(b, widen);
+            *a = a.join(b, widen.values);
         }
         for (a, b) in self
             .registers
@@ -924,7 +930,7 @@ impl BankFacts {
                         ));
                     }
                     for (a, b) in a.leases.iter_mut().zip(&b.leases) {
-                        *a = a.join(b, widen)?;
+                        *a = a.join(b, widen.values)?;
                     }
                     a.bytes = a.bytes.max(b.bytes);
                     // The immutable allocation's finite reservation already bounds
@@ -949,11 +955,11 @@ impl BankFacts {
                         ));
                     }
                     for (a, b) in a.operands.iter_mut().zip(&b.operands) {
-                        *a = a.join(b, widen);
+                        *a = a.join(b, widen.values);
                     }
                     a.status = a.status.join(b.status);
                     a.progress.join(&b.progress)?;
-                    if widen {
+                    if widen.time {
                         a.progress.confirmed =
                             WordRange::new(a.progress.confirmed.min(), a.progress_bound(), 1)
                                 .unwrap();
@@ -985,7 +991,7 @@ impl BankFacts {
             .chain(&mut self.resources.commit)
             .zip(b.resources.stores.iter().chain(&b.resources.commit))
         {
-            *a = a.join(b, widen)?;
+            *a = a.join(b, widen.values)?;
         }
         if self.resources.store_values.len() != b.resources.store_values.len()
             || self.resources.commit_values.len() != b.resources.commit_values.len()
@@ -1008,7 +1014,7 @@ impl BankFacts {
                     .chain(&b.resources.commit_values),
             )
         {
-            *a = a.join(b, widen);
+            *a = a.join(b, widen.values);
         }
         match (&mut self.resources.cache, &b.resources.cache) {
             (None, None) => {}
@@ -1031,7 +1037,7 @@ impl BankFacts {
                 }
                 for (line, f) in &b.remote {
                     if let Some(old) = a.remote.get(line) {
-                        a.remote.insert(*line, old.join(f, widen)?);
+                        a.remote.insert(*line, old.join(f, widen.values)?);
                     } else {
                         a.remote.insert(*line, f.clone());
                     }
@@ -1088,7 +1094,7 @@ impl BankFacts {
             a.recovered &= b.recovered;
             a.bounds = a.bounds.intersection(&b.bounds).copied().collect();
             a.checks = a.checks.intersection(&b.checks).copied().collect();
-            a.footprint = a.footprint.join(&b.footprint, widen)?;
+            a.footprint = a.footprint.join(&b.footprint, widen.values)?;
         }
         self.normalize();
         Ok(*self != old)
