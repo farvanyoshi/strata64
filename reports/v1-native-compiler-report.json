@@ -38,5 +38,6 @@
     "cause": "Data",
     "engines": 2
   },
-  "rejections": 3
+  "rejections": 3,
+  "mc_identical_images": 5
 }
