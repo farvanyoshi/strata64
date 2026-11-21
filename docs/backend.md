@@ -232,9 +232,10 @@ and consume their own waits. Buffer pointers and transfer addresses remain
 subject to final executable verification.
 
 The V1 backend preserves symbolic labels through emission and encodes the
-typed operations in the final image. It uses direct predicates for comparisons
-immediately followed by their sole branch and stages small parallel PHI copies
-in scratch registers under global allocation. The verifier preserves ranges
+typed operations in the final image. Functions using these builtins can use
+direct predicates for comparisons immediately followed by their sole branch.
+Under global allocation they can stage small parallel PHI copies in scratch
+registers. The verifier preserves ranges
 and alignment through constant shifts, bit masks and congruence joins. It
 widens numerical facts on feedback edges and keeps time and external progress
 bounded across repeated waits. The checker independently validates the

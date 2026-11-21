@@ -20,6 +20,7 @@
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/CFG.h>
 #include <llvm/IR/Instructions.h>
+#include <llvm/IR/InstIterator.h>
 #include <llvm/IR/IntrinsicInst.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include <llvm/IR/LLVMContext.h>
@@ -119,6 +120,7 @@ class Emitter {
   void restoreCounter(CountedLoop &loop) {require(loop.save.has_value(),"missing LC preservation slot");frameLoad(25,*loop.save);emit("lc.set LC = r25");}
 
   bool SpillAll,Global;
+  bool UsesV1Builtins=false;
   bool Calls,Root,Native;
   const std::map<const Function*,std::string> *Functions;
   const std::map<const Instruction*,unsigned> *Sites;
@@ -235,7 +237,7 @@ class Emitter {
     for(auto &i:*to){auto *p=dyn_cast<PHINode>(&i);if(!p)break;frameLoad(16,Temps.at(p));if(Homes.count(p))emit("mov "+r(Homes.at(p))+" = r16");else frameStore(16,Slots.at(p));}
   }
   bool registerPhiTransfers(BasicBlock *from, BasicBlock *to) {
-    if (!V1ScalarAbi || !Global) return false;
+    if (!UsesV1Builtins || !Global) return false;
     // Capture every source before applying any destination. These registers
     // are outside the allocator and are untouched by get() or LC preservation.
     constexpr unsigned scratch[] = {29, 30, 31, 61, 62};
@@ -341,7 +343,7 @@ class Emitter {
     constant(18,0);emit(std::string(invert?"(p3)":"(p2)")+" movi r18 = 1");put(i);
   }
   bool branchComparison(const ICmpInst &i) {
-    if (!V1ScalarAbi || !i.hasOneUse()) return false;
+    if (!UsesV1Builtins || !i.hasOneUse()) return false;
     auto *branch=dyn_cast_or_null<BranchInst>(i.getNextNode());
     return branch && branch->isConditional() && branch->getCondition()==&i;
   }
@@ -557,6 +559,14 @@ public:
       require(GlobalEnd<=StackFloor,"V1 globals exceed the arena");
     }
     if(Calls||V1ScalarAbi){allocate(8);allocate(8);}
+    // Retain the published scalar schedules for functions with ordinary scalar
+    // IR. Builtin expansions use the compact paths to keep their address facts
+    // in registers and stay within the checked state budget.
+    UsesV1Builtins=V1ScalarAbi&&llvm::any_of(instructions(F),[](const Instruction &i){
+      const auto *call=dyn_cast<CallBase>(&i);
+      const auto *callee=call?call->getCalledFunction():nullptr;
+      return callee&&v1Builtin(callee->getName());
+    });
     recognizeLoops();
     allocateRegisters();
     for(auto &a:F.args()){require(!a.hasByValAttr()&&!a.hasStructRetAttr()&&!a.hasInAllocaAttr()&&!a.hasByRefAttr()&&!a.hasPreallocatedAttr(),"aggregate argument ABI unsupported");width(a.getType());if(!Homes.count(&a))Slots[&a]=allocate(8);}
