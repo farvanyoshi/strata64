@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from time import perf_counter
+from v1_mc_parity import check_mc
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
@@ -117,13 +118,16 @@ def main():
             if len(paths) == 1:
                 if native:
                     flags.append("--native-calls")
-                result = call(STRATA, "compile-v1", paths[0], "entry", image, *flags)
+                args = (STRATA, "compile-v1", paths[0], "entry", image, *flags)
             else:
-                result = call(STRATA, "compile-units-v1", "entry", image, *paths, *flags)
+                args = (STRATA, "compile-units-v1", "entry", image, *paths, *flags)
+            result = call(*args)
+            elapsed = perf_counter() - start
+            check_mc(args, ROOT)
             cases.append({
                 "name": name, "case": label, "mode": mode, "allocator": allocator,
                 "result": expected, "data_offset": data_offset, "image": str(image),
-                "compile_seconds": round(perf_counter() - start, 6),
+                "compile_seconds": round(elapsed, 6),
                 "image_sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
                 "diagnostic": result.stderr.strip(),
             })
@@ -218,6 +222,23 @@ def main():
         assert "V1 control-flow fallback" in result.stderr and "deployment ownership" in result.stderr
         assert recovered.read_bytes() == (directory / "simple-block-local-baseline.elf").read_bytes()
 
+        malformed = directory / "bad-mc-backend"
+        malformed.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            "Path(sys.argv[3]).write_bytes(b'STRMC001')\n"
+        )
+        malformed.chmod(0o755)
+        original = recovered.read_bytes()
+        rejected = call(
+            STRATA, "compile-v1", directory / "simple.c", "entry", recovered,
+            "--v1-backend", "mc", success=False,
+            env={**os.environ, "STRATA_LLC": str(malformed)},
+        )
+        assert "truncated V1 MC record" in rejected.stderr
+        assert recovered.read_bytes() == original
+
         for args in (("--control-flow", "bogus"), ("--control-flow",),
                      ("--control-flow", "all", "--control-flow", "counted")):
             original = recovered.read_bytes()
@@ -228,6 +249,8 @@ def main():
     summary = {
         "cases": cases,
         "fallback_verified": True,
+        "mc_identical_images": len(cases),
+        "mc_malformed_output_preserved": True,
         "option_rejections": 3,
         "slot_utilization": "encoded operation slots in issued bundles divided by eight slots per core cycle",
     }

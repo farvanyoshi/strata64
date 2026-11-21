@@ -57,8 +57,10 @@ static constexpr const char *Layout="e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-
 static Target StrataTarget;
 static std::string ControlMode="all",LoopExits="split";
 static bool V1ScalarAbi=false;
-#include "control-emission.h"
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
+#include "v1-mc.h"
+static std::unique_ptr<V1MCStream> MCStream;
+#include "control-emission.h"
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
 static unsigned width(Type *t){if(t->isPointerTy()){require(t->getPointerAddressSpace()==0,"only local address space zero supported");return 64;}require(t->isIntegerTy(),"only scalar integer/pointer values supported");auto n=t->getIntegerBitWidth();require(n==1||n==8||n==16||n==32||n==64,"unsupported integer width");return n;}
 static std::string r(unsigned n){return "r"+std::to_string(n);}
@@ -109,12 +111,12 @@ class Emitter {
       if(reason.empty()&&(!cmp||(!cmp->isUnsigned()&&!cmp->isEquality())||!iv||!iv->getType()->isIntegerTy()||!step||!step->getAPInt().isOne()||!rec->hasNoUnsignedWrap()))reason="requires unsigned nonwrapping unit stride";
       auto *count=reason.empty()?se.getBackedgeTakenCount(loop):nullptr;
       if(reason.empty()&&(isa<SCEVCouldNotCompute>(count)||!se.isLoopInvariant(count,loop)||count->getType()->getIntegerBitWidth()>64))reason="exact invariant trip count is unproved";
-      if(!reason.empty()){Out<<"// counted fallback "<<F.getName()<<":"<<block.getName()<<": "<<reason<<"\n";continue;}
-      if(!expand.isSafeToExpandAt(count,preheader->getTerminator())){Out<<"// counted fallback "<<F.getName()<<":"<<block.getName()<<": trip expression cannot be safely materialized\n";continue;}
+      if(!reason.empty()){(MCStream?errs():Out)<<(MCStream?"V1 counted fallback ":"// counted fallback ")<<F.getName()<<":"<<block.getName()<<": "<<reason<<"\n";continue;}
+      if(!expand.isSafeToExpandAt(count,preheader->getTerminator())){(MCStream?errs():Out)<<(MCStream?"V1 counted fallback ":"// counted fallback ")<<F.getName()<<":"<<block.getName()<<": trip expression cannot be safely materialized\n";continue;}
       auto *value=expand.expandCodeFor(count,count->getType(),preheader->getTerminator());
       Counted.emplace(loop,CountedLoop{loop,&block,latch,preheader,exit,value,std::nullopt});Setups[preheader]=loop;Latches[latch]=loop;
     }
-    for(auto it=scc_begin(&F);!it.isAtEnd();++it)if(it.hasCycle())for(auto *block:*it)if(!Loops->getLoopFor(block)){Out<<"// counted fallback "<<F.getName()<<": irreducible CFG component\n";break;}
+    for(auto it=scc_begin(&F);!it.isAtEnd();++it)if(it.hasCycle())for(auto *block:*it)if(!Loops->getLoopFor(block)){(MCStream?errs():Out)<<(MCStream?"V1 counted fallback ":"// counted fallback ")<<F.getName()<<": irreducible CFG component\n";break;}
   }
   void saveCounter(CountedLoop &loop) {require(loop.save.has_value(),"missing LC preservation slot");emit("lc.get r25 = LC");frameStore(25,*loop.save);}
   void restoreCounter(CountedLoop &loop) {require(loop.save.has_value(),"missing LC preservation slot");frameLoad(25,*loop.save);emit("lc.set LC = r25");}
@@ -633,7 +635,13 @@ public:static char ID;EmitPass(raw_ostream &out,std::string entry,uint64_t capac
    if(!Native){Out<<"L_return_dispatch:\n{ cmp.eq p2, p3 = r6, r0 }\n{ (p2) br L_program_halt }\n";
    for(unsigned n=1;n<site;n++)Out<<"{ movi r16 = "<<n<<" }\n{ cmp.eq p2, p3 = r6, r16 }\n{ (p2) br L_call_cont_"<<n<<" }\n";
    Out<<"{ br L_call_fault }\nL_program_halt:\n{ halt }\n";}
-   Out<<"L_call_fault:\n{ movi r60 = -8 }\n{ ld.lsd r0 = [r60] }\n{ nop.n 2 }\n{ halt }\n";
+   ControlEmission fault;
+   fault.label("L_call_fault");
+   fault.emit("movi r60 = -8");
+   fault.emit("ld.lsd r0 = [r60]");
+   fault.emit("nop.n 2");
+   fault.emit("halt");
+   fault.write(Out,false);
    return false;
  }
 };char EmitPass::ID=0;
@@ -746,7 +754,7 @@ int main(int argc,char **argv){
    if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v13\n";return 0;}
    if(argc>=2&&(std::string_view(argv[1])=="--link"||std::string_view(argv[1])=="--link-v1-native")){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
-   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false;
+   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false,mc=false;
    for(int n=5;n<argc;n++){std::string flag=argv[n];
      if(flag=="--control-flow"&&!controlSet){require(n+1<argc,"missing control-flow strategy");ControlMode=argv[++n];require(ControlMode=="baseline"||ControlMode=="prepared"||ControlMode=="counted"||ControlMode=="all","unknown control-flow strategy");controlSet=true;}
      else if(flag=="--loop-exits"&&!exitsSet){require(n+1<argc,"missing loop-exit strategy");LoopExits=argv[++n];require(LoopExits=="staged"||LoopExits=="split","unknown loop-exit strategy");exitsSet=true;}
@@ -754,6 +762,7 @@ int main(int argc,char **argv){
      else if(flag=="--verify-profile"&&VerifyProfile.empty()){require(n+1<argc,"missing verification profile");VerifyProfile=argv[++n];}
      else if(flag=="--spill-all"&&!allocationSet){spillAll=true;allocationSet=true;}
      else if(flag=="--regalloc"&&!allocationSet){require(n+1<argc,"missing register-allocation strategy");std::string strategy=argv[++n];require(strategy=="spill-all"||strategy=="block-local"||strategy=="global","unknown register-allocation strategy");spillAll=strategy=="spill-all";global=strategy=="global";allocationSet=true;}
+     else if(flag=="--v1-mc-stream"&&!mc)mc=true;
      else if(flag=="--v1-scalar-abi"&&!V1ScalarAbi)V1ScalarAbi=true;
      else if(flag=="--calls"&&!calls)calls=true;
      else if(flag=="--native-calls"&&!calls){calls=true;native=true;}
@@ -761,6 +770,8 @@ int main(int argc,char **argv){
    }
    uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
    require(!V1ScalarAbi||!calls||native,"V1 scalar ABI requires inlining or native calls");
+   require(!mc||V1ScalarAbi,"MC stream requires the V1 ABI");
+   if(mc)MCStream=std::make_unique<V1MCStream>();
    fallbackAllowed=ControlMode!="baseline";
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}
@@ -782,6 +793,6 @@ int main(int argc,char **argv){
    // the final relocated STRATA04 bytes before publishing an executable.
    if(!V1ScalarAbi||!assembly.contains("\n{ @v1 "))
      verifyEmission(assembly,capacity,argv[0]);
-   std::error_code ec;raw_fd_ostream file(argv[3],ec);require(!bool(ec),"cannot open output: "+ec.message());file<<StringRef(bytes.data(),bytes.size());file.flush();require(!file.has_error(),"assembly write failed");return 0;
+   std::error_code ec;raw_fd_ostream file(argv[3],ec);require(!bool(ec),"cannot open output: "+ec.message());file<<(MCStream?MCStream->bytes():assembly);file.flush();require(!file.has_error(),"backend output write failed");return 0;
  }catch(const std::exception &error){if(fallbackAllowed){try{return baselineFallback(argc,argv,error.what());}catch(const std::exception &fallback){errs()<<"strata-llc fallback: "<<fallback.what()<<"\n";return 1;}}errs()<<"strata-llc: "<<error.what()<<"\n";return 1;}
 }

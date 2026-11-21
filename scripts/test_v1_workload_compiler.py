@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 import tempfile
 from time import perf_counter
+from v1_mc_parity import check_mc
 
 from acceptance_runner import atomic_json, digest
 from test_v1_control import BUILD, ROOT, STRATA, call
@@ -26,10 +27,11 @@ def main():
                 image = directory / f"{label}.elf"
                 start = perf_counter()
                 mode = "baseline" if language == "c" else "counted"
-                result = call(
-                    STRATA, "compile-v1", source, kernel, image,
-                    "--regalloc", "global", "--control-flow", mode,
-                )
+                args = (STRATA, "compile-v1", source, kernel, image,
+                        "--regalloc", "global", "--control-flow", mode)
+                result = call(*args)
+                elapsed = perf_counter() - start
+                check_mc(args, ROOT)
                 images[label] = {
                     "source": str(source.relative_to(ROOT)),
                     "requested_control_flow": mode,
@@ -37,7 +39,7 @@ def main():
                     "source_sha256": digest(source),
                     "image_sha256": digest(image),
                     "image_bytes": image.stat().st_size,
-                    "compile_seconds": round(perf_counter() - start, 6),
+                    "compile_seconds": round(elapsed, 6),
                     "cases": {},
                 }
 
@@ -97,6 +99,7 @@ def main():
         "engines": ["functional", "cycle"],
         "allocator": "global",
         "rejections": 2,
+        "mc_identical_images": len(images),
         "differential_state_trace_and_memory_checked": True,
     }
     atomic_json(BUILD / "v1-workload-compiler-report.json", report)

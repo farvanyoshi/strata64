@@ -192,11 +192,20 @@ pub fn assemble_object(
     supervisor: bool,
     profile: &super::profile::MachineProfile,
 ) -> Result<super::object::ObjectFile> {
+    source_object(parse_source(text)?, exports, supervisor, profile)
+}
+
+fn source_object(
+    source: Source,
+    exports: &BTreeSet<String>,
+    supervisor: bool,
+    profile: &super::profile::MachineProfile,
+) -> Result<super::object::ObjectFile> {
     use super::{
         image_writer::SegmentContents,
         object::{ObjectFile, ObjectSection, Relocation, RelocationKind, Symbol},
     };
-    let Source { labels, bundles } = parse_source(text)?;
+    let Source { labels, bundles } = source;
     if let Some(name) = exports.iter().find(|name| !labels.contains_key(*name)) {
         return Err(format!("exported V1 symbol {name} is undefined"));
     }
@@ -244,6 +253,103 @@ pub fn assemble_object(
     )
 }
 
+/// Read the private LLVM MC handoff. Numeric operands are encoded fields,
+/// while symbol references become the ordinary V1 object relocations.
+pub(crate) fn mc_object(
+    mut bytes: &[u8],
+    profile: &super::profile::MachineProfile,
+) -> Result<super::object::ObjectFile> {
+    fn take<'a>(bytes: &mut &'a [u8], count: usize) -> Result<&'a [u8]> {
+        let (value, rest) = bytes
+            .split_at_checked(count)
+            .ok_or("truncated V1 MC record")?;
+        *bytes = rest;
+        Ok(value)
+    }
+
+    fn name(bytes: &mut &[u8], size: u8) -> Result<String> {
+        let text = std::str::from_utf8(take(bytes, size as usize)?)
+            .map_err(|_| "invalid V1 MC symbol encoding")?;
+        Ok(label(text)?.to_owned())
+    }
+
+    if bytes.len() > 8 * 1024 * 1024 {
+        return Err("V1 MC stream exceeds 8 MiB host budget".into());
+    }
+    if take(&mut bytes, 8)? != b"STRMC001" {
+        return Err("unknown V1 MC stream version".into());
+    }
+    if take(&mut bytes, 32)? != super::catalog::CATALOG_SHA256 {
+        return Err("V1 MC catalog identity mismatch".into());
+    }
+    let mut source = Source {
+        labels: BTreeMap::new(),
+        bundles: Vec::new(),
+    };
+    let mut pc = 0;
+    while !bytes.is_empty() {
+        let [tag, count] = *take(&mut bytes, 2)?.as_array::<2>().unwrap();
+        match tag {
+            1 => {
+                let symbol = name(&mut bytes, count)?;
+                if source.labels.len() >= 65536 || source.labels.insert(symbol, pc).is_some() {
+                    return Err("duplicate V1 MC label or symbol budget exhausted".into());
+                }
+            }
+            2 if (1..=8).contains(&count) => {
+                let start = pc;
+                let mut instructions = Vec::with_capacity(count as usize);
+                for _ in 0..count {
+                    let [op, guard, rd, ra, rb, ext] =
+                        *take(&mut bytes, 6)?.as_array::<6>().unwrap();
+                    let opcode = super::catalog::OPS
+                        .get(op as usize)
+                        .ok_or("unknown V1 MC opcode index")?
+                        .opcode;
+                    if ext > 2 {
+                        return Err("too many V1 MC extensions".into());
+                    }
+                    let extensions = take(&mut bytes, 4 * ext as usize)?
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .copied()
+                        .map(u32::from_le_bytes)
+                        .collect::<Vec<_>>();
+                    let target_len = take(&mut bytes, 1)?[0];
+                    let target = if target_len == 0 {
+                        None
+                    } else {
+                        let allowed = match opcode.spec().format {
+                            Format::Branch | Format::Call | Format::Loopbranch => {
+                                rd == 0 && extensions.is_empty()
+                            }
+                            Format::Check => extensions.is_empty(),
+                            Format::Prep => extensions == [0],
+                            _ => false,
+                        };
+                        if !allowed || ra != 0 || rb != 0 {
+                            return Err("invalid V1 MC relocation placeholder".into());
+                        }
+                        Some(name(&mut bytes, target_len)?)
+                    };
+                    pc += 1 + ext as usize;
+                    instructions.push(Parsed {
+                        i: Instruction::new(opcode, guard, rd, ra, rb, extensions)?,
+                        target,
+                    });
+                }
+                if pc > 1_048_576 {
+                    return Err("V1 MC stream exceeds syllable budget".into());
+                }
+                source.bundles.push((start, pc, instructions));
+            }
+            _ => return Err("invalid V1 MC record kind or bundle count".into()),
+        }
+    }
+    source_object(source, &BTreeSet::new(), false, profile)
+}
+
 pub fn disassemble(words: &[u32], limits: DecodeLimits) -> Result<String> {
     use std::fmt::Write;
     let bundles = decode_with_limits(words, limits)?;
@@ -272,4 +378,88 @@ pub fn disassemble(words: &[u32], limits: DecodeLimits) -> Result<String> {
         writeln!(out, " }} // syllable {}", b.pc).unwrap();
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod mc_tests {
+    use super::*;
+    use crate::v1::{
+        catalog::CATALOG_SHA256,
+        image_writer::SegmentContents,
+        object::{LinkMember, RelocationKind, relocate},
+        profile::MachineProfile,
+    };
+
+    fn stream() -> Vec<u8> {
+        [b"STRMC001".as_slice(), &CATALOG_SHA256].concat()
+    }
+
+    #[test]
+    fn mc_links_forward_preparation_and_call_and_backward_loop() {
+        let mut bytes = stream();
+        bytes.extend([1, 4, b'l', b'o', b'o', b'p']);
+        bytes.extend([2, 2, Opcode::Movi as u8, 0, 9, 0, 3, 0, 0]);
+        bytes.extend([Opcode::Bprep as u8, 0, 1, 0, 0, 1, 0, 0, 0, 0, 4]);
+        bytes.extend(b"leaf");
+        bytes.extend([2, 1, Opcode::BrCall as u8, 0, 0, 0, 0, 0, 4]);
+        bytes.extend(b"leaf");
+        bytes.extend([2, 1, Opcode::BrCloop as u8, 0, 0, 0, 0, 0, 4]);
+        bytes.extend(b"loop");
+        bytes.extend([1, 4, b'l', b'e', b'a', b'f']);
+        bytes.extend([2, 1, Opcode::Halt as u8, 0, 0, 0, 0, 0, 0]);
+        let profile = MachineProfile::reference();
+        let object = mc_object(&bytes, &profile).unwrap();
+        assert_eq!(
+            object
+                .relocations
+                .iter()
+                .map(|r| r.kind)
+                .collect::<Vec<_>>(),
+            [
+                RelocationKind::Prep40,
+                RelocationKind::Call18,
+                RelocationKind::Branch18
+            ]
+        );
+        let segments = relocate(
+            &[LinkMember {
+                object: &object,
+                bases: &[0],
+            }],
+            &profile,
+        )
+        .unwrap();
+        assert_eq!(
+            segments[0].contents,
+            SegmentContents::Code(assemble(
+                "loop:\n{movi 9,0,3; bprep 1,@leaf}\n{br.call @leaf}\n{br.cloop @loop}\nleaf:\n{halt 0,0,0}",
+                profile.bundle_limits()
+            ).unwrap())
+        );
+        for n in [0, 7, 39, bytes.len() - 1] {
+            assert!(mc_object(&bytes[..n], &profile).is_err());
+        }
+        let mut wrong_identity = bytes.clone();
+        wrong_identity[8] ^= 1;
+        assert!(mc_object(&wrong_identity, &profile).is_err());
+        let mut duplicate = bytes.clone();
+        duplicate.extend([1, 4, b'l', b'e', b'a', b'f']);
+        assert!(mc_object(&duplicate, &profile).is_err());
+        let mut wrong_placeholder = bytes.clone();
+        wrong_placeholder[61] = 1; // First extension's low byte.
+        assert!(mc_object(&wrong_placeholder, &profile).is_err());
+        let at = bytes.windows(4).position(|name| name == b"leaf").unwrap();
+        bytes[at] = b'd';
+        let unresolved = mc_object(&bytes, &profile).unwrap();
+        assert!(
+            relocate(
+                &[LinkMember {
+                    object: &unresolved,
+                    bases: &[0]
+                }],
+                &profile
+            )
+            .is_err()
+        );
+    }
 }

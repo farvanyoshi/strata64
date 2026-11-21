@@ -8,7 +8,9 @@ use std::{
     process::Command,
     sync::atomic::{AtomicU64, Ordering},
 };
-pub use v1::{compile_v1, compile_v1_native, compile_v1_with_control};
+pub use v1::{
+    V1Backend, compile_v1, compile_v1_native, compile_v1_with_backend, compile_v1_with_control,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Allocation {

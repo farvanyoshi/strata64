@@ -256,3 +256,19 @@ tests seed the buffers and replay the required events via the Rust execution
 API. [The fixture layout](../examples/v1-workloads/README.md) documents the
 inputs and outputs. General LLVM vector and floating-point IR lowering,
 automatic tiling, and automatic memory placement are separate backend work.
+
+### Optional LLVM MC emission
+
+Use `--v1-backend mc` with `compile-v1` or `compile-units-v1`. The existing
+assembly backend is selectable as `--v1-backend assembly` and is the default.
+The selector and control scheduler still produce the existing operation
+representation. The MC path converts each scheduled operation to an LLVM
+`MCInst`, retaining symbol operands as MC expressions. The compiler passes
+bounded binary records carrying the V1 catalog identity to the Rust driver.
+
+The driver validates the records, constructs the normal V1 code object and
+relocations, and uses the verified STRATA04 linker. The CLI replaces output
+only after verification. Both paths use the same allocator, ABI,
+control-flow options and final verification requirements. Frontend acceptance
+compares the final image bytes across both paths before executing the fixtures
+in the reference engines.

@@ -53,6 +53,14 @@ public:
         if(transfer(op))begin=n+1;
       }
     }
-    for(const auto &line:Lines)if(line.kind==EmittedLine::Label)out<<line.text<<":\n";else out<<"{ "<<line.text<<" }\n";
+    for(const auto &line:Lines) {
+      if(line.kind==EmittedLine::Label) {
+        if(MCStream)MCStream->label(line.text);
+        out<<line.text<<":\n";
+      } else {
+        if(MCStream)MCStream->bundle(line.text);
+        out<<"{ "<<line.text<<" }\n";
+      }
+    }
   }
 };

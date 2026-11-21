@@ -15,7 +15,7 @@ use crate::{
         verify::{inputs::AnalysisInputs, verify_v1},
     },
 };
-use std::{fmt::Write, fs, path::Path, process::Command};
+use std::{fmt::Write, fs, io::Read, path::Path, process::Command};
 
 /// Translate the backend's private mixed assembly. Keep symbolic targets until
 /// the V1 assembler knows the final lengths, including typed instruction words.
@@ -94,6 +94,23 @@ fn v1_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
     assembly::assemble(&fields, profile.bundle_limits())
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum V1Backend {
+    #[default]
+    Assembly,
+    Mc,
+}
+
+impl V1Backend {
+    pub fn parse(name: &str) -> Result<Self> {
+        match name {
+            "assembly" => Ok(Self::Assembly),
+            "mc" => Ok(Self::Mc),
+            _ => Err("expected V1 backend assembly or mc".into()),
+        }
+    }
+}
+
 /// Compile one freestanding C, Rust no_std or LLVM IR unit into an independently verified
 /// STRATA04 reference image. Only a successful verification replaces output.
 pub fn compile_v1(
@@ -135,6 +152,26 @@ pub fn compile_v1_with_control(
     allocation: Allocation,
     native: bool,
     control: ControlFlow,
+) -> Result<usize> {
+    compile_v1_with_backend(
+        inputs,
+        entry,
+        output,
+        allocation,
+        native,
+        control,
+        V1Backend::Assembly,
+    )
+}
+
+pub fn compile_v1_with_backend(
+    inputs: &[&Path],
+    entry: &str,
+    output: &Path,
+    allocation: Allocation,
+    native: bool,
+    control: ControlFlow,
+    emission: V1Backend,
 ) -> Result<usize> {
     if inputs.is_empty() {
         return Err("V1 compilation requires at least one translation unit".into());
@@ -222,34 +259,61 @@ pub fn compile_v1_with_control(
         if native {
             lower.arg("--native-calls");
         }
+        if emission == V1Backend::Mc {
+            lower.arg("--v1-mc-stream");
+        }
         checked(
             &mut lower,
             "V1 scalar LLVM lowering (run make backend if unavailable)",
         )?;
-        let source = fs::read_to_string(&path).map_err(|err| err.to_string())?;
+        let mut contents = Vec::new();
+        fs::File::open(&path)
+            .and_then(|file| file.take(8 * 1024 * 1024 + 1).read_to_end(&mut contents))
+            .map_err(|err| err.to_string())?;
+        if contents.len() > 8 * 1024 * 1024 {
+            return Err("V1 backend output exceeds 8 MiB host budget".into());
+        }
+        let proofs = ProofInputs::parse(b"[]", &profile)?;
+        let mut spec = ImageSpec {
+            entry: 0,
+            core: None,
+            segments: &[],
+            handlers: &[],
+            overlays: &[],
+            deployment: &deployment,
+            proofs: &proofs,
+        };
+        if emission == V1Backend::Mc {
+            use crate::v1::object::{LinkMember, link_verified};
+            let object = assembly::mc_object(&contents, &profile)?;
+            let SegmentContents::Code(words) = &object.sections[0].contents else {
+                return Err("V1 MC stream must produce a code section".into());
+            };
+            let members = [LinkMember {
+                object: &object,
+                bases: &[0],
+            }];
+            let (bytes, _) = link_verified(&members, &spec, &profile, &Default::default())
+                .map_err(|err| format!("V1 MC executable verification failed: {err}"))?;
+            return Ok((bytes, words.len()));
+        }
+        let source = std::str::from_utf8(&contents).map_err(|err| err.to_string())?;
         for diagnostic in source
             .lines()
             .filter_map(|line| line.strip_prefix("// counted fallback "))
         {
             eprintln!("V1 counted fallback {diagnostic}");
         }
-        let words = v1_words(&source, &profile)?;
+        let words = v1_words(source, &profile)?;
         let count = words.len();
-        let bytes = ImageSpec {
-            entry: 0,
-            core: None,
-            segments: &[ImageSegment {
-                id: 0,
-                base: 0,
-                supervisor: false,
-                contents: SegmentContents::Code(words),
-            }],
-            handlers: &[],
-            overlays: &[],
-            deployment: &deployment,
-            proofs: &ProofInputs::parse(b"[]", &profile)?,
-        }
-        .emit(&profile)?;
+        let segments = [ImageSegment {
+            id: 0,
+            base: 0,
+            supervisor: false,
+            contents: SegmentContents::Code(words),
+        }];
+        spec.segments = &segments;
+        let bytes = spec.emit(&profile)?;
         let image = InspectedImage::parse(&bytes, &profile)?;
         let inputs = AnalysisInputs::new(&image, &profile).map_err(|err| err.to_string())?;
         verify_v1(&inputs, &Default::default())

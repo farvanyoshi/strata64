@@ -30,9 +30,12 @@ static int baselineFallback(int argc,char **argv,const std::string &reason) {
   std::vector<StringRef> args;for(auto &arg:storage)args.emplace_back(arg);
   auto executable=sys::findProgramByName(argv[0]);require(bool(executable),"cannot find backend for baseline fallback");
   int status=sys::ExecuteAndWait(*executable,args);if(status!=0)return status;
-  auto source=MemoryBuffer::getFile(argv[3]);require(bool(source),"cannot read baseline fallback");
   std::string summary=reason;std::replace(summary.begin(),summary.end(),'\n',' ');std::replace(summary.begin(),summary.end(),'\r',' ');
-  std::error_code ec;raw_fd_ostream file(argv[3],ec);require(!bool(ec),"cannot publish baseline fallback");
-  file<<"// control-flow fallback to baseline: "<<summary<<"\n"<<(*source)->getBuffer();file.flush();require(!file.has_error(),"baseline fallback write failed");
+  // Keep binary MC records intact. Diagnostics go to stderr in both formats.
+  if (!MCStream) {
+    auto source=MemoryBuffer::getFile(argv[3]);require(bool(source),"cannot read baseline fallback");
+    std::error_code ec;raw_fd_ostream file(argv[3],ec);require(!bool(ec),"cannot publish baseline fallback");
+    file<<"// control-flow fallback to baseline: "<<summary<<"\n"<<(*source)->getBuffer();file.flush();require(!file.has_error(),"baseline fallback write failed");
+  }
   errs()<<"control-flow fallback to baseline: "<<summary<<"\n";return 0;
 }

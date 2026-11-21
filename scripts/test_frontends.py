@@ -2,6 +2,7 @@
 """Actual installed C/Rust frontend output and an independent integer oracle."""
 from pathlib import Path
 import random, subprocess
+from v1_mc_parity import check_mc
 root=Path(__file__).resolve().parents[1]
 build=root/'build';build.mkdir(exist_ok=True)
 def cmd(*args):
@@ -77,7 +78,9 @@ pub extern "C" fn entry() -> u64 {
             path.write_text(source)
             for allocator in ('spill-all', 'block-local', 'global'):
                 image = directory / f'{extension}-{allocator}.elf'
-                cmd(driver, 'compile-v1', path, 'entry', image, '--regalloc', allocator)
+                args = (driver, 'compile-v1', path, 'entry', image, '--regalloc', allocator)
+                cmd(*args)
+                check_mc(args, root)
                 assert json.loads(cmd(driver, 'verify-v1', image))['verified']
                 info = cmd(driver, 'inspect-v1', image)
                 assert '1 calls, 1 returns' in info, info
@@ -122,7 +125,7 @@ pub extern "C" fn entry() -> u64 {
             assert failure.returncode and diagnostic in failure.stderr, failure.stderr
             assert output.read_bytes() == original
         assert not list(directory.glob('.strata-tmp-*'))
-    report = {'cases': records, 'abi_trace_and_memory_checked': True, 'rejections': 4}
+    report = {'cases': records, 'abi_trace_and_memory_checked': True, 'rejections': 4, 'mc_identical_images': len(records)}
     (build / 'v1-scalar-compiler-report.json').write_text(json.dumps(report, indent=2) + '\n')
     print('PASS: verified STRATA04 C and Rust scalar compilation, 12 oracle runs, ABI and timing checks, and 4 rejections')
 

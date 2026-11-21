@@ -256,7 +256,8 @@ require(compiler_digest == load_json(runner.checkpoint)['artifacts']['build/v1-s
 require({(case['frontend'], case['allocator']) for case in compiler['cases']} == {
     (frontend, allocator) for frontend in ('c', 'rs')
     for allocator in ('spill-all', 'block-local', 'global')
-} and len(compiler['cases']) == 6 and compiler['abi_trace_and_memory_checked']
+} and len(compiler['cases']) == 6 and compiler['mc_identical_images'] == 6
+   and compiler['abi_trace_and_memory_checked']
    and compiler['rejections'] == 4, 'incomplete V1 compiler checks')
 completed['v1_scalar_compiler'] = {'tested': True, 'report_sha256': compiler_digest}
 native_path = root / 'build/v1-native-compiler-report.json'
@@ -267,7 +268,8 @@ require(native_digest == load_json(runner.checkpoint)['artifacts']['build/v1-nat
             ('mixed', 'spill-all'), ('mixed', 'block-local'), ('mixed', 'global'),
             ('recursive', 'block-local')
         }
-        and len(native['cases']) == 4 and native['abi_trace_and_memory_checked']
+        and len(native['cases']) == 4 and native['mc_identical_images'] == 5
+        and native['abi_trace_and_memory_checked']
         and native['stack_exhaustion'] == {'cause': 'Data', 'engines': 2}
         and native['rejections'] == 3, 'incomplete V1 native compiler evidence')
 completed['v1_native_compiler'] = {'tested': True, 'report_sha256': native_digest}
@@ -275,7 +277,8 @@ control_path = root / 'build/v1-control-compiler-report.json'
 control = load_json(control_path)
 control_digest = digest(control_path)
 require(control_digest == load_json(runner.checkpoint)['artifacts']['build/v1-control-compiler-report.json']
-        and len(control['cases']) == 23 and control['fallback_verified']
+        and len(control['cases']) == 23 and control['mc_identical_images'] == 23
+        and control['mc_malformed_output_preserved'] and control['fallback_verified']
         and control['option_rejections'] == 3, 'incomplete V1 control-flow compiler evidence')
 completed['v1_control_compiler'] = {'tested': True, 'report_sha256': control_digest}
 
@@ -292,6 +295,7 @@ require(workload_digest == artifacts['build/v1-workload-compiler-report.json']
         and all(artifacts[f'build/v1-compiled-workloads/{label}.elf'] == image['image_sha256']
                 for label, image in workload_compiler['verified_images'].items())
         and workload_compiler['scenarios'] == 54
+        and workload_compiler['mc_identical_images'] == 14
         and workload_compiler['differential_state_trace_and_memory_checked']
         and workload_compiler['rejections'] == 2, 'incomplete V1 workload compiler evidence')
 completed['v1_workload_compiler'] = {'tested': True, 'report_sha256': workload_digest}
