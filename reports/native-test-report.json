@@ -15,7 +15,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 64,
       "local_memory_bytes": 576,
-      "compile_seconds": 0.0691,
+      "compile_seconds": 0.0867,
       "booted_cycles": 391,
       "slot_reservations": {
         "M": 72,
@@ -44,7 +44,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 64,
       "local_memory_bytes": 328,
-      "compile_seconds": 0.0457,
+      "compile_seconds": 0.073,
       "booted_cycles": 196,
       "slot_reservations": {
         "M": 41,
@@ -73,7 +73,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 64,
       "local_memory_bytes": 416,
-      "compile_seconds": 0.0495,
+      "compile_seconds": 0.0891,
       "booted_cycles": 337,
       "slot_reservations": {
         "M": 52,
@@ -102,7 +102,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 96,
       "local_memory_bytes": 3128,
-      "compile_seconds": 0.0828,
+      "compile_seconds": 0.0797,
       "booted_cycles": 2256,
       "slot_reservations": {
         "M": 419,
@@ -131,7 +131,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 32,
       "local_memory_bytes": 320,
-      "compile_seconds": 0.015,
+      "compile_seconds": 0.0244,
       "booted_cycles": 304,
       "slot_reservations": {
         "M": 40,
@@ -160,7 +160,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 32,
       "local_memory_bytes": 128,
-      "compile_seconds": 0.0298,
+      "compile_seconds": 0.0888,
       "booted_cycles": 118,
       "slot_reservations": {
         "M": 16,
@@ -189,7 +189,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 64,
       "local_memory_bytes": 162,
-      "compile_seconds": 0.0288,
+      "compile_seconds": 0.069,
       "booted_cycles": 122,
       "slot_reservations": {
         "M": 22,
@@ -218,7 +218,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 64,
       "local_memory_bytes": 168,
-      "compile_seconds": 0.0291,
+      "compile_seconds": 0.0572,
       "booted_cycles": 128,
       "slot_reservations": {
         "M": 21,
@@ -247,7 +247,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 64,
       "local_memory_bytes": 760,
-      "compile_seconds": 0.0274,
+      "compile_seconds": 0.0409,
       "booted_cycles": 562,
       "slot_reservations": {
         "M": 95,
@@ -276,7 +276,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 64,
       "local_memory_bytes": 184,
-      "compile_seconds": 0.0539,
+      "compile_seconds": 0.0816,
       "booted_cycles": 103,
       "slot_reservations": {
         "M": 23,
@@ -305,7 +305,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 160,
       "local_memory_bytes": 2960,
-      "compile_seconds": 0.0847,
+      "compile_seconds": 0.112,
       "booted_cycles": 2003,
       "slot_reservations": {
         "M": 372,
@@ -334,7 +334,7 @@
       "local_bytes_compared": 524288,
       "frame_bytes": 384,
       "local_memory_bytes": 1704,
-      "compile_seconds": 0.0706,
+      "compile_seconds": 0.129,
       "booted_cycles": 1270,
       "slot_reservations": {
         "M": 213,
@@ -363,7 +363,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 32,
       "local_memory_bytes": 88,
-      "compile_seconds": 0.0378,
+      "compile_seconds": 0.0615,
       "booted_cycles": 1242,
       "slot_reservations": {
         "M": 11,
@@ -392,7 +392,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 64,
       "local_memory_bytes": 368,
-      "compile_seconds": 0.1645,
+      "compile_seconds": 0.1956,
       "booted_cycles": 271,
       "slot_reservations": {
         "M": 46,
@@ -421,7 +421,7 @@
       "local_bytes_compared": 1024,
       "frame_bytes": 96,
       "local_memory_bytes": 152,
-      "compile_seconds": 0.0827,
+      "compile_seconds": 0.1214,
       "booted_cycles": 144,
       "slot_reservations": {
         "M": 19,

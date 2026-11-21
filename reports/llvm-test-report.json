@@ -2,5 +2,5 @@
   "positive_comparisons": 76,
   "rejections": 13,
   "result": "pass",
-  "backend_version": "strata-llc LLVM 22.1.8 typed-ir-backend-v12"
+  "backend_version": "strata-llc LLVM 22.1.8 typed-ir-backend-v13"
 }

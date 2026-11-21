@@ -8,19 +8,20 @@ test seeded_reduced_integer_schedules_are_challenged_by_independent_transitions 
 V1_ORACLE cases=512 accepted=411 rejected=101 schedules=3699
 test seeded_reduced_integer_schedules_are_challenged_by_independent_transitions ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 133.59s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 141.22s
 
      Running tests/v1_workloads.rs (target/debug/deps/v1_workloads-0ff62c2a08d5e81c)
 
-running 8 tests
+running 9 tests
+test compiled_workloads::compiled_reference_workloads ... ignored, scripts/test_v1_workload_compiler.py supplies compiled V1 executables
 test aes128_ten_rounds_match_two_known_blocks_and_preserve_single_block_tail ... ok
-test overlapping_dma_copy_and_readback_follow_explicit_completion_order ... ok
 test tiled_matrix_product_preserves_row_and_column_fringe_canaries ... ok
 test crc32c_stream_matches_polynomial_with_byte_tail ... ok
-test encoded_pdf_dot_runs_rotating_kernel_with_zero_and_scalar_tails ... ok
+test overlapping_dma_copy_and_readback_follow_explicit_completion_order ... ok
 test pointer_chase_uses_only_consumed_links_and_stops_at_null_or_budget ... ok
+test encoded_pdf_dot_runs_rotating_kernel_with_zero_and_scalar_tails ... ok
 test leb128_stream_decodes_mixed_width_records_and_preserves_prefix_on_fault ... ok
 test maximum_dma_copy_completes_all_524288_chunks_in_order has been running for over 60 seconds
 test maximum_dma_copy_completes_all_524288_chunks_in_order ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 67.62s
+test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 65.29s
