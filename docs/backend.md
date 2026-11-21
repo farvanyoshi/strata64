@@ -208,7 +208,7 @@ reason if loop recognition retains ordinary lowering or a failed optimized
 image requires a verified baseline retry. Compiler-generated prepared
 targets and counted edges are resolved in the final layout. Existing V1
 instruction encodings and catalog identity remain valid. Handler contracts
-must be regenerated for checker revision 18.
+must be regenerated for checker revision 19.
 
 The [control-flow compiler report](../reports/v1-control-compiler-report.json)
 records code and peak frame bytes, scalar local-memory traffic, compile
@@ -217,3 +217,40 @@ counts encoded operation slots in accepted bundles over eight slots per
 core cycle. Tests compare the complete state and traces, independently
 check transfer timing, and exercise warm targets, loop-buffer hits, nested
 native calls, zero/one-trip cases and verified baseline fallback.
+
+### Reference workloads from C and Rust
+
+The two [workload sources](../examples/v1-workloads) build freestanding
+STRATA04 images for binary32 dot product, tiled integer matrix multiplication,
+unsigned LEB128, CRC32C, AES-128, DMA copy and pointer chasing. CRC and AES have
+separate entry points. The programs use ordinary C and Rust control flow and
+scalar arithmetic. Target-specific operations use the declarations in
+[strata_v1.h](../runtime/strata_v1.h) and [strata_v1.rs](../runtime/strata_v1.rs).
+The API passes binary32 values as bit patterns and uses 32-byte-aligned local
+addresses for vector operands. DMA copy and asynchronous global loads issue
+and consume their own waits. Buffer pointers and transfer addresses remain
+subject to final executable verification.
+
+The V1 backend preserves symbolic labels through emission and encodes the
+typed operations in the final image. It uses direct predicates for comparisons
+immediately followed by their sole branch and stages small parallel PHI copies
+in scratch registers under global allocation. The verifier preserves ranges
+and alignment through constant shifts, bit masks and congruence joins. It
+widens numerical facts on feedback edges and independently checks the full
+resulting certificate. Existing compiler command defaults and the V1 encoding
+are unchanged.
+
+```sh
+make backend
+cargo build --offline
+python3 scripts/test_v1_workload_compiler.py
+```
+
+The command leaves verified images in `build/v1-compiled-workloads/`. The
+[workload report](../reports/v1-workload-compiler-report.json) binds the source
+and image hashes to compilation time, executed cycles, code size, issued
+bundles and operations, publication bytes, and external event counts. The
+tests seed the buffers and replay the required events via the Rust execution
+API. [The fixture layout](../examples/v1-workloads/README.md) documents the
+inputs and outputs. General LLVM vector and floating-point IR lowering,
+automatic tiling, and automatic memory placement are separate backend work.

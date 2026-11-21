@@ -70,7 +70,8 @@ record passing capacity, live replay, numerical and workload tests for both
 V1 reference engines. The [V1 scalar compiler](docs/backend.md#verified-v1-scalar-compilation)
 emits verified STRATA04 images from freestanding C and Rust `no_std`,
 including out-of-line native calls across translation units, prepared transfers
-and counted loops.
+and counted loops. The [reference workload sources](examples/v1-workloads)
+build from both languages and execute as verified V1 images in both engines.
 
 ## What works
 

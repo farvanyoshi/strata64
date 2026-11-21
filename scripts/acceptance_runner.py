@@ -55,6 +55,7 @@ def artifacts(root):
     paths=list((root/'build').glob('*-report.json'))
     paths += [root/'build/strata-llc',root/'target/debug/strata']
     paths += list((root/'build/v1-joint-cli').glob('*.elf'))
+    paths += list((root/'build/v1-compiled-workloads').glob('*.elf'))
     paths += [root/'build/v1-joint-cli/deployment.json',root/'build/v1-joint-cli/cli-report.json',
               root/'build/v1-opcode-inventory.json']
     return {str(p.relative_to(root)):digest(p) for p in sorted(paths) if p.is_file() and p.name not in ('acceptance-report.json', 'v1-reference-conformance-report.json')}

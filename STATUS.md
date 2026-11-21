@@ -12,7 +12,7 @@
 | Runtime | One-time globals, isolated checked call stack, native returns and continuation dispatcher, per-loop counter slots, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
 | RTL | Fetched 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
-| Benchmarks | Scalar kernels from C/Rust on software and fetched RTL. Encoded V1 dot product, tiled matrix multiply, LEB128, CRC/AES, DMA and pointer chasing in both reference engines | Full-profile compiler-generated workloads and throughput/power measurements |
+| Benchmarks | Scalar kernels from C/Rust on software and fetched RTL. Encoded and compiled C/Rust V1 dot product, tiled matrix multiply, LEB128, CRC/AES, DMA and pointer chasing in both reference engines | Automatic vector lowering, larger end-to-end workloads and throughput/power measurements |
 
 ## Phase1 section closure
 
@@ -131,11 +131,14 @@ and current reports describe the current implementation.
 
 ## Next implementation gates
 
-1. Compile the reference workloads from C and Rust. Use **xhigh** for V1 memory placement, vector lowering and verification across the generated code.
-2. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets; retain native/control/allocation conformance.
-3. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core, with differential tests for each feature.
-4. Add compiler memory planning/PGO/modulo scheduling, timed four-context execution and multicore integration.
-5. Map register/SRAM ports and arithmetic to a selected FPGA, measure device resources, close timing and test the physical board.
+The [compiled V1 workloads](docs/backend.md#reference-workloads-from-c-and-rust)
+run in both reference engines. The report links the verified images to
+independent expected results, fault cases and live-request replay.
+
+1. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets. **xhigh** for preserving the ABI, scheduling and final-byte verification across the migration.
+2. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core. **xhigh** for pipeline timing and differential traces.
+3. Add compiler memory planning, PGO, modulo scheduling, timed four-context execution and multicore integration. **xhigh** for shared-resource scheduling and memory placement.
+4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.
 
 Coarse SRAM/operator counts, generic gate counts and FPGA LUT/DSP counts are different measurements. Neither synthesis report establishes clock frequency, FPGA fit, power or physical execution. Reports are in `reports/`; reproducible commands are in README.md.
 

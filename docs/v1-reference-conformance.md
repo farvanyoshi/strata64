@@ -82,6 +82,15 @@ boundary. It compares complete snapshots at reset, request allocation, first
 chunk, halfway and completion. Copy-on-write groups keep a transaction trial
 or checkpoint from copying the whole sparse fabric directory for each chunk.
 
+## Compiled workloads
+
+The [C and Rust sources](../examples/v1-workloads) also produce verified
+STRATA04 images for these workloads. Both engines run each compiled scenario,
+including tails, parsing faults, overlap, delayed completions and live replay.
+The [compiler report](../reports/v1-workload-compiler-report.json) records
+the compiled evidence. The decoded fixtures below retain their own capacity
+and architectural assertions.
+
 ## Encoded workloads
 
 Each verified fixture exercises both engines. The workload suite uses V1

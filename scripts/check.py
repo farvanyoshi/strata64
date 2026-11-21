@@ -279,7 +279,22 @@ require(control_digest == load_json(runner.checkpoint)['artifacts']['build/v1-co
         and control['option_rejections'] == 3, 'incomplete V1 control-flow compiler evidence')
 completed['v1_control_compiler'] = {'tested': True, 'report_sha256': control_digest}
 
-
+workload_path = root / 'build/v1-workload-compiler-report.json'
+workload_compiler = load_json(workload_path)
+workload_digest = digest(workload_path)
+artifacts = load_json(runner.checkpoint)['artifacts']
+require(workload_digest == artifacts['build/v1-workload-compiler-report.json']
+        and set(workload_compiler['verified_images']) == {
+            f'{kernel}-{language}' for kernel in
+            ('dot', 'matmul', 'varint', 'crc', 'aes', 'dma_copy', 'pointer_chase')
+            for language in ('c', 'rs')
+        }
+        and all(artifacts[f'build/v1-compiled-workloads/{label}.elf'] == image['image_sha256']
+                for label, image in workload_compiler['verified_images'].items())
+        and workload_compiler['scenarios'] == 54
+        and workload_compiler['differential_state_trace_and_memory_checked']
+        and workload_compiler['rejections'] == 2, 'incomplete V1 workload compiler evidence')
+completed['v1_workload_compiler'] = {'tested': True, 'report_sha256': workload_digest}
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT
 atomic_json(conformance_path, conformance)

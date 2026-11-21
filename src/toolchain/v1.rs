@@ -1,10 +1,10 @@
-//! Scalar compiler entry point for the reference V1 deployment.
+//! Scalar lowering and explicit V1 builtins for the reference deployment.
 use super::{
     Allocation, ControlFlow, TemporaryDirectory, backend, check_outputs, checked, emit_c_ir,
     emit_rust_ir, verify_tool,
 };
 use crate::{
-    Result, asm, isa,
+    Result, asm,
     v1::{
         assembly,
         deployment::{Deployment, ProofInputs},
@@ -17,17 +17,34 @@ use crate::{
 };
 use std::{fmt::Write, fs, path::Path, process::Command};
 
-/// Re-encode the backend's scalar lowering with V1 field meanings. Relative
-/// branches name old bundle starts so the V1 assembler can resolve them after
-/// any instruction changes length.
-fn scalar_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
+/// Translate the backend's private mixed assembly. Keep symbolic targets until
+/// the V1 assembler knows the final lengths, including typed instruction words.
+fn v1_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
     let mut fields = String::new();
-    for bundle in isa::decode(&asm::assemble(source)?)? {
-        write!(fields, "L_{}:\n{{", bundle.pc).unwrap();
-        for (index, inst) in bundle.insts.iter().enumerate() {
+    for (line, text) in source.lines().enumerate() {
+        let text = text.split("//").next().unwrap().trim();
+        if text.is_empty() {
+            continue;
+        }
+        if text.ends_with(':') {
+            writeln!(fields, "{text}").unwrap();
+            continue;
+        }
+        let body = text
+            .strip_prefix('{')
+            .and_then(|text| text.strip_suffix('}'))
+            .ok_or_else(|| format!("backend line {}: expected braced bundle", line + 1))?;
+        fields.push('{');
+        for (index, op) in body.split(';').map(str::trim).enumerate() {
             if index != 0 {
                 fields.push_str("; ");
             }
+            if let Some(field) = op.strip_prefix("@v1 ") {
+                fields.push_str(field);
+                continue;
+            }
+            let (inst, target) =
+                asm::parse(op).map_err(|err| format!("backend line {}: {err}", line + 1))?;
             if inst.qp != 0 {
                 write!(fields, "(p{}) ", inst.qp).unwrap();
             }
@@ -35,10 +52,15 @@ fn scalar_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
             let name = inst.op.name;
             match name {
                 "br" | "br.call" | "br.cloop" => {
-                    write!(fields, "{name} @L_{}", isa::target(&bundle, inst)?).unwrap();
+                    write!(fields, "{name} @{}", target.ok_or("missing branch target")?).unwrap();
                 }
                 "bprep" => {
-                    write!(fields, "bprep {rd},@L_{}", isa::target(&bundle, inst)?).unwrap();
+                    write!(
+                        fields,
+                        "bprep {rd},@{}",
+                        target.ok_or("missing preparation target")?
+                    )
+                    .unwrap();
                 }
                 "movi" | "addi" | "nop.n" => {
                     let value = inst.imm;
@@ -61,8 +83,8 @@ fn scalar_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
                 | "lc.get" | "lc.set" | "halt" => write!(fields, "{name} {rd},{ra},{rb}").unwrap(),
                 _ => {
                     return Err(format!(
-                        "V1 scalar lowering does not support {name} at PC {}",
-                        bundle.pc
+                        "unsupported V1 lowering for {name} on line {}",
+                        line + 1
                     ));
                 }
             }
@@ -211,7 +233,7 @@ pub fn compile_v1_with_control(
         {
             eprintln!("V1 counted fallback {diagnostic}");
         }
-        let words = scalar_words(&source, &profile)?;
+        let words = v1_words(&source, &profile)?;
         let count = words.len();
         let bytes = ImageSpec {
             entry: 0,

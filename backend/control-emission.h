@@ -9,10 +9,12 @@ class ControlEmission {
   std::vector<EmittedLine> Lines;
   static std::string operation(std::string text) {
     if(!text.empty()&&text[0]=='(')text=text.substr(text.find(')')+2);
+    if(text.compare(0,4,"@v1 ")==0)text=text.substr(4);
     return text.substr(0,text.find(' '));
   }
-  static bool transfer(const std::string &op) {return op=="br"||op=="br.call"||op=="br.ret"||op=="br.cloop"||op=="halt";}
-  static bool hasB(const std::string &text) {
+  static bool transfer(const std::string &op) {return op=="br"||op=="br.call"||op=="br.ret"||op=="br.cloop"||op=="halt"||op=="dma.wait"||op=="ldg.wait";}
+  static bool blocksPreparation(const std::string &text) {
+    if(text.compare(0,4,"@v1 ")==0)return true;
     if(text.find(" ; bprep ")!=std::string::npos)return true;
     auto op=operation(text);return transfer(op)||op=="nop.n"||op=="lc.set";
   }
@@ -21,7 +23,7 @@ class ControlEmission {
     uint64_t distance=0;
     for(size_t n=end;n>begin;) {
       --n;distance+=cycles(Lines[n].text);
-      if(distance>=4&&!hasB(Lines[n].text)) {
+      if(distance>=4&&!blocksPreparation(Lines[n].text)) {
         Lines[n].text+=" ; bprep b"+std::to_string(reg)+" = "+target;return true;
       }
     }

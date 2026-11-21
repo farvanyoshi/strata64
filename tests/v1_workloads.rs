@@ -582,27 +582,39 @@ fn hex(s: &str) -> Vec<u8> {
         .collect()
 }
 
+const AES_KEYS: [&str; 11] = [
+    "000102030405060708090a0b0c0d0e0f",
+    "d6aa74fdd2af72fadaa678f1d6ab76fe",
+    "b692cf0b643dbdf1be9bc5006830b3fe",
+    "b6ff744ed2c2c9bf6c590cbf0469bf41",
+    "47f7f7bc95353e03f96c32bcfd058dfd",
+    "3caaa3e8a99f9deb50f3af57adf622aa",
+    "5e390f7df7a69296a7553dc10aa31f6b",
+    "14f9701ae35fe28c440adf4d4ea9c026",
+    "47438735a41c65b9e016baf4aebf7ad2",
+    "549932d1f08557681093ed9cbe2c974e",
+    "13111d7fe3944a17f307a78b4d2b30c5",
+];
+
+fn aes_known_answer() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    let input = hex("00112233445566778899aabbccddeeff00000000000000000000000000000000");
+    let output = hex("69c4e0d86a7b0430d8cdb78070b4c55ac6a13b37878f5b826f4f8162a1c8d879");
+    let keys = AES_KEYS
+        .iter()
+        .flat_map(|round| hex(round).repeat(2))
+        .collect();
+    (input, output, keys)
+}
+
+#[path = "support/compiled_workloads.rs"]
+mod compiled_workloads;
+
 #[test]
 fn aes128_ten_rounds_match_two_known_blocks_and_preserve_single_block_tail() {
     use AddressSpace::Local;
     // AES-128 key expansion for the FIPS 197 example key. Each key and state
     // is packed in the standard column order in each 128-bit half.
-    let keys = [
-        "000102030405060708090a0b0c0d0e0f",
-        "d6aa74fdd2af72fadaa678f1d6ab76fe",
-        "b692cf0b643dbdf1be9bc5006830b3fe",
-        "b6ff744ed2c2c9bf6c590cbf0469bf41",
-        "47f7f7bc95353e03f96c32bcfd058dfd",
-        "3caaa3e8a99f9deb50f3af57adf622aa",
-        "5e390f7df7a69296a7553dc10aa31f6b",
-        "14f9701ae35fe28c440adf4d4ea9c026",
-        "47438735a41c65b9e016baf4aebf7ad2",
-        "549932d1f08557681093ed9cbe2c974e",
-        "13111d7fe3944a17f307a78b4d2b30c5",
-    ];
-    let input = hex("00112233445566778899aabbccddeeff00000000000000000000000000000000");
-    let output = hex("69c4e0d86a7b0430d8cdb78070b4c55ac6a13b37878f5b826f4f8162a1c8d879");
-    let key_bytes: Vec<_> = keys.iter().flat_map(|round| hex(round).repeat(2)).collect();
+    let (input, output, key_bytes) = aes_known_answer();
     for blocks in [1, 2] {
         let mut program =
             "{vld 1,0,0; vld 2,0,0 [0,256]}\n{nop.n 0,0,2}\n{vxor 1,1,2 [9]}\n".to_owned();

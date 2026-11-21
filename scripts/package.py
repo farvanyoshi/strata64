@@ -20,9 +20,11 @@ for engine in ('cycle', 'functional'):
 compiler = acceptance.get('v1_scalar_compiler')
 native = acceptance.get('v1_native_compiler')
 control = acceptance.get('v1_control_compiler')
+workload = acceptance.get('v1_workload_compiler')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
-                       ('v1-control-compiler-report.json', control)]:
+                       ('v1-control-compiler-report.json', control),
+                       ('v1-workload-compiler-report.json', workload)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -143,6 +145,13 @@ with tarfile.open(archive) as tar:
                              'scripts/test_v1_control.py']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-control-compiler-checkpoint.json'
+        if workload and workload['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-workload-compiler-report.json',
+                             'examples/v1-workloads/workloads.c', 'examples/v1-workloads/workloads.rs',
+                             'scripts/test_v1_workload_compiler.py']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-workload-compiler-checkpoint.json'
+
 
 
 

@@ -72,7 +72,9 @@ pub fn assert_snapshot(cycle: &mut Snapshot, functional: &mut Snapshot, label: &
             (b.space, b.base, b.bytes.len()),
             "{label} memory range"
         );
-        if let Some(offset) = a.bytes.iter().zip(&b.bytes).position(|(a, b)| a != b) {
+        if a.bytes != b.bytes
+            && let Some(offset) = a.bytes.iter().zip(&b.bytes).position(|(a, b)| a != b)
+        {
             panic!(
                 "{label} {:?} byte {:#x}: cycle={:#04x}, functional={:#04x}",
                 a.space,

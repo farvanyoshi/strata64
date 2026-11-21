@@ -62,6 +62,8 @@ static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignmen
 static unsigned width(Type *t){if(t->isPointerTy()){require(t->getPointerAddressSpace()==0,"only local address space zero supported");return 64;}require(t->isIntegerTy(),"only scalar integer/pointer values supported");auto n=t->getIntegerBitWidth();require(n==1||n==8||n==16||n==32||n==64,"unsupported integer width");return n;}
 static std::string r(unsigned n){return "r"+std::to_string(n);}
 
+#include "v1-builtins.h"
+
 class Emitter {
   Module &M; Function &F; const DataLayout &DL; raw_ostream &Out;
   uint64_t Capacity,Next=0,Frame=0,GlobalEnd=32;
@@ -76,7 +78,7 @@ class Emitter {
   std::map<BasicBlock*,Loop*> Setups,Latches;
   static bool realCall(const Instruction &i) {
     auto *call=dyn_cast<CallBase>(&i);if(!call)return false;auto *callee=call->getCalledFunction();
-    return callee&&!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end";
+    return callee&&!loweredCall(*callee);
   }
   CountedLoop *activeLoop(BasicBlock *block) {
     if(!Loops)return nullptr;
@@ -178,9 +180,7 @@ class Emitter {
     for(auto &block:F){Values live=liveOut[&block];
       for(auto it=block.rbegin();it!=block.rend();++it){auto &i=*it;
         if(order.count(&i)){for(auto *v:live)interfere(&i,v);live.erase(&i);}
-        if(Calls)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();
-          if(callee&&!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end")forceSpill.insert(live.begin(),live.end());
-        }
+        if(Calls&&realCall(i))forceSpill.insert(live.begin(),live.end());
         if(!isa<PHINode>(i))for(auto *operand:operands(i))if(order.count(operand))live.insert(operand);
       }
     }
@@ -207,7 +207,7 @@ class Emitter {
           last=std::max(last,position.at(use));
         }
         for(auto &setup:Setups)if(Counted.at(setup.second).backedges==&i){if(setup.first!=&block){local=false;break;}last=position.at(block.getTerminator());}
-        if(Calls){for(auto &between:block){auto pos=position.at(&between);if(pos<=start||pos>=last)continue;if(auto *call=dyn_cast<CallBase>(&between)){auto *callee=call->getCalledFunction();if(callee&&!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end"){local=false;break;}}}}
+        if(Calls){for(auto &between:block){auto pos=position.at(&between);if(pos<=start||pos>=last)continue;if(realCall(between)){local=false;break;}}}
         if(!local)continue;
         for(unsigned reg=32;reg<60;reg++){
           if(!liveUntil.count(reg)||liveUntil.at(reg)<=start){Homes[&i]=reg;liveUntil[reg]=last;break;}
@@ -234,10 +234,26 @@ class Emitter {
   void applyPhi(BasicBlock *to) {
     for(auto &i:*to){auto *p=dyn_cast<PHINode>(&i);if(!p)break;frameLoad(16,Temps.at(p));if(Homes.count(p))emit("mov "+r(Homes.at(p))+" = r16");else frameStore(16,Slots.at(p));}
   }
+  bool registerPhiTransfers(BasicBlock *from, BasicBlock *to) {
+    if (!V1ScalarAbi || !Global) return false;
+    // Capture every source before applying any destination. These registers
+    // are outside the allocator and are untouched by get() or LC preservation.
+    constexpr unsigned scratch[] = {29, 30, 31, 61, 62};
+    unsigned count = 0;
+    for (auto &phi : to->phis()) {
+      if (!Homes.count(&phi) || count == std::size(scratch)) return false;
+      ++count;
+    }
+    unsigned index = 0;
+    for (auto &phi : to->phis()) get(phi.getIncomingValueForBlock(from),scratch[index++]);
+    index = 0;
+    for (auto &phi : to->phis()) emit("mov "+r(Homes.at(&phi))+" = "+r(scratch[index++]));
+    return true;
+  }
   void edge(BasicBlock *from,BasicBlock *to){
     bool setup=Setups.count(from)&&Counted.at(Setups.at(from)).header==to;
     if(setup) {get(Counted.at(Setups.at(from)).backedges,24);if(auto *parent=activeLoop(from))saveCounter(*parent);}
-    capturePhi(from,to);applyPhi(to);
+    if(!registerPhiTransfers(from,to)){capturePhi(from,to);applyPhi(to);}
     if(setup)emit("lc.set LC = r24");
     emit("br "+Labels.at(to));
   }
@@ -304,7 +320,7 @@ class Emitter {
     }
     emit(op+" r18 = r16, r17");idle(op=="mul"?3:1);put(i);
   }
-  void compare(ICmpInst &i){
+  bool emitComparison(ICmpInst &i){
     get(i.getOperand(0),16);get(i.getOperand(1),17);unsigned n=width(i.getOperand(0)->getType());
     if(i.isSigned()){sign(16,n);sign(17,n);}
     bool invert=false,swap=false;std::string op;
@@ -317,7 +333,17 @@ class Emitter {
       default:throw std::runtime_error("unsupported comparison");
     }
     if(op.empty())op=i.isSigned()?"cmp.lt":"cmp.ltu";
-    emit(op+" p2, p3 = "+(swap?"r17, r16":"r16, r17"));constant(18,0);emit(std::string(invert?"(p3)":"(p2)")+" movi r18 = 1");put(i);
+    emit(op+" p2, p3 = "+(swap?"r17, r16":"r16, r17"));
+    return invert;
+  }
+  void compare(ICmpInst &i){
+    bool invert=emitComparison(i);
+    constant(18,0);emit(std::string(invert?"(p3)":"(p2)")+" movi r18 = 1");put(i);
+  }
+  bool branchComparison(const ICmpInst &i) {
+    if (!V1ScalarAbi || !i.hasOneUse()) return false;
+    auto *branch=dyn_cast_or_null<BranchInst>(i.getNextNode());
+    return branch && branch->isConditional() && branch->getCondition()==&i;
   }
   void load(LoadInst &i){
     require(!i.isAtomic(),"atomic load unsupported");get(i.getPointerOperand(),16);unsigned n=width(i.getType());auto bytes=std::max(1u,n/8);
@@ -350,10 +376,77 @@ class Emitter {
     if(isa<MemSetInst>(&i))emit("st.lsb [r24] = r25");else{emit("ld.lsb.u r28 = [r25]");idle(3);emit("st.lsb [r24] = r28");emit("add r25 = r25, r27");}
     emit("add r24 = r24, r27");emit("addi r26 = r26, -1");emit("cmp.eq p2, p3 = r26, r0");emit("(p3) br "+loop);label(end);
   }
+  void emitV1(StringRef fields, unsigned latency=1) {
+    emit("@v1 "+fields.str());
+    idle(latency);
+  }
+
+  void emitV1Builtin(CallInst &call, const V1Builtin &builtin) {
+    for (unsigned i=0;i<call.arg_size();++i) get(call.getArgOperand(i),16+i);
+    switch (builtin.kind) {
+    case V1Builtin::WindowOffset:
+      emit("and r18 = r16, r17");
+      break;
+    case V1Builtin::Fma: {
+      constexpr unsigned f32ExplicitAccumulatorR16 = 1 | (16 << 10) | (1 << 20);
+      emitV1("fma 18,17,18 ["+std::to_string(f32ExplicitAccumulatorR16)+"]",4);
+      break;
+    }
+    case V1Builtin::VectorFma:
+      emitV1("vld 1,16,0");
+      emitV1("vld 2,17,0");
+      emitV1("vld 3,18,0",3);
+      emitV1("vfma 1,2,3 [1]",4);
+      emitV1("vst 1,16,0");
+      break;
+    case V1Builtin::Sum:
+      emitV1("vld 1,16,0",3);
+      emitV1("vred.add 18,1,0 [1]",4);
+      break;
+    case V1Builtin::Mac:
+      emitV1("vld 1,16,0");
+      emitV1("vld 2,17,0");
+      emitV1("vbcast 3,18,0 [3]");
+      idle(2);
+      emitV1("vfma 1,3,2 [3]",3);
+      emitV1("vst 1,16,0");
+      break;
+    case V1Builtin::CopyVector:
+      emitV1("vld 1,17,0",3);
+      emitV1("vst 1,16,0");
+      break;
+    case V1Builtin::VarintLen:
+      emitV1("varint.len 18,16,17",2);
+      break;
+    case V1Builtin::VarintDecode:
+      emitV1("varint.d 18,16,17",2);
+      break;
+    case V1Builtin::Crc:
+      emitV1("crc32c 18,16,17",2);
+      break;
+    case V1Builtin::Aes:
+    case V1Builtin::AesLast:
+      emitV1("vld 1,16,0");
+      emitV1("vld 2,17,0",3);
+      emitV1(builtin.kind==V1Builtin::Aes ? "aesenc 1,1,2" : "aesenclast 1,1,2",3);
+      emitV1("vst 1,16,0");
+      break;
+    case V1Builtin::Copy:
+      emitV1("dma.copy 16,17,18 [0]");
+      emitV1("dma.wait 0,0,0");
+      break;
+    case V1Builtin::Load:
+      emitV1("ldg.async 0,16,0");
+      emitV1("ldg.wait 18,0,0");
+      break;
+    }
+    if (builtin.scalarResult) put(call);
+  }
+
   void instruction(Instruction &i){
     if(isa<PHINode>(i))return;
     if(auto *b=dyn_cast<BinaryOperator>(&i)){binary(*b);return;}
-    if(auto *c=dyn_cast<ICmpInst>(&i)){if(Latches.count(i.getParent())&&c->hasOneUse()&&cast<BranchInst>(i.getParent()->getTerminator())->getCondition()==c)return;compare(*c);return;}
+    if(auto *c=dyn_cast<ICmpInst>(&i)){if(branchComparison(*c))return;if(Latches.count(i.getParent())&&c->hasOneUse()&&cast<BranchInst>(i.getParent()->getTerminator())->getCondition()==c)return;compare(*c);return;}
     if(auto *l=dyn_cast<LoadInst>(&i)){load(*l);return;}
     if(auto *s=dyn_cast<StoreInst>(&i)){store(*s);return;}
     if(auto *g=dyn_cast<GetElementPtrInst>(&i)){gep(*g);return;}
@@ -361,7 +454,15 @@ class Emitter {
     if(auto *b=dyn_cast<BranchInst>(&i)){
       if(Latches.count(b->getParent())){countedLatch(Counted.at(Latches.at(b->getParent())));return;}
       if(b->isUnconditional())edge(b->getParent(),b->getSuccessor(0));
-      else{get(b->getCondition(),16);emit("cmp.eq p2, p3 = r16, r0");auto no=fresh();emit("(p2) br "+no);edge(b->getParent(),b->getSuccessor(0));label(no);edge(b->getParent(),b->getSuccessor(1));}return;
+      else{
+        auto *cmp=dyn_cast<ICmpInst>(b->getCondition());
+        bool falseInP3=false;
+        if(cmp&&branchComparison(*cmp))falseInP3=!emitComparison(*cmp);
+        else{get(b->getCondition(),16);emit("cmp.eq p2, p3 = r16, r0");}
+        auto no=fresh();
+        emit(std::string(falseInP3?"(p3)":"(p2)")+" br "+no);
+        edge(b->getParent(),b->getSuccessor(0));label(no);edge(b->getParent(),b->getSuccessor(1));
+      }return;
     }
     if(auto *ret=dyn_cast<ReturnInst>(&i)){
       if(auto *value=ret->getReturnValue()){
@@ -399,6 +500,7 @@ class Emitter {
         if(callee->getName()=="__strata_frame_base"){if(Calls)constant(18,StackFloor);else emit("mov r18 = r7");}else constant(18,GlobalEnd);
         put(i);return;
       }
+      if(const auto *builtin=v1Builtin(callee->getName())){emitV1Builtin(*call,*builtin);return;}
       if(Calls&&!callee->isIntrinsic()){
         require(!call->isMustTailCall(),"musttail call unsupported");require(call->arg_size()<=8,"more than eight call arguments unsupported");
         auto *active=activeLoop(i.getParent());if(active)saveCounter(*active);
@@ -513,9 +615,9 @@ public:static char ID;EmitPass(raw_ostream &out,std::string entry,uint64_t capac
    auto *f=m.getFunction(Entry);require(f&&!f->isDeclaration(),"entry function missing");
    if(!Calls){Emitter(m,*f,Out,Capacity,SpillAll,false,true,nullptr,nullptr,false,Global).run();return false;}
    std::set<Function*> reachable;std::vector<Function*> queue{f};
-   while(!queue.empty()){auto *next=queue.back();queue.pop_back();if(!reachable.insert(next).second)continue;for(auto &block:*next)for(auto &i:block)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");if(!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end")queue.push_back(callee);}}
+   while(!queue.empty()){auto *next=queue.back();queue.pop_back();if(!reachable.insert(next).second)continue;for(auto &block:*next)for(auto &i:block)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");if(!loweredCall(*callee))queue.push_back(callee);}}
    std::map<const Function*,std::string> functions;std::map<const Instruction*,unsigned> sites;unsigned id=0,site=1;
-   for(auto &fn:m)if(reachable.count(&fn)){functions[&fn]="L_function_"+std::to_string(id++);for(auto &block:fn)for(auto &i:block)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();if(!callee->isIntrinsic()&&callee->getName()!="__strata_frame_base"&&callee->getName()!="__strata_global_end")sites[&i]=site++;}}
+   for(auto &fn:m)if(reachable.count(&fn)){functions[&fn]="L_function_"+std::to_string(id++);for(auto &block:fn)for(auto &i:block)if(auto *call=dyn_cast<CallBase>(&i)){auto *callee=call->getCalledFunction();if(!loweredCall(*callee))sites[&i]=site++;}}
    Emitter(m,*f,Out,Capacity,SpillAll,true,true,&functions,&sites,Native,Global).run();
    for(auto &fn:m)if(&fn!=f&&reachable.count(&fn))Emitter(m,fn,Out,Capacity,SpillAll,true,false,&functions,&sites,Native,Global).run();
    if(!Native){Out<<"L_return_dispatch:\n{ cmp.eq p2, p3 = r6, r0 }\n{ (p2) br L_program_halt }\n";
@@ -622,6 +724,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
    for(unsigned n=0;n<call->arg_size();n++)for(auto attribute:{Attribute::ByVal,Attribute::StructRet,Attribute::InAlloca,Attribute::ByRef,Attribute::Preallocated})require(!call->paramHasAttr(n,attribute),"aggregate call argument ABI unsupported");
    require(call->getFunctionType()==callee->getFunctionType()&&call->getCallingConv()==callee->getCallingConv(),"incompatible call signature: "+callee->getName().str());
    if(callee->getName()=="__strata_frame_base" || callee->getName()=="__strata_global_end"){require(callee->isDeclaration()&&callee->arg_empty()&&callee->getReturnType()->isIntegerTy(64),"invalid runtime layout intrinsic declaration");continue;}
+   if(const auto *builtin=v1Builtin(callee->getName())){validateV1Builtin(*callee,*call,*builtin);continue;}
    if(!callee->isIntrinsic()){require(!callee->isDeclaration(),"unresolved external call: "+callee->getName().str());if(V1ScalarAbi&&calls)validateNativeCall(*call,*callee);validateCalls(*callee,active,done,calls);}
  }}}
  active.erase(&f);done.insert(&f);
@@ -630,7 +733,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 int main(int argc,char **argv){
  bool fallbackAllowed=false;
  try{
-   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v12\n";return 0;}
+   if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v13\n";return 0;}
    if(argc>=2&&(std::string_view(argv[1])=="--link"||std::string_view(argv[1])=="--link-v1-native")){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
    bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false;
@@ -664,7 +767,11 @@ int main(int argc,char **argv){
    // Build into a memory stream first: failed lowering never leaves partial assembly.
    SmallVector<char,0> bytes;raw_svector_ostream buffer(bytes);legacy::PassManager emit;
    require(!tm->addPassesToEmitFile(emit,buffer,nullptr,CodeGenFileType::AssemblyFile),"assembly emission unavailable");emit.run(*module);
-   verifyEmission(StringRef(bytes.data(),bytes.size()),capacity,argv[0]);
+   StringRef assembly(bytes.data(),bytes.size());
+   // V1 field bundles are interpreted only by the V1 driver, which verifies
+   // the final relocated STRATA04 bytes before publishing an executable.
+   if(!V1ScalarAbi||!assembly.contains("\n{ @v1 "))
+     verifyEmission(assembly,capacity,argv[0]);
    std::error_code ec;raw_fd_ostream file(argv[3],ec);require(!bool(ec),"cannot open output: "+ec.message());file<<StringRef(bytes.data(),bytes.size());file.flush();require(!file.has_error(),"assembly write failed");return 0;
  }catch(const std::exception &error){if(fallbackAllowed){try{return baselineFallback(argc,argv,error.what());}catch(const std::exception &fallback){errs()<<"strata-llc fallback: "<<fallback.what()<<"\n";return 1;}}errs()<<"strata-llc: "<<error.what()<<"\n";return 1;}
 }

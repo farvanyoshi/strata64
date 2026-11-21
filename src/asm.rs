@@ -25,7 +25,7 @@ fn number(s: &str) -> Result<i64> {
         s.parse().map_err(|_| format!("bad immediate {s}"))
     }
 }
-fn parse(s: &str) -> Result<(Inst, Option<String>)> {
+pub(crate) fn parse(s: &str) -> Result<(Inst, Option<String>)> {
     let mut s = s.trim();
     let mut qp = 0;
     if s.starts_with('(') {

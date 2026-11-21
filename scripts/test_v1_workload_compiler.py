@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Compile each reference workload from both frontends and run both V1 engines."""
+import json
+import os
+import shutil
+from pathlib import Path
+import tempfile
+from time import perf_counter
+
+from acceptance_runner import atomic_json, digest
+from test_v1_control import BUILD, ROOT, STRATA, call
+
+
+KERNELS = ("dot", "matmul", "varint", "crc", "aes", "dma_copy", "pointer_chase")
+SOURCES = ROOT / "examples/v1-workloads"
+
+
+def main():
+    images = {}
+    with tempfile.TemporaryDirectory(dir=BUILD) as temporary:
+        directory = Path(temporary)
+        for language in ("c", "rs"):
+            source = SOURCES / f"workloads.{language}"
+            for kernel in KERNELS:
+                label = f"{kernel}-{language}"
+                image = directory / f"{label}.elf"
+                start = perf_counter()
+                mode = "baseline" if language == "c" else "counted"
+                result = call(
+                    STRATA, "compile-v1", source, kernel, image,
+                    "--regalloc", "global", "--control-flow", mode,
+                )
+                images[label] = {
+                    "source": str(source.relative_to(ROOT)),
+                    "requested_control_flow": mode,
+                    "diagnostic": result.stderr.strip(),
+                    "source_sha256": digest(source),
+                    "image_sha256": digest(image),
+                    "image_bytes": image.stat().st_size,
+                    "compile_seconds": round(perf_counter() - start, 6),
+                    "cases": {},
+                }
+
+        output = call(
+            "cargo", "test", "--offline", "--test", "v1_workloads", "--",
+            "--ignored", "--nocapture", "compiled_reference_workloads",
+            env={**os.environ, "STRATA_V1_WORKLOAD_DIR": str(directory)},
+        )
+        for line in output.stdout.splitlines():
+            if line.startswith("COMPILED_WORKLOAD "):
+                name, metrics = line.removeprefix("COMPILED_WORKLOAD ").split(" ", 1)
+                kernel, language, scenario = name.split("-", 2)
+                samples = images[f"{kernel}-{language}"]["cases"]
+                assert scenario not in samples
+                samples[scenario] = json.loads(metrics)
+        samples = [case for image in images.values() for case in image["cases"].values()]
+        assert len(samples) == 54 and all(image["cases"] for image in images.values())
+        assert sum(case["fault"] == "Varint" for case in samples) == 2
+
+        invalid = directory / "invalid.ll"
+        output_path = directory / "retained.elf"
+        output_path.write_bytes(b"keep prior output")
+        invalid.write_text("""
+            declare i64 @__strata_v1_f32x8_sum(i64)
+            define i64 @entry() {
+                %result = call i64 @__strata_v1_f32x8_sum(i64 32)
+                ret i64 %result
+            }
+        """)
+        result = call(STRATA, "compile-v1", invalid, "entry", output_path, success=False)
+        assert "invalid V1 builtin declaration or call" in result.stderr
+        assert output_path.read_bytes() == b"keep prior output"
+
+        valid = directory / "v1-only.ll"
+        valid.write_text("""
+            declare i64 @__strata_v1_crc32c(i64, i64)
+            define i64 @entry() {
+                %result = call i64 @__strata_v1_crc32c(i64 0, i64 0)
+                ret i64 %result
+            }
+        """)
+        result = call(STRATA, "compile-llvm", valid, "entry", output_path, success=False)
+        assert "unresolved external call" in result.stderr
+        assert output_path.read_bytes() == b"keep prior output"
+
+        verified = BUILD / "v1-compiled-workloads"
+        verified.mkdir(exist_ok=True)
+        for label, evidence in images.items():
+            name = f"{label}.elf"
+            staged = directory / name
+            assert digest(staged) == evidence["image_sha256"]
+            shutil.copyfile(staged, verified / name)
+
+    report = {
+        "verified_images": images,
+        "scenarios": len(samples),
+        "engines": ["functional", "cycle"],
+        "allocator": "global",
+        "rejections": 2,
+        "differential_state_trace_and_memory_checked": True,
+    }
+    atomic_json(BUILD / "v1-workload-compiler-report.json", report)
+    print(f"V1 workload compiler: {len(images)} C/Rust images, {len(samples)} scenarios in both engines")
+
+
+if __name__ == "__main__":
+    main()
