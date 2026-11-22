@@ -3,26 +3,28 @@
     "build/calls-rtl-report.json": "10aefcb220b7d23bb191e914a7bb43ef51d38b80e1086aaf4583fcf1ca160c80",
     "build/calls-test-report.json": "501fde35ae529ecb2bc83fa394307d983aa8042f8d3b95dc3199e034b4db7f22",
     "build/control-default-test-report.json": "69fa184878e4bf02dc54cc60886de572ccd77117bdb0536ab8b33737a00a5cb4",
-    "build/control-flow-split-test-report.json": "3597a361e64c1d81dd88480b90887e72133c169b6d838ca3c24462fc51f75f74",
-    "build/control-flow-test-report.json": "cef93a2a98f65ddf76de7a7d81f687005b209bddae6b33d78030af09d0e237c0",
+    "build/control-flow-split-test-report.json": "e4bfd20bba745edfa0b5d05982c0ee5bc65faa28a6ae9c35eb3256a21ff54e1f",
+    "build/control-flow-test-report.json": "65d1debdb53fc9e438465e392d73f35613aa01956f9c3962bc6372c38936576f",
+    "build/core-synthesis-report.json": "748002f35ffc591bd7dbfb400bdcabb010dac21c9a1346d06a84f546b22707db",
     "build/core-test-report.json": "3d745fa6a996dbc79f2997d1d0976090c2ee1ec66c94f3ced75bf41fc7164384",
     "build/counted-full-test-report.json": "b7de07368d82d3762b9841411ed90d864c623c8a9717f0d793b118ac2bddbcff",
     "build/counted-test-report.json": "ec7932be8d34ee1b20e81d04c63d1f658f11a9a18b414f8f68e897f687783756",
     "build/division-rtl-report.json": "0f4167db2e10f48df9d183f5a08013c9bf8dc0af29849323618b78e9726ade67",
     "build/division-test-report.json": "66b9552858fee2b8d8559907187fc80179b045f1466f06ce708593fa3192fff3",
-    "build/global-rtl-report.json": "fc59f6a0d8a69425b55a8d505c21994914af90d00b23e4853bf468fd18dc38cb",
-    "build/global-test-report.json": "a638e499720adbee84fc344b4693e73a1931916269619062a1faadb63901697e",
+    "build/global-rtl-report.json": "7b7f18c399dda0df4443b1363ad33fa4677614e7560a720154fda66eee375cf1",
+    "build/global-test-report.json": "115e65cadf07932e7e11c5520862b899b2c0eea97ce26b31ebdda13026f652c0",
     "build/linkage-rtl-report.json": "31bf9135eaf1ab42559178aef49d330d396eda5be795acbddc45b329ac4b2695",
     "build/linkage-test-report.json": "a60941e83556cd995d22ebdd8b8e49d40f4f5c737863677e63acb8601d935dd7",
     "build/llvm-rtl-report.json": "2d2871eceb86178c67bfa13fb6e664424b0c538fe2ebb804f77ba5604bcea0b6",
     "build/llvm-test-report.json": "2cb6161315b11955fa574a3aca7ef117a93b946770a5eacc81ce2dd86f3fc1b7",
     "build/loop-exits-test-report.json": "0a892a56c9b5e7e9106f7c1071c79c7a4ce739f1a367ff4671ca89ec30d1c077",
-    "build/native-test-report.json": "a2ef9056a3797468830e7dbc0312a9a5e45b8a97df13f2fc7218f9be11943427",
+    "build/native-test-report.json": "44e2635af25a8b8a8739c5ce1933b702befadac49e08cee15cf4944eb76d92f6",
     "build/prepared-test-report.json": "a1fc9ec69467f39f97ba852ff2a9ee91bfa7b6f1914951750dbc6c73d4f1d080",
     "build/regalloc-report.json": "1eadef291af549ed4175e32362eb3711dfdf9715acbc1cb1c7abfae7a6851014",
     "build/rtl-test-report.json": "1238968897acba3409d937e4f6240ef08120728fde33d3337180b56576b11e35",
-    "build/strata-llc": "25184f41af826dfd47cdf6e69a7c0ba81cd58a94bb1e16e0d175ac076ce0bd79",
-    "build/units-test-report.json": "1e552c2678742470261cc103938a5b0929521f28c519d86612a486684e1391d8",
+    "build/strata-llc": "4d3e4afa0c8640206a582a0cd9610f5c4785c1716976b343b74982de0b76d76b",
+    "build/synthesis-report.json": "5db1dc13f1789b93bfe415de33ece8010a1f352d91e496a40847138380004ba6",
+    "build/units-test-report.json": "3c4c25e9d7be1cad25d2168e64d6cbedad8e33ac4f5725fcb8aa03a4cbff7a34",
     "build/v1-compiled-workloads/aes-c.elf": "392869a271372c6fe0cac1f8a904c8aba8384700374298cc9aece37ba8d3a27c",
     "build/v1-compiled-workloads/aes-rs.elf": "6df0df1a7c0c21845c2daca398fb4d3b3b854b096d88fcb511abca907224b4a4",
     "build/v1-compiled-workloads/crc-c.elf": "7365b3447c78e0bc3f1c25d3b2a8bbfbf9318d073e02e723825b98579b2c0c3b",
@@ -37,7 +39,8 @@
     "build/v1-compiled-workloads/pointer_chase-rs.elf": "f3956b36ad3e896e084e6d69a4dee361e2e7b835636e175038c1a335908762e8",
     "build/v1-compiled-workloads/varint-c.elf": "d28d4846fcacacc8ebe99b23b5a8fdc51cd497b76b1c49aedfa412da39a2dda2",
     "build/v1-compiled-workloads/varint-rs.elf": "3dbdc3e55ceccf66dda234e65250934514ad30429d7f14347925ee721e21af62",
-    "build/v1-control-compiler-report.json": "b5c6b7259b0ffdc3fd9980b7d1eba996282212c7b057782e7e3f5856a2ca9a03",
+    "build/v1-control-compiler-report.json": "25f4e7f763924537fa010f9645f78696bbf27acc52b02cf572e7ef84371ea78e",
+    "build/v1-core-synthesis-report.json": "a89d56eb4bbd140ce7210a3e10e89f822685ff77c95e010c2ece422859d8cafb",
     "build/v1-cycle-numerical-sweep-report.json": "bcb610e2329cfe6d8b3c715b9b592b468e52be8b6bff4eb8a334b460f7211f64",
     "build/v1-functional-numerical-sweep-report.json": "01ba2321a384c925996d360f01235a5249ea0b5999205e833743d438d7c572d9",
     "build/v1-joint-cli/cli-report.json": "44ec6a220c39d4d2d182524fed9121577664b6ddebc32536bc7d023ca51b310f",
@@ -50,8 +53,8 @@
     "build/v1-opcode-inventory.json": "c10873081a07e7a51ce333c5e8c23e3f6344f81125cd79cc8aaec7e8b58307dc",
     "build/v1-register-effect-report.json": "6d71a6fca4f309e65585a893425046e3fddcd811a95fa9ec0977809f12aef64a",
     "build/v1-scalar-compiler-report.json": "55e79966672cc7e77a1769c3444edee1e336408522adea6275c80d70dacd568b",
-    "build/v1-workload-compiler-report.json": "8446c6f33f78d3df5d9b856bb56be904a4c44178ab9ca152a2c321f52b0e461f",
-    "target/debug/strata": "a48fb32f27a11a308d192d5adb3385bc0da7ec6bcb4b9b59c28857d602678fd5"
+    "build/v1-workload-compiler-report.json": "7c78a09c867b84dac739cf83cfa36f83d84206814295dd156db4a4acf6c18d75",
+    "target/debug/strata": "b313ecdcf8f94353436d03fa8c34bffb9799b03dc6af5a1ad47a02cd849b89df"
   },
   "binding": {
     "commands": [
@@ -250,7 +253,7 @@
       "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
       "Makefile": "04e4b8607d6fc34bf83b9af6991bc81c4bce4895e39d16d29d0cf6a6364aa8c3",
       "README.md": "0dca6d726dd43a465f2a65d95cbf5751b5193c704e2eed0cfb452290dce84ad0",
-      "STATUS.md": "8c1744f386d160fd54f56fe518deaddd0498ff596fcbe0df42e1093f46619104",
+      "STATUS.md": "60b30ab30d405812f2274e73386c9ef055a46923692897afed32cc0c7641df6f",
       "WORKLOG.md": "bbed8e691a45c43881aea5c4e36af48fa240357ab0b83cc0d0b4d91bcfef313e",
       "audits/reference-conformance.json": "e267d685656db462542b700b610bf027818933e04084e5d09e75f68ff232b9d7",
       "audits/verifier-obligations.json": "84adf20c88c5a90a57ac2afe59925b8887013ec4a274a5b1411975555c5b4fb9",
@@ -258,17 +261,17 @@
       "audits/verifier-speculation-evidence.json": "c7d8fa4b66075a2c106f14417b6a4210f64766ee0902888c0836c6d1b2e66322",
       "audits/verifier-system-evidence.json": "4c00c35c372a48ecaabbe7f0a75c9180da2e896476c6d351c491aac2d1b643cb",
       "backend/control-emission.h": "6254f661e3e8c5ff09e3862bcd3549bf88a76d475f764a4f8030939022c8e340",
-      "backend/strata-llc.cpp": "6af9def0d5c1e9f6b30e1a9835a9245afbc1dc1cf6956db62c1d0094b24a1c7e",
-      "backend/v1-builtins.h": "0885ea385909a6c813ae089e78031109692db0183cfe79f99d84d52711182eff",
-      "backend/v1-machine-allocation.h": "9154e2da7be6287f8bbcba601ec2828e170ba871b954ac37a7166297393135e3",
-      "backend/v1-machine-stream.h": "20433e5ca06df5fba5c3e4aabf20b7c71300a8d64bd648e6669390e7778bfc72",
+      "backend/strata-llc.cpp": "135cfcb87b55737522bf8583b961591710a723afe198cb8d774a506966951245",
+      "backend/v1-builtins.h": "f0edbc2279f849ba35e633188e991b0b8c99b26c32b92b99a56fbf172ebc5c09",
+      "backend/v1-machine-allocation.h": "0bf1fbec207c463b378f2842c85757b5d77a828e14eeab1255c3a28f3b0d0324",
+      "backend/v1-machine-stream.h": "83f512c9873c3c6c8647d6324f7276b497d5ebba3b5889a2ebd84f54dac642fc",
       "backend/v1-machine-target.h": "132ffd2c2b898af1821a79c670b8eed6ac5f91805c6448b8f8a1a51adb32a99c",
       "backend/v1-mc.h": "54cce3f19b29ab73a308384ac4495a0f08ea3c63831385d323d5e63385e1adb8",
       "backend/verify-emission.h": "219b5d4aab997f3f22bb5035474ac5c588509c9abad9cb22eec80fa5af4ed9eb",
       "docs/allocation.md": "45d54a84804557d863b603cb42e347cb5f9f1c4d9e8b42a0acb15554fc8d5b5b",
       "docs/architecture.md": "87d1b592ac2cc6f1a812faa3b78640d8e55572d034aa3c8c98370dbf1ba9a1af",
       "docs/arithmetic.md": "35d37fd2ea1166a6c186c61b58c611f76aaaf82fcb424a3d03206efe55c5687c",
-      "docs/backend.md": "76c01c59ba62f23a537fef3709d55cc0495840234be4cae5c236c2591e68360c",
+      "docs/backend.md": "5e166fa49cdace4fbe31c9ca9c6f280e0df52bcbe85f641cff6f291d1c41d4d4",
       "docs/calls.md": "e955b39ed0c133a821a8365b53ac879e31bb5a1f905b151bc4bd440b9950e849",
       "docs/control-flow.md": "417e506141126afc5712c5a17d1494de9afa531ee5d84f427c73774e8518915c",
       "docs/external-proof-solver.md": "0b28f11863b6b558b447593474eb6e542044e5766c8e139b07c79845e80aaefb",
@@ -298,6 +301,7 @@
       "docs/v1-cycle.md": "3a2cc37ba8934570dec9e9a1ff85feb9b47e08db3a3f1c7f4edf0cbb359189c7",
       "docs/v1-execution-binding.md": "b34227a3cecd1698f6f05d867a639701c7ea868aaa5d7afeddbf26e9d04d5508",
       "docs/v1-fault-analysis.md": "f49b732783374cb476d5f6d231ca1330fa98da78c1fd7b3ee6a3582ee1fc00b9",
+      "docs/v1-fetched-scalar.md": "84a3b680b1940152458960e860ab9956b1296dfbfbc1f6f390b3498d0cb24ea7",
       "docs/v1-final-acceptance.md": "c28d00c79ff01210818d41491d0c5493bb1ea919d498c8b04516c7c955cb9e45",
       "docs/v1-functional.md": "0291ca3911a7819c39444ec8eaa3317648edfed918ebed0b0a9e6770f2d33c37",
       "docs/v1-handler-policy.md": "839705a42ad12e96f1057bb1ccef746f5bf12972fce7ce9e74130747b87e5597",
@@ -330,6 +334,10 @@
       "examples/units-leaf.c": "3aea26779c8b9837dc6b72916bdbff178c2827070e44930922dcc22465322d77",
       "examples/units-main.c": "1780f33127ec6aa2cbe624e6b0b37485a78e483c1483cd21e7a5453d00363a82",
       "examples/units-mix.rs": "498215b11e1e6c90d69a5ccd762a6e97a23e01d3bed085c67d8b8be26723dcb9",
+      "examples/v1-dma-matrix/matrix.c": "c8fe854d73062f52500aa78e57c15c9115c42c47e66f4442a82c7d698eb3c036",
+      "examples/v1-dma-matrix/matrix.rs": "c23214289e27191b616df453e716aa08c44c38dfce89be6a17cd73bef282f983",
+      "examples/v1-f32-dot/dot.c": "7943246b57b454df081f4c9f73516e58c79ee7fdc916e7904e6b928f9efdfbc1",
+      "examples/v1-f32-dot/dot.rs": "3157beabdb3633cfbc6a4e831a8a22b11d114aa56d9b8588869e910ef008c930",
       "examples/v1-workloads/README.md": "ba33c88b26d6af8553f5b24af8852dbf581dd0e0dae01bccef51c7f141f637b2",
       "examples/v1-workloads/workloads.c": "1049ef4822ceac815a95cbf09c1b350cdec9b7aef957924a4382cc67b2f98a18",
       "examples/v1-workloads/workloads.rs": "de349eeb3aca87fdcf881cf5df390d698313722bd889e901ee8d3cc88ed73557",
@@ -340,28 +348,29 @@
       "profiles/rtl-i1.json": "fa22156a9299505d87861ffcf7c2c7b021d9806e5c7d50c4ca633f770694dc10",
       "profiles/rtl-scalar-core-test.json": "7d7ab0fb200ed2295008c28c21076f4d87deb86fc9765922a093753c5e865ff5",
       "profiles/rtl-scalar-core.json": "d2ae5430f3fba7d1a6efbc5fe191c51e85d4e2891caf6c32a87331c42156b3e9",
+      "profiles/rtl-v1-scalar-fetch.json": "8aefe328364a5f95779ef03ecfdd7062082d3e2da51949c0eb49fa523dbbbb00",
       "rtl/isa_constants.svh": "c98cef19451308c3ed09a076dc649d4aa32239a4ad0cd8b1394b79e9f4105ddf",
       "rtl/strata_i1.sv": "9f393bd36f16b40906c34f8704bd920ab009616c79addff36a657646c43d8cd0",
-      "rtl/strata_scalar_core.sv": "cc9dbd1ecbbfc72ebc1878d9002a86f60cc65ffa1c3cbe18ce916636a91df930",
-      "rtl/strata_scalar_issue.sv": "e58be8515aca65fd4b7d629686fb91c19b3610b8090ce391f2901f93d29f5fce",
+      "rtl/strata_scalar_core.sv": "b2fda2e8087c40592661ba4cdce1039c2939d68a150be085333db4236506e211",
+      "rtl/strata_scalar_issue.sv": "149a660754727785a41b9a78bd64b8c7292a05d58b79921d89d6105b528637ce",
       "rtl/tb_i1.sv": "4dd51679d7641b360af999fccd3b2c2f38da165f7319ebc94d53d39fcd612bc9",
-      "rtl/tb_scalar_core.sv": "4d64e0b827686d91c822e7dbc96f1f5e17df5dad3fbaaa9c2bfc03225d5ab53d",
+      "rtl/tb_scalar_core.sv": "4f68decf918f0d9e06959f4a3f4d0887e187ecf2dd7a802c7ba09ffcc991bf6c",
       "runtime/strata.h": "9be5c11e992901772ef7b751940061f31c57cd74f724e8a76e0d29d4fe2a8dcd",
-      "runtime/strata_v1.h": "18918caadcf0a8ab1d8029bfc333b0151c7e5db57c99dbfebbb397a7985d6553",
-      "runtime/strata_v1.rs": "b83783e4dd13d86ffbfbb152eb7ae934dc0318c3d809e78ff35fe40266df70a9",
+      "runtime/strata_v1.h": "30f1b868c24928bc450d83696ae25f4a14b15cd434d732a900e17883ba43fa64",
+      "runtime/strata_v1.rs": "e10de4d7683d8630795766a334562d3d349623185beb78cad50d1c427722c8cc",
       "scripts/acceptance_runner.py": "aca2b1381a73991845012db39cd0b6bda360c4b0d02f654c4aed156d87b0615d",
       "scripts/audit_dot.py": "169bec2ab5023bbbbbac6b8849ce9f6718f53d10cef048212face8f990f0a4d6",
       "scripts/audit_evidence.py": "981abd44f32730cb5ec100147a2bf5c88a7db7f3e5a502340309854abc4a67bc",
       "scripts/baseline.py": "f27567cdce13a7285f0d32e44c4eefd70ab4bc19e1fc5c4413d823eb9e1b08a4",
       "scripts/build_llvm.py": "14a9d7e377e6037d172aaaa2f44459b90e3f1b487c216958c1fcb876be16a055",
       "scripts/build_v1_machine.py": "bdb7aeb6930bd5b8345c896fec99119acfaccd986974e6b2301a36a7ce3db455",
-      "scripts/check.py": "f1a4c2762a0ee04af86f2a519e5ebd072fabe4d9f54b519d507844b21ac212ae",
+      "scripts/check.py": "9dafb88cd6149f5f259d27fde0a5b4c29ac842a68a9a07d339c456e4705e7e77",
       "scripts/check_spec.py": "2ff6570175f64cbca9c08d0d93b0b0199364b54784d74dbce2d7b4b1ee2ec932",
       "scripts/counted_cases.py": "a519c31295603f765cbf4751316fbbdd6990b1c9c0e73cb0cfb000706cd275c6",
       "scripts/generate_isa.py": "61299b5af591aa2c4c88e3d2905743d46828085dc3c6027bca9c3ae7584dddef",
       "scripts/generate_v1.py": "ee4a6624fe833587fe308560ee17d8dffbc4e034aab7cdc5c267f11ef7124d0b",
       "scripts/generate_verifier_obligations.py": "b30f51e4d29dc659c509571ae0e7c01b23b60d6402ad535e418d6c386ceebd26",
-      "scripts/package.py": "b8a4aa79b01535c4e6db7d20a91d6d5b75efc5a53c1cbc8f841ba82390521f82",
+      "scripts/package.py": "fac618376b46af967560ff4b8dd53f530ecb6391838b9a3526338c84318d824b",
       "scripts/record_v1_step2_gate.py": "3ccbe7b361d4f6038e862daf6b56f9b7935eaeb1b3676f04fd4bc6f3972e919c",
       "scripts/reference_conformance.py": "9d9f15c03f76e224f6c3a28020f8bb74e94076c4bfd2b2d684efb195ad36a6dd",
       "scripts/report_loop_exits.py": "c226c148956f84a6a6f754ee9682678dd94768dd47d03e0beffc5e89997ef756",
@@ -372,7 +381,7 @@
       "scripts/report_v1_verifier.py": "d0639d049d0f57a797527e519eb6ce30a2ceea0ab920ef1514d4920c79ae2de6",
       "scripts/report_verifier_audit.py": "c41755f45617572bdfce9f3061500b99cf458a1b9f583463d0adbe8a267a0802",
       "scripts/synthesize.py": "43cdd44ea4f78afc005b8e1e5265855703e86b4da91c931e4fff798bdb0c5a7a",
-      "scripts/synthesize_core.py": "b7a21b33172ec63c5be48d9eeb596cb4410097cc519bd240854d60c932955426",
+      "scripts/synthesize_core.py": "51e415ca1885795bfdc1c6a5f3100ec083f636d33da3f0cf4135d96476957959",
       "scripts/test_acceptance_runner.py": "519314544e977437eeb3adf5b0266bd332618dc76a9ea22d6de8d3d0e36b787d",
       "scripts/test_audit_evidence.py": "ea64d8d0f642abecce60e1f9171f356a04410471e7cabab5685505d29cf3faf8",
       "scripts/test_calls.py": "3e891c154f268a333b6bebbcaf800ab73d31eb0ce93fc114fd7e9feb69cbaaf4",
@@ -382,7 +391,7 @@
       "scripts/test_core.py": "b3bf35e55d1080b2e2eca128de940de032f1373692266fb4de31468ad9e534dd",
       "scripts/test_division.py": "5c58ac7cf16f52d68d38bb87e59c2f981869fc19b4f833f1e8aa146732d1eeda",
       "scripts/test_division_rtl.py": "153f57e7552f9a5e0f784dcb3bda0948aa96780e59289ffb9f7b08b20a9d4383",
-      "scripts/test_frontends.py": "dbe2913521a2e8e8e6e8119ae74c20873ac32457f8a257198dda437e1e95aec8",
+      "scripts/test_frontends.py": "e03b68d2c8449815657dcba88ffe5a11c64b9200d815c2aaeb2986155e51cc65",
       "scripts/test_global.py": "ef00757f275df0ce43e79e0ef06e2afdd5477d391b4212b5c6f332578948b002",
       "scripts/test_global_rtl.py": "69d0584f7d370a546331973e9fa32abf886508ebf287fbb0f9630686a6e00149",
       "scripts/test_linkage.py": "32088924842a068ac9a5f32eabb57fc425530cb70d37ab540442d619200bfeb7",
@@ -396,12 +405,14 @@
       "scripts/test_regalloc.py": "d634226ee3ea57eea6ba1f469c054d71544561b681d36b7d44ed58b50f220ee6",
       "scripts/test_rtl.py": "ba94906229cad97c144acc801bf0f222de8d37bdfca72b69f0a0c6383c3f9354",
       "scripts/test_units.py": "fa936a7167c3cfae15fcfaaeb06b82589b90cedd741cd86de2bb4605c9916372",
-      "scripts/test_v1_control.py": "daeadf579fca41a1c5adcea97a5e6e0878c7c5c5036df64114a0ca2cc4a78731",
+      "scripts/test_v1_binary32.py": "2d23cd0905e2c6a32205995d4d8beb83949e6880f601513c2895668926b86e0e",
+      "scripts/test_v1_control.py": "43838ba42b92cfe2a8a7b557c3b770a60a7314f1bc5ed229189d869175b10ead",
       "scripts/test_v1_deployment_cli.py": "d37784ddd58a52c74c6a6380afdf936d44f7e14867018d1ca0b4386ecd2ba747",
+      "scripts/test_v1_dma_matrix.py": "b43b04cedf1921a7652d4400982e52efd20733b377d34d4da3a64da75dc583ed",
       "scripts/test_v1_native.py": "bda120051617966945aa528d86e2b28ae299ef1fb2108e5d7a829e235c51c576",
       "scripts/test_v1_workload_compiler.py": "b72b2e72b3f82a0db6c59451d07aaf71c259c6adbd48535c75adf2c498d547f2",
       "scripts/v1_approximation_oracle.py": "b6ad0607fef41a33220cb12e1064d997f47376afe0af42bbbf37b96f6d54648c",
-      "scripts/v1_mc_parity.py": "7fde1c69034925d5d059cb7bd7c1ac09789b618a6a8f2e8120d6570d48f2605c",
+      "scripts/v1_mc_parity.py": "67bcedb4c7a11789ad3312d730f0d04c15dce8f2ff1bd10f7c5e2ed95af4bed0",
       "src/asm.rs": "95c478affbf6b84d0a6365c14803728542c62f09b4cbb2fcd2d72c3824b69589",
       "src/compiler.rs": "d0392650b99efd5a8ce64d81dfa3714159a7cc2ac930e2fc1dfa3d38560b9f53",
       "src/control.rs": "20003e7e88918691b3756eb5a377c1eb9b208af68b1f31881ebff6aa485440e5",
@@ -418,7 +429,7 @@
       "src/schedule.rs": "e3ed223bd432de7b792b6864f8205cdc921769ea56a77cdc4c1bbcdc5b7ab3d2",
       "src/sim.rs": "2dcce27073d5c48d1fa93e3b8477aecf1324324f6aab3e6d421d214a9e629fa1",
       "src/toolchain.rs": "784c41e69f4b0a2e29638cb38ce4343309f2548ef2d357cbabf6cc1d97564438",
-      "src/toolchain/v1.rs": "f8ed54b4cf3eba61321042a91046ab6c1d0cc3040d0400dd0220154c77c5e665",
+      "src/toolchain/v1.rs": "8e2a40ea6afba312a147c2f49d95ff450f9c2a84a2d7a81488a5ee824872541f",
       "src/v1/assembly.rs": "e82bfc04f28c229e881b77e95ea0edb55cee8f3dd7e8036e41fe22d80ab7833e",
       "src/v1/catalog.rs": "b66658986ba65d912bd67f47f8ae2d4a8345b7809012c95961fb923f40ca0244",
       "src/v1/cycle/backend.rs": "49a6dcefd2c5e7244e72993ec5abcdd4295f7fecc1d70f65d80605db81e1f932",
@@ -465,9 +476,10 @@
       "src/v1/image_writer.rs": "16672f01b37f28aa4211624c972cc90168aab0fe8d51685fc530ce31ee897f4a",
       "src/v1/install.rs": "f555b1f65abe2dc670f6414365b9beb37cdebeabcb51b490cee31d8187a5058b",
       "src/v1/metadata.rs": "28848d91964335eb345273c9229ccf134b528ecb13a7af0e5a9a924d901fbfe6",
-      "src/v1/mod.rs": "b2de3c3d66dec76b55456f4703400da286c8a0130fb96561abc05814acac307c",
+      "src/v1/mod.rs": "f30203030889011df4b78ceb2771e5c0ce492d15f3ff691c31f2d3446f9e45b7",
       "src/v1/object.rs": "076cbc8f13cd398b1687b1a41dbe7461f308f4fd4e9371c20116839ea4de7c66",
       "src/v1/profile.rs": "0aa5daf27c9628db7cc28244ee2ca580a3f2e06bcc6c69144d33fce76d22dba8",
+      "src/v1/rtl_scalar.rs": "2d86be414dae8701933dacdab6819f8ef889b14eadced06db7fbfb8ddf145c97",
       "src/v1/structure.rs": "02875e7aac23d77ebb7d2f2f981e62ade44245a3bbae42687a0f826bc55477ce",
       "src/v1/timing.rs": "40757bd475c7a27398e360c8d8d1105ffb1d855b9b39ec464b781cfc1a6013e1",
       "src/v1/verify/ac_tests.rs": "1045d7bbd3cac89610d7825b99cd926c2057165d51d2160cc6ffd75234ece7ce",
@@ -530,7 +542,7 @@
       "tests/native_faults.rs": "8ef21890f18e17731e6dcba2bae33450579d555e30a1fde845a2c7f0446421a7",
       "tests/prepared.rs": "9ab86fec619e379ce68dfa62f1fd59f38326453a171392a3566177632b1f385e",
       "tests/profiles.rs": "c6818c01a916df0058f02aaa1dcb1b6a4f3b034731bdfe46be25b3001d08b028",
-      "tests/support/compiled_workloads.rs": "51a502b6b7583969a3b307971d575bdb515773a657c7cd4a8422ca979adeb381",
+      "tests/support/compiled_workloads.rs": "13326059171641471a1a9b5f5c961bfd60c51e0b42e8eea88658360420c019cb",
       "tests/support/control_fault_probe.rs": "2d4baced958510810dd2e6a1c18f5c9ecd8a10518add3eb5096195570e75ee9d",
       "tests/support/v1_boundary_oracle.rs": "624fae27f179f27d159af37aabb38c06007743f5b2f1daa09d103601424c91b1",
       "tests/support/v1_differential.rs": "070b7f6274d4bfa736baa5734b7e5a240a443431c7385537954e7a12af4b416d",
@@ -539,10 +551,11 @@
       "tests/v1_assembly.rs": "ed58c07b28aa4990ac57e416e1c715070ee76766b58552f852a06b53eed82ee7",
       "tests/v1_binding.rs": "90afdf1e80af31de7ddd0d7d6b9623646214334e84d03d28cb83d5351b7f368c",
       "tests/v1_codec.rs": "f8aa7ef87ac8a859f7cad0616e9f94394c09c2ce90d9111824f84cac2120e6fa",
-      "tests/v1_compiler.rs": "1d65f14cc2514b96c629702e65541ecc198b16e6bb852f35316b17f984eadf07",
+      "tests/v1_compiler.rs": "366833f925b8e680f720475f158db29bb87080afb87c587496dbd20458005d79",
       "tests/v1_cycle.rs": "db90a58bcba1a5d2d9f63b086b1b698c40b2cb946aa6ade0b94a358175a269c4",
       "tests/v1_deployment.rs": "43a2220a20345b66906ce20dd0626d8e2a5d62b78f6a3f2800827857f02ca1e1",
       "tests/v1_diagnostic.rs": "8ef883f42a6d3487ada8b3e16223f01b0269c9108535fdbbed5733fe5bcf11a7",
+      "tests/v1_fetched_rtl.rs": "b642fef8fa488e9cf5cfee81d9d5a25cc923143604179f161ae3d0ff1d8abb41",
       "tests/v1_functional.rs": "9ae2818722aa12d913d70ada96640c309afa70c775a90b3396bbcf1702789ce9",
       "tests/v1_handler_policy.rs": "bb85bc1ae0f8eaf6da6378f0154253e6406287abc21be8df3ee3743a5de454ad",
       "tests/v1_image.rs": "8d71218bc7e6182b4371b5380ce602c1328314989d98d6370e98c1e07caa687b",
@@ -8423,9 +8436,9 @@
         "scripts/test_acceptance_runner.py"
       ],
       "log": "00.log",
-      "log_sha256": "038ed6345d96c9c333239ac795831bac0811596f09e44e715c0ab0447bac7b97",
+      "log_sha256": "c4e057087a4700b4547fbce7f17b45c351d518ab280e68559b575607f1cae32f",
       "passed": true,
-      "seconds": 2.508
+      "seconds": 2.128
     },
     {
       "command": [
@@ -8436,7 +8449,7 @@
       "log": "01.log",
       "log_sha256": "79c7c278b99abd96daa1bf47be0aae5ba4c068fc085cf3f178e1062e1faeb29e",
       "passed": true,
-      "seconds": 0.153
+      "seconds": 0.091
     },
     {
       "command": [
@@ -8446,9 +8459,9 @@
         "scripts/test_audit_evidence.py"
       ],
       "log": "02.log",
-      "log_sha256": "0988be12af0cd5c06f1396fb81a23c5c6a74c558c1a90cf0821c2658c81dcca8",
+      "log_sha256": "f4dfa3391a7ce696afc0b709d1620c485b9bb9308b296caec6e72597b2427b3e",
       "passed": true,
-      "seconds": 1.106
+      "seconds": 0.74
     },
     {
       "command": [
@@ -8458,7 +8471,7 @@
       "log": "03.log",
       "log_sha256": "f8f11f2693f2842ad5a40d1df6d9cfdc6c487289d5c193ca74e1245e0b5fd2dd",
       "passed": true,
-      "seconds": 0.127
+      "seconds": 0.059
     },
     {
       "command": [
@@ -8469,7 +8482,7 @@
       "log": "04.log",
       "log_sha256": "67bcbb9336b2966b9cd0372a5ecd9d467ffa97a7d913e86a80e8f88e96e96f86",
       "passed": true,
-      "seconds": 0.151
+      "seconds": 0.072
     },
     {
       "command": [
@@ -8479,7 +8492,7 @@
       "log": "05.log",
       "log_sha256": "d18c0cfe02fb8aac0bb539d09cab3d0640df3044e593933e463f8fb0f2a5cabd",
       "passed": true,
-      "seconds": 0.382
+      "seconds": 0.293
     },
     {
       "command": [
@@ -8489,7 +8502,7 @@
       "log": "06.log",
       "log_sha256": "b33d4e963c20ab73050edc1e7c93d7d115f00f788cf0c8ec145ab32b07e5bd11",
       "passed": true,
-      "seconds": 13.687
+      "seconds": 9.497
     },
     {
       "command": [
@@ -8499,7 +8512,7 @@
       "log": "07.log",
       "log_sha256": "1fa4381bcd50299c385f9960ed251b23128d8a53838cc85294393094b84a57a8",
       "passed": true,
-      "seconds": 2.289
+      "seconds": 3.683
     },
     {
       "command": [
@@ -8509,7 +8522,7 @@
       "log": "08.log",
       "log_sha256": "41207556315227cd106fce4ac1629b672469f677fca2d3ff81bd6a275d1dd84e",
       "passed": true,
-      "seconds": 3.184
+      "seconds": 2.934
     },
     {
       "command": [
@@ -8519,7 +8532,7 @@
       "log": "09.log",
       "log_sha256": "d6151881bb55c939c0484c6205b5997fcdc72c98c0bc413d110a4e42f113bbaa",
       "passed": true,
-      "seconds": 4.081
+      "seconds": 3.032
     },
     {
       "command": [
@@ -8529,7 +8542,7 @@
       "log": "10.log",
       "log_sha256": "6a5885ba57d9edfee01ad76c628baf5827b44a6644c3cf92d93a7fd6930133da",
       "passed": true,
-      "seconds": 1.432
+      "seconds": 1.313
     },
     {
       "command": [
@@ -8539,7 +8552,7 @@
       "log": "11.log",
       "log_sha256": "cc5f62fe4deb8e29a509bf58a23f67b6f1a3434fbd42306fc2d2f21127d3704f",
       "passed": true,
-      "seconds": 2.222
+      "seconds": 1.867
     },
     {
       "command": [
@@ -8549,7 +8562,7 @@
       "log": "12.log",
       "log_sha256": "166c65dc320db5134ccdbbee16778780170db4f2f876b2db0aaffc12807dfb6d",
       "passed": true,
-      "seconds": 1.476
+      "seconds": 1.166
     },
     {
       "command": [
@@ -8559,7 +8572,7 @@
       "log": "13.log",
       "log_sha256": "09745ff8a9e157c4151a64be2a0fbc1c41a7f570d8662c1eee96347b9982f4fc",
       "passed": true,
-      "seconds": 3.294
+      "seconds": 2.584
     },
     {
       "command": [
@@ -8569,7 +8582,7 @@
       "log": "14.log",
       "log_sha256": "95a433cdecffcb5a4055e329514d9f7792aa22c1481efb4a7b6b7d293bf5a5a7",
       "passed": true,
-      "seconds": 2.999
+      "seconds": 2.341
     },
     {
       "command": [
@@ -8579,7 +8592,7 @@
       "log": "15.log",
       "log_sha256": "ec37344fd43b5b9df7038a3f7ca9ea0235afc6999fadbac87283d3f82d88837e",
       "passed": true,
-      "seconds": 8.111
+      "seconds": 6.845
     },
     {
       "command": [
@@ -8589,7 +8602,7 @@
       "log": "16.log",
       "log_sha256": "20a1fdcd53566c8021ec9442b7ba4f06e3884ee9bf2934e1fabb7d329eee7a46",
       "passed": true,
-      "seconds": 2.399
+      "seconds": 1.882
     },
     {
       "command": [
@@ -8599,7 +8612,7 @@
       "log": "17.log",
       "log_sha256": "35d5efcc794538a8a4e51b3c46a9cdcb7dea6a046844bf364f9ec74f35a4cc36",
       "passed": true,
-      "seconds": 7.653
+      "seconds": 6.183
     },
     {
       "command": [
@@ -8609,7 +8622,7 @@
       "log": "18.log",
       "log_sha256": "67ab4795a5501f0f56d371ace8644c83dd00df1f63eb7a8b94bb6f561758e723",
       "passed": true,
-      "seconds": 2.946
+      "seconds": 2.249
     },
     {
       "command": [
@@ -8620,7 +8633,7 @@
       "log": "19.log",
       "log_sha256": "03ac0108fb312b7b5e45e855f6f87eef9f8e8dafdac9fcd6e99a4b40ae83cecd",
       "passed": true,
-      "seconds": 3.45
+      "seconds": 2.341
     },
     {
       "command": [
@@ -8632,7 +8645,7 @@
       "log": "20.log",
       "log_sha256": "72ea8f82d28c03df5f7528da0488a2a74f55d1efc4d324d8b8913ec63fdd9155",
       "passed": true,
-      "seconds": 6.079
+      "seconds": 5.518
     },
     {
       "command": [
@@ -8642,7 +8655,7 @@
       "log": "21.log",
       "log_sha256": "350c87b30bf14a22f51a88f6e2ce38ab4d947fe764b9d4293e39d111d1316169",
       "passed": true,
-      "seconds": 70.593
+      "seconds": 60.933
     },
     {
       "command": [
@@ -8654,7 +8667,7 @@
       "log": "22.log",
       "log_sha256": "34955f95f1dbbe93b364b5a39e4d12309ccb6368a55a7b42df22c322f5522e6b",
       "passed": true,
-      "seconds": 75.688
+      "seconds": 61.55
     },
     {
       "command": [
@@ -8664,7 +8677,7 @@
       "log": "23.log",
       "log_sha256": "60df0989ef78269bcf226bbb1763cd7a6c030fbb59091aea0e9643c9599067d7",
       "passed": true,
-      "seconds": 0.386
+      "seconds": 0.26
     },
     {
       "command": [
@@ -8674,7 +8687,7 @@
       "log": "24.log",
       "log_sha256": "61a9224688192f074ac88857cb423a0180691a64baf2fb2efb881e529f699f9a",
       "passed": true,
-      "seconds": 2.549
+      "seconds": 2.057
     },
     {
       "command": [
@@ -8684,7 +8697,7 @@
       "log": "25.log",
       "log_sha256": "eb2ceebea3def7c048dfc6fc9ff8d86fa441e775e473b55a4a09c72fea1cc251",
       "passed": true,
-      "seconds": 15.65
+      "seconds": 12.834
     },
     {
       "command": [
@@ -8694,7 +8707,7 @@
       "log": "26.log",
       "log_sha256": "6c8507959c2ea405a730dcc1daf50941c329e72c0707e8087cefcbf0447eea14",
       "passed": true,
-      "seconds": 21.502
+      "seconds": 15.463
     },
     {
       "command": [
@@ -8705,7 +8718,7 @@
       "log": "27.log",
       "log_sha256": "9f75f99142b8dec2f8dad055431fcd81207924e98af11fac900d989517df7e64",
       "passed": true,
-      "seconds": 0.056
+      "seconds": 0.046
     },
     {
       "command": [
@@ -8716,7 +8729,7 @@
       "log": "28.log",
       "log_sha256": "97f0ef065e04e0151248949f714183fd548867c51df8e0fdb73e9496785f569b",
       "passed": true,
-      "seconds": 0.874
+      "seconds": 0.816
     },
     {
       "command": [
@@ -8729,9 +8742,9 @@
         "warnings"
       ],
       "log": "29.log",
-      "log_sha256": "39b8435a9e54d5a58423bb1334b65d223791fcf02db2e23a5681a19998ae1505",
+      "log_sha256": "4c03cec3f9de983202256dfdcb9179dccca303e283d33193a0b335d191660c2c",
       "passed": true,
-      "seconds": 1.735
+      "seconds": 5.164
     },
     {
       "command": [
@@ -8742,9 +8755,9 @@
         "--nocapture"
       ],
       "log": "30.log",
-      "log_sha256": "97057760c0abe2f5d8dc894fbb79fb2da01ec63b712b63ed8c7a970b08471263",
+      "log_sha256": "a1c7cef36f3ce9e12cbc8a123b688e63a02f4b6077d18609e677c133aa379156",
       "passed": true,
-      "seconds": 372.066
+      "seconds": 375.953
     },
     {
       "command": [
@@ -8754,7 +8767,7 @@
       "log": "31.log",
       "log_sha256": "530e3427074237e2970d8e0eeceb810f8f1871e419b871b43f0e0af9d97de5a0",
       "passed": true,
-      "seconds": 0.128
+      "seconds": 0.234
     },
     {
       "command": [
@@ -8762,9 +8775,9 @@
         "scripts/test_frontends.py"
       ],
       "log": "32.log",
-      "log_sha256": "366e4c6a724dd51b36c62e070aa856f3f1cdfd2f83b506635cc66a57b29fe413",
+      "log_sha256": "23bb9c8f86d59cd81068bc0766a68753304371a3a4eef82e14253df3199215d8",
       "passed": true,
-      "seconds": 615.432
+      "seconds": 654.994
     },
     {
       "command": [
@@ -8774,7 +8787,7 @@
       "log": "33.log",
       "log_sha256": "b1da0ee9df5d4c0373bfdceef4b94ebc9108b2029394fcadba1dd45083fbead8",
       "passed": true,
-      "seconds": 0.664
+      "seconds": 0.886
     },
     {
       "command": [
@@ -8784,7 +8797,7 @@
       "log": "34.log",
       "log_sha256": "bf409bb9ca93781ed38e380b555dd7f0bbc887252bcc7f1bb9b8d5edbfca9ecb",
       "passed": true,
-      "seconds": 3.348
+      "seconds": 3.77
     },
     {
       "command": [
@@ -8794,7 +8807,7 @@
       "log": "35.log",
       "log_sha256": "79b6a66440884b21c0eacd04fde30d542059c967e7c0af18bde6236d3a37dfa0",
       "passed": true,
-      "seconds": 0.024
+      "seconds": 0.021
     },
     {
       "command": [
@@ -8808,9 +8821,9 @@
         "rtl/strata_i1.sv"
       ],
       "log": "36.log",
-      "log_sha256": "4b602874f5c224ec6ef3d3d128817a49f9b91c84ebb52903f39a17f382199c1f",
+      "log_sha256": "7b1779c536ff57fe7e5dcb7c730b2bdb6837ca008a7ab163f484ca0f6e4dedb5",
       "passed": true,
-      "seconds": 0.088
+      "seconds": 0.117
     },
     {
       "command": [
@@ -8825,9 +8838,9 @@
         "rtl/strata_scalar_issue.sv"
       ],
       "log": "37.log",
-      "log_sha256": "f95f7d9aae0d41db48dd5758ce6d111bb7d4502bf9b54d27622944da76c8c3ba",
+      "log_sha256": "9c999e7b58e4dd3d063da4e64429938b17c331ab4504b269d4e6d3f0bd7727ad",
       "passed": true,
-      "seconds": 0.204
+      "seconds": 0.183
     }
   ]
 }
