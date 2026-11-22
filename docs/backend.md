@@ -308,29 +308,47 @@ scalar registers for the low 32 bits. The supported fixed-width vector is
 and constant-index extraction. Vector temporaries use aligned frame slots.
 Programs requiring constrained FP or a non-IEEE denormal mode are rejected.
 
-The [C and Rust dot product](../examples/v1-f32-dot) uses ordinary arrays and
-floating-point arithmetic. The reproduction script asks the installed
-frontends to produce generic eight-lane LLVM IR. STRATA performs selection,
-allocation, emission, and verification of that IR. The eight products execute
-in parallel, and each addition retains source order. Tests cover zero trips,
-scalar tails, rounding-sensitive sums, subnormals, signed zero, and NaNs.
+### Freestanding V1 C and Rust frontend profile
+
+`--v1-frontend freestanding` lets the V1 driver build the
+[C and Rust binary32 dot sources](../examples/v1-f32-dot) directly.
+The driver asks Clang and rustc for optimized LLVM IR with a 256-bit
+SLP width. Clang uses freestanding headers and exposes `__STRATA_V1__`.
+Rust exposes `cfg(strata_v1)` and uses the `no_std` target configuration
+in [strata64-v1.json](../runtime/targets/strata64-v1.json).
+Both select a little-endian LP64 ELFv2 frontend ABI to retain signed
+and unsigned narrow parameter and result attributes across LLVM linkage.
+The STRATA backend checks layouts and signatures, assigns the V1
+calling convention, and verifies the final STRATA04 image.
 
 ```sh
-make backend
 cargo build --offline
+make backend v1-rust-sysroot
+target/debug/strata compile-v1 examples/v1-f32-dot/dot.c entry dot-c.elf \
+  --v1-frontend freestanding --native-calls --regalloc global
+target/debug/strata compile-v1 examples/v1-f32-dot/dot.rs entry dot-rs.elf \
+  --v1-frontend freestanding --native-calls --regalloc global
 python3 scripts/test_v1_binary32.py
 ```
 
-### Binary32 dot products and explicitly tiled DMA matrix multiplication
+The sysroot build uses Cargo's custom-target and build-std features with
+the installed compiler's matching vendored `rust-src` component. The
+tool enables those features in its child process and builds offline.
+`STRATA_V1_RUST_SYSROOT` selects an alternate built sysroot. The core
+and compiler-builtins artifacts support Rust frontend compilation.
+The executable contains STRATA code produced from LLVM IR. Calls to
+library functions that survive optimization still require supported
+STRATA definitions or lowerings.
 
-The V1 compiler lowers ordinary binary32 scalar arithmetic and eight-lane
-binary32 vector loads, stores and supported arithmetic. The C and Rust dot
-fixtures use ordinary source arithmetic and retain their ordered reduction.
-The frontend fixtures generate portable LLVM vector IR with eight-lane
-operations and use the V1 backend to emit verified code. The 24 execution
-scenarios cover zero-length input, scalar tails, full vectors, ordered
-rounding, subnormal inputs, signed zero and NaN in both reference engines.
-Native frontend targets and broader vector legalization remain separate.
+The installed frontends use PowerPC64LE as their LLVM IR target.
+Standalone Clang and rustc architecture definitions for STRATA remain
+future work. Existing scalar workflows use the compatibility frontend
+by default. The tests cover 24 dot scenarios in both engines and mixed
+C/Rust calls with signed and unsigned 32-bit values and a borrowed
+32-byte-aligned object. An incompatible result signature, unavailable
+sysroot, and unknown frontend profile preserve existing output.
+
+### Explicitly tiled DMA matrix multiplication
 
 The C and Rust DMA matrix fixtures use an explicit affine layout for a
 one-row by ten-column result, with a reduction dimension of two. Each
@@ -346,6 +364,5 @@ insertion of DMA into ordinary LLVM loops remain future compiler work.
 ```sh
 cargo build --offline
 make backend
-python3 scripts/test_v1_binary32.py
 python3 scripts/test_v1_dma_matrix.py
 ```

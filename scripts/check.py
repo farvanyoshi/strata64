@@ -304,6 +304,18 @@ require(workload_digest == artifacts['build/v1-workload-compiler-report.json']
         and workload_compiler['rejections'] == 2, 'incomplete V1 workload compiler evidence')
 completed['v1_workload_compiler'] = {'tested': True, 'report_sha256': workload_digest}
 
+frontend_path = root / 'build/v1-freestanding-frontend-report.json'
+frontend = load_json(frontend_path)
+require(digest(frontend_path) == artifacts['build/v1-freestanding-frontend-report.json']
+        and frontend['target_sha256'] == runner.binding['inputs']['runtime/targets/strata64-v1.json']
+        and frontend['dot_scenarios'] == 24 and frontend['mixed_abi_cases'] == 1
+        and frontend['rejections'] == 3 and frontend['engines'] == ['functional', 'cycle']
+        and set(frontend['image_sha256']) == {'dot-c.elf', 'dot-rs.elf', 'mixed.elf'},
+        'missing V1 freestanding frontend evidence')
+completed['v1_freestanding_frontends'] = {
+    'tested': True, 'report_sha256': digest(frontend_path),
+}
+
 rtl_path = root / 'build/v1-core-synthesis-report.json'
 rtl = load_json(rtl_path)
 require(digest(rtl_path) == artifacts['build/v1-core-synthesis-report.json']

@@ -1,6 +1,7 @@
 //! Frontend/driver support. Intermediate files are private to an invocation.
 use crate::{Result, asm, elf, linker, profile::Profile};
 mod v1;
+mod v1_frontend;
 use std::{
     collections::BTreeSet,
     fs,
@@ -9,8 +10,11 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 pub use v1::{
-    V1Backend, compile_v1, compile_v1_native, compile_v1_with_backend, compile_v1_with_control,
+    V1Backend, V1CompileOptions, compile_v1, compile_v1_native, compile_v1_with_backend,
+    compile_v1_with_control, compile_v1_with_options,
 };
+
+pub use v1_frontend::V1Frontend;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Allocation {

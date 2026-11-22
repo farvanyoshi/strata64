@@ -8,7 +8,10 @@ use strata64::{
     object::{Binding, Object},
     profile::Profile,
     sim::{Config, Machine},
-    toolchain::{Allocation, CallAbi, ControlFlow, LoopExits, TypedOptions, V1Backend},
+    toolchain::{
+        Allocation, CallAbi, ControlFlow, LoopExits, TypedOptions, V1Backend, V1CompileOptions,
+        V1Frontend,
+    },
 };
 fn read(path: &str) -> Result<Vec<u32>> {
     elf::unpack(&fs::read(path).map_err(|e| e.to_string())?)
@@ -26,7 +29,7 @@ fn read_bounded(path: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn usage() -> String {
-    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-v1 <input.c|input.rs|input.ll> <entry> <output.elf> [--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--v1-backend assembly|mc|machine] | compile-units-v1 <entry> <output.elf> <input.c|rs|ll>... [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--v1-backend assembly|mc|machine] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | interpret-v1|simulate-v1 <image.elf> [--max-cycles N] | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
+    "usage: strata asm|object <input.s> <output.elf|o> [--profile name] | symbols <input.o> | dis <file.elf> | verify <file.elf> | run|profile|interpret <file.elf> [--timed] [--functional] [--wait N] [--external N] [--max-cycles N] [--arg N] [--trace file] [--dump-local file] [--dump-control file] | compile|compile-llvm|compile-calls|compile-native <input.c|input.rs|input.ll> <entry> <output.elf> [--profile name] | compile-v1 <input.c|input.rs|input.ll> <entry> <output.elf> [--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--v1-backend assembly|mc|machine] [--v1-frontend compatibility|freestanding] | compile-units-v1 <entry> <output.elf> <input.c|rs|ll>... [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--v1-backend assembly|mc|machine] [--v1-frontend compatibility|freestanding] | compile-units <entry> <output.elf> <input.c|rs|ll>... [--profile name] [--inline|--native-calls] [--regalloc spill-all|block-local|global] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] | link <input.o>... -o <output.elf> [--entry symbol] [--profile name] | schedule <input.ll> <entry> <output.elf> | image <input.elf> <output.hex> --profile name | machine [profile] | asm-v1 <field.s> <fixture.bin> | object-v1 <input.s> <output.obj> [export ...] | link-v1 <output.elf> <deployment.json> <entry-pc> <input.obj> <base[,base...]> ... | interpret-v1|simulate-v1 <image.elf> [--max-cycles N] | dis-v1 <fixture.bin> | inspect-v1 <image.elf> [--profile <profile.json>] | verify-v1|resume-contracts-v1 <image.elf|deployment.json> [--profile <profile.json>] [--proof-solver builtin|external] [--max-expansions N] [--max-retained-bytes N] [--max-transition-bytes N] | machine-v1".into()
 }
 fn selected_profile(args: &[String], base: usize) -> Result<Profile> {
     if args.len() == base {
@@ -810,6 +813,7 @@ fn go() -> Result<()> {
             let mut allocation = None;
             let mut control = None;
             let mut backend = None;
+            let mut frontend = None;
             while n < a.len() {
                 match a[n].as_str() {
                     "--regalloc" if allocation.is_none() => {
@@ -824,6 +828,10 @@ fn go() -> Result<()> {
                         backend = Some(V1Backend::parse(a.get(n + 1).ok_or_else(usage)?)?);
                         n += 2;
                     }
+                    "--v1-frontend" if frontend.is_none() => {
+                        frontend = Some(V1Frontend::parse(a.get(n + 1).ok_or_else(usage)?)?);
+                        n += 2;
+                    }
                     "--native-calls" if !native => {
                         native = true;
                         n += 1;
@@ -835,14 +843,17 @@ fn go() -> Result<()> {
                     _ => return Err(usage()),
                 }
             }
-            let count = strata64::toolchain::compile_v1_with_backend(
+            let count = strata64::toolchain::compile_v1_with_options(
                 &inputs,
                 entry,
                 output,
-                allocation.unwrap_or_default(),
-                native,
-                control.unwrap_or(ControlFlow::Baseline),
-                backend.unwrap_or_default(),
+                V1CompileOptions {
+                    allocation: allocation.unwrap_or_default(),
+                    native,
+                    control: control.unwrap_or(ControlFlow::Baseline),
+                    emission: backend.unwrap_or_default(),
+                    frontend: frontend.unwrap_or_default(),
+                },
             )?;
             println!(
                 "compiled and verified {count} V1 syllables from {} unit(s)",

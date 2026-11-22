@@ -72,6 +72,9 @@ emits verified STRATA04 images from freestanding C and Rust `no_std`,
 including out-of-line native calls across translation units, prepared transfers
 and counted loops. The [reference workload sources](examples/v1-workloads)
 build from both languages and execute as verified V1 images in both engines.
+The [freestanding frontend profile](docs/backend.md#freestanding-v1-c-and-rust-frontend-profile)
+builds the binary32 dot products directly from C and Rust source. Rust uses
+an offline core sysroot built from the matching vendored `rust-src` component.
 
 ## What works
 

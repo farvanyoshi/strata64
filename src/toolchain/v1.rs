@@ -1,7 +1,7 @@
 //! Scalar lowering and explicit V1 builtins for the reference deployment.
 use super::{
-    Allocation, ControlFlow, TemporaryDirectory, backend, check_outputs, checked, emit_c_ir,
-    emit_rust_ir, verify_tool,
+    Allocation, ControlFlow, TemporaryDirectory, V1Frontend, backend, check_outputs, checked,
+    emit_c_ir, emit_rust_ir, v1_frontend, verify_tool,
 };
 use crate::{
     Result, asm,
@@ -175,6 +175,42 @@ pub fn compile_v1_with_backend(
     control: ControlFlow,
     emission: V1Backend,
 ) -> Result<usize> {
+    compile_v1_with_options(
+        inputs,
+        entry,
+        output,
+        V1CompileOptions {
+            allocation,
+            native,
+            control,
+            emission,
+            frontend: V1Frontend::Compatibility,
+        },
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct V1CompileOptions {
+    pub allocation: Allocation,
+    pub native: bool,
+    pub control: ControlFlow,
+    pub emission: V1Backend,
+    pub frontend: V1Frontend,
+}
+
+pub fn compile_v1_with_options(
+    inputs: &[&Path],
+    entry: &str,
+    output: &Path,
+    options: V1CompileOptions,
+) -> Result<usize> {
+    let V1CompileOptions {
+        allocation,
+        native,
+        control,
+        emission,
+        frontend,
+    } = options;
     if inputs.is_empty() {
         return Err("V1 compilation requires at least one translation unit".into());
     }
@@ -188,8 +224,16 @@ pub fn compile_v1_with_backend(
     for (index, input) in inputs.iter().enumerate() {
         let input = input.canonicalize().map_err(|err| err.to_string())?;
         let ir = temp.0.join(format!("unit-{index}.ll"));
-        let module = match input.extension().and_then(|ext| ext.to_str()) {
-            Some("c") => {
+        let module = match (input.extension().and_then(|ext| ext.to_str()), frontend) {
+            (Some("c"), V1Frontend::Freestanding) => {
+                v1_frontend::emit_c(&input, &ir)?;
+                ir
+            }
+            (Some("rs"), V1Frontend::Freestanding) => {
+                v1_frontend::emit_rust(&input, &ir, &format!("strata_v1_{index}"))?;
+                ir
+            }
+            (Some("c"), V1Frontend::Compatibility) => {
                 if native {
                     // This LP64 frontend keeps explicit extension intent for
                     // signed and unsigned 32-bit C scalar arguments/results.
@@ -199,7 +243,7 @@ pub fn compile_v1_with_backend(
                 }
                 ir
             }
-            Some("rs") => {
+            (Some("rs"), V1Frontend::Compatibility) => {
                 emit_rust_ir(
                     &input,
                     &ir,
@@ -208,7 +252,7 @@ pub fn compile_v1_with_backend(
                 )?;
                 ir
             }
-            Some("ll") => input,
+            (Some("ll"), _) => input,
             _ => return Err("V1 input must be freestanding .c, no_std .rs or .ll".into()),
         };
         modules.push(module);
