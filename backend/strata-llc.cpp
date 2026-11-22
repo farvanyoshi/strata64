@@ -143,7 +143,7 @@ class Emitter {
     if(v>=-(int64_t(1)<<61)&&v<(int64_t(1)<<61))emit("movi "+r(dst)+" = "+std::to_string(v));
     else{emit("movi "+r(dst)+" = "+std::to_string(value>>32));emit("movi r63 = 32");emit("shl "+r(dst)+" = "+r(dst)+", r63");emit("movi r63 = "+std::to_string(value&0xffffffff));emit("or "+r(dst)+" = "+r(dst)+", r63");}
   }
-  void address(uint64_t offset){emit("addi r60 = r7, "+std::to_string(offset));}
+  void address(uint64_t offset){Code.frameAddress(offset);}
   void frameLoad(unsigned dst,uint64_t offset){address(offset);emit("ld.lsd "+r(dst)+" = [r60]");idle(3);}
   void frameStore(unsigned src,uint64_t offset){address(offset);emit("st.lsd [r60] = "+r(src));}
   void mask(unsigned reg,unsigned bits){if(bits<64){constant(21,(uint64_t(1)<<bits)-1);emit("and "+r(reg)+" = "+r(reg)+", r21");}}
@@ -628,7 +628,7 @@ public:
     unsigned arg=8;for(auto &a:F.args()){mask(arg,width(a.getType()));if(Homes.count(&a))emit("mov "+r(Homes.at(&a))+" = "+r(arg));else frameStore(arg,Slots.at(&a));arg++;}
     if(Counted.empty()){for(auto &block:F){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
     else {std::set<BasicBlock*> seen;for(auto *block:ReversePostOrderTraversal<Function*>(&F)){seen.insert(block);label(Labels.at(block));for(auto &i:*block)instruction(i);}for(auto &block:F)if(!seen.count(&block)){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
-    Code.write(Out,ControlMode=="prepared"||ControlMode=="all",F,Target);
+    Code.write(Out,ControlMode=="prepared"||ControlMode=="all",F,Target,Frame);
   }
 };
 class EmitPass final:public ModulePass {
@@ -652,7 +652,7 @@ public:static char ID;EmitPass(const TargetMachine &target,raw_ostream &out,std:
    fault.emit("ld.lsd r0 = [r60]");
    fault.emit("nop.n 2");
    fault.emit("halt");
-   fault.write(Out,false,*f,Target);
+   fault.write(Out,false,*f,Target,0);
    return false;
  }
 };char EmitPass::ID=0;

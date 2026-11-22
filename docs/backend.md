@@ -288,9 +288,13 @@ The machine path also uses virtual registers and a machine CFG for the
 block-local and global home allocators. Machine PHI operands record uses on
 predecessor edges, and a register mask represents clobbered homes across
 real calls. Spill-all continues to give each SSA value a frame slot.
-The existing frame lowering and control scheduler materialize those
-allocation decisions.
+The machine backend lowers frame-index operands with the existing checked
+frame layout. It places preparations on machine bundles, using the
+catalog's issue class and the minimum number of core cycles before the
+transfer. LLVM loop analysis still recognizes eligible counted loops
+before machine lowering. Counted-loop operations and counter preservation
+then pass through the machine representation.
 
 Run frontend acceptance to compare executable bytes across assembly, MC,
-and machine paths. Moving frame operations and scheduling into machine
-passes remains a separate increment.
+and machine paths. The assembly backend remains the default while the
+machine pipeline is being qualified.

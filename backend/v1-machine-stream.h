@@ -8,6 +8,7 @@ class V1MachineStream {
   MachineFunction Function;
   MachineBasicBlock *Block = nullptr;
   std::set<const MachineInstr *> NoPreparation;
+  std::map<uint64_t,int> FrameSlots;
   std::vector<std::pair<StringRef, MachineBasicBlock *>> Blocks;
 
   void block(StringRef name) {
@@ -151,8 +152,9 @@ class V1MachineStream {
   }
 
 public:
-  V1MachineStream(V1MCStream &out, llvm::Function &function, const TargetMachine &target)
+  V1MachineStream(V1MCStream &out, llvm::Function &function, const TargetMachine &target, uint64_t frame)
       : Output(out), Function(function,target,*target.getSubtargetImpl(function),out.context(),0) {
+    Function.getFrameInfo().setStackSize(frame);
     block({});
   }
   void label(StringRef name) { block(name); }
@@ -164,6 +166,46 @@ public:
       if (index==0 && text.starts_with("@v1 ")) NoPreparation.insert(inst);
     }
   }
+  void frameAddress(uint64_t offset) {
+    auto &info=Function.getFrameInfo();
+    require(offset<=info.getStackSize() && info.getStackSize()-offset>=8,
+            "V1 frame reference exceeds the allocated frame");
+    auto found=FrameSlots.find(offset);
+    if (found==FrameSlots.end()) {
+      // The ABI addresses frame slots relative to the adjusted SP. LLVM
+      // fixed object offsets are relative to the incoming SP.
+      auto index=info.CreateFixedObject(8,int64_t(offset)-int64_t(info.getStackSize()),false);
+      found=FrameSlots.emplace(offset,index).first;
+    }
+    const auto &instructions=*Function.getSubtarget().getInstrInfo();
+    BuildMI(*Block,Block->end(),DebugLoc(),instructions.get(Strata::V1FrameAddress),Strata::R60)
+        .addUse(Strata::R7).addFrameIndex(found->second);
+  }
+
+  void lowerFrameAddresses() {
+    const auto &info=Function.getFrameInfo();
+    for (auto [label,body] : Blocks) {
+      Block=body;
+      for (auto it=body->instr_begin();it!=body->instr_end();) {
+        auto &pseudo=*it++;
+        if (pseudo.getOpcode()!=Strata::V1FrameAddress) continue;
+        int index=pseudo.getOperand(2).getIndex();
+        int64_t offset=info.getObjectOffset(index)+int64_t(info.getStackSize());
+        require(offset>=0 && uint64_t(offset)<info.getStackSize(),"invalid lowered V1 frame offset");
+        MCInst address;
+        address.setOpcode(llvm::find(V1MCNames,StringRef("addi"))-std::begin(V1MCNames));
+        auto &registers=*Function.getSubtarget().getRegisterInfo();
+        address.addOperand(MCOperand::createImm(0));
+        for (unsigned i=0;i<2;++i)
+          address.addOperand(MCOperand::createImm(registers.getEncodingValue(pseudo.getOperand(i).getReg())));
+        address.addOperand(MCOperand::createImm(offset&63));
+        if (offset>=32) address.addOperand(MCOperand::createImm(offset>>6));
+        append(address,false,pseudo.getIterator());
+        pseudo.eraseFromParent();
+      }
+    }
+  }
+
   struct Packet {
     MachineInstr *first;
     MachineInstr *last;

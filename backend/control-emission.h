@@ -4,6 +4,7 @@
 struct EmittedLine {
   enum Kind { Bundle, Label } kind;
   std::string text;
+  std::optional<uint64_t> frameOffset = std::nullopt;
 };
 class ControlEmission {
   std::vector<EmittedLine> Lines;
@@ -31,14 +32,19 @@ class ControlEmission {
   }
 public:
   void emit(const std::string &text){Lines.push_back({EmittedLine::Bundle,text});}
+  void frameAddress(uint64_t offset) {
+    Lines.push_back({EmittedLine::Bundle,"addi r60 = r7, "+std::to_string(offset),offset});
+  }
   void label(const std::string &text){Lines.push_back({EmittedLine::Label,text});}
-  void write(raw_ostream &out,bool prepared,Function &function,const TargetMachine &target) {
+  void write(raw_ostream &out,bool prepared,Function &function,const TargetMachine &target,uint64_t frame) {
     if(V1UseMachine) {
-      V1MachineStream machine(*MCStream,function,target);
+      V1MachineStream machine(*MCStream,function,target,frame);
       for(const auto &line:Lines) {
         if (line.kind==EmittedLine::Label) machine.label(line.text);
+        else if (line.frameOffset) machine.frameAddress(*line.frameOffset);
         else machine.bundle(line.text);
       }
+      machine.lowerFrameAddresses();
       if(prepared)machine.prepare();
       machine.write();
     }
