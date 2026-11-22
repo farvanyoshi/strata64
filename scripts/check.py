@@ -304,6 +304,17 @@ require(workload_digest == artifacts['build/v1-workload-compiler-report.json']
         and workload_compiler['rejections'] == 2, 'incomplete V1 workload compiler evidence')
 completed['v1_workload_compiler'] = {'tested': True, 'report_sha256': workload_digest}
 
+rtl_path = root / 'build/v1-core-synthesis-report.json'
+rtl = load_json(rtl_path)
+require(digest(rtl_path) == artifacts['build/v1-core-synthesis-report.json']
+        and rtl['profile'] == 'rtl-v1-scalar-fetch'
+        and rtl['latches'] == rtl['check_problems'] == 0
+        and 'test fetched_scalar_hardware_runs_verified_v1_bytes_and_faults ... ok'
+        in rust_log.splitlines(), 'missing fetched V1 scalar RTL evidence')
+completed['v1_fetched_scalar_rtl'] = {
+    'tested': True, 'report_sha256': digest(rtl_path),
+}
+
 conformance_path = root / 'build' / CONFORMANCE_REPORT
 atomic_json(conformance_path, conformance)
 completed['v1_reference_conformance'] = {

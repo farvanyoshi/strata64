@@ -140,3 +140,11 @@ subprocess.run(["python3", "scripts/test_v1_workload_compiler.py"], cwd=root, ch
 subprocess.run(["python3", "scripts/test_v1_binary32.py"], cwd=root, check=True)
 
 subprocess.run(["python3", "scripts/test_v1_dma_matrix.py"], cwd=root, check=True)
+
+subprocess.run(
+    ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
+     "--top-module", "strata_scalar_core", "-GV1_ENCODING=1",
+     "rtl/strata_scalar_core.sv", "rtl/strata_scalar_issue.sv"],
+    cwd=root, check=True,
+)
+subprocess.run(["python3", "scripts/synthesize_core.py", "--v1"], cwd=root, check=True)

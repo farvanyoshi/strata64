@@ -24,7 +24,8 @@ workload = acceptance.get('v1_workload_compiler')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
-                       ('v1-workload-compiler-report.json', workload)]:
+                       ('v1-workload-compiler-report.json', workload),
+                       ('v1-core-synthesis-report.json', acceptance.get('v1_fetched_scalar_rtl'))]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
