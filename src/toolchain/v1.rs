@@ -220,17 +220,23 @@ pub fn compile_v1_with_options(
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let temp = TemporaryDirectory::new(parent)?;
+    let native_frontend = frontend == V1Frontend::Native;
     let mut modules = Vec::with_capacity(inputs.len());
     for (index, input) in inputs.iter().enumerate() {
         let input = input.canonicalize().map_err(|err| err.to_string())?;
         let ir = temp.0.join(format!("unit-{index}.ll"));
         let module = match (input.extension().and_then(|ext| ext.to_str()), frontend) {
-            (Some("c"), V1Frontend::Freestanding) => {
-                v1_frontend::emit_c(&input, &ir)?;
+            (Some("c"), V1Frontend::Freestanding | V1Frontend::Native) => {
+                v1_frontend::emit_c(&input, &ir, native_frontend)?;
                 ir
             }
-            (Some("rs"), V1Frontend::Freestanding) => {
-                v1_frontend::emit_rust(&input, &ir, &format!("strata_v1_{index}"))?;
+            (Some("rs"), V1Frontend::Freestanding | V1Frontend::Native) => {
+                v1_frontend::emit_rust(
+                    &input,
+                    &ir,
+                    &format!("strata_v1_{index}"),
+                    native_frontend,
+                )?;
                 ir
             }
             (Some("c"), V1Frontend::Compatibility) => {
@@ -263,7 +269,11 @@ pub fn compile_v1_with_options(
     } else {
         checked(
             Command::new(backend())
-                .arg("--link-v1-native")
+                .arg(if native_frontend {
+                    "--link-v1-native-target"
+                } else {
+                    "--link-v1-native"
+                })
                 .arg(&linked)
                 .args(&modules),
             "V1 translation-unit linkage",
@@ -304,6 +314,9 @@ pub fn compile_v1_with_options(
             .arg(verify_tool());
         if native {
             lower.arg("--native-calls");
+        }
+        if native_frontend {
+            lower.arg("--v1-native-target");
         }
         match emission {
             V1Backend::Assembly => {}

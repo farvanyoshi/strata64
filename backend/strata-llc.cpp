@@ -54,9 +54,11 @@ using namespace llvm;
 #error This backend currently requires LLVM 22
 #endif
 static constexpr const char *Layout="e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256";
+static constexpr const char *NativeTriple="strata64-unknown-none";
 static Target StrataTarget;
 static std::string ControlMode="all",LoopExits="split";
 static bool V1ScalarAbi=false;
+static bool V1NativeTarget=false;
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 #include "v1-mc.h"
 static std::unique_ptr<V1MCStream> MCStream;
@@ -808,12 +810,16 @@ static void validateModuleLayout(Module &module) {
    if(auto *st=dyn_cast<StoreInst>(&i))validateMemory(st->getValueOperand()->getType(),input,target);
    if(auto *g=dyn_cast<GetElementPtrInst>(&i))validateMemory(g->getSourceElementType(),input,target);
  }
- module.setDataLayout(Layout);module.setTargetTriple(Triple("strata64-unknown-none"));
+ module.setDataLayout(Layout);module.setTargetTriple(Triple(NativeTriple));
 }
 static std::unique_ptr<Module> readModule(const char *path,LLVMContext &context) {
  SMDiagnostic diag;auto module=parseIRFile(path,diag,context);
  if(!module){diag.print("strata-llc",errs());throw std::runtime_error("cannot read LLVM module: "+std::string(path));}
  require(!verifyModule(*module,&errs()),"invalid LLVM IR: "+std::string(path));
+ if(V1NativeTarget){
+   require(module->getTargetTriple().str()==NativeTriple,"native V1 input requires the strata64-unknown-none triple: "+std::string(path));
+   require(module->getDataLayoutStr()==Layout,"native V1 input requires the exact STRATA data layout: "+std::string(path));
+ }
  validateModuleLayout(*module);
  return module;
 }
@@ -844,7 +850,8 @@ static void validateNativeCall(const CallBase &call,const Function &callee){
 }
 static void linkModules(int argc,char **argv) {
  require(argc>=4,"usage: strata-llc --link output.ll input.ll...");
- bool verifyNative=std::string_view(argv[1])=="--link-v1-native";
+ V1NativeTarget=std::string_view(argv[1])=="--link-v1-native-target";
+ bool verifyNative=V1NativeTarget||std::string_view(argv[1])=="--link-v1-native";
  V1ScalarAbi=verifyNative;
  LLVMContext context;
  std::vector<std::unique_ptr<Module>> modules;
@@ -890,7 +897,7 @@ int main(int argc,char **argv){
  bool fallbackAllowed=false;
  try{
    if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v13\n";return 0;}
-   if(argc>=2&&(std::string_view(argv[1])=="--link"||std::string_view(argv[1])=="--link-v1-native")){linkModules(argc,argv);return 0;}
+   if(argc>=2&&(std::string_view(argv[1])=="--link"||std::string_view(argv[1])=="--link-v1-native"||std::string_view(argv[1])=="--link-v1-native-target")){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
    bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false,mc=false;
    for(int n=5;n<argc;n++){std::string flag=argv[n];
@@ -903,6 +910,7 @@ int main(int argc,char **argv){
      else if(flag=="--v1-mc-stream"&&!mc)mc=true;
      else if(flag=="--v1-machine-stream"&&!mc){mc=true;V1UseMachine=true;}
      else if(flag=="--v1-scalar-abi"&&!V1ScalarAbi)V1ScalarAbi=true;
+     else if(flag=="--v1-native-target"&&!V1NativeTarget)V1NativeTarget=true;
      else if(flag=="--calls"&&!calls)calls=true;
      else if(flag=="--native-calls"&&!calls){calls=true;native=true;}
      else throw std::runtime_error("unknown, conflicting or duplicate backend flag");
@@ -910,6 +918,7 @@ int main(int argc,char **argv){
    uint64_t capacity=std::stoull(argv[4]);require(capacity>=256&&capacity<=524288&&capacity%32==0,"invalid local capacity");
    require(!V1ScalarAbi||!calls||native,"V1 scalar ABI requires inlining or native calls");
    require(!mc||V1ScalarAbi,"MC stream requires the V1 ABI");
+   require(!V1NativeTarget||V1ScalarAbi,"native STRATA target requires the V1 ABI");
    if(mc)MCStream=std::make_unique<V1MCStream>();
    fallbackAllowed=ControlMode!="baseline";
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
@@ -923,7 +932,7 @@ int main(int argc,char **argv){
      require(!verifyModule(*module,&errs()),"invalid normalized loop IR");
    }
    TargetRegistry::RegisterTarget(StrataTarget,"strata64","STRATA-64 experimental scalar","STRATA",[](Triple::ArchType arch){return arch==Triple::UnknownArch;});RegisterTargetMachine<StrataTargetMachine> registration(StrataTarget);
-   auto tm=std::unique_ptr<TargetMachine>(StrataTarget.createTargetMachine(Triple("strata64-unknown-none"),"generic","",TargetOptions{},Reloc::Static,CodeModel::Small));require(bool(tm),"target registration failed");static_cast<StrataTargetMachine*>(tm.get())->configure(argv[2],capacity,spillAll,calls,native,global);
+   auto tm=std::unique_ptr<TargetMachine>(StrataTarget.createTargetMachine(Triple(NativeTriple),"generic","",TargetOptions{},Reloc::Static,CodeModel::Small));require(bool(tm),"target registration failed");static_cast<StrataTargetMachine*>(tm.get())->configure(argv[2],capacity,spillAll,calls,native,global);
    // Build into a memory stream first: failed lowering never leaves partial assembly.
    SmallVector<char,0> bytes;raw_svector_ostream buffer(bytes);legacy::PassManager emit;
    require(!tm->addPassesToEmitFile(emit,buffer,nullptr,CodeGenFileType::AssemblyFile),"assembly emission unavailable");emit.run(*module);

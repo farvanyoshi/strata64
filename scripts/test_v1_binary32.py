@@ -13,7 +13,7 @@ SOURCES = ROOT / "examples/v1-f32-dot"
 FRONTEND = ("--v1-frontend", "freestanding")
 
 
-def mixed_abi(work):
+def mixed_abi(work, frontend=FRONTEND, sysroot_variable="STRATA_V1_RUST_SYSROOT"):
     entry = work / "entry.c"
     rust = work / "cross_abi.rs"
     entry.write_text("""
@@ -45,7 +45,7 @@ pub extern "C" fn rust_bridge(data: &Packet, signed: i32, unsigned: u32, ch: cor
 }
 """)
     output = work / "mixed.elf"
-    call(STRATA, "compile-units-v1", "entry", output, entry, rust, *FRONTEND)
+    call(STRATA, "compile-units-v1", "entry", output, entry, rust, *frontend)
     expected = 0x8000_0000 - 2 + 3 + 7 + 255
     for engine in ("interpret-v1", "simulate-v1"):
         assert f"r8={expected}" in call(STRATA, engine, output).stdout.split()
@@ -54,33 +54,39 @@ pub extern "C" fn rust_bridge(data: &Packet, signed: i32, unsigned: u32, ch: cor
     original = output.read_bytes()
     incompatible = work / "incompatible.c"
     incompatible.write_text(entry.read_text().replace("extern uint32_t", "extern int32_t"))
+    missing_sysroot = ("missing native STRATA Rust core" if frontend[-1] == "native"
+                       else "missing or mismatched V1 Rust sysroot")
     for sources, env, message in [
         ((incompatible, rust), None, "incompatible V1 result extension"),
-        ((entry, rust), {**os.environ, "STRATA_V1_RUST_SYSROOT": str(work / "missing")},
-         "missing or mismatched V1 Rust sysroot"),
+        ((entry, rust), {**os.environ, sysroot_variable: str(work / "missing")},
+         missing_sysroot),
     ]:
-        error = call(STRATA, "compile-units-v1", "entry", output, *sources, *FRONTEND,
+        error = call(STRATA, "compile-units-v1", "entry", output, *sources, *frontend,
                      env=env, success=False)
         assert message in error.stderr, error.stderr
         assert output.read_bytes() == original
     error = call(STRATA, "compile-v1", entry, "entry", output,
                  "--v1-frontend", "unknown", success=False)
-    assert "expected V1 frontend compatibility or freestanding" in error.stderr
+    assert "expected V1 frontend compatibility, freestanding, or native" in error.stderr
     assert output.read_bytes() == original
+
+
+def dot(work, frontend):
+    for suffix in ("c", "rs"):
+        call(STRATA, "compile-v1", SOURCES / f"dot.{suffix}", "entry", work / f"dot-{suffix}.elf",
+             "--regalloc", "global", "--native-calls", *frontend)
+    subprocess.run(
+        ["cargo", "test", "--offline", "--test", "v1_compiler", "--",
+         "--ignored", "compiled_ordinary_binary32_dot_preserves_order_and_tails"],
+        cwd=ROOT, env={**os.environ, "STRATA_V1_DOT_FIXTURES": str(work)}, check=True,
+    )
 
 
 def main():
     subprocess.run(["python3", "scripts/build_v1_rust_sysroot.py"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         work = Path(scratch)
-        for suffix in ("c", "rs"):
-            call(STRATA, "compile-v1", SOURCES / f"dot.{suffix}", "entry", work / f"dot-{suffix}.elf",
-                 "--regalloc", "global", "--native-calls", *FRONTEND)
-        subprocess.run(
-            ["cargo", "test", "--offline", "--test", "v1_compiler", "--",
-             "--ignored", "compiled_ordinary_binary32_dot_preserves_order_and_tails"],
-            cwd=ROOT, env={**os.environ, "STRATA_V1_DOT_FIXTURES": str(work)}, check=True,
-        )
+        dot(work, FRONTEND)
         mixed_abi(work)
         report = {
             "dot_scenarios": 24,
