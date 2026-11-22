@@ -96,9 +96,9 @@ fn v1_words(source: &str, profile: &MachineProfile) -> Result<Vec<u32>> {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum V1Backend {
-    #[default]
     Assembly,
     Mc,
+    #[default]
     Machine,
 }
 
@@ -162,7 +162,7 @@ pub fn compile_v1_with_control(
         allocation,
         native,
         control,
-        V1Backend::Assembly,
+        V1Backend::default(),
     )
 }
 

@@ -216,7 +216,7 @@ def main():
         recovered = directory / "verified-baseline.elf"
         result = call(
             STRATA, "compile-v1", directory / "simple.c", "entry", recovered, "--native-calls",
-            "--control-flow", "prepared",
+            "--control-flow", "prepared", "--v1-backend", "assembly",
             env={**os.environ, "STRATA_LLC": str(backend), "STRATA_REAL_LLC": str(BUILD / "strata-llc")},
         )
         assert "V1 control-flow fallback" in result.stderr and "deployment ownership" in result.stderr

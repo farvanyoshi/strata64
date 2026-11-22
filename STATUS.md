@@ -8,11 +8,11 @@
 | Software reference | Independent V1 functional and cycle engines covering 163 opcodes, with checked recovery, binary32 approximation evidence and verified `interpret-v1` and `simulate-v1` commands | [Phase 4 reference conformance](docs/v1-reference-conformance.md) passed all 45 reference obligations, including capacity, live replay, workloads and both binary32 sweeps |
 | Assembler/container | Labels/bundles/extensions, disassembly, canonical ELF64 code objects with scoped/exported symbols and branch/check/call/Prep40 relocations, verified linking/maps, canonical STRATA01/02/03 metadata and target-bound images | Data/pointer relocations, archives/general linker/debugger, arbitrary indirect calls, staged executable regions and physical host loader transport |
 | Verifier | Complete static V1 verifier with independent checking, joint multi-image analysis, checked resume contracts and immutable public approval | Installation and engines must enforce dynamic checks and concrete resume contracts |
-| Compiler | Verified STRATA04 scalar C and Rust `no_std` with native calls across translation units and opt-in prepared/counting modes; LLVM TargetMachine prototype; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | V1 stack arguments and optimizing memory placement; indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, MachineInstr/MC objects, native frontend/core targets, vectorization/PGO/global memory planning |
+| Compiler | Verified STRATA04 scalar C and Rust `no_std` with native calls across translation units and opt-in prepared/counting modes; LLVM MachineInstr/MC pipeline; binary32 and eight-lane vector lowering; typed scalar local memory/globals/PHIs; three allocation strategies; opt-in native/dispatch calls with checked frames and recursion; default prepared/counted lowering with nested/call LC preservation; checked C/Rust/IR linkage | V1 stack arguments and optimizing memory placement; indirect/unresolved/variadic/aggregate/EH calls, rotating allocation, native frontend/core targets, broader vectorization, automatic DMA tiling, PGO and global memory planning |
 | Runtime | One-time globals, isolated checked call stack, native returns and continuation dispatcher, per-loop counter slots, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust target/core |
-| RTL | Fetched 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
+| RTL | [Fetched V1 scalar profile](docs/v1-fetched-scalar.md) and legacy 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, vector/FP/X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
-| Benchmarks | Scalar kernels from C/Rust on software and fetched RTL. Encoded and compiled C/Rust V1 dot product, tiled matrix multiply, LEB128, CRC/AES, DMA and pointer chasing in both reference engines | Automatic vector lowering, larger end-to-end workloads and throughput/power measurements |
+| Benchmarks | Scalar kernels from C/Rust on software and fetched RTL. Encoded and compiled C/Rust V1 dot product, tiled matrix multiply, LEB128, CRC/AES, DMA and pointer chasing in both reference engines | Automatic tiled transfers, larger end-to-end workloads and throughput/power measurements |
 
 ## Phase1 section closure
 
@@ -134,12 +134,14 @@ and current reports describe the current implementation.
 The [compiled V1 workloads](docs/backend.md#reference-workloads-from-c-and-rust)
 run in both reference engines. The report links the verified images to
 independent expected results, fault cases and live-request replay.
-The opt-in LLVM MC emitter passed final-image parity across 48 compiler
-fixtures. The machine path adds LLVM MachineInstr bundles and a
-virtual-register allocation graph, frame-index lowering, and
-prepared-transfer placement on machine bundles. [LLVM backend](docs/backend.md)
+The MachineInstr and MC paths share the verified V1 object linker, with
+byte parity against the diagnostic assembly path. The default V1 machine
+backend also lowers the binary32 dot and explicitly double-buffered DMA
+matrix workloads. The fetched V1 scalar profile accepts verified V1
+syllables and has separate differential and coarse synthesis evidence.
+[LLVM backend](docs/backend.md)
 
-1. Qualify the machine path as the V1 default. **xhigh** for preserving the ABI, scheduling and final-byte verification across the migration. Native frontend and core-library targets follow.
+1. Add native Clang and Rust target integration and core libraries, then extend automatic vectorization and DMA tiling. **xhigh** for data layout, ABI and memory-proof interactions.
 2. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core. **xhigh** for pipeline timing and differential traces.
 3. Add compiler memory planning, PGO, modulo scheduling, timed four-context execution and multicore integration. **xhigh** for shared-resource scheduling and memory placement.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.

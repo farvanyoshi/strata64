@@ -260,7 +260,7 @@ automatic tiling, and automatic memory placement are separate backend work.
 ### Optional LLVM MC emission
 
 Use `--v1-backend mc` with `compile-v1` or `compile-units-v1`. The existing
-assembly backend is selectable as `--v1-backend assembly` and is the default.
+assembly backend is selectable as `--v1-backend assembly`.
 The selector and control scheduler still produce the existing operation
 representation. The MC path converts each scheduled operation to an LLVM
 `MCInst`, retaining symbol operands as MC expressions. The compiler passes
@@ -275,7 +275,7 @@ in the reference engines.
 
 ### Post-allocation MachineInstr path
 
-`--v1-backend machine` adds an opt-in LLVM machine representation between
+The V1 compiler defaults to `--v1-backend machine`, which puts an LLVM machine representation between
 the selector and the MC emitter. Build with LLVM 22 TableGen
 (`llvm-tblgen-22` or an LLVM 22 `llvm-tblgen`). The build derives register
 banks and instruction descriptors from the V1 catalog and architecture
@@ -296,8 +296,8 @@ before machine lowering. Counted-loop operations and counter preservation
 then pass through the machine representation.
 
 Run frontend acceptance to compare executable bytes across assembly, MC,
-and machine paths. The assembly backend remains the default while the
-machine pipeline is being qualified.
+and machine paths. Both diagnostic options continue to use the final-byte
+verifier.
 
 ### Binary32 and fixed-width floating-point lowering
 

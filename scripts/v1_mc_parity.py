@@ -1,4 +1,4 @@
-"""Exercise the opt-in V1 emission paths with the same inputs as each V1 compiler fixture."""
+"""Compare the default machine backend with both diagnostic emission paths."""
 from pathlib import Path
 import subprocess
 
@@ -7,7 +7,7 @@ def check_emission(arguments, root):
     args = list(arguments)
     output_index = {"compile-v1": 4, "compile-units-v1": 3}[args[1]]
     expected = Path(args[output_index])
-    for backend in ("mc", "machine"):
+    for backend in ("mc", "assembly"):
         alternative = expected.with_suffix(f".{backend}.elf")
         args[output_index] = alternative
         result = subprocess.run(
