@@ -133,6 +133,11 @@ define i64 @callee(ptr %p) {
             None,
         ),
         (
+            "zero-count-nop",
+            executable("{nop.n 0,0,0}\n{halt 0,0,0}", &profile),
+            None,
+        ),
+        (
             "counted-loop",
             executable(
                 "{movi 1,0,3}\n{lc.set 0,1,0}\nloop:\n{addi 8,8,1}\n{br.cloop @loop}\n{halt 0,0,0}",

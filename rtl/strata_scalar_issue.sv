@@ -331,7 +331,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         next_pc=transfer_address[31:0];duration=prepared_ready?1:3;
                     end
                 end
-                OP_NOP_N:if(active)duration=branch_immediate;
+                OP_NOP_N:if(active)duration=V1_ENCODING && branch_immediate==0 ? 64'd1 : branch_immediate;
                 OP_HALT:if(active)stop_halt=1;
                 default:decode_fault=1;
             endcase
