@@ -3,7 +3,8 @@
 // Host writes are accepted only while stopped. No external bus/OS is implied.
 module strata_scalar_core #(
     parameter integer CODE_WORDS=32768,
-    parameter integer LOCAL_BYTES=524288
+    parameter integer LOCAL_BYTES=524288,
+    parameter bit V1_ENCODING=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -259,7 +260,7 @@ module strata_scalar_core #(
             if(halted || (fault && !pipeline_busy))running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING)) engine(
         .trap_resume(accepted_resume),.trap_register_write(trap_register_write && trap_ready),.trap_register(trap_register),.trap_value(trap_value),
         .trap_branch_write(trap_branch_write && trap_ready),.trap_branch_register(trap_branch_register),
         .trap_counter_write(trap_counter_write && trap_ready),.debug_counter(debug_counter),.counter_begin(counter_begin),.counted_taken(counted_taken),
@@ -270,7 +271,7 @@ module strata_scalar_core #(
         .program_words(code_limit),.return_allowed(return_allowed),.return_address(return_address),
         .debug_branch_register(debug_branch_register),.debug_branch_value(debug_branch_value),
         .fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
-        .clk(clk),.reset(reset || (start && !running)),.bundle_valid(running),.bundle_fault(fetch_fault),
+        .clk(clk),.reset(reset || (start && !running)),.startup_boundary(!reset && start && !running),.bundle_valid(running),.bundle_fault(fetch_fault),
         .host_local_write(local_write && !running && !start),.host_local_address(local_address),.host_local_data(local_data),
         .debug_local_address(debug_local_address),.debug_local_value(debug_local_value),
         .preview_pc(preview_pc),.pipeline_busy(pipeline_busy),

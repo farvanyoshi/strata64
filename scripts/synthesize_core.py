@@ -4,13 +4,19 @@ No technology mapping, FPGA fit or frequency is implied by word-level cells.
 """
 from pathlib import Path
 from collections import Counter
-import json, subprocess
+import argparse, json, subprocess
 root=Path(__file__).resolve().parents[1]
 (root/'build').mkdir(exist_ok=True)
-script='read_verilog -sv -Irtl rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv; hierarchy -check -top strata_scalar_core; proc; opt; memory_dff; memory_share; memory_collect; opt; check -assert; stat; write_json build/strata_scalar_core.json'
-with (root/'build/core-synthesis.stdout').open('w') as out:
-    subprocess.run(['yosys','-Q','-T','-l','build/core-synthesis.log','-p',script],cwd=root,stdout=out,check=True)
-net=json.loads((root/'build/strata_scalar_core.json').read_text())
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--v1', action='store_true', help='synthesize the fetched V1 scalar profile')
+args = parser.parse_args()
+artifact = 'v1-core' if args.v1 else 'core'
+netlist = 'strata_v1_scalar_core' if args.v1 else 'strata_scalar_core'
+parameter = 'chparam -set V1_ENCODING 1 strata_scalar_core; ' if args.v1 else ''
+script=f'read_verilog -sv -Irtl rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv; {parameter}hierarchy -check -top strata_scalar_core; proc; opt; memory_dff; memory_share; memory_collect; opt; check -assert; stat; write_json build/{netlist}.json'
+with (root/f'build/{artifact}-synthesis.stdout').open('w') as out:
+    subprocess.run(['yosys','-Q','-T','-l',f'build/{artifact}-synthesis.log','-p',script],cwd=root,stdout=out,check=True)
+net=json.loads((root/f'build/{netlist}.json').read_text())
 cells=Counter();memories=[]
 for module,body in net['modules'].items():
     for name,cell in body.get('cells',{}).items():
@@ -34,6 +40,6 @@ assert len(loop_memories)==32 and sum(m['bits'] for m in loop_memories)==8192,lo
 descriptor=json.loads((root/'profiles/rtl-scalar-core.json').read_text())
 assert descriptor['instruction_banks']==len(code) and descriptor['instruction_read_ports_per_bank']==2
 assert descriptor['prepared_target_entries']==8 and descriptor['preparation_target_max_syllables']==12 and descriptor['loop_counter_bits']==64 and descriptor['loop_buffer_syllables']==128 and descriptor['loop_buffer_banks']==16
-report={'preparation_tag_bits':256,'preparation_age_bits':24,'preparation_length_bits':32,'preparation_valid_bits':16,'next_bundle_handoff_bits':421,'loop_payload_bits':4096,'loop_tag_bits':4096,'loop_valid_bits':128,'counter_bits':64,'preparation_payload_bits':8*12*32,'preparation_slots':8,'instruction_read_ports_per_bank':2,'native_return_bitmap_bits':32768,'branch_register_bits':512,'tool':subprocess.check_output(['yosys','-V'],text=True).strip(),'profile':'rtl-scalar-core','stage':'coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts','cells_by_type':dict(sorted(cells.items())),'memories':memories,'latches':0,'check_problems':0,'fpga_part':None,'clock_frequency_hz':None,'board_tested':False,'mapping_limitations':['register file and branch-register bank require multiport mapping','return bitmap has an asynchronous lookup requiring device-specific mapping','local SRAM has two synchronous compute read ports and an asynchronous debug read port','host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here','multipliers and register bypass must meet device timing']}
-(root/'build/core-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
+report={'preparation_tag_bits':256,'preparation_age_bits':24,'preparation_length_bits':32,'preparation_valid_bits':16,'next_bundle_handoff_bits':421,'loop_payload_bits':4096,'loop_tag_bits':4096,'loop_valid_bits':128,'counter_bits':64,'preparation_payload_bits':8*12*32,'preparation_slots':8,'instruction_read_ports_per_bank':2,'native_return_bitmap_bits':32768,'branch_register_bits':512,'tool':subprocess.check_output(['yosys','-V'],text=True).strip(),'profile':'rtl-v1-scalar-fetch' if args.v1 else 'rtl-scalar-core','stage':'coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts','cells_by_type':dict(sorted(cells.items())),'memories':memories,'latches':0,'check_problems':0,'fpga_part':None,'clock_frequency_hz':None,'board_tested':False,'mapping_limitations':['register file and branch-register bank require multiport mapping','return bitmap has an asynchronous lookup requiring device-specific mapping','local SRAM has two synchronous compute read ports and an asynchronous debug read port','host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here','multipliers and register bypass must meet device timing']}
+(root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: scalar-core synthesis; {len(code)} synchronous instruction banks, {local[0]['synchronous_read_ports']} synchronous local read ports, zero latches")

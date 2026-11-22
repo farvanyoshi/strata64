@@ -1,7 +1,7 @@
 // Fetched-core execution stage: two local-memory lanes and two integer lanes.
 // External loader must verify against the rtl-scalar-core feature profile.
-module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
-    input wire clk, input wire reset,
+module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit V1_ENCODING=0) (
+    input wire clk, input wire reset, input wire startup_boundary,
     input wire bundle_valid,
     input wire bundle_fault,
     input wire trap_resume,
@@ -43,6 +43,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     output wire [63:0] debug_value
 );
     `include "isa_constants.svh"
+    localparam [8:0] OP_V1_LD_LSW_U = {3'd0, 6'd17};
     wire issue_fire;
     reg [63:0] r [0:63];
     reg [63:0] breg [0:7];
@@ -57,7 +58,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     reg [63:0] memory_store_data [0:1];
     reg [3:0] memory_width [0:1];
     reg [5:0] memory_destination [0:1];
-    reg [1:0] memory_load, memory_store, memory_active;
+    reg [1:0] memory_load, memory_store, memory_active, memory_unsigned_word;
+    reg [1:0] load_unsigned_word;
     reg [2:0] latency [0:1];
     reg [127:0] product;
     // Different operation latencies use distinct writeback paths; variable-depth
@@ -74,7 +76,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     generate for(convert=0;convert<2;convert=convert+1)begin:load_conversion
         assign load_shifted[convert]=load_raw[convert] >> (load_offset[convert]*8);
         assign load_converted[convert]=load_width[convert]==1?{56'b0,load_shifted[convert][7:0]}:
-            load_width[convert]==4?{{32{load_shifted[convert][31]}},load_shifted[convert][31:0]}:load_shifted[convert];
+            load_width[convert]==4?{{32{load_shifted[convert][31] && !load_unsigned_word[convert]}},load_shifted[convert][31:0]}:load_shifted[convert];
     end endgenerate
     reg [1:0] low_valid [0:1];
     reg [5:0] low_rd [0:1][0:1];
@@ -152,7 +154,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
         bwrite_en=0;call_write=0;branch_invalidate=0;counter_write=0;counter_value=lc;
         write_en=0; values[0]=0;values[1]=0;destinations[0]=0;destinations[1]=0;
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
-        memory_load=0;memory_store=0;memory_active=0;product=0;
+        memory_unsigned_word=0;memory_load=0;memory_store=0;memory_active=0;product=0;
         for(k=0;k<2;k=k+1)begin
             memory_address[k]=0;memory_store_data[k]=0;
             memory_width[k]=0;memory_destination[k]=0;latency[k]=1;
@@ -270,6 +272,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
                 case(operation)
                     OP_LD_LSD:begin memory_load[k]=1;memory_width[k]=8;end
                     OP_LD_LSW:begin memory_load[k]=1;memory_width[k]=4;end
+                    OP_V1_LD_LSW_U:begin
+                        if(!V1_ENCODING)decode_fault=1;
+                        memory_load[k]=1;memory_width[k]=4;memory_unsigned_word[k]=1;
+                    end
                     OP_LD_LSB_U:begin memory_load[k]=1;memory_width[k]=1;end
                     OP_ST_LSD:begin memory_store[k]=1;memory_width[k]=8;end
                     OP_ST_LSW:begin memory_store[k]=1;memory_width[k]=4;end
@@ -335,7 +341,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
     integer i,stage;
     always @(posedge clk)begin
         if(reset)begin
-            pc<=0;cycle<=0;lc<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
+            pc<=0;cycle<=V1_ENCODING && startup_boundary?64'd1:64'd0;lc<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
             for(i=0;i<64;i=i+1)r[i]<=0;
             for(i=0;i<8;i=i+1)breg[i]<=0;
             for(i=0;i<2;i=i+1)begin load_valid[i]<=0;low_valid[i]<=0;high_valid[i]<=0;end
@@ -394,6 +400,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288) (
             for(m=0;m<2;m=m+1)begin
                 if(memory_active[m] && memory_load[m])begin
                     load_raw[m]<=local_words[memory_address[m][$clog2(LOCAL_BYTES)-1:3]];
+                    load_unsigned_word[m]<=memory_unsigned_word[m];
                     load_width[m]<=memory_width[m];load_offset[m]<=memory_address[m][2:0];
                     load_rd[m][1]<=memory_destination[m];
                 end
