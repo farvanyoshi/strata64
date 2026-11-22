@@ -20,9 +20,11 @@ def main():
     instructions=json.loads(catalog)['instructions']
     generate_machine(build,include,instructions)
     names=',\n'.join(json.dumps(row['name']) for row in instructions)
+    classes=','.join(str(row['cls']) for row in instructions)
     identity=','.join(str(byte) for byte in hashlib.sha256(catalog).digest())
     (build/'v1-mc-catalog.h').write_text(
         f'static constexpr llvm::StringRef V1MCNames[] = {{\n{names}\n}};\n'
+        f'static constexpr unsigned V1MCClasses[] = {{{classes}}};\n'
         f'static constexpr unsigned V1MCCatalogHash[] = {{{identity}}};\n'
     )
     # Do not promote the default C system root ahead of libstdc++: its

@@ -7,6 +7,7 @@ class V1MachineStream {
   V1MCStream &Output;
   MachineFunction Function;
   MachineBasicBlock *Block = nullptr;
+  std::set<const MachineInstr *> NoPreparation;
   std::vector<std::pair<StringRef, MachineBasicBlock *>> Blocks;
 
   void block(StringRef name) {
@@ -106,12 +107,13 @@ class V1MachineStream {
     return result;
   }
 
-  void append(const MCInst &operation, bool bundled) {
+  MachineInstr *append(const MCInst &operation, bool bundled,
+                       MachineBasicBlock::instr_iterator position) {
     bool target = operation.getOperand(0).isExpr();
     unsigned start = target ? 1 : 0;
     Roles access = roles(operation,target);
     auto &info = *Function.getSubtarget().getInstrInfo();
-    auto builder = BuildMI(*Block,Block->end(),DebugLoc(),
+    auto builder = BuildMI(*Block,position,DebugLoc(),
                            info.get(V1MachineOpcodes[operation.getOpcode()]));
     if (target) {
       const auto &symbol = cast<MCSymbolRefExpr>(operation.getOperand(0).getExpr())->getSymbol();
@@ -127,6 +129,7 @@ class V1MachineStream {
     for (Register reg : access.uses) builder.addReg(reg,RegState::Implicit);
     for (Register reg : access.defs) builder.addReg(reg,RegState::ImplicitDefine);
     if (bundled) builder->bundleWithPred();
+    return builder.getInstr();
   }
 
   MCInst toMC(const MachineInstr &instruction) const {
@@ -156,9 +159,96 @@ public:
   void bundle(StringRef text) {
     SmallVector<StringRef,8> operations;
     text.split(operations,';');
-    for (auto [index,operation] : llvm::enumerate(operations))
-      append(Output.lower(operation),index != 0);
+    for (auto [index,operation] : llvm::enumerate(operations)) {
+      auto *inst=append(Output.lower(operation),index != 0,Block->instr_end());
+      if (index==0 && text.starts_with("@v1 ")) NoPreparation.insert(inst);
+    }
   }
+  struct Packet {
+    MachineInstr *first;
+    MachineInstr *last;
+    bool occupied;
+    uint64_t cycles;
+  };
+
+  StringRef operationName(const MachineInstr &inst) const {
+    auto opcode = llvm::find(V1MachineOpcodes,inst.getOpcode());
+    require(opcode!=std::end(V1MachineOpcodes),"unknown preparation scheduler opcode");
+    return V1MCNames[opcode-std::begin(V1MachineOpcodes)];
+  }
+
+  std::vector<Packet> packets(MachineBasicBlock &body) const {
+    std::vector<Packet> result;
+    for (auto &inst : body.instrs()) {
+      if (!inst.isBundledWithPred()) {
+        uint64_t cycles=1;
+        if (operationName(inst)=="nop.n") {
+          auto operation=toMC(inst);
+          cycles=operation.getOperand(3).getImm();
+          for (unsigned i=4;i<operation.getNumOperands();++i)
+            cycles|=uint64_t(operation.getOperand(i).getImm())<<(6+28*(i-4));
+        }
+        result.push_back({&inst,&inst,NoPreparation.count(&inst)!=0,cycles});
+      }
+      auto opcode = llvm::find(V1MachineOpcodes,inst.getOpcode());
+      require(opcode!=std::end(V1MachineOpcodes),"unknown V1 issue slot");
+      result.back().last=&inst;
+      result.back().occupied|=V1MCClasses[opcode-std::begin(V1MachineOpcodes)]==4;
+    }
+    return result;
+  }
+
+  bool place(std::vector<Packet> &packets, size_t begin, size_t end,
+             unsigned reg, const MCSymbol &target) {
+    uint64_t distance=0;
+    for (size_t index=end;index>begin;) {
+      auto &packet=packets[--index];
+      distance+=packet.cycles;
+      if (distance<4 || packet.occupied) continue;
+      MCInst prep;
+      prep.setOpcode(llvm::find(V1MCNames,StringRef("bprep"))-std::begin(V1MCNames));
+      prep.addOperand(MCOperand::createExpr(MCSymbolRefExpr::create(&target,Output.context())));
+      for (unsigned field : {0u,reg,0u,0u,0u}) prep.addOperand(MCOperand::createImm(field));
+      append(prep,true,std::next(packet.last->getIterator()));
+      packet.occupied=true;
+      return true;
+    }
+    return false;
+  }
+
+  void prepare() {
+    for (auto [index,section] : llvm::enumerate(Blocks)) {
+      Block=section.second;
+      auto scheduled=packets(*Block);
+      size_t begin=0;
+      for (size_t n=0;n<scheduled.size();++n) {
+        auto &packet=scheduled[n];
+        auto name=operationName(*packet.first);
+        if (name=="br.call" || name=="br") {
+          auto original=toMC(*packet.first);
+          const auto &symbol=cast<MCSymbolRefExpr>(original.getOperand(0).getExpr())->getSymbol();
+          if (name=="br.call") {
+            place(scheduled,begin,n,1,symbol);
+            if (n+1==scheduled.size() && index+1<Blocks.size() && !Blocks[index+1].first.empty()) {
+              auto *continuation=Output.context().getOrCreateSymbol(Blocks[index+1].first);
+              place(scheduled,begin,n,2,*continuation);
+            }
+          } else if (place(scheduled,begin,n,3,symbol)) {
+            require(packet.first==packet.last,"scheduled direct branch must be standalone");
+            MCInst branch;
+            branch.setOpcode(llvm::find(V1MCNames,StringRef("br.reg"))-std::begin(V1MCNames));
+            branch.addOperand(original.getOperand(1)); // Original qualifying predicate.
+            for (unsigned field : {3u,0u,0u}) branch.addOperand(MCOperand::createImm(field));
+            append(branch,false,packet.first->getIterator());
+            packet.first->eraseFromParent();
+          }
+        }
+        if (name=="br" || name=="br.call" || name=="br.ret" || name=="br.cloop" ||
+            name=="halt" || name=="ldg.wait" || name=="dma.wait") begin=n+1;
+      }
+    }
+  }
+
   void write() const {
     for (auto [label,body] : Blocks) {
       if (!label.empty()) Output.label(label);

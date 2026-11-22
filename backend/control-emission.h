@@ -33,6 +33,16 @@ public:
   void emit(const std::string &text){Lines.push_back({EmittedLine::Bundle,text});}
   void label(const std::string &text){Lines.push_back({EmittedLine::Label,text});}
   void write(raw_ostream &out,bool prepared,Function &function,const TargetMachine &target) {
+    if(V1UseMachine) {
+      V1MachineStream machine(*MCStream,function,target);
+      for(const auto &line:Lines) {
+        if (line.kind==EmittedLine::Label) machine.label(line.text);
+        else machine.bundle(line.text);
+      }
+      if(prepared)machine.prepare();
+      machine.write();
+    }
+    // Keep the historical assembly view for the existing compatibility check.
     if(prepared) {
       size_t begin=0;
       for(size_t n=0;n<Lines.size();n++) {
@@ -53,19 +63,14 @@ public:
         if(transfer(op))begin=n+1;
       }
     }
-    std::optional<V1MachineStream> machine;
-    if(V1UseMachine)machine.emplace(*MCStream,function,target);
     for(const auto &line:Lines) {
       if(line.kind==EmittedLine::Label) {
-        if(machine)machine->label(line.text);
-        else if(MCStream)MCStream->label(line.text);
+        if(MCStream&&!V1UseMachine)MCStream->label(line.text);
         out<<line.text<<":\n";
       } else {
-        if(machine)machine->bundle(line.text);
-        else if(MCStream)MCStream->bundle(line.text);
+        if(MCStream&&!V1UseMachine)MCStream->bundle(line.text);
         out<<"{ "<<line.text<<" }\n";
       }
     }
-    if(machine)machine->write();
   }
 };
