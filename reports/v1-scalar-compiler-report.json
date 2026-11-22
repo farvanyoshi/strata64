@@ -51,5 +51,6 @@
   ],
   "abi_trace_and_memory_checked": true,
   "rejections": 4,
-  "mc_identical_images": 6
+  "mc_identical_images": 6,
+  "machine_identical_images": 6
 }

@@ -1,5 +1,5 @@
 {
-  "acceptance_checkpoint_sha256": "b2667034d20c05435c62ade7f642c082351a4e4ad06d01c3d6e6fc3e55b7030e",
+  "acceptance_checkpoint_sha256": "8c0c92c6a6952aa51a966f80b4df3a21fb2cb9dda1ec7e71ae1e7e2a212b419d",
   "acceptance_input_binding": {
     "commands": [
       [
@@ -197,22 +197,25 @@
       "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
       "Makefile": "04e4b8607d6fc34bf83b9af6991bc81c4bce4895e39d16d29d0cf6a6364aa8c3",
       "README.md": "0dca6d726dd43a465f2a65d95cbf5751b5193c704e2eed0cfb452290dce84ad0",
-      "STATUS.md": "c65dc609d9020d0ed8bb03df942ba4ee087bd2bce2c79e353c529313236f0ef0",
+      "STATUS.md": "8c1744f386d160fd54f56fe518deaddd0498ff596fcbe0df42e1093f46619104",
       "WORKLOG.md": "bbed8e691a45c43881aea5c4e36af48fa240357ab0b83cc0d0b4d91bcfef313e",
       "audits/reference-conformance.json": "e267d685656db462542b700b610bf027818933e04084e5d09e75f68ff232b9d7",
       "audits/verifier-obligations.json": "84adf20c88c5a90a57ac2afe59925b8887013ec4a274a5b1411975555c5b4fb9",
       "audits/verifier-resource-control-evidence.json": "b467b1bdc8be166057b61806a36832fe0e5c2b2f6bba231b199aef5318340b13",
       "audits/verifier-speculation-evidence.json": "c7d8fa4b66075a2c106f14417b6a4210f64766ee0902888c0836c6d1b2e66322",
       "audits/verifier-system-evidence.json": "4c00c35c372a48ecaabbe7f0a75c9180da2e896476c6d351c491aac2d1b643cb",
-      "backend/control-emission.h": "030af4258bde4c9e46bebb8059b67f92fe42ea608fb50fd7c7624df751862007",
-      "backend/strata-llc.cpp": "5da5b7d93eb3d6c49e870565d1fd2c9929d0ef5a5a1553cd39476b6cb2519262",
+      "backend/control-emission.h": "6254f661e3e8c5ff09e3862bcd3549bf88a76d475f764a4f8030939022c8e340",
+      "backend/strata-llc.cpp": "6af9def0d5c1e9f6b30e1a9835a9245afbc1dc1cf6956db62c1d0094b24a1c7e",
       "backend/v1-builtins.h": "0885ea385909a6c813ae089e78031109692db0183cfe79f99d84d52711182eff",
-      "backend/v1-mc.h": "003863bf12f646e0893bc82a75f3502331b1481a41639246051ed2bb1c2223a9",
+      "backend/v1-machine-allocation.h": "9154e2da7be6287f8bbcba601ec2828e170ba871b954ac37a7166297393135e3",
+      "backend/v1-machine-stream.h": "20433e5ca06df5fba5c3e4aabf20b7c71300a8d64bd648e6669390e7778bfc72",
+      "backend/v1-machine-target.h": "132ffd2c2b898af1821a79c670b8eed6ac5f91805c6448b8f8a1a51adb32a99c",
+      "backend/v1-mc.h": "54cce3f19b29ab73a308384ac4495a0f08ea3c63831385d323d5e63385e1adb8",
       "backend/verify-emission.h": "219b5d4aab997f3f22bb5035474ac5c588509c9abad9cb22eec80fa5af4ed9eb",
       "docs/allocation.md": "45d54a84804557d863b603cb42e347cb5f9f1c4d9e8b42a0acb15554fc8d5b5b",
       "docs/architecture.md": "87d1b592ac2cc6f1a812faa3b78640d8e55572d034aa3c8c98370dbf1ba9a1af",
       "docs/arithmetic.md": "35d37fd2ea1166a6c186c61b58c611f76aaaf82fcb424a3d03206efe55c5687c",
-      "docs/backend.md": "cc60e9f1e150a032611bd0962157b8a647dc298252bd854a390c722677fac31a",
+      "docs/backend.md": "76c01c59ba62f23a537fef3709d55cc0495840234be4cae5c236c2591e68360c",
       "docs/calls.md": "e955b39ed0c133a821a8365b53ac879e31bb5a1f905b151bc4bd440b9950e849",
       "docs/control-flow.md": "417e506141126afc5712c5a17d1494de9afa531ee5d84f427c73774e8518915c",
       "docs/external-proof-solver.md": "0b28f11863b6b558b447593474eb6e542044e5766c8e139b07c79845e80aaefb",
@@ -293,12 +296,13 @@
       "runtime/strata.h": "9be5c11e992901772ef7b751940061f31c57cd74f724e8a76e0d29d4fe2a8dcd",
       "runtime/strata_v1.h": "18918caadcf0a8ab1d8029bfc333b0151c7e5db57c99dbfebbb397a7985d6553",
       "runtime/strata_v1.rs": "b83783e4dd13d86ffbfbb152eb7ae934dc0318c3d809e78ff35fe40266df70a9",
-      "scripts/acceptance_runner.py": "2978b4666dcaabf6b2327a02f9b9a6715f238ef97a72957ff03ba7655690b131",
+      "scripts/acceptance_runner.py": "aca2b1381a73991845012db39cd0b6bda360c4b0d02f654c4aed156d87b0615d",
       "scripts/audit_dot.py": "169bec2ab5023bbbbbac6b8849ce9f6718f53d10cef048212face8f990f0a4d6",
       "scripts/audit_evidence.py": "981abd44f32730cb5ec100147a2bf5c88a7db7f3e5a502340309854abc4a67bc",
       "scripts/baseline.py": "f27567cdce13a7285f0d32e44c4eefd70ab4bc19e1fc5c4413d823eb9e1b08a4",
-      "scripts/build_llvm.py": "f253129c33dea31974550a759886d157783e973915730548143806f9a1317b41",
-      "scripts/check.py": "ce70f8ca77025c38def766c38a11e41d32875da2200dd87b6290cdf935d06208",
+      "scripts/build_llvm.py": "14a9d7e377e6037d172aaaa2f44459b90e3f1b487c216958c1fcb876be16a055",
+      "scripts/build_v1_machine.py": "bdb7aeb6930bd5b8345c896fec99119acfaccd986974e6b2301a36a7ce3db455",
+      "scripts/check.py": "f1a4c2762a0ee04af86f2a519e5ebd072fabe4d9f54b519d507844b21ac212ae",
       "scripts/check_spec.py": "2ff6570175f64cbca9c08d0d93b0b0199364b54784d74dbce2d7b4b1ee2ec932",
       "scripts/counted_cases.py": "a519c31295603f765cbf4751316fbbdd6990b1c9c0e73cb0cfb000706cd275c6",
       "scripts/generate_isa.py": "61299b5af591aa2c4c88e3d2905743d46828085dc3c6027bca9c3ae7584dddef",
@@ -325,7 +329,7 @@
       "scripts/test_core.py": "b3bf35e55d1080b2e2eca128de940de032f1373692266fb4de31468ad9e534dd",
       "scripts/test_division.py": "5c58ac7cf16f52d68d38bb87e59c2f981869fc19b4f833f1e8aa146732d1eeda",
       "scripts/test_division_rtl.py": "153f57e7552f9a5e0f784dcb3bda0948aa96780e59289ffb9f7b08b20a9d4383",
-      "scripts/test_frontends.py": "d2aab4e7f17f3277d1c6aa82961e3b8d4d9fbb8f4766b5ef462bfcb64d6d1005",
+      "scripts/test_frontends.py": "dbe2913521a2e8e8e6e8119ae74c20873ac32457f8a257198dda437e1e95aec8",
       "scripts/test_global.py": "ef00757f275df0ce43e79e0ef06e2afdd5477d391b4212b5c6f332578948b002",
       "scripts/test_global_rtl.py": "69d0584f7d370a546331973e9fa32abf886508ebf287fbb0f9630686a6e00149",
       "scripts/test_linkage.py": "32088924842a068ac9a5f32eabb57fc425530cb70d37ab540442d619200bfeb7",
@@ -339,12 +343,12 @@
       "scripts/test_regalloc.py": "d634226ee3ea57eea6ba1f469c054d71544561b681d36b7d44ed58b50f220ee6",
       "scripts/test_rtl.py": "ba94906229cad97c144acc801bf0f222de8d37bdfca72b69f0a0c6383c3f9354",
       "scripts/test_units.py": "fa936a7167c3cfae15fcfaaeb06b82589b90cedd741cd86de2bb4605c9916372",
-      "scripts/test_v1_control.py": "f6d8797e9678c8ea1716ea6bcd62aaee3ec52faec62a6aaa3f1e8556eb113df7",
+      "scripts/test_v1_control.py": "daeadf579fca41a1c5adcea97a5e6e0878c7c5c5036df64114a0ca2cc4a78731",
       "scripts/test_v1_deployment_cli.py": "d37784ddd58a52c74c6a6380afdf936d44f7e14867018d1ca0b4386ecd2ba747",
-      "scripts/test_v1_native.py": "353e9a7024c8d425aee619decb2767475fbb6324767790fe60a07991957bebc6",
-      "scripts/test_v1_workload_compiler.py": "b85f42e2832a563a0c15b6dd82b69a7fab724c8491a3367f6d1bbf94403febe1",
+      "scripts/test_v1_native.py": "bda120051617966945aa528d86e2b28ae299ef1fb2108e5d7a829e235c51c576",
+      "scripts/test_v1_workload_compiler.py": "b72b2e72b3f82a0db6c59451d07aaf71c259c6adbd48535c75adf2c498d547f2",
       "scripts/v1_approximation_oracle.py": "b6ad0607fef41a33220cb12e1064d997f47376afe0af42bbbf37b96f6d54648c",
-      "scripts/v1_mc_parity.py": "c5a6f919563164b7b2aafe36dba1b25a942c3abb5359e28ee15ee53353ab2bed",
+      "scripts/v1_mc_parity.py": "7fde1c69034925d5d059cb7bd7c1ac09789b618a6a8f2e8120d6570d48f2605c",
       "src/asm.rs": "95c478affbf6b84d0a6365c14803728542c62f09b4cbb2fcd2d72c3824b69589",
       "src/compiler.rs": "d0392650b99efd5a8ce64d81dfa3714159a7cc2ac930e2fc1dfa3d38560b9f53",
       "src/control.rs": "20003e7e88918691b3756eb5a377c1eb9b208af68b1f31881ebff6aa485440e5",
@@ -354,14 +358,14 @@
       "src/isa.rs": "d50531c5db7b17b981ec4cd539114e40292370cb36d3cfce4282e9740fb7d445",
       "src/lib.rs": "1b7abaf23b3c3e20695e5ed750d43ebc3bd9bc0a2a009eb601a7996ac338bb8b",
       "src/linker.rs": "bfa641715bba6b2903167ed99689a5550f01b953d446d16e775f0157754a128f",
-      "src/main.rs": "4628b2a35ee6a4743de19c5f0ddf2231cb52febb338642c15e138d0fa3d8efdb",
+      "src/main.rs": "abf6b786eb5e417b3c7bcaba57465dd0276d58676c9464443a1c50fa9b1d29b1",
       "src/object.rs": "3e21c2422886b061a53d31f2d5bf093477eafe75616bf1249178f18422d16669",
       "src/profile.rs": "05dba9374b1300ada9378cde25431bccf44de6ffedef08e8672e886ce7900664",
       "src/program.rs": "84520ff11b38630f099b630ddb6378be5aca8a1638ea1ae8ca5e9120b7bdf275",
       "src/schedule.rs": "e3ed223bd432de7b792b6864f8205cdc921769ea56a77cdc4c1bbcdc5b7ab3d2",
       "src/sim.rs": "2dcce27073d5c48d1fa93e3b8477aecf1324324f6aab3e6d421d214a9e629fa1",
       "src/toolchain.rs": "784c41e69f4b0a2e29638cb38ce4343309f2548ef2d357cbabf6cc1d97564438",
-      "src/toolchain/v1.rs": "c3092a6800c39ef80509471f79b7c1f0931c3dc9afedd602928c804147938af6",
+      "src/toolchain/v1.rs": "f8ed54b4cf3eba61321042a91046ab6c1d0cc3040d0400dd0220154c77c5e665",
       "src/v1/assembly.rs": "e82bfc04f28c229e881b77e95ea0edb55cee8f3dd7e8036e41fe22d80ab7833e",
       "src/v1/catalog.rs": "b66658986ba65d912bd67f47f8ae2d4a8345b7809012c95961fb923f40ca0244",
       "src/v1/cycle/backend.rs": "49a6dcefd2c5e7244e72993ec5abcdd4295f7fecc1d70f65d80605db81e1f932",
@@ -571,6 +575,18 @@
         "path": "/usr/lib64/llvm22/bin/llvm-config",
         "status": 0,
         "version": "22.1.8\n"
+      },
+      "llvm-tblgen": {
+        "binary_sha256": "812e5b812b33ef7ff393a914b18619b92bc831908d396394ebbe4b30d0d7f8e7",
+        "path": "/usr/bin/llvm-tblgen",
+        "status": 0,
+        "version": "LLVM (http://llvm.org/):\n  LLVM version 22.1.8\n  Optimized build.\n"
+      },
+      "llvm-tblgen-22": {
+        "binary_sha256": "812e5b812b33ef7ff393a914b18619b92bc831908d396394ebbe4b30d0d7f8e7",
+        "path": "/usr/bin/llvm-tblgen",
+        "status": 0,
+        "version": "LLVM (http://llvm.org/):\n  LLVM version 22.1.8\n  Optimized build.\n"
       },
       "llvm_build_dependencies": {
         "/etc/clang/i386-redhat-linux-gnu-clang++.cfg": "d45889a8c6a6661ef3683f1be018e2c089d1753d7a1980b7c7eb4d0a92ca760b",
@@ -8354,7 +8370,7 @@
         "scripts/test_acceptance_runner.py"
       ],
       "passed": true,
-      "seconds": 2.381
+      "seconds": 2.508
     },
     {
       "command": [
@@ -8363,7 +8379,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.09
+      "seconds": 0.153
     },
     {
       "command": [
@@ -8373,7 +8389,7 @@
         "scripts/test_audit_evidence.py"
       ],
       "passed": true,
-      "seconds": 0.757
+      "seconds": 1.106
     },
     {
       "command": [
@@ -8381,7 +8397,7 @@
         "scripts/check_spec.py"
       ],
       "passed": true,
-      "seconds": 0.059
+      "seconds": 0.127
     },
     {
       "command": [
@@ -8390,7 +8406,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.071
+      "seconds": 0.151
     },
     {
       "command": [
@@ -8398,7 +8414,7 @@
         "scripts/test_llvm_include_order.py"
       ],
       "passed": true,
-      "seconds": 0.324
+      "seconds": 0.382
     },
     {
       "command": [
@@ -8406,7 +8422,7 @@
         "scripts/build_llvm.py"
       ],
       "passed": true,
-      "seconds": 8.147
+      "seconds": 13.687
     },
     {
       "command": [
@@ -8414,7 +8430,7 @@
         "scripts/test_llvm.py"
       ],
       "passed": true,
-      "seconds": 3.57
+      "seconds": 2.289
     },
     {
       "command": [
@@ -8422,7 +8438,7 @@
         "scripts/test_regalloc.py"
       ],
       "passed": true,
-      "seconds": 3.224
+      "seconds": 3.184
     },
     {
       "command": [
@@ -8430,7 +8446,7 @@
         "scripts/test_llvm_rtl.py"
       ],
       "passed": true,
-      "seconds": 3.58
+      "seconds": 4.081
     },
     {
       "command": [
@@ -8438,7 +8454,7 @@
         "scripts/test_calls.py"
       ],
       "passed": true,
-      "seconds": 1.442
+      "seconds": 1.432
     },
     {
       "command": [
@@ -8446,7 +8462,7 @@
         "scripts/test_calls_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.158
+      "seconds": 2.222
     },
     {
       "command": [
@@ -8454,7 +8470,7 @@
         "scripts/test_linkage.py"
       ],
       "passed": true,
-      "seconds": 1.278
+      "seconds": 1.476
     },
     {
       "command": [
@@ -8462,7 +8478,7 @@
         "scripts/test_units.py"
       ],
       "passed": true,
-      "seconds": 2.774
+      "seconds": 3.294
     },
     {
       "command": [
@@ -8470,7 +8486,7 @@
         "scripts/test_linkage_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.869
+      "seconds": 2.999
     },
     {
       "command": [
@@ -8478,7 +8494,7 @@
         "scripts/test_division.py"
       ],
       "passed": true,
-      "seconds": 7.17
+      "seconds": 8.111
     },
     {
       "command": [
@@ -8486,7 +8502,7 @@
         "scripts/test_division_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.035
+      "seconds": 2.399
     },
     {
       "command": [
@@ -8494,7 +8510,7 @@
         "scripts/test_native.py"
       ],
       "passed": true,
-      "seconds": 7.193
+      "seconds": 7.653
     },
     {
       "command": [
@@ -8502,7 +8518,7 @@
         "scripts/test_prepared.py"
       ],
       "passed": true,
-      "seconds": 2.8
+      "seconds": 2.946
     },
     {
       "command": [
@@ -8511,7 +8527,7 @@
         "--counted"
       ],
       "passed": true,
-      "seconds": 3.521
+      "seconds": 3.45
     },
     {
       "command": [
@@ -8521,7 +8537,7 @@
         "--full"
       ],
       "passed": true,
-      "seconds": 5.664
+      "seconds": 6.079
     },
     {
       "command": [
@@ -8529,7 +8545,7 @@
         "scripts/test_control_flow.py"
       ],
       "passed": true,
-      "seconds": 71.39
+      "seconds": 70.593
     },
     {
       "command": [
@@ -8539,7 +8555,7 @@
         "split"
       ],
       "passed": true,
-      "seconds": 66.38
+      "seconds": 75.688
     },
     {
       "command": [
@@ -8547,7 +8563,7 @@
         "scripts/test_loop_exits.py"
       ],
       "passed": true,
-      "seconds": 0.224
+      "seconds": 0.386
     },
     {
       "command": [
@@ -8555,7 +8571,7 @@
         "scripts/test_control_defaults.py"
       ],
       "passed": true,
-      "seconds": 1.857
+      "seconds": 2.549
     },
     {
       "command": [
@@ -8563,7 +8579,7 @@
         "scripts/test_global.py"
       ],
       "passed": true,
-      "seconds": 11.786
+      "seconds": 15.65
     },
     {
       "command": [
@@ -8571,7 +8587,7 @@
         "scripts/test_global_rtl.py"
       ],
       "passed": true,
-      "seconds": 15.72
+      "seconds": 21.502
     },
     {
       "command": [
@@ -8580,7 +8596,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.055
+      "seconds": 0.056
     },
     {
       "command": [
@@ -8589,7 +8605,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.824
+      "seconds": 0.874
     },
     {
       "command": [
@@ -8602,7 +8618,7 @@
         "warnings"
       ],
       "passed": true,
-      "seconds": 1.532
+      "seconds": 1.735
     },
     {
       "command": [
@@ -8613,7 +8629,7 @@
         "--nocapture"
       ],
       "passed": true,
-      "seconds": 360.184
+      "seconds": 372.066
     },
     {
       "command": [
@@ -8621,7 +8637,7 @@
         "scripts/test_v1_deployment_cli.py"
       ],
       "passed": true,
-      "seconds": 0.106
+      "seconds": 0.128
     },
     {
       "command": [
@@ -8629,7 +8645,7 @@
         "scripts/test_frontends.py"
       ],
       "passed": true,
-      "seconds": 457.799
+      "seconds": 615.432
     },
     {
       "command": [
@@ -8637,7 +8653,7 @@
         "scripts/test_rtl.py"
       ],
       "passed": true,
-      "seconds": 0.644
+      "seconds": 0.664
     },
     {
       "command": [
@@ -8645,7 +8661,7 @@
         "scripts/test_core.py"
       ],
       "passed": true,
-      "seconds": 2.754
+      "seconds": 3.348
     },
     {
       "command": [
@@ -8653,7 +8669,7 @@
         "scripts/audit_dot.py"
       ],
       "passed": true,
-      "seconds": 0.021
+      "seconds": 0.024
     },
     {
       "command": [
@@ -8667,7 +8683,7 @@
         "rtl/strata_i1.sv"
       ],
       "passed": true,
-      "seconds": 0.073
+      "seconds": 0.088
     },
     {
       "command": [
@@ -8682,7 +8698,7 @@
         "rtl/strata_scalar_issue.sv"
       ],
       "passed": true,
-      "seconds": 0.157
+      "seconds": 0.204
     }
   ],
   "control_flow_default": "all",
@@ -8701,9 +8717,9 @@
     "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
     "isa/v1/isa.json": "961c8b4c4d7ea483447966755eb309aa0518cebad29d66dfa2790fddf62682cc",
     "isa/v1/reference-profile.json": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
-    "scripts/check.py": "ce70f8ca77025c38def766c38a11e41d32875da2200dd87b6290cdf935d06208",
+    "scripts/check.py": "f1a4c2762a0ee04af86f2a519e5ebd072fabe4d9f54b519d507844b21ac212ae",
     "scripts/test_v1_deployment_cli.py": "d37784ddd58a52c74c6a6380afdf936d44f7e14867018d1ca0b4386ecd2ba747",
-    "src/main.rs": "4628b2a35ee6a4743de19c5f0ddf2231cb52febb338642c15e138d0fa3d8efdb",
+    "src/main.rs": "abf6b786eb5e417b3c7bcaba57465dd0276d58676c9464443a1c50fa9b1d29b1",
     "src/v1/assembly.rs": "e82bfc04f28c229e881b77e95ea0edb55cee8f3dd7e8036e41fe22d80ab7833e",
     "src/v1/catalog.rs": "b66658986ba65d912bd67f47f8ae2d4a8345b7809012c95961fb923f40ca0244",
     "src/v1/cycle/backend.rs": "49a6dcefd2c5e7244e72993ec5abcdd4295f7fecc1d70f65d80605db81e1f932",
@@ -8835,7 +8851,7 @@
   "v1_canonical_resume_contracts_complete": true,
   "v1_checker_revision": 19,
   "v1_control_compiler": {
-    "report_sha256": "35e40143f99cfc76e6b8c3afbc42a5f283ad270859097c62abb734f2d4d02552",
+    "report_sha256": "b5c6b7259b0ffdc3fd9980b7d1eba996282212c7b057782e7e3f5856a2ca9a03",
     "tested": true
   },
   "v1_cycle_engine_complete": true,
@@ -8867,7 +8883,7 @@
   "v1_independent_inferred_facts_complete": true,
   "v1_local_memory_audit_rows": 104,
   "v1_native_compiler": {
-    "report_sha256": "d67eac76fdf103abb9457b180974117eed1ce9eabe8b8c88884cadf1dea3313a",
+    "report_sha256": "147e39a2124a2af2d0467aacbcb465c45ced0725d28790fa552433fc930a5de8",
     "tested": true
   },
   "v1_partial_state_model_replaced": true,
@@ -8880,7 +8896,7 @@
     "open_obligations": 1,
     "passing_fixtures": 109,
     "reference_complete": true,
-    "report_sha256": "3b715454fcac9053a0dd1552bf2de9a723939bf887ca4a4b9a42aeb6a7b49c95",
+    "report_sha256": "3cb9d9776cadbde1dde3b01b3ea0163fcc98022c231c9b07c49cece653dcb351",
     "witnessed_obligations": 45
   },
   "v1_reference_engines_complete": true,
@@ -8890,7 +8906,7 @@
   "v1_runtime_capture_adapters_implemented": true,
   "v1_runtime_resume_validation_complete": true,
   "v1_scalar_compiler": {
-    "report_sha256": "d377a277d5f4ae015697bfa5f26305895fdfb2cb6086009e3bdde0c6b7aeb2da",
+    "report_sha256": "55e79966672cc7e77a1769c3444edee1e336408522adea6275c80d70dacd568b",
     "tested": true
   },
   "v1_shared_execution_interfaces_complete": true,
@@ -8916,7 +8932,7 @@
   "v1_verifier_approval_available": true,
   "v1_verifier_qualified": true,
   "v1_workload_compiler": {
-    "report_sha256": "153489ca7e4ba6b58e2dc71cd499c6643f15c174e2f56a0818b9085c4852ced5",
+    "report_sha256": "8446c6f33f78d3df5d9b856bb56be904a4c44178ab9ca152a2c321f52b0e461f",
     "tested": true
   },
   "version": "0.12.0"

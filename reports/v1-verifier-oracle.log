@@ -8,7 +8,7 @@ test seeded_reduced_integer_schedules_are_challenged_by_independent_transitions 
 V1_ORACLE cases=512 accepted=411 rejected=101 schedules=3699
 test seeded_reduced_integer_schedules_are_challenged_by_independent_transitions ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 133.86s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 132.59s
 
      Running tests/v1_workloads.rs (target/debug/deps/v1_workloads-0ff62c2a08d5e81c)
 
@@ -24,4 +24,4 @@ test leb128_stream_decodes_mixed_width_records_and_preserves_prefix_on_fault ...
 test maximum_dma_copy_completes_all_524288_chunks_in_order has been running for over 60 seconds
 test maximum_dma_copy_completes_all_524288_chunks_in_order ... ok
 
-test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 65.50s
+test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 65.74s
