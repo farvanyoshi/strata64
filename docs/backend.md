@@ -318,6 +318,7 @@ Rust exposes `cfg(strata_v1)` and uses the `no_std` target configuration
 in [strata64-v1.json](../runtime/targets/strata64-v1.json).
 Both select a little-endian LP64 ELFv2 frontend ABI to retain signed
 and unsigned narrow parameter and result attributes across LLVM linkage.
+This profile uses unsigned C `char` to match Rust `core::ffi::c_char`.
 The STRATA backend checks layouts and signatures, assigns the V1
 calling convention, and verifies the final STRATA04 image.
 
@@ -344,7 +345,8 @@ The installed frontends use PowerPC64LE as their LLVM IR target.
 Standalone Clang and rustc architecture definitions for STRATA remain
 future work. Existing scalar workflows use the compatibility frontend
 by default. The tests cover 24 dot scenarios in both engines and mixed
-C/Rust calls with signed and unsigned 32-bit values and a borrowed
+C/Rust calls with signed and unsigned 32-bit values, a high-bit C character,
+and a borrowed
 32-byte-aligned object. An incompatible result signature, unavailable
 sysroot, and unknown frontend profile preserve existing output.
 

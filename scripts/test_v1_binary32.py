@@ -23,11 +23,11 @@ def mixed_abi(work):
 #endif
 typedef struct { _Alignas(32) uint64_t values[2]; } packet;
 _Static_assert(sizeof(packet) == 32 && _Alignof(packet) == 32, "packet ABI");
-extern uint32_t rust_bridge(const packet *, int32_t, uint32_t);
+extern uint32_t rust_bridge(const packet *, int32_t, uint32_t, char);
 __attribute__((noinline)) int32_t c_signed(int32_t x) { return x + 1; }
 uint64_t entry(void) {
     packet data = {{3, 7}};
-    return rust_bridge(&data, -3, UINT32_C(0x80000000));
+    return rust_bridge(&data, -3, UINT32_C(0x80000000), (char) 0xff);
 }
 """)
     rust.write_text("""
@@ -39,14 +39,14 @@ pub struct Packet([u64; 2]);
 const _: () = assert!(core::mem::size_of::<Packet>() == 32);
 unsafe extern "C" { fn c_signed(x: i32) -> i32; }
 #[unsafe(no_mangle)]
-pub extern "C" fn rust_bridge(data: &Packet, signed: i32, unsigned: u32) -> u32 {
+pub extern "C" fn rust_bridge(data: &Packet, signed: i32, unsigned: u32, ch: core::ffi::c_char) -> u32 {
     let term = (unsafe { c_signed(signed) }) as i64;
-    ((unsigned as i64) + term + data.0[0] as i64 + data.0[1] as i64) as u32
+    ((unsigned as i64) + term + data.0[0] as i64 + data.0[1] as i64 + ch as i64) as u32
 }
 """)
     output = work / "mixed.elf"
     call(STRATA, "compile-units-v1", "entry", output, entry, rust, *FRONTEND)
-    expected = 0x8000_0000 - 2 + 3 + 7
+    expected = 0x8000_0000 - 2 + 3 + 7 + 255
     for engine in ("interpret-v1", "simulate-v1"):
         assert f"r8={expected}" in call(STRATA, engine, output).stdout.split()
 

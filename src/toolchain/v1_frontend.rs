@@ -41,7 +41,7 @@ pub(super) fn emit_c(input: &Path, output: &Path) -> Result<()> {
                 "-O3",
                 "-ffreestanding",
                 "-nostdlibinc",
-                "-fsigned-char",
+                "-funsigned-char",
                 "-ffp-contract=off",
                 "-fno-vectorize",
                 "-D__STRATA_V1__=1",
