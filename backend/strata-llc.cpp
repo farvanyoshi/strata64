@@ -463,7 +463,14 @@ class Emitter {
   }
 
   void emitV1Builtin(CallInst &call, const V1Builtin &builtin) {
-    for (unsigned i=0;i<call.arg_size();++i) get(call.getArgOperand(i),16+i);
+    bool explicitTag=builtin.kind==V1Builtin::GetStart||builtin.kind==V1Builtin::DmaWait;
+    unsigned tag=0;
+    if(explicitTag){
+      auto *value=dyn_cast<ConstantInt>(call.getArgOperand(call.arg_size()-1));
+      require(value&&value->getValue().ult(8),"V1 DMA builtin requires a literal tag in 0..7");
+      tag=value->getZExtValue();
+    }
+    for (unsigned i=0;i<call.arg_size()-unsigned(explicitTag);++i) get(call.getArgOperand(i),16+i);
     switch (builtin.kind) {
     case V1Builtin::WindowOffset:
       emit("and r18 = r16, r17");
@@ -515,6 +522,12 @@ class Emitter {
     case V1Builtin::Copy:
       emitV1("dma.copy 16,17,18 [0]");
       emitV1("dma.wait 0,0,0");
+      break;
+    case V1Builtin::GetStart:
+      emitV1("dma.get 16,17,18 ["+std::to_string(tag)+"]");
+      break;
+    case V1Builtin::DmaWait:
+      emitV1("dma.wait "+std::to_string(tag)+",0,0");
       break;
     case V1Builtin::Load:
       emitV1("ldg.async 0,16,0");

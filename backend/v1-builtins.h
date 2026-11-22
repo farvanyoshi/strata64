@@ -1,10 +1,10 @@
 // Private ABI for explicit V1 primitives. Scalar argument/result registers are
-// scratch, as are v1-v3. Each expansion completes its writes and consumes any
-// request before returning to ordinary instruction emission.
+// scratch, as are v1-v3. Memory operations that return data complete their writes;
+// the explicit split DMA operations retain the caller-selected tag.
 #pragma once
 
 struct V1Builtin {
-  enum Kind { WindowOffset, Fma, VectorFma, Sum, Mac, CopyVector, VarintLen, VarintDecode, Crc, Aes, AesLast, Copy, Load } kind;
+  enum Kind { WindowOffset, Fma, VectorFma, Sum, Mac, CopyVector, VarintLen, VarintDecode, Crc, Aes, AesLast, Copy, GetStart, DmaWait, Load } kind;
   StringRef name, arguments;
   bool scalarResult;
 };
@@ -25,6 +25,8 @@ static const V1Builtin *v1Builtin(StringRef name) {
     {V1Builtin::Aes,          "__strata_v1_aesenc",        "pp",  false},
     {V1Builtin::AesLast,      "__strata_v1_aesenclast",    "pp",  false},
     {V1Builtin::Copy,         "__strata_v1_dma_copy",      "uuu", false},
+    {V1Builtin::GetStart,     "__strata_v1_dma_get_start", "puuu", false},
+    {V1Builtin::DmaWait,      "__strata_v1_dma_wait",      "u",    false},
     {V1Builtin::Load,         "__strata_v1_load_global64", "u",   true},
   };
   for (const auto &builtin : builtins)

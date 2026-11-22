@@ -19,6 +19,9 @@ strata_u64 __strata_v1_crc32c(strata_u64 crc, strata_u64 word);
 void __strata_v1_aesenc(void *state, const void *round_key);
 void __strata_v1_aesenclast(void *state, const void *round_key);
 void __strata_v1_dma_copy(strata_u64 destination, strata_u64 source, strata_u64 bytes);
+/* Consume the same literal tag before accessing an incoming buffer. */
+void __strata_v1_dma_get_start(void *destination, strata_u64 source, strata_u64 bytes, strata_u64 tag);
+void __strata_v1_dma_wait(strata_u64 tag);
 strata_u64 __strata_v1_load_global64(strata_u64 address);
 
 #endif

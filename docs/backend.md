@@ -320,3 +320,32 @@ make backend
 cargo build --offline
 python3 scripts/test_v1_binary32.py
 ```
+
+### Binary32 dot products and explicitly tiled DMA matrix multiplication
+
+The V1 compiler lowers ordinary binary32 scalar arithmetic and eight-lane
+binary32 vector loads, stores and supported arithmetic. The C and Rust dot
+fixtures use ordinary source arithmetic and retain their ordered reduction.
+The frontend fixtures generate portable LLVM vector IR with eight-lane
+operations and use the V1 backend to emit verified code. The 24 execution
+scenarios cover zero-length input, scalar tails, full vectors, ordered
+rounding, subnormal inputs, signed zero and NaN in both reference engines.
+Native frontend targets and broader vector legalization remain separate.
+
+The C and Rust DMA matrix fixtures use an explicit affine layout for a
+one-row by ten-column result, with a reduction dimension of two. Each
+input tile holds two packed eight-lane rows. The runtime builtins
+`__strata_v1_dma_get_start` and `__strata_v1_dma_wait` accept constant tags
+0–7. The compiler emits a tagged `dma.get` and a separate consuming wait,
+allowing the second request to overlap the first tile's computation. The
+fixtures check empty input, the last two columns, destination canaries,
+checkpoint replay with a transfer in flight, and actual vector MAC issue
+between the first wait and second response. Automatic tile selection and
+insertion of DMA into ordinary LLVM loops remain future compiler work.
+
+```sh
+cargo build --offline
+make backend
+python3 scripts/test_v1_binary32.py
+python3 scripts/test_v1_dma_matrix.py
+```

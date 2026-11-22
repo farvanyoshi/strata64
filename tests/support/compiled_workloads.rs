@@ -25,6 +25,7 @@ enum Requests {
         bytes: u64,
         delay: u128,
     },
+    DoubleBuffer,
     Chase {
         loads: usize,
         delay: u128,
@@ -233,6 +234,57 @@ fn cases(kernel: &str) -> Vec<Case> {
                 }
             })
             .collect(),
+        "dma_matrix" => [false, true]
+            .into_iter()
+            .map(|enabled| {
+                let left = [2i32, -3];
+                let right: Vec<i32> = (0..20).map(|i| i % 7 - 3).collect();
+                let mut packed = vec![];
+                for tile in 0..2 {
+                    for k in 0..2 {
+                        for lane in 0..8 {
+                            let col = tile * 8 + lane;
+                            let value = if col < 10 { right[10 * k + col] } else { 0 };
+                            packed.extend(value.to_le_bytes());
+                        }
+                    }
+                }
+                let mut expected = vec![0xa5; 64];
+                if enabled {
+                    for col in 0..10 {
+                        let sum = (0..2).map(|k| left[k] * right[10 * k + col]).sum::<i32>();
+                        let out = 4 * col;
+                        expected[out..out + 4].copy_from_slice(&sum.to_le_bytes());
+                    }
+                }
+                Case {
+                    name: if enabled { "two-tiles" } else { "empty" }.into(),
+                    initial: vec![
+                        words(0x5000, &[u64::from(enabled)]),
+                        seed(
+                            Local(0),
+                            0x5100,
+                            left.iter().flat_map(|v| v.to_le_bytes()).collect(),
+                        ),
+                        seed(Dram, 512, packed),
+                        canary(0x5500, 64),
+                    ],
+                    expected: vec![seed(Local(0), 0x5500, expected)],
+                    result: if enabled { 2 } else { 0 },
+                    ops: vec![
+                        ("dma.get", 2 * u64::from(enabled)),
+                        ("dma.wait", 2 * u64::from(enabled)),
+                        ("vfma", 4 * u64::from(enabled)),
+                    ],
+                    requests: if enabled {
+                        Requests::DoubleBuffer
+                    } else {
+                        Requests::None
+                    },
+                    ..Case::default()
+                }
+            })
+            .collect(),
         _ => panic!("unknown workload {kernel}"),
     }
 }
@@ -296,6 +348,20 @@ fn schedule(
                                 events.push(success(at, key));
                             }
                         }
+                        (Requests::DoubleBuffer, Opcode::DmaGet) => {
+                            let tag = instruction.extensions[0] as u8 & 7;
+                            assert_eq!(u128::from(tag), sequence);
+                            sequence += 1;
+                            let key = request(true, tag, sequence, 1);
+                            let mut response = cycle + if tag == 0 { 18 } else { 80 };
+                            while events.iter().any(|event| event.cycle == response) {
+                                response += 1;
+                            }
+                            events.push(success(response, key));
+                            if tag == 1 {
+                                checkpoints.push(cycle as u64);
+                            }
+                        }
                         (Requests::Chase { delay, .. }, Opcode::LdgAsync) => {
                             sequence += 1;
                             if sequence == 1 {
@@ -316,10 +382,12 @@ fn schedule(
             let expected = match case.requests {
                 Requests::Chase { loads, .. } => loads as u128,
                 Requests::Dma { .. } => 1,
+                Requests::DoubleBuffer => 2,
                 Requests::None => unreachable!(),
             };
             assert_eq!(sequence, expected);
             assert!(events.iter().all(|e| e.cycle < cycle));
+            events.sort_by_key(|event| event.cycle);
             return (events, checkpoints);
         }
     }
@@ -329,9 +397,7 @@ fn schedule(
 #[test]
 #[ignore = "scripts/test_v1_workload_compiler.py supplies compiled V1 executables"]
 fn compiled_reference_workloads() {
-    let directory = std::env::var_os("STRATA_V1_WORKLOAD_DIR").unwrap();
-    let profile = MachineProfile::reference();
-    for kernel in [
+    run_compiled_workloads(&[
         "dot",
         "matmul",
         "varint",
@@ -339,7 +405,19 @@ fn compiled_reference_workloads() {
         "aes",
         "dma_copy",
         "pointer_chase",
-    ] {
+    ]);
+}
+
+#[test]
+#[ignore = "scripts/test_v1_dma_matrix.py supplies compiled V1 executables"]
+fn compiled_dma_matrix() {
+    run_compiled_workloads(&["dma_matrix"]);
+}
+
+fn run_compiled_workloads(kernels: &[&str]) {
+    let directory = std::env::var_os("STRATA_V1_WORKLOAD_DIR").unwrap();
+    let profile = MachineProfile::reference();
+    for &kernel in kernels {
         for language in ["c", "rs"] {
             let bytes =
                 fs::read(Path::new(&directory).join(format!("{kernel}-{language}.elf"))).unwrap();
@@ -362,6 +440,37 @@ fn compiled_reference_workloads() {
                     &checkpoints,
                     |_, _, _| {},
                 );
+                if matches!(case.requests, Requests::DoubleBuffer) {
+                    let waits: Vec<_> = run
+                        .trace
+                        .iter()
+                        .filter_map(|r| {
+                            matches!(r.event, TraceKind::WaitPublication { .. }).then_some(r.cycle)
+                        })
+                        .collect();
+                    let response = run
+                        .trace
+                        .iter()
+                        .find_map(|r| match &r.event {
+                            TraceKind::External(ExternalEvent {
+                                kind: EventKind::Response { request, .. },
+                                ..
+                            }) if request.tag.index == 1 => Some(r.cycle),
+                            _ => None,
+                        })
+                        .unwrap();
+                    assert_eq!(waits.len(), 2);
+                    assert!(waits[0] < response && response <= waits[1]);
+                    assert!(
+                        run.trace
+                            .iter()
+                            .any(|r| matches!(r.event,TraceKind::Issue {pc}
+                        if program[&pc].instructions.iter().any(|inst| inst.opcode == Opcode::Vfma))
+                                && r.cycle > waits[0]
+                                && r.cycle < response),
+                        "{label} executed a MAC with the next tile in flight"
+                    );
+                }
                 match &run.stop {
                     ExecutionStop::Halted => {
                         assert_eq!(case.fault, None, "{label}");
