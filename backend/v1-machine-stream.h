@@ -42,9 +42,9 @@ class V1MachineStream {
       defs(B::R,1);
     } else if (name == "mov" || name == "addi" || name == "popc" ||
                name == "clz" || name == "ctz" || name == "vbcast" ||
-               name == "vred.add") {
+               name == "vred.add" || name == "vext") {
       defs(name == "vbcast" ? B::V : B::R,1);
-      uses(name == "vred.add" ? B::V : B::R,2);
+      uses(name == "vred.add" || name == "vext" ? B::V : B::R,2);
     } else if (name == "ld.lsd" || name == "ld.lsw.u" || name == "ld.lsb.u" ||
                name == "vld") {
       defs(name == "vld" ? B::V : B::R,1);
@@ -90,10 +90,11 @@ class V1MachineStream {
       implicitDef(B::Dma,field(1));
     } else if (name != "br" && name != "halt" && name != "nop.n") {
       static constexpr StringRef scalar[] = {
-        "add","sub","mul","and","or","xor","shl","shr","sra","fma",
+        "add","sub","mul","and","or","xor","shl","shr","sra","fadd","fsub","fmul","fma",
         "varint.len","varint.d","crc32c"
       };
-      bool vector = name=="vfma" || name=="aesenc" || name=="aesenclast";
+      bool vector = name=="vfma" || name=="vadd" || name=="vsub" || name=="vmul" ||
+                    name=="aesenc" || name=="aesenclast";
       require(vector || llvm::is_contained(scalar,name),
               "no MachineInstr lowering for scheduled opcode "+name.str());
       B bank = vector ? B::V : B::R;

@@ -33,9 +33,9 @@ class V1MachineAllocation {
   }
 
 public:
-  template <class Operands, class RealCall>
+  template <class Operands, class RealCall, class Candidate>
   V1MachineAllocation(llvm::Function &source, const TargetMachine &target, MCContext &context,
-                      Operands operands, RealCall realCall)
+                      Operands operands, RealCall realCall, Candidate candidate)
       : Graph(source,target,*target.getSubtargetImpl(source),context,0) {
     for (auto &arg : source.args()) Arguments.push_back(allocate(arg));
     for (auto &block : source) {
@@ -43,7 +43,7 @@ public:
       Graph.push_back(machine);
       Blocks[&block] = machine;
       for (auto &inst : block)
-        if (!inst.getType()->isVoidTy()) allocate(inst);
+        if (candidate(inst)) allocate(inst);
     }
 
     const auto &info = *Graph.getSubtarget().getInstrInfo();

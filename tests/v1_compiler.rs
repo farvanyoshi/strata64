@@ -393,3 +393,109 @@ fn compiled_v1_control_modes() {
         );
     }
 }
+
+#[test]
+#[ignore = "scripts/test_v1_binary32.py compiles the C and Rust dot products"]
+fn compiled_ordinary_binary32_dot_preserves_order_and_tails() {
+    use strata64::v1::execution::MemoryBytes;
+
+    let directory = std::env::var_os("STRATA_V1_DOT_FIXTURES").unwrap();
+    let profile = MachineProfile::reference();
+    let canonical = |value: f32| {
+        if value.is_nan() {
+            0x7fc00000
+        } else {
+            value.to_bits()
+        }
+    };
+    let nominal = [
+        [
+            16_777_216.0,
+            1.0,
+            -16_777_216.0,
+            -2.0,
+            1.5,
+            0.125,
+            -3.0,
+            0.5,
+            1.25,
+            -1.75,
+            2.5,
+        ],
+        [1.0, 1.0, 1.0, -3.0, 2.0, -0.5, 0.5, 7.0, 2.0, 2.0, -1.0],
+    ];
+    let edge = [
+        [
+            f32::from_bits(1),
+            -0.0,
+            5.0,
+            7.0,
+            f32::INFINITY,
+            2.0,
+            3.0,
+            0.0,
+            f32::NAN,
+            2.0,
+            3.0,
+        ],
+        [2.0, 4.0, -0.0, 2.0, 0.0, 2.0, 1.0, 2.0, 5.0, 3.0, 4.0],
+    ];
+    let words = |values: &[f32]| {
+        let mut bytes: Vec<_> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        bytes.resize(64, 0);
+        bytes
+    };
+    for language in ["c", "rs"] {
+        let path = std::path::Path::new(&directory).join(format!("dot-{language}.elf"));
+        let bytes = std::fs::read(path).unwrap();
+        let image = InspectedImage::parse(&bytes, &profile).unwrap();
+        let approval = verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        for [a, b] in [nominal, edge] {
+            for n in [0usize, 1, 3, 8, 9, 11] {
+                let seed = |base, bytes| MemoryBytes {
+                    space: AddressSpace::Local(0),
+                    base,
+                    bytes,
+                };
+                let expected = (0..n).fold(0.0, |sum, i| sum + a[i] * b[i]);
+                let run = differential::run(
+                    approval.clone(),
+                    vec![
+                        seed(0x4000, (n as u64).to_le_bytes().to_vec()),
+                        seed(0x4100, words(&a)),
+                        seed(0x4200, words(&b)),
+                        seed(0x4300, vec![0xa5; 64]),
+                    ],
+                    vec![],
+                    5000,
+                    |_, _, _| {},
+                );
+                assert_eq!(run.stop, ExecutionStop::Halted);
+                assert_eq!(
+                    run.snapshot.contexts[0].bank.registers.scalar[8],
+                    u64::from(canonical(expected)),
+                    "{language} n={n}"
+                );
+                let vectors = run
+                    .trace
+                    .iter()
+                    .filter_map(|item| match item.event {
+                        TraceKind::Issue { pc } => image.structure().bundles().get(&pc),
+                        _ => None,
+                    })
+                    .flat_map(|bundle| &bundle.instructions)
+                    .filter(|i| i.opcode == Opcode::Vmul)
+                    .count();
+                assert_eq!(
+                    vectors,
+                    usize::from(n >= 8),
+                    "{language} n={n} vector multiply"
+                );
+            }
+        }
+    }
+}

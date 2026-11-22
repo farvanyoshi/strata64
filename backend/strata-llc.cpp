@@ -66,7 +66,11 @@ static bool V1UseMachine=false;
 #include "v1-machine-allocation.h"
 #include "control-emission.h"
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
-static unsigned width(Type *t){if(t->isPointerTy()){require(t->getPointerAddressSpace()==0,"only local address space zero supported");return 64;}require(t->isIntegerTy(),"only scalar integer/pointer values supported");auto n=t->getIntegerBitWidth();require(n==1||n==8||n==16||n==32||n==64,"unsupported integer width");return n;}
+static bool vectorF32(Type *type) {
+  auto *vector=dyn_cast<FixedVectorType>(type);
+  return V1ScalarAbi&&vector&&vector->getNumElements()==8&&vector->getElementType()->isFloatTy();
+}
+static unsigned width(Type *t){if(V1ScalarAbi&&t->isFloatTy())return 32;if(t->isPointerTy()){require(t->getPointerAddressSpace()==0,"only local address space zero supported");return 64;}require(t->isIntegerTy(),"expected a supported scalar integer, pointer or V1 binary32 value");auto n=t->getIntegerBitWidth();require(n==1||n==8||n==16||n==32||n==64,"unsupported integer width");return n;}
 static std::string r(unsigned n){return "r"+std::to_string(n);}
 
 #include "v1-builtins.h"
@@ -74,7 +78,7 @@ static std::string r(unsigned n){return "r"+std::to_string(n);}
 class Emitter {
   Module &M; Function &F; const TargetMachine &Target; const DataLayout &DL; raw_ostream &Out;
   uint64_t Capacity,Next=0,Frame=0,GlobalEnd=32;
-  std::map<const Value*,uint64_t> Slots,Objects,Globals,Temps;
+  std::map<const Value*,uint64_t> Slots,Objects,Globals,Temps,VectorSlots;
   std::map<const BasicBlock*,std::string> Labels;
   unsigned Unique=0;
   ControlEmission Code;
@@ -160,7 +164,7 @@ class Emitter {
     std::map<const Value*,unsigned> order;
     auto candidate=[&](const Value *v){order[v]=values.size();values.push_back(v);};
     for(auto &arg:F.args())candidate(&arg);
-    for(auto &block:F)for(auto &i:block)if(!i.getType()->isVoidTy())candidate(&i);
+    for(auto &block:F)for(auto &i:block)if(!i.getType()->isVoidTy()&&!vectorF32(i.getType()))candidate(&i);
     std::map<const BasicBlock*,Values> uses,defs,liveIn,liveOut;
     for(auto &arg:F.args())defs[&F.getEntryBlock()].insert(&arg);
     for(auto &block:F)for(auto &i:block){
@@ -204,7 +208,8 @@ class Emitter {
     if(V1UseMachine){
       V1MachineAllocation allocation(
           F,Target,MCStream->context(),[&](Instruction &i){return operands(i);},
-          [&](const Instruction &i){return Calls&&realCall(i);});
+          [&](const Instruction &i){return Calls&&realCall(i);},
+          [](const Value &v){return !v.getType()->isVoidTy()&&!vectorF32(v.getType());});
       Homes=Global?allocation.global():allocation.blockLocal();
       return;
     }
@@ -214,7 +219,7 @@ class Emitter {
       unsigned index=0;for(auto &i:block)position[&i]=index++;
       std::map<unsigned,unsigned> liveUntil;
       for(auto &i:block){
-        if(i.getType()->isVoidTy()||isa<PHINode>(i))continue;
+        if(i.getType()->isVoidTy()||vectorF32(i.getType())||isa<PHINode>(i))continue;
         unsigned start=position.at(&i),last=start;bool local=true;
         for(auto *user:i.users()){
           auto *use=dyn_cast<Instruction>(user);
@@ -232,6 +237,10 @@ class Emitter {
   }
   void get(Value *v,unsigned dst){
     if(auto *c=dyn_cast<ConstantInt>(v)){width(c->getType());constant(dst,c->getZExtValue());return;}
+    if(auto *f=dyn_cast<ConstantFP>(v)){
+      require(V1ScalarAbi&&f->getType()->isFloatTy(),"only V1 binary32 constants supported");
+      constant(dst,f->getValueAPF().bitcastToAPInt().getZExtValue());return;
+    }
     if(isa<ConstantPointerNull>(v)){constant(dst,0);return;}
     if(auto *g=dyn_cast<GlobalVariable>(v)){require(Globals.count(g),"unmapped global");constant(dst,Globals.at(g));return;}
     if(auto *ce=dyn_cast<ConstantExpr>(v)){
@@ -324,8 +333,55 @@ class Emitter {
     label(fault);constant(60,uint64_t(-8));emit("ld.lsd r0 = [r60]");idle(3);emit("halt");
     label(done);put(i);
   }
+  void getVector(Value *value,unsigned dst) {
+    require(vectorF32(value->getType()),"expected a V1 eight-lane binary32 value");
+    if(isa<ConstantAggregateZero>(value)){
+      emitV1("vbcast "+std::to_string(dst)+",0,0 [1]");return;
+    }
+    require(VectorSlots.count(value),"unsupported V1 vector initializer or operand");
+    address(VectorSlots.at(value));
+    emitV1("vld "+std::to_string(dst)+",60,0",3);
+  }
+  void putVector(Instruction &i,unsigned src) {
+    address(VectorSlots.at(&i));
+    emitV1("vst "+std::to_string(src)+",60,0");
+  }
+
+  void requireBinary32Mode() const {
+    require(!F.hasFnAttribute(Attribute::StrictFP)&&
+            F.getDenormalMode(APFloat::IEEEsingle())==DenormalMode::getIEEE(),
+            "V1 binary32 arithmetic requires the default IEEE environment");
+  }
+
+  void vectorBinary(BinaryOperator &i){
+    requireBinary32Mode();
+    const char *op;
+    switch(i.getOpcode()){
+    case Instruction::FAdd:op="vadd";break;
+    case Instruction::FSub:op="vsub";break;
+    case Instruction::FMul:op="vmul";break;
+    default:throw std::runtime_error("unsupported V1 vector arithmetic: "+std::string(i.getOpcodeName()));
+    }
+    getVector(i.getOperand(0),1);getVector(i.getOperand(1),2);
+    emitV1(std::string(op)+" 3,1,2 [1]",4);
+    putVector(i,3);
+  }
+
   void binary(BinaryOperator &i){
+    if(vectorF32(i.getType())){vectorBinary(i);return;}
     get(i.getOperand(0),16);get(i.getOperand(1),17);auto n=width(i.getType());std::string op;
+    if(i.getType()->isFloatTy()){
+      require(V1ScalarAbi,"binary32 requires V1");
+      requireBinary32Mode();
+      switch(i.getOpcode()){
+      case Instruction::FAdd:op="fadd";break;
+      case Instruction::FSub:op="fsub";break;
+      case Instruction::FMul:op="fmul";break;
+      default:throw std::runtime_error("unsupported V1 binary32 opcode: "+std::string(i.getOpcodeName()));
+      }
+      emitV1(op+" 18,16,17 [1]",4);
+      put(i);return;
+    }
     switch(i.getOpcode()){
       case Instruction::UDiv:case Instruction::SDiv:case Instruction::URem:case Instruction::SRem:divide(i,n);return;
       case Instruction::Add:op="add";break;case Instruction::Sub:op="sub";break;case Instruction::Mul:op="mul";break;
@@ -361,13 +417,23 @@ class Emitter {
     return branch && branch->isConditional() && branch->getCondition()==&i;
   }
   void load(LoadInst &i){
-    require(!i.isAtomic(),"atomic load unsupported");get(i.getPointerOperand(),16);unsigned n=width(i.getType());auto bytes=std::max(1u,n/8);
+    require(!i.isAtomic(),"atomic load unsupported");get(i.getPointerOperand(),16);
+    if(vectorF32(i.getType())){
+      require(i.getAlign()>=Align(32),"V1 vector load requires 32-byte alignment");
+      emitV1("vld 1,16,0",3);putVector(i,1);return;
+    }
+    unsigned n=width(i.getType());auto bytes=std::max(1u,n/8);
     if((bytes==1||bytes==4||bytes==8)&&i.getAlign().value()>=bytes){emit(std::string(bytes==1?"ld.lsb.u":bytes==4?"ld.lsw":"ld.lsd")+" r18 = [r16]");idle(3);}
     else{constant(18,0);for(unsigned k=0;k<bytes;k++){emit("addi r19 = r16, "+std::to_string(k));emit("ld.lsb.u r20 = [r19]");idle(3);constant(22,k*8);emit("shl r20 = r20, r22");emit("or r18 = r18, r20");}}
     put(i);
   }
   void store(StoreInst &i){
-    require(!i.isAtomic(),"atomic store unsupported");auto n=width(i.getValueOperand()->getType());auto bytes=std::max(1u,n/8);get(i.getPointerOperand(),16);get(i.getValueOperand(),17);
+    require(!i.isAtomic(),"atomic store unsupported");
+    if(vectorF32(i.getValueOperand()->getType())){
+      require(i.getAlign()>=Align(32),"V1 vector store requires 32-byte alignment");
+      getVector(i.getValueOperand(),1);get(i.getPointerOperand(),16);emitV1("vst 1,16,0");return;
+    }
+    auto n=width(i.getValueOperand()->getType());auto bytes=std::max(1u,n/8);get(i.getPointerOperand(),16);get(i.getValueOperand(),17);
     if((bytes==1||bytes==4||bytes==8)&&i.getAlign().value()>=bytes){emit(std::string(bytes==1?"st.lsb":bytes==4?"st.lsw":"st.lsd")+" [r16] = r17");}
     else for(unsigned k=0;k<bytes;k++){emit("addi r19 = r16, "+std::to_string(k));constant(22,k*8);emit("shr r20 = r17, r22");emit("st.lsb [r19] = r20");}
   }
@@ -461,7 +527,20 @@ class Emitter {
   void instruction(Instruction &i){
     if(isa<PHINode>(i))return;
     if(auto *b=dyn_cast<BinaryOperator>(&i)){binary(*b);return;}
+    if(i.getOpcode()==Instruction::FNeg){
+      require(V1ScalarAbi&&i.getType()->isFloatTy(),"unsupported FP negation type");
+      // LLVM fneg flips the sign bit without evaluating an FP operation.
+      get(i.getOperand(0),16);constant(17,0x80000000u);
+      emit("xor r18 = r16, r17");put(i);return;
+    }
     if(auto *c=dyn_cast<ICmpInst>(&i)){if(branchComparison(*c))return;if(Latches.count(i.getParent())&&c->hasOneUse()&&cast<BranchInst>(i.getParent()->getTerminator())->getCondition()==c)return;compare(*c);return;}
+    if(auto *extract=dyn_cast<ExtractElementInst>(&i)){
+      auto *index=dyn_cast<ConstantInt>(extract->getIndexOperand());
+      require(vectorF32(extract->getVectorOperandType())&&index&&index->getValue().ult(8),"V1 extract requires a static binary32 lane index");
+      getVector(extract->getVectorOperand(),1);
+      emitV1("vext 18,1,0 ["+std::to_string(1+16*index->getZExtValue())+"]");
+      put(i);return;
+    }
     if(auto *l=dyn_cast<LoadInst>(&i)){load(*l);return;}
     if(auto *s=dyn_cast<StoreInst>(&i)){store(*s);return;}
     if(auto *g=dyn_cast<GetElementPtrInst>(&i)){gep(*g);return;}
@@ -532,7 +611,17 @@ class Emitter {
         if(!call->getType()->isVoidTy()){emit("mov r18 = r8");put(i);}return;
       }
       auto id=callee->getIntrinsicID();
-      if(id==Intrinsic::lifetime_start||id==Intrinsic::lifetime_end||id==Intrinsic::assume)return;
+      if(id==Intrinsic::fma||id==Intrinsic::fmuladd){
+        requireBinary32Mode();
+        if(vectorF32(call->getType())){
+          for(unsigned n=0;n<3;++n)getVector(call->getArgOperand(n),n+1);
+          emitV1("vfma 3,1,2 [1]",4);putVector(i,3);return;
+        }
+        require(V1ScalarAbi&&call->getType()->isFloatTy(),"unsupported fused arithmetic type");
+        get(call->getArgOperand(0),16);get(call->getArgOperand(1),17);get(call->getArgOperand(2),18);
+        emitV1("fma 18,16,17 [1]",4);put(i);return;
+      }
+      if(id==Intrinsic::lifetime_start||id==Intrinsic::lifetime_end||id==Intrinsic::assume||id==Intrinsic::experimental_noalias_scope_decl)return;
       if(id==Intrinsic::ctpop||id==Intrinsic::ctlz||id==Intrinsic::cttz){
         get(call->getArgOperand(0),16);unsigned n=width(call->getType());
         emit(std::string(id==Intrinsic::ctpop?"popc":id==Intrinsic::ctlz?"clz":"ctz")+" r18 = r16");
@@ -553,7 +642,21 @@ class Emitter {
   }
   void serialize(Constant *c,Type *t,std::vector<uint8_t> &bytes,uint64_t at){
     if(isa<ConstantAggregateZero>(c)||isa<ConstantPointerNull>(c))return;
+    if(auto *f=dyn_cast<ConstantFP>(c)){
+      require(V1ScalarAbi&&t->isFloatTy(),"only V1 binary32 initializer supported");
+      uint32_t bits=f->getValueAPF().bitcastToAPInt().getZExtValue();
+      for(unsigned i=0;i<4;++i)bytes.at(at+i)=uint8_t(bits>>(8*i));
+      return;
+    }
     if(auto *ci=dyn_cast<ConstantInt>(c)){auto n=std::max(1u,width(t)/8);for(unsigned k=0;k<n;k++)bytes.at(at+k)=uint8_t(ci->getZExtValue()>>(k*8));return;}
+    if(vectorF32(t)){
+      for(unsigned n=0;n<8;++n){
+        auto *element=c->getAggregateElement(n);
+        require(element,"unsupported V1 vector initializer");
+        serialize(element,cast<FixedVectorType>(t)->getElementType(),bytes,at+n*4);
+      }
+      return;
+    }
     if(auto *array=dyn_cast<ArrayType>(t)){for(uint64_t n=0;n<array->getNumElements();n++){auto *element=c->getAggregateElement(unsigned(n));require(element,"unsupported global array initializer");serialize(element,array->getElementType(),bytes,at+n*size(array->getElementType()));}return;}
     if(auto *st=dyn_cast<StructType>(t)){const auto *layout=DL.getStructLayout(st);for(unsigned n=0;n<st->getNumElements();n++){auto *element=c->getAggregateElement(n);require(element,"unsupported struct initializer");serialize(element,st->getElementType(n),bytes,at+layout->getElementOffset(n));}return;}
     throw std::runtime_error("unsupported global initializer");
@@ -584,7 +687,14 @@ public:
     allocateRegisters();
     for(auto &a:F.args()){require(!a.hasByValAttr()&&!a.hasStructRetAttr()&&!a.hasInAllocaAttr()&&!a.hasByRefAttr()&&!a.hasPreallocatedAttr(),"aggregate argument ABI unsupported");width(a.getType());if(!Homes.count(&a))Slots[&a]=allocate(8);}
     unsigned b=0;for(auto &block:F){Labels[&block]=(Calls?Functions->at(&F)+"_":"")+"L_block_"+std::to_string(b++);for(auto &i:block){
-      if(!i.getType()->isVoidTy()){width(i.getType());if(!Homes.count(&i))Slots[&i]=allocate(8);}
+      if(vectorF32(i.getType())){
+        require(isa<LoadInst>(i)||isa<BinaryOperator>(i)||
+                (isa<CallInst>(i)&&cast<CallInst>(i).getCalledFunction()&&
+                 (cast<CallInst>(i).getCalledFunction()->getIntrinsicID()==Intrinsic::fma||
+                  cast<CallInst>(i).getCalledFunction()->getIntrinsicID()==Intrinsic::fmuladd)),
+                "unsupported V1 vector value origin");
+        VectorSlots[&i]=allocate(32,32);
+      }else if(!i.getType()->isVoidTy()){width(i.getType());if(!Homes.count(&i))Slots[&i]=allocate(8);}
       if(auto *p=dyn_cast<PHINode>(&i))Temps[p]=allocate(8);
       if(auto *a=dyn_cast<AllocaInst>(&i)){require(&block==&F.getEntryBlock(),"alloca outside entry unsupported");auto *count=dyn_cast<ConstantInt>(a->getArraySize());require(count&&count->getValue().getActiveBits()<=32,"dynamic/huge alloca unsupported");auto bytes=size(a->getAllocatedType());require(count->getZExtValue()<=Capacity/std::max<uint64_t>(bytes,1),"alloca exceeds capacity");Objects[a]=allocate(bytes*count->getZExtValue(),a->getAlign().value());}
     }}
@@ -670,7 +780,7 @@ public:
 static void validateMemory(Type *t,const DataLayout &input,const DataLayout &target) {
  if(auto *a=dyn_cast<ArrayType>(t))validateMemory(a->getElementType(),input,target);
  else if(auto *st=dyn_cast<StructType>(t)){require(!st->isOpaque(),"opaque struct unsupported");for(auto *element:st->elements())validateMemory(element,input,target);}
- else width(t);
+ else if(!vectorF32(t))width(t);
  require(input.getTypeAllocSize(t)==target.getTypeAllocSize(t)&&input.getABITypeAlign(t)==target.getABITypeAlign(t),"input data layout is incompatible with STRATA memory layout");
 }
 static void validateModuleLayout(Module &module) {
@@ -701,6 +811,7 @@ static unsigned abiExtension(AttributeSet attrs){
 }
 static unsigned nativeExtension(Type *type,AttributeSet attrs){
  unsigned bits=width(type),extension=abiExtension(attrs);
+ if(type->isFloatTy()){require(!extension,"invalid V1 binary32 extension");return 2;}
  if(bits==64)return 0;
  if(bits==1){require(extension!=1,"V1 bool ABI requires zero extension");return 2;}
  require(extension,"V1 narrow call operand requires explicit signext or zeroext");
@@ -721,6 +832,7 @@ static void validateNativeCall(const CallBase &call,const Function &callee){
 static void linkModules(int argc,char **argv) {
  require(argc>=4,"usage: strata-llc --link output.ll input.ll...");
  bool verifyNative=std::string_view(argv[1])=="--link-v1-native";
+ V1ScalarAbi=verifyNative;
  LLVMContext context;
  std::vector<std::unique_ptr<Module>> modules;
  struct Signature {Type *type;const Function *function;unsigned convention,addressSpace;};
@@ -751,7 +863,7 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
  if(done.count(&f))return;if(active.count(&f)){require(calls,"recursive calls unsupported");return;}active.insert(&f);
  for(auto &block:f){for(auto &i:block){if(auto *call=dyn_cast<CallBase>(&i)){
    require(!isa<InvokeInst>(call)&&!isa<CallBrInst>(call),"exceptional call unsupported");auto *callee=call->getCalledFunction();require(callee,"indirect call unsupported");
-   require(!call->hasOperandBundles(),"call operand bundles unsupported");
+   require(!call->hasOperandBundles()||(V1ScalarAbi&&callee->getIntrinsicID()==Intrinsic::assume),"call operand bundles unsupported");
    for(unsigned n=0;n<call->arg_size();n++)for(auto attribute:{Attribute::ByVal,Attribute::StructRet,Attribute::InAlloca,Attribute::ByRef,Attribute::Preallocated})require(!call->paramHasAttr(n,attribute),"aggregate call argument ABI unsupported");
    require(call->getFunctionType()==callee->getFunctionType()&&call->getCallingConv()==callee->getCallingConv(),"incompatible call signature: "+callee->getName().str());
    if(callee->getName()=="__strata_frame_base" || callee->getName()=="__strata_global_end"){require(callee->isDeclaration()&&callee->arg_empty()&&callee->getReturnType()->isIntegerTy(64),"invalid runtime layout intrinsic declaration");continue;}

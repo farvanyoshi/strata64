@@ -298,3 +298,25 @@ then pass through the machine representation.
 Run frontend acceptance to compare executable bytes across assembly, MC,
 and machine paths. The assembly backend remains the default while the
 machine pipeline is being qualified.
+
+### Binary32 and fixed-width floating-point lowering
+
+The V1 compiler lowers ordinary binary32 add, subtract, multiply and fused
+multiply-add with the architecture's IEEE rounding and NaN behavior. It uses
+scalar registers for the low 32 bits. The supported fixed-width vector is
+`<8 x float>`, with 32-byte-aligned loads and stores, lane-wise arithmetic,
+and constant-index extraction. Vector temporaries use aligned frame slots.
+Programs requiring constrained FP or a non-IEEE denormal mode are rejected.
+
+The [C and Rust dot product](../examples/v1-f32-dot) uses ordinary arrays and
+floating-point arithmetic. The reproduction script asks the installed
+frontends to produce generic eight-lane LLVM IR. STRATA performs selection,
+allocation, emission, and verification of that IR. The eight products execute
+in parallel, and each addition retains source order. Tests cover zero trips,
+scalar tails, rounding-sensitive sums, subnormals, signed zero, and NaNs.
+
+```sh
+make backend
+cargo build --offline
+python3 scripts/test_v1_binary32.py
+```
