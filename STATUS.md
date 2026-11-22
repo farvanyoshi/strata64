@@ -134,8 +134,12 @@ and current reports describe the current implementation.
 The [compiled V1 workloads](docs/backend.md#reference-workloads-from-c-and-rust)
 run in both reference engines. The report links the verified images to
 independent expected results, fault cases and live-request replay.
+The opt-in LLVM MC emitter passed final-image parity across 48 compiler
+fixtures. The machine path adds LLVM MachineInstr bundles and a
+virtual-register allocation graph. The compiler still uses its existing
+frame materialization and timeline rules. [LLVM backend](docs/backend.md)
 
-1. Migrate the typed LLVM prototype toward MachineInstr/MC and native frontend/core-library targets. **xhigh** for preserving the ABI, scheduling and final-byte verification across the migration.
+1. Finish MachineInstr frame lowering and scheduling, then qualify the machine path as the V1 default. **xhigh** for preserving the ABI, scheduling and final-byte verification across the migration. Native frontend and core-library targets follow.
 2. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core. **xhigh** for pipeline timing and differential traces.
 3. Add compiler memory planning, PGO, modulo scheduling, timed four-context execution and multicore integration. **xhigh** for shared-resource scheduling and memory placement.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.

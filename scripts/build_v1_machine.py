@@ -33,6 +33,7 @@ def generate(build, include, instructions):
                'class V1Op : Instruction { let Namespace = "Strata";'
                ' let OutOperandList = (outs); let InOperandList = (ins variable_ops);'
                ' let AsmString = ""; let Pattern = []; let hasSideEffects = 1; }'])
+    td.append("def V1AllocOperands : V1Op;")
     maps.append("static constexpr unsigned V1MachineOpcodes[] = {")
     for row in instructions:
         op = "V1_" + re.sub(r"[^a-zA-Z0-9_]", "_", row["name"])

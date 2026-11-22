@@ -276,7 +276,7 @@ in the reference engines.
 ### Post-allocation MachineInstr path
 
 `--v1-backend machine` adds an opt-in LLVM machine representation between
-the current allocator and the MC emitter. Build with LLVM 22 TableGen
+the selector and the MC emitter. Build with LLVM 22 TableGen
 (`llvm-tblgen-22` or an LLVM 22 `llvm-tblgen`). The build derives register
 banks and instruction descriptors from the V1 catalog and architecture
 register inventory. The backend builds one LLVM machine function per
@@ -284,6 +284,13 @@ emitted function, retaining label boundaries and bundles. It attaches the
 physical register operands and implicit effects of the current lowering
 subset before lowering the bundles back to MC.
 
-Run the existing frontend acceptance to check byte parity among assembly,
-MC, and the post-allocation machine path. Virtual registers, machine CFG
-lowering, and machine-level scheduling still belong to the next increment.
+The machine path also uses virtual registers and a machine CFG for the
+block-local and global home allocators. Machine PHI operands record uses on
+predecessor edges, and a register mask represents clobbered homes across
+real calls. Spill-all continues to give each SSA value a frame slot.
+The existing frame lowering and control scheduler materialize those
+allocation decisions.
+
+Run frontend acceptance to compare executable bytes across assembly, MC,
+and machine paths. Moving frame operations and scheduling into machine
+passes remains a separate increment.

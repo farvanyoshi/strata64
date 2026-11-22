@@ -63,6 +63,7 @@ static std::unique_ptr<V1MCStream> MCStream;
 static bool V1UseMachine=false;
 #include "v1-machine-target.h"
 #include "v1-machine-stream.h"
+#include "v1-machine-allocation.h"
 #include "control-emission.h"
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
 static unsigned width(Type *t){if(t->isPointerTy()){require(t->getPointerAddressSpace()==0,"only local address space zero supported");return 64;}require(t->isIntegerTy(),"only scalar integer/pointer values supported");auto n=t->getIntegerBitWidth();require(n==1||n==8||n==16||n==32||n==64,"unsupported integer width");return n;}
@@ -200,6 +201,13 @@ class Emitter {
   }
   void allocateRegisters(){
     if(SpillAll)return;
+    if(V1UseMachine){
+      V1MachineAllocation allocation(
+          F,Target,MCStream->context(),[&](Instruction &i){return operands(i);},
+          [&](const Instruction &i){return Calls&&realCall(i);});
+      Homes=Global?allocation.global():allocation.blockLocal();
+      return;
+    }
     if(Global){allocateGlobal();return;}
     for(auto &block:F){
       std::map<const Instruction*,unsigned> position;
