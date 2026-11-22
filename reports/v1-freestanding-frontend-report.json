@@ -1,0 +1,19 @@
+{
+  "dot_scenarios": 24,
+  "mixed_abi_cases": 1,
+  "rejections": 3,
+  "engines": [
+    "functional",
+    "cycle"
+  ],
+  "sysroot_libraries": [
+    "libcompiler_builtins-7c79808bfa3a1069.rlib",
+    "libcore-3202f94552917b36.rlib"
+  ],
+  "target_sha256": "52caa14f192362eab6ad5e6df3b4ff28d93ab7102cdd3d1b901268b9d2b8e0c9",
+  "image_sha256": {
+    "dot-c.elf": "a6b31dc6120115e198c0e1a85d09a663c5536076088655eebcdb41ca66d50776",
+    "dot-rs.elf": "a64619e746f8925030c235cc3976500a8119d8be678fde525ce54dfc5b208d4d",
+    "mixed.elf": "1563b7108111ed9ea0bc2609ec39f2b53636b64b823319615d0fa2ea231e93a4"
+  }
+}
