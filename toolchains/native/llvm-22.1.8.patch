@@ -1,0 +1,346 @@
+--- a/clang/lib/Basic/Targets.cpp
++++ b/clang/lib/Basic/Targets.cpp
+@@ -33,6 +33,7 @@
+ #include "Targets/RISCV.h"
+ #include "Targets/SPIR.h"
+ #include "Targets/Sparc.h"
++#include "Targets/Strata64.h"
+ #include "Targets/SystemZ.h"
+ #include "Targets/TCE.h"
+ #include "Targets/VE.h"
+@@ -115,6 +116,11 @@
+   switch (Triple.getArch()) {
+   default:
+     return nullptr;
++
++  case llvm::Triple::strata64:
++    if (Triple.getOSName() != "none" || !Triple.getEnvironmentName().empty())
++      return nullptr;
++    return std::make_unique<Strata64TargetInfo>(Triple);
+ 
+   case llvm::Triple::arc:
+     return std::make_unique<ARCTargetInfo>(Triple, Opts);
+--- /dev/null
++++ b/clang/lib/Basic/Targets/Strata64.h
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++#ifndef LLVM_CLANG_LIB_BASIC_TARGETS_STRATA64_H
++#define LLVM_CLANG_LIB_BASIC_TARGETS_STRATA64_H
++
++#include "clang/Basic/MacroBuilder.h"
++#include "clang/Basic/TargetInfo.h"
++#include "llvm/TargetParser/Strata64.h"
++
++namespace clang::targets {
++
++class Strata64TargetInfo final : public TargetInfo {
++public:
++  explicit Strata64TargetInfo(const llvm::Triple &Triple)
++      : TargetInfo(Triple) {
++    PointerWidth = PointerAlign = LongWidth = LongAlign = 64;
++    Int64Type = IntMaxType = SignedLong;
++    SuitableAlign = DefaultAlignForAttributeAligned = MaxVectorAlign = 256;
++    TLSSupported = false;
++    HasMustTail = false;
++    resetDataLayout(llvm::strata64::DataLayout);
++  }
++
++  void getTargetDefines(const LangOptions &, MacroBuilder &Builder) const override {
++    Builder.defineMacro("__strata64__");
++    Builder.defineMacro("__STRATA_V1__", "1");
++  }
++
++  llvm::SmallVector<Builtin::InfosShard> getTargetBuiltins() const override {
++    return {};
++  }
++  BuiltinVaListKind getBuiltinVaListKind() const override {
++    return VoidPtrBuiltinVaList;
++  }
++  bool hasInt128Type() const override { return false; }
++  bool validateAsmConstraint(const char *&, ConstraintInfo &) const override {
++    return false;
++  }
++  std::string_view getClobbers() const override { return {}; }
++  ArrayRef<const char *> getGCCRegNames() const override { return {}; }
++  ArrayRef<GCCRegAlias> getGCCRegAliases() const override { return {}; }
++};
++
++} // namespace clang::targets
++#endif
+--- a/clang/lib/CodeGen/TargetInfo.cpp
++++ b/clang/lib/CodeGen/TargetInfo.cpp
+@@ -300,6 +300,26 @@
+ }
+ 
+ namespace {
++class Strata64ABIInfo final : public DefaultABIInfo {
++public:
++  using DefaultABIInfo::DefaultABIInfo;
++
++  void computeInfo(CGFunctionInfo &FI) const override {
++    DefaultABIInfo::computeInfo(FI);
++    extendNarrow(FI.getReturnType(), FI.getReturnInfo());
++    for (auto &Arg : FI.arguments())
++      extendNarrow(Arg.type, Arg.info);
++  }
++
++private:
++  void extendNarrow(QualType Ty, ABIArgInfo &Info) const {
++    if (const auto *Enum = Ty->getAs<EnumType>())
++      Ty = Enum->getDecl()->getIntegerType();
++    if (Ty->isIntegerType() && getContext().getTypeSize(Ty) < 64)
++      Info = ABIArgInfo::getExtend(Ty);
++  }
++};
++
+ class DefaultTargetCodeGenInfo : public TargetCodeGenInfo {
+ public:
+   DefaultTargetCodeGenInfo(CodeGen::CodeGenTypes &CGT)
+@@ -309,5 +329,8 @@
+ 
+ std::unique_ptr<TargetCodeGenInfo>
+ CodeGen::createDefaultTargetCodeGenInfo(CodeGenModule &CGM) {
++  if (CGM.getTriple().getArch() == llvm::Triple::strata64)
++    return std::make_unique<TargetCodeGenInfo>(
++        std::make_unique<Strata64ABIInfo>(CGM.getTypes()));
+   return std::make_unique<DefaultTargetCodeGenInfo>(CGM.getTypes());
+ }
+--- a/clang/lib/Driver/ToolChains/Clang.cpp
++++ b/clang/lib/Driver/ToolChains/Clang.cpp
+@@ -1191,6 +1191,8 @@
+ // FIXME: Move to target hook.
+ static bool isSignedCharDefault(const llvm::Triple &Triple) {
+   switch (Triple.getArch()) {
++  case llvm::Triple::strata64:
++    return false;
+   default:
+     return true;
+ 
+--- /dev/null
++++ b/llvm/include/llvm/TargetParser/Strata64.h
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++#ifndef LLVM_TARGETPARSER_STRATA64_H
++#define LLVM_TARGETPARSER_STRATA64_H
++
++namespace llvm::strata64 {
++
++inline constexpr char DataLayout[] =
++    "e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256";
++
++} // namespace llvm::strata64
++
++#endif
+--- a/llvm/include/llvm/TargetParser/Triple.h
++++ b/llvm/include/llvm/TargetParser/Triple.h
+@@ -110,7 +110,8 @@
+     renderscript32, // 32-bit RenderScript
+     renderscript64, // 64-bit RenderScript
+     ve,             // NEC SX-Aurora Vector Engine
+-    LastArchType = ve
++    strata64,       // STRATA-64 VLIW
++    LastArchType = strata64
+   };
+   enum SubArchType {
+     NoSubArch,
+--- /dev/null
++++ b/llvm/lib/Target/Strata64/CMakeLists.txt
+@@ -0,0 +1,17 @@
++# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++add_llvm_component_group(Strata64)
++
++add_llvm_target(Strata64CodeGen
++  Strata64TargetMachine.cpp
++
++  LINK_COMPONENTS
++  Analysis
++  Core
++  MC
++  Support
++  Target
++  TargetParser
++
++  ADD_TO_COMPONENT
++  Strata64
++)
+--- /dev/null
++++ b/llvm/lib/Target/Strata64/Strata64TargetMachine.cpp
+@@ -0,0 +1,96 @@
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++#include "llvm/Analysis/TargetTransformInfoImpl.h"
++#include "llvm/IR/DerivedTypes.h"
++#include "llvm/IR/Function.h"
++#include "llvm/MC/MCSubtargetInfo.h"
++#include "llvm/MC/TargetRegistry.h"
++#include "llvm/Target/TargetMachine.h"
++#include "llvm/TargetParser/Strata64.h"
++
++using namespace llvm;
++
++namespace {
++Target StrataTarget;
++
++class StrataTTI final : public TargetTransformInfoImplCRTPBase<StrataTTI> {
++public:
++  explicit StrataTTI(const DataLayout &DL)
++      : TargetTransformInfoImplCRTPBase(DL) {}
++
++  TypeSize getRegisterBitWidth(TTI::RegisterKind Kind) const override {
++    switch (Kind) {
++    case TTI::RGK_Scalar:
++      return TypeSize::getFixed(64);
++    case TTI::RGK_FixedWidthVector:
++      return TypeSize::getFixed(256);
++    case TTI::RGK_ScalableVector:
++      return TypeSize::getScalable(0);
++    }
++    llvm_unreachable("unknown register kind");
++  }
++
++  unsigned getMinVectorRegisterBitWidth() const override { return 256; }
++
++  bool isTypeLegal(Type *Ty) const override {
++    if (const auto *V = dyn_cast<FixedVectorType>(Ty))
++      return V->getNumElements() == 8 && V->getElementType()->isFloatTy();
++    return Ty->isIntegerTy(1) || Ty->isIntegerTy(8) || Ty->isIntegerTy(16) ||
++           Ty->isIntegerTy(32) || Ty->isIntegerTy(64) || Ty->isPointerTy() ||
++           Ty->isFloatTy();
++  }
++
++  InstructionCost getMemoryOpCost(unsigned Opcode, Type *Ty, Align Alignment,
++                                  unsigned AddressSpace, TTI::TargetCostKind Kind,
++                                  TTI::OperandValueInfo Operand,
++                                  const Instruction *I) const override {
++    if (Ty->isVectorTy() && (!isTypeLegal(Ty) || Alignment < Align(32)))
++      return InstructionCost::getInvalid();
++    return TargetTransformInfoImplCRTPBase::getMemoryOpCost(
++        Opcode, Ty, Alignment, AddressSpace, Kind, Operand, I);
++  }
++
++  InstructionCost getArithmeticInstrCost(
++      unsigned Opcode, Type *Ty, TTI::TargetCostKind Kind,
++      TTI::OperandValueInfo Lhs, TTI::OperandValueInfo Rhs,
++      ArrayRef<const Value *> Args, const Instruction *I = nullptr) const override {
++    if (Ty->isVectorTy() &&
++        (!isTypeLegal(Ty) ||
++         (Opcode != Instruction::FAdd && Opcode != Instruction::FSub &&
++          Opcode != Instruction::FMul)))
++      return InstructionCost::getInvalid();
++    return TargetTransformInfoImplCRTPBase::getArithmeticInstrCost(
++        Opcode, Ty, Kind, Lhs, Rhs, Args, I);
++  }
++};
++
++// The frontend target lowers source to native-ABI LLVM IR. The STRATA
++// compiler consumes that IR and owns instruction selection and verification.
++class StrataTargetMachine final : public TargetMachine {
++public:
++  StrataTargetMachine(const Target &T, const Triple &TT, StringRef CPU,
++                      StringRef Features, const TargetOptions &Options,
++                      std::optional<Reloc::Model>, std::optional<CodeModel::Model>,
++                      CodeGenOptLevel Level, bool)
++      : TargetMachine(T, strata64::DataLayout, TT, CPU, Features, Options) {
++    OptLevel = Level;
++    // IR-only clients still query the target's (empty) feature table.
++    STI.reset(new MCSubtargetInfo(TT, "", "", "", {}, {}, {}, nullptr,
++                                  nullptr, nullptr, nullptr, nullptr, nullptr));
++  }
++
++  TargetTransformInfo getTargetTransformInfo(const Function &F) const override {
++    return TargetTransformInfo(std::make_unique<StrataTTI>(F.getDataLayout()));
++  }
++};
++} // namespace
++
++extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeStrata64TargetInfo() {
++  RegisterTarget<Triple::strata64> Entry(StrataTarget, "strata64",
++                                       "STRATA-64", "Strata64");
++}
++
++extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeStrata64Target() {
++  RegisterTargetMachine<StrataTargetMachine> Machine(StrataTarget);
++}
++
++extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeStrata64TargetMC() {}
+--- a/llvm/lib/TargetParser/Triple.cpp
++++ b/llvm/lib/TargetParser/Triple.cpp
+@@ -81,6 +81,7 @@
+   case tcele:          return "tcele";
+   case thumb:          return "thumb";
+   case thumbeb:        return "thumbeb";
++  case strata64:       return "strata64";
+   case ve:             return "ve";
+   case wasm32:         return "wasm32";
+   case wasm64:         return "wasm64";
+@@ -250,6 +251,7 @@
+   case riscv64be:
+     return "riscv";
+ 
++  case strata64:    return "strata64";
+   case ve:          return "ve";
+   case csky:        return "csky";
+ 
+@@ -512,6 +514,7 @@
+       .Case("wasm64", wasm64)
+       .Case("renderscript32", renderscript32)
+       .Case("renderscript64", renderscript64)
++      .Case("strata64", strata64)
+       .Case("ve", ve)
+       .Case("csky", csky)
+       .Case("loongarch32", loongarch32)
+@@ -659,6 +662,7 @@
+           .Case("renderscript32", Triple::renderscript32)
+           .Case("renderscript64", Triple::renderscript64)
+           .Case("shave", Triple::shave)
++          .Case("strata64", Triple::strata64)
+           .Case("ve", Triple::ve)
+           .Case("wasm32", Triple::wasm32)
+           .Case("wasm64", Triple::wasm64)
+@@ -1025,6 +1029,7 @@
+   case Triple::tce:
+   case Triple::tcele:
+   case Triple::thumbeb:
++  case Triple::strata64:
+   case Triple::ve:
+   case Triple::xcore:
+   case Triple::xtensa:
+@@ -1777,6 +1782,7 @@
+   case llvm::Triple::spir64:
+   case llvm::Triple::spirv64:
+   case llvm::Triple::systemz:
++  case llvm::Triple::strata64:
+   case llvm::Triple::ve:
+   case llvm::Triple::wasm64:
+   case llvm::Triple::x86_64:
+@@ -1825,6 +1831,7 @@
+   case Triple::bpfel:
+   case Triple::msp430:
+   case Triple::systemz:
++  case Triple::strata64:
+   case Triple::ve:
+     T.setArch(UnknownArch);
+     break;
+@@ -1941,6 +1948,7 @@
+   case Triple::spir64:
+   case Triple::spirv64:
+   case Triple::systemz:
++  case Triple::strata64:
+   case Triple::ve:
+   case Triple::wasm64:
+   case Triple::x86_64:
+@@ -2016,6 +2024,7 @@
+   case Triple::x86:
+   case Triple::x86_64:
+   case Triple::xcore:
++  case Triple::strata64:
+   case Triple::ve:
+   case Triple::csky:
+   case Triple::xtensa:
+@@ -2133,6 +2142,7 @@
+   case Triple::spirv64:
+   case Triple::tcele:
+   case Triple::thumb:
++  case Triple::strata64:
+   case Triple::ve:
+   case Triple::wasm32:
+   case Triple::wasm64:
