@@ -48,11 +48,17 @@ fn native_tool(name: &str, variable: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-pub(super) fn emit_c(input: &Path, output: &Path, native: bool, conservative: bool) -> Result<()> {
+pub(super) fn emit_c(
+    input: &Path,
+    output: &Path,
+    native: bool,
+    conservative: bool,
+    loops: bool,
+) -> Result<()> {
     let mut command = if native {
         let mut command = Command::new(native_tool("clang", "STRATA_V1_NATIVE_CLANG")?);
         command.arg(format!("--target={NATIVE_TRIPLE}"));
-        if conservative {
+        if conservative || loops {
             command.arg("-fno-unroll-loops");
         }
         command
@@ -68,12 +74,15 @@ pub(super) fn emit_c(input: &Path, output: &Path, native: bool, conservative: bo
         ]);
         command
     };
+    if loops {
+        command.args(["-fno-unroll-loops", "-fno-slp-vectorize"]);
+    }
     checked(
         command
             .args([
                 "-S",
                 "-emit-llvm",
-                if conservative { "-O1" } else { "-O3" },
+                if conservative || loops { "-O1" } else { "-O3" },
                 "-ffreestanding",
                 "-nostdlibinc",
                 "-ffp-contract=off",
@@ -96,6 +105,7 @@ pub(super) fn emit_rust(
     name: &str,
     native: bool,
     conservative: bool,
+    loops: bool,
 ) -> Result<()> {
     let mut command = if native {
         let mut command = Command::new(native_tool("rustc", "STRATA_V1_NATIVE_RUSTC")?);
@@ -140,6 +150,14 @@ pub(super) fn emit_rust(
             .arg(sysroot);
         command
     };
+    if loops {
+        command.args([
+            "-C",
+            "no-vectorize-slp",
+            "-C",
+            "llvm-args=-unroll-threshold=0",
+        ]);
+    }
     checked(
         command
             .args([
@@ -151,7 +169,7 @@ pub(super) fn emit_rust(
                 "--cfg",
                 "strata_v1",
                 "-C",
-                if conservative {
+                if conservative || loops {
                     "opt-level=1"
                 } else {
                     "opt-level=3"

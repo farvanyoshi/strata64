@@ -191,6 +191,7 @@ pub fn compile_v1_with_backend(
             control,
             emission,
             frontend: V1Frontend::Compatibility,
+            loop_opt: V1LoopOpt::Off,
         },
     )
 }
@@ -202,6 +203,37 @@ pub struct V1CompileOptions {
     pub control: ControlFlow,
     pub emission: V1Backend,
     pub frontend: V1Frontend,
+    pub loop_opt: V1LoopOpt,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum V1LoopOpt {
+    #[default]
+    Off,
+    Vector,
+    Dma,
+    All,
+}
+
+impl V1LoopOpt {
+    pub fn parse(value: &str) -> Result<Self> {
+        match value {
+            "off" => Ok(Self::Off),
+            "vector" => Ok(Self::Vector),
+            "dma" => Ok(Self::Dma),
+            "all" => Ok(Self::All),
+            _ => Err("expected V1 loop optimization off, vector, dma, or all".into()),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Vector => "vector",
+            Self::Dma => "dma",
+            Self::All => "all",
+        }
+    }
 }
 
 fn emit_module(
@@ -223,7 +255,13 @@ fn emit_module(
         let ir = directory.join(format!("unit-{index}.ll"));
         let module = match (input.extension().and_then(|ext| ext.to_str()), frontend) {
             (Some("c"), V1Frontend::Freestanding | V1Frontend::Native) => {
-                v1_frontend::emit_c(&input, &ir, native_frontend, conservative)?;
+                v1_frontend::emit_c(
+                    &input,
+                    &ir,
+                    native_frontend,
+                    conservative,
+                    options.loop_opt != V1LoopOpt::Off,
+                )?;
                 ir
             }
             (Some("rs"), V1Frontend::Freestanding | V1Frontend::Native) => {
@@ -233,6 +271,7 @@ fn emit_module(
                     &format!("strata_v1_{index}"),
                     native_frontend,
                     conservative,
+                    options.loop_opt != V1LoopOpt::Off,
                 )?;
                 ir
             }
@@ -290,6 +329,7 @@ pub fn compile_v1_with_options(
         control,
         emission,
         frontend,
+        loop_opt,
     } = options;
     if inputs.is_empty() {
         return Err("V1 compilation requires at least one translation unit".into());
@@ -315,103 +355,106 @@ pub fn compile_v1_with_options(
         profile.trap_stack_bytes
     );
     let deployment = Deployment::parse(&parse_json(manifest.as_bytes())?.canonical(), &profile)?;
-    let attempt = |module: &Path, mode: ControlFlow| -> Result<(Vec<u8>, usize)> {
-        let path = temp.0.join("lowered.s");
-        let mut lower = Command::new(backend());
-        lower
-            .arg(module)
-            .arg(entry)
-            .arg(&path)
-            .arg(stack_top.to_string())
-            .args([
-                "--v1-scalar-abi",
-                "--control-flow",
-                mode.as_str(),
-                "--regalloc",
-                allocation.as_str(),
-                "--verify-profile",
-                "rtl-scalar-core",
-                "--verify-tool",
-            ])
-            .arg(verify_tool());
-        if native {
-            lower.arg("--native-calls");
-        }
-        if native_frontend {
-            lower.arg("--v1-native-target");
-        }
-        match emission {
-            V1Backend::Assembly => {}
-            V1Backend::Mc => {
-                lower.arg("--v1-mc-stream");
+    let attempt =
+        |module: &Path, mode: ControlFlow, loops: V1LoopOpt| -> Result<(Vec<u8>, usize)> {
+            let path = temp.0.join("lowered.s");
+            let mut lower = Command::new(backend());
+            lower
+                .arg(module)
+                .arg(entry)
+                .arg(&path)
+                .arg(stack_top.to_string())
+                .args([
+                    "--v1-scalar-abi",
+                    "--control-flow",
+                    mode.as_str(),
+                    "--v1-loop-opt",
+                    loops.as_str(),
+                    "--regalloc",
+                    allocation.as_str(),
+                    "--verify-profile",
+                    "rtl-scalar-core",
+                    "--verify-tool",
+                ])
+                .arg(verify_tool());
+            if native {
+                lower.arg("--native-calls");
             }
-            V1Backend::Machine => {
-                lower.arg("--v1-machine-stream");
+            if native_frontend {
+                lower.arg("--v1-native-target");
             }
-        }
-        checked(
-            &mut lower,
-            "V1 scalar LLVM lowering (run make backend if unavailable)",
-        )?;
-        let mut contents = Vec::new();
-        fs::File::open(&path)
-            .and_then(|file| file.take(8 * 1024 * 1024 + 1).read_to_end(&mut contents))
-            .map_err(|err| err.to_string())?;
-        if contents.len() > 8 * 1024 * 1024 {
-            return Err("V1 backend output exceeds 8 MiB host budget".into());
-        }
-        let proofs = ProofInputs::parse(b"[]", &profile)?;
-        let mut spec = ImageSpec {
-            entry: 0,
-            core: None,
-            segments: &[],
-            handlers: &[],
-            overlays: &[],
-            deployment: &deployment,
-            proofs: &proofs,
-        };
-        if emission != V1Backend::Assembly {
-            use crate::v1::object::{LinkMember, link_verified};
-            let object = assembly::mc_object(&contents, &profile)?;
-            let SegmentContents::Code(words) = &object.sections[0].contents else {
-                return Err("V1 MC stream must produce a code section".into());
+            match emission {
+                V1Backend::Assembly => {}
+                V1Backend::Mc => {
+                    lower.arg("--v1-mc-stream");
+                }
+                V1Backend::Machine => {
+                    lower.arg("--v1-machine-stream");
+                }
+            }
+            checked(
+                &mut lower,
+                "V1 scalar LLVM lowering (run make backend if unavailable)",
+            )?;
+            let mut contents = Vec::new();
+            fs::File::open(&path)
+                .and_then(|file| file.take(8 * 1024 * 1024 + 1).read_to_end(&mut contents))
+                .map_err(|err| err.to_string())?;
+            if contents.len() > 8 * 1024 * 1024 {
+                return Err("V1 backend output exceeds 8 MiB host budget".into());
+            }
+            let proofs = ProofInputs::parse(b"[]", &profile)?;
+            let mut spec = ImageSpec {
+                entry: 0,
+                core: None,
+                segments: &[],
+                handlers: &[],
+                overlays: &[],
+                deployment: &deployment,
+                proofs: &proofs,
             };
-            let members = [LinkMember {
-                object: &object,
-                bases: &[0],
+            if emission != V1Backend::Assembly {
+                use crate::v1::object::{LinkMember, link_verified};
+                let object = assembly::mc_object(&contents, &profile)?;
+                let SegmentContents::Code(words) = &object.sections[0].contents else {
+                    return Err("V1 MC stream must produce a code section".into());
+                };
+                let members = [LinkMember {
+                    object: &object,
+                    bases: &[0],
+                }];
+                let (bytes, _) = link_verified(&members, &spec, &profile, &Default::default())
+                    .map_err(|err| format!("V1 MC executable verification failed: {err}"))?;
+                return Ok((bytes, words.len()));
+            }
+            let source = std::str::from_utf8(&contents).map_err(|err| err.to_string())?;
+            for diagnostic in source
+                .lines()
+                .filter_map(|line| line.strip_prefix("// counted fallback "))
+            {
+                eprintln!("V1 counted fallback {diagnostic}");
+            }
+            let words = v1_words(source, &profile)?;
+            let count = words.len();
+            let segments = [ImageSegment {
+                id: 0,
+                base: 0,
+                supervisor: false,
+                contents: SegmentContents::Code(words),
             }];
-            let (bytes, _) = link_verified(&members, &spec, &profile, &Default::default())
-                .map_err(|err| format!("V1 MC executable verification failed: {err}"))?;
-            return Ok((bytes, words.len()));
-        }
-        let source = std::str::from_utf8(&contents).map_err(|err| err.to_string())?;
-        for diagnostic in source
-            .lines()
-            .filter_map(|line| line.strip_prefix("// counted fallback "))
-        {
-            eprintln!("V1 counted fallback {diagnostic}");
-        }
-        let words = v1_words(source, &profile)?;
-        let count = words.len();
-        let segments = [ImageSegment {
-            id: 0,
-            base: 0,
-            supervisor: false,
-            contents: SegmentContents::Code(words),
-        }];
-        spec.segments = &segments;
-        let bytes = spec.emit(&profile)?;
-        let image = InspectedImage::parse(&bytes, &profile)?;
-        let inputs = AnalysisInputs::new(&image, &profile).map_err(|err| err.to_string())?;
-        verify_v1(&inputs, &Default::default())
-            .map_err(|err| format!("V1 executable verification failed: {err}"))?;
+            spec.segments = &segments;
+            let bytes = spec.emit(&profile)?;
+            let image = InspectedImage::parse(&bytes, &profile)?;
+            let inputs = AnalysisInputs::new(&image, &profile).map_err(|err| err.to_string())?;
+            verify_v1(&inputs, &Default::default())
+                .map_err(|err| format!("V1 executable verification failed: {err}"))?;
 
-        Ok((bytes, count))
-    };
-    let attempt_modes = |module: &Path| -> Result<(Vec<u8>, usize)> {
-        match attempt(module, control) {
+            Ok((bytes, count))
+        };
+    let attempt_modes = |module: &Path, loops: V1LoopOpt| -> Result<(Vec<u8>, usize)> {
+        match attempt(module, control, loops) {
             Err(reason) if control != ControlFlow::Baseline => {
-                let baseline = attempt(module, ControlFlow::Baseline)?;
+                let baseline = attempt(module, ControlFlow::Baseline, loops)?;
                 eprintln!(
                     "V1 control-flow fallback from {} to baseline: {reason}",
                     control.as_str()
@@ -421,7 +464,19 @@ pub fn compile_v1_with_options(
             other => other,
         }
     };
-    let (bytes, count) = match attempt_modes(&module) {
+    let attempt_loops = |module: &Path, loops: V1LoopOpt| -> Result<(Vec<u8>, usize)> {
+        match attempt_modes(module, loops) {
+            Err(reason) if loops != V1LoopOpt::Off => {
+                let output = attempt_modes(module, V1LoopOpt::Off).map_err(|fallback| {
+                    format!("{reason}\nV1 loop optimization fallback failed: {fallback}")
+                })?;
+                eprintln!("V1 loop optimization fallback to off: {reason}");
+                Ok(output)
+            }
+            other => other,
+        }
+    };
+    let (bytes, count) = match attempt_loops(&module, loop_opt) {
         Err(reason)
             if native_frontend
                 && inputs.iter().any(|input| {
@@ -432,7 +487,7 @@ pub fn compile_v1_with_options(
                 }) =>
         {
             let fallback = emit_module(inputs, &temp.0, options, true)
-                .and_then(|module| attempt_modes(&module))
+                .and_then(|module| attempt_modes(&module, V1LoopOpt::Off))
                 .map_err(|fallback| {
                     format!("{reason}\nV1 native frontend retry at -O1 failed: {fallback}")
                 })?;

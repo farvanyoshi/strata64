@@ -10,7 +10,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 pub use v1::{
-    V1Backend, V1CompileOptions, compile_v1, compile_v1_native, compile_v1_with_backend,
+    V1Backend, V1CompileOptions, V1LoopOpt, compile_v1, compile_v1_native, compile_v1_with_backend,
     compile_v1_with_control, compile_v1_with_options,
 };
 

@@ -20,6 +20,8 @@
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/CFG.h>
 #include <llvm/IR/Instructions.h>
+#include <llvm/IR/IRBuilder.h>
+#include <llvm/Analysis/AliasAnalysis.h>
 #include <llvm/IR/InstIterator.h>
 #include <llvm/IR/IntrinsicInst.h>
 #include <llvm/IR/LegacyPassManager.h>
@@ -59,6 +61,7 @@ static Target StrataTarget;
 static std::string ControlMode="all",LoopExits="split";
 static bool V1ScalarAbi=false;
 static bool V1NativeTarget=false;
+static std::string V1LoopMode="off";
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 #include "v1-mc.h"
 static std::unique_ptr<V1MCStream> MCStream;
@@ -76,6 +79,7 @@ static unsigned width(Type *t){if(V1ScalarAbi&&t->isFloatTy())return 32;if(t->is
 static std::string r(unsigned n){return "r"+std::to_string(n);}
 
 #include "v1-builtins.h"
+#include "v1-loop-opt.h"
 
 class Emitter {
   Module &M; Function &F; const TargetMachine &Target; const DataLayout &DL; raw_ostream &Out;
@@ -909,10 +913,16 @@ int main(int argc,char **argv){
    if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v13\n";return 0;}
    if(argc>=2&&(std::string_view(argv[1])=="--link"||std::string_view(argv[1])=="--link-v1-native"||std::string_view(argv[1])=="--link-v1-native-target")){linkModules(argc,argv);return 0;}
    require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
-   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false,mc=false;
+   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false,loopOptSet=false,mc=false;
    for(int n=5;n<argc;n++){std::string flag=argv[n];
      if(flag=="--control-flow"&&!controlSet){require(n+1<argc,"missing control-flow strategy");ControlMode=argv[++n];require(ControlMode=="baseline"||ControlMode=="prepared"||ControlMode=="counted"||ControlMode=="all","unknown control-flow strategy");controlSet=true;}
      else if(flag=="--loop-exits"&&!exitsSet){require(n+1<argc,"missing loop-exit strategy");LoopExits=argv[++n];require(LoopExits=="staged"||LoopExits=="split","unknown loop-exit strategy");exitsSet=true;}
+     else if(flag=="--v1-loop-opt"&&!loopOptSet){
+       require(n+1<argc,"missing V1 loop optimization mode");
+       V1LoopMode=argv[++n];
+       require(V1LoopMode=="off"||V1LoopMode=="vector"||V1LoopMode=="dma"||V1LoopMode=="all","unknown V1 loop optimization mode");
+       loopOptSet=true;
+     }
      else if(flag=="--verify-tool"&&VerifyTool.empty()){require(n+1<argc,"missing verifier executable");VerifyTool=argv[++n];}
      else if(flag=="--verify-profile"&&VerifyProfile.empty()){require(n+1<argc,"missing verification profile");VerifyProfile=argv[++n];}
      else if(flag=="--spill-all"&&!allocationSet){spillAll=true;allocationSet=true;}
@@ -929,16 +939,32 @@ int main(int argc,char **argv){
    require(!V1ScalarAbi||!calls||native,"V1 scalar ABI requires inlining or native calls");
    require(!mc||V1ScalarAbi,"MC stream requires the V1 ABI");
    require(!V1NativeTarget||V1ScalarAbi,"native STRATA target requires the V1 ABI");
+   require(V1LoopMode=="off"||V1ScalarAbi,"V1 loop optimization requires the V1 ABI");
    if(mc)MCStream=std::make_unique<V1MCStream>();
    fallbackAllowed=ControlMode!="baseline";
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}
    legacy::PassManager prepare;if(!calls)prepare.add(createAlwaysInlinerLegacyPass());prepare.add(createSROAPass());prepare.add(createInstructionCombiningPass());prepare.add(createCFGSimplificationPass());prepare.run(*module);require(!verifyModule(*module,&errs()),"invalid transformed LLVM IR");
-   if(ControlMode=="counted"||ControlMode=="all") {
+   if(V1ScalarAbi||ControlMode=="counted"||ControlMode=="all") {
      LoopAnalysisManager lam;FunctionAnalysisManager fam;CGSCCAnalysisManager cgam;ModuleAnalysisManager mam;PassBuilder pb;
      pb.registerModuleAnalyses(mam);pb.registerCGSCCAnalyses(cgam);pb.registerFunctionAnalyses(fam);pb.registerLoopAnalyses(lam);pb.crossRegisterProxies(lam,fam,cgam,mam);
-     FunctionPassManager normalize;normalize.addPass(LoopSimplifyPass());normalize.addPass(createFunctionToLoopPassAdaptor(LoopRotatePass()));normalize.addPass(LCSSAPass());
-     for(auto &function:*module)if(!function.isDeclaration())normalize.run(function,fam);
+     const bool vector=V1LoopMode=="vector"||V1LoopMode=="all";
+     FunctionPassManager normalize;
+     if(vector) {
+       normalize.addPass(LoopSimplifyPass());
+       normalize.addPass(LCSSAPass());
+     }
+     for(auto &function:*module)if(!function.isDeclaration()) {
+       normalize.run(function,fam);
+       if(V1ScalarAbi)optimizeV1Loops(function,fam,vector,alignToValue(capacity/2,32));
+     }
+     if(ControlMode=="counted"||ControlMode=="all") {
+       FunctionPassManager rotate;
+       rotate.addPass(LoopSimplifyPass());
+       rotate.addPass(createFunctionToLoopPassAdaptor(LoopRotatePass()));
+       rotate.addPass(LCSSAPass());
+       for(auto &function:*module)if(!function.isDeclaration())rotate.run(function,fam);
+     }
      require(!verifyModule(*module,&errs()),"invalid normalized loop IR");
    }
    TargetRegistry::RegisterTarget(StrataTarget,"strata64","STRATA-64 experimental scalar","STRATA",[](Triple::ArchType arch){return arch==Triple::UnknownArch;});RegisterTargetMachine<StrataTargetMachine> registration(StrataTarget);
