@@ -7,7 +7,8 @@
     "dot-rs.elf": "a64619e746f8925030c235cc3976500a8119d8be678fde525ce54dfc5b208d4d",
     "freeze.elf": "37ccf81d96cd98ac33dc5fd1802fa00bd2355cb789b5ccc4a0ed798e39c5630b",
     "mixed.elf": "1563b7108111ed9ea0bc2609ec39f2b53636b64b823319615d0fa2ea231e93a4",
-    "native-clang.elf": "031109380a80fd883f62d3b84b312285847266fa75283aaea855ab5854f2a9ba"
+    "native-clang.elf": "031109380a80fd883f62d3b84b312285847266fa75283aaea855ab5854f2a9ba",
+    "native-retry.elf": "031109380a80fd883f62d3b84b312285847266fa75283aaea855ab5854f2a9ba"
   },
   "mixed_abi": true,
   "patches": {
@@ -16,11 +17,7 @@
   },
   "reference_workloads": {
     "control_diagnostics": {
-      "crc-c.elf": "V1 native frontend retried at -O1 with reduced loop unrolling: V1 MC executable verification failed: analysis memory: unified partition bound exceeded; largest PC/execution/EPC groups: [((11, (1, 1), 0), 12), ((11, (1, 2), 0), 12), ((73, (1, 1), 0), 12), ((73, (1, 2), 0), 12), ((87, (1, 1), 0), 12), ((410, (1, 1), 0), 12), ((410, (1, 2), 0), 12), ((424, (1, 1), 0), 12)]; deployment ea95a20111f8269098be58ee8f02914116ae5716c5520290b077e33fcfb5f425; remedy: simplify independent execution shapes",
-      "crc-rs.elf": "V1 control-flow fallback from counted to baseline: V1 MC executable verification failed: analysis memory: unified partition bound exceeded; largest PC/execution/EPC groups: [((186, (1, 1), 0), 42), ((191, (1, 1), 0), 42), ((125, (1, 1), 0), 34), ((126, (1, 1), 0), 32), ((127, (1, 1), 0), 32), ((128, (1, 1), 0), 32), ((130, (1, 1), 0), 32), ((131, (1, 1), 0), 32)]; deployment f9848fe215a1674ea719f6bc339359013e3f11ca3f71e4fcb3f5313cf9dfa78f; remedy: simplify independent execution shapes\nV1 native frontend retried at -O1 with reduced loop unrolling: V1 MC executable verification failed: analysis memory: unified partition bound exceeded; largest PC/execution/EPC groups: [((11, (1, 1), 0), 12), ((11, (1, 2), 0), 12), ((73, (1, 1), 0), 12), ((73, (1, 2), 0), 12), ((87, (1, 1), 0), 12), ((90, (1, 1), 0), 12), ((93, (1, 1), 0), 12), ((93, (1, 2), 0), 12)]; deployment ebd4538f9767e001012de064c3c765a8bfd7a65e13412e1e2c8ca314b4d249de; remedy: simplify independent execution shapes",
       "dot-rs.elf": "V1 counted fallback dot:bb2: requires unsigned nonwrapping unit stride",
-      "matmul-c.elf": "V1 native frontend retried at -O1 with reduced loop unrolling: V1 MC executable verification failed: analysis memory: unified partition bound exceeded; largest PC/execution/EPC groups: [((11, (1, 1), 0), 12), ((11, (1, 2), 0), 12), ((56, (1, 1), 0), 12), ((56, (1, 2), 0), 12), ((83, (1, 1), 0), 12), ((83, (1, 2), 0), 12), ((100, (1, 1), 0), 12), ((120, (1, 1), 0), 12)]; deployment 1fd3842ec81cd64e0075ea66fb46d270a47e3d7ad267856b6aeea4e8ebf863a7; remedy: simplify independent execution shapes",
-      "matmul-rs.elf": "V1 control-flow fallback from counted to baseline: V1 MC executable verification failed: analysis memory: unified partition bound exceeded; largest PC/execution/EPC groups: [((203, (1, 1), 0), 27), ((203, (1, 2), 0), 27), ((244, (1, 1), 0), 27), ((244, (1, 2), 0), 27), ((202, (1, 1), 0), 21), ((202, (1, 2), 0), 21), ((270, (1, 1), 0), 21), ((106, (1, 1), 0), 18)]; deployment 5f3b0e6310efa880f556fe8a4c5350b02ed27b1a768fa72ce6e4a66869247619; remedy: simplify independent execution shapes\nV1 native frontend retried at -O1 with reduced loop unrolling: V1 MC executable verification failed: analysis memory: unified partition bound exceeded; largest PC/execution/EPC groups: [((11, (1, 1), 0), 12), ((11, (1, 2), 0), 12), ((56, (1, 1), 0), 12), ((56, (1, 2), 0), 12), ((83, (1, 1), 0), 12), ((83, (1, 2), 0), 12), ((100, (1, 1), 0), 12), ((120, (1, 1), 0), 12)]; deployment c2443adac4efc6769f5c06ecd391b683aa35578fdb0ce15bbd3e96eebb322276; remedy: simplify independent execution shapes",
       "pointer_chase-rs.elf": "V1 counted fallback pointer_chase:bb2: requires a normalized loop with one exiting latch",
       "varint-c.elf": "V1 native frontend retried at -O1 with reduced loop unrolling: V1 scalar LLVM lowering (run make backend if unavailable): strata-llc: unsupported remaining call: llvm.fshr.i64",
       "varint-rs.elf": "V1 counted fallback varint:bb4: requires a normalized loop with one exiting latch\nV1 native frontend retried at -O1 with reduced loop unrolling: V1 scalar LLVM lowering (run make backend if unavailable): strata-llc: unsupported remaining call: llvm.fshr.i64"
@@ -28,14 +25,14 @@
     "images": {
       "aes-c.elf": "412791b0844612bfb1e3d00d816e88e107bca08945e8c8cafa85045fe583dd38",
       "aes-rs.elf": "848f3e83b97893c1146f69cfb1cd24304b4e13567a845e5b6e313ce2a5427290",
-      "crc-c.elf": "7365b3447c78e0bc3f1c25d3b2a8bbfbf9318d073e02e723825b98579b2c0c3b",
-      "crc-rs.elf": "e11cd0c9f9e64bb83233309c4352aabbcc85ccddf6ae47a24a01f74b74ac9472",
+      "crc-c.elf": "b3a057ab6fc15a43f5d7f1816a3a6799bf6a8e3ba56bd3d3dc32e0844eb6a62d",
+      "crc-rs.elf": "32d7e8fef819fe72a769036062fb01b532bf66f7d02840024c4972a9991584bf",
       "dma_copy-c.elf": "3c02496ad4cd3cf980ba65b005dabbfc4c255ce8b72e6a6ada67bd25e5dd232e",
       "dma_copy-rs.elf": "2474e3a6c013bfb055594d3d567ee3403440bcaf04a56807a0b1e3382b2b00aa",
       "dot-c.elf": "57e9f2f658e5e238587281799e9afd3a2258490d6b4a71ecfbbd49a00882f97d",
       "dot-rs.elf": "4605d9667119b804eae86b341b7c14d3c2056052853a48e12830c449a1d92867",
-      "matmul-c.elf": "f034bd4799ea86ea4f1534d6e36f3a9cd3d89cc0f6359c393d5af2e866492f8c",
-      "matmul-rs.elf": "5c419a57383d977c62f589c107e1904f5c71990fa385060c04d09ed5d9f9e313",
+      "matmul-c.elf": "88b8177a3b195d3d6a4a48536e8f4ceafbab0b10e57c3a16885a2c170e28c726",
+      "matmul-rs.elf": "c52d0faa8a95b78a358c546b4ec4901ef32c95d9a928bb4befde971e9a18ba19",
       "pointer_chase-c.elf": "70982d162af882d58ac2300cc31a686114965a415bb956cb5fda645f09bccacc",
       "pointer_chase-rs.elf": "f3956b36ad3e896e084e6d69a4dee361e2e7b835636e175038c1a335908762e8",
       "varint-c.elf": "d28d4846fcacacc8ebe99b23b5a8fdc51cd497b76b1c49aedfa412da39a2dda2",

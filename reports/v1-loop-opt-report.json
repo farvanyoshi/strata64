@@ -1,0 +1,272 @@
+{
+  "binary32": {
+    "dot-c-off": {
+      "code_bytes": 700,
+      "cycles": 2184,
+      "diagnostics": [],
+      "frame_bytes": 64,
+      "image_sha256": "e667c9c0cd205881c2dda3482bd84a8b02fa19cb018ae5a0dfb7fd5048d61b14"
+    },
+    "dot-c-vector": {
+      "code_bytes": 3436,
+      "cycles": 648,
+      "diagnostics": [
+        "V1 vector selected dot"
+      ],
+      "frame_bytes": 384,
+      "image_sha256": "f600738d3660f3e1511e7edd7b715897233415aa417054c99e3a9b27e10d01d8"
+    },
+    "dot-rs-off": {
+      "code_bytes": 700,
+      "cycles": 2184,
+      "diagnostics": [],
+      "frame_bytes": 64,
+      "image_sha256": "e667c9c0cd205881c2dda3482bd84a8b02fa19cb018ae5a0dfb7fd5048d61b14"
+    },
+    "dot-rs-vector": {
+      "code_bytes": 3436,
+      "cycles": 648,
+      "diagnostics": [
+        "V1 vector selected dot"
+      ],
+      "frame_bytes": 384,
+      "image_sha256": "f600738d3660f3e1511e7edd7b715897233415aa417054c99e3a9b27e10d01d8"
+    },
+    "map_add-c-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "47e706866796fdcbc47b0e5a070b04cc44967e696841db2f790cb8c513cc8665"
+    },
+    "map_add-c-vector": {
+      "code_bytes": 1316,
+      "cycles": 228,
+      "diagnostics": [
+        "V1 vector selected map_add"
+      ],
+      "frame_bytes": 352,
+      "image_sha256": "7622e95a7366cc383f2bd4e2a6e3ef3d632670259b5834b21f0df16e690d6450"
+    },
+    "map_add-rs-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "22467e2dcfbba8a497000c078c8838cbe1c16dfe8db8c06f5d8c717f3164bbb8"
+    },
+    "map_add-rs-vector": {
+      "code_bytes": 1316,
+      "cycles": 228,
+      "diagnostics": [
+        "V1 vector selected map_add"
+      ],
+      "frame_bytes": 352,
+      "image_sha256": "7c3fd5ab6253afa1af0a77b2aad1fa678788c11c5650f9615ce967475b4d5317"
+    },
+    "map_mul-c-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "1977473fb4b537f6bc7848fc2c41c8b4d053b8fb53d25fa9b0c9288360d9e6d6"
+    },
+    "map_mul-c-vector": {
+      "code_bytes": 1316,
+      "cycles": 228,
+      "diagnostics": [
+        "V1 vector selected map_mul"
+      ],
+      "frame_bytes": 352,
+      "image_sha256": "7da97dbadddf130fed31062d23cf13912413dae746b18af5339737a8ce05ffee"
+    },
+    "map_mul-rs-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "ae59df867faa72f3adbb8e9a777309e817255cafe9e46c759aa1e398c7f1be72"
+    },
+    "map_mul-rs-vector": {
+      "code_bytes": 1316,
+      "cycles": 228,
+      "diagnostics": [
+        "V1 vector selected map_mul"
+      ],
+      "frame_bytes": 352,
+      "image_sha256": "475334d010ffcd415a45e59462d8ef92186dc58ddf9407e2b25b1d8e70bed0e2"
+    },
+    "map_sub-c-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "3a8c530929eda46e844fc36b0200c3e30ecace85f9741e26b1222cd236f6c668"
+    },
+    "map_sub-c-vector": {
+      "code_bytes": 1316,
+      "cycles": 228,
+      "diagnostics": [
+        "V1 vector selected map_sub"
+      ],
+      "frame_bytes": 352,
+      "image_sha256": "fd1934a9e0c44a612fc82e69332a190ef665479bc3387a2e7a8f8dbcbbf1ebbb"
+    },
+    "map_sub-rs-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "4fd7100324b9edb84606d0a71d4edc5aa47133c5bdd0eae8e488af52b2cef6fc"
+    },
+    "map_sub-rs-vector": {
+      "code_bytes": 1316,
+      "cycles": 228,
+      "diagnostics": [
+        "V1 vector selected map_sub"
+      ],
+      "frame_bytes": 352,
+      "image_sha256": "8085ee456d179da446b98ab9cbb4fbbc1e3721f8798da43d7ae94f267467d543"
+    },
+    "misaligned-c-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "67d2933f0c1cacf1f80d2a150dae38fa4c8589565e1fe6a0e0b0a7b0f2fae71d"
+    },
+    "misaligned-c-vector": {
+      "code_bytes": 552,
+      "cycles": 2029,
+      "diagnostics": [
+        "V1 vector retained scalar misaligned (requires 32-byte aligned arrays)"
+      ],
+      "frame_bytes": 32,
+      "image_sha256": "6f3499c470392440e826487241369f107a851bb115892045c93ccc2929b12047"
+    },
+    "misaligned-rs-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "0c97e0373253ff87450b9571b877b432ad8a79ea4dcd9269571203e8fe2ce8b4"
+    },
+    "misaligned-rs-vector": {
+      "code_bytes": 552,
+      "cycles": 2029,
+      "diagnostics": [
+        "V1 vector retained scalar misaligned (requires 32-byte aligned arrays)"
+      ],
+      "frame_bytes": 32,
+      "image_sha256": "f54540e274663b94c38ef831cccafbc62a731e7873aec8bc4dd239cc52afbd86"
+    },
+    "overlap-c-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "444a17795caa920f416f0861895cd5fa42afd58c6380d9ac74b06362fd910bc7"
+    },
+    "overlap-c-vector": {
+      "code_bytes": 552,
+      "cycles": 2029,
+      "diagnostics": [
+        "V1 vector retained scalar overlap (destination may overlap a source)"
+      ],
+      "frame_bytes": 32,
+      "image_sha256": "16d6486553c2c83ed571474f62084e4156859cd299b9622ff4f20738ac71e1c7"
+    },
+    "overlap-rs-off": {
+      "code_bytes": 544,
+      "cycles": 2023,
+      "diagnostics": [],
+      "frame_bytes": 32,
+      "image_sha256": "99d7badb4869058322de6beefb43581a0278e856fd01efeb51394a8812368987"
+    },
+    "overlap-rs-vector": {
+      "code_bytes": 552,
+      "cycles": 2029,
+      "diagnostics": [
+        "V1 vector retained scalar overlap (destination may overlap a source)"
+      ],
+      "frame_bytes": 32,
+      "image_sha256": "2ae6c2d1d593825aba37246752bf4eac9add310d61e5cbcdbe5549374d238250"
+    }
+  },
+  "binary32_scenarios": 248,
+  "dma": {
+    "matrix-c-dma": {
+      "code_bytes": 1424,
+      "cycles": 528,
+      "diagnostics": [
+        "V1 DMA selected matrix"
+      ],
+      "frame_bytes": 224,
+      "image_sha256": "5dbf223967f13098df99413766acae388b1488b65d0e42544df6743f80ea7e3a",
+      "transfer_bytes": 192
+    },
+    "matrix-c-off": {
+      "diagnostics": [],
+      "image_sha256": "67c593cc2f998073d662611dd908bbd24497691dc764858f36110775d0bc52d8"
+    },
+    "matrix-rs-dma": {
+      "code_bytes": 1424,
+      "cycles": 528,
+      "diagnostics": [
+        "V1 DMA selected matrix"
+      ],
+      "frame_bytes": 224,
+      "image_sha256": "5dbf223967f13098df99413766acae388b1488b65d0e42544df6743f80ea7e3a",
+      "transfer_bytes": 192
+    },
+    "matrix-rs-off": {
+      "diagnostics": [],
+      "image_sha256": "124868f72fbfee248c0d33b546e1c9789085b473bf08f143af47da7b6c690c9b"
+    },
+    "other_layout-c-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar other_layout (unsupported packed matrix loop)"
+      ],
+      "image_sha256": "d001120dc2873069b3db37765d603d33d96f024f96ddb6df6219ab8195747494"
+    },
+    "other_layout-rs-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar other_layout (unsupported packed matrix loop)"
+      ],
+      "image_sha256": "00e65218ffd4381e1bb56c01c8e92ef690e197fed4953a46e29c826b0037f7eb"
+    },
+    "serial": {
+      "code_bytes": 1124,
+      "cycles": 577,
+      "frame_bytes": 224,
+      "image_sha256": "08374b64f90465b632197ba15762516dea767c1bb212dc399d58ed50b33c370c",
+      "transfer_bytes": 192
+    },
+    "short_range-c-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar short_range (missing or insufficient immutable input range)"
+      ],
+      "image_sha256": "97a360d08f7096fadb7bc479039311d3210e71e2b10107291eeaa05f97058871"
+    },
+    "short_range-rs-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar short_range (missing or insufficient immutable input range)"
+      ],
+      "image_sha256": "9904a98732693583f7659f1f2f9771a1f816e8f116eaf6f6098f4051f3f3358d"
+    },
+    "wrapped_range-c-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar wrapped_range (missing or insufficient immutable input range)"
+      ],
+      "image_sha256": "97a360d08f7096fadb7bc479039311d3210e71e2b10107291eeaa05f97058871"
+    },
+    "wrapped_range-rs-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar wrapped_range (missing or insufficient immutable input range)"
+      ],
+      "image_sha256": "9904a98732693583f7659f1f2f9771a1f816e8f116eaf6f6098f4051f3f3358d"
+    }
+  },
+  "dma_scenarios": 31,
+  "mode_and_fallback_checks": true
+}
