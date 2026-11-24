@@ -331,6 +331,11 @@ if native_frontends:
     require(digest(native_path) == artifacts[str(native_path.relative_to(root))]
             and evidence['completed_both_frontends'] and evidence['mixed_abi']
             and evidence['dot_scenarios'] == 24
+            and 'freeze.elf' in evidence['images']
+            and evidence['reference_workloads']['scenarios'] == workload_compiler['scenarios']
+            and set(evidence['reference_workloads']['images']) == {
+                f'{label}.elf' for label in workload_compiler['verified_images']
+            }
             and evidence['patches'] == {
                 name: runner.binding['inputs'][f'toolchains/native/{name}'] for name in patch_files
             }

@@ -18,6 +18,12 @@ compilation. Out-of-line Rust runtime calls require STRATA implementations.
 Aggregate returns, variadic calls, and stack arguments remain outside
 the currently supported native interop subset.
 
+If native source lowering or verification fails, the driver retries once at
+`-O1` with reduced loop unrolling.
+It publishes an executable only after final-byte verification. Scalar LLVM
+`freeze` preserves the emitted operand bits and chooses a stable zero for
+literal `undef` or `poison`.
+
 ## Build
 
 Use LLVM 22.1.8 and Rust 1.98.1 sources with the checked-in overlays.
@@ -40,7 +46,8 @@ For the C gate alone, pass `--clang-only` to both the builder
 and the native frontend test. Run `python3 scripts/check.py --native-frontends`
 to include both native frontends in the full acceptance suite. The gate checks
 the target configuration, narrow integer ABI, 24 binary32 dot scenarios, mixed
-C/Rust calls and output preservation on rejected inputs. The
+C/Rust calls and output preservation on rejected inputs. It runs all 14
+reference workload images across 54 scenarios in the two reference engines. The
 [target report](../reports/v1-native-frontend-target-report.json) records the
 compiler, runtime library and image digests.
 

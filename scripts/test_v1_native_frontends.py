@@ -11,6 +11,7 @@ from acceptance_runner import atomic_json
 from build_v1_native_frontends import BUILD as TOOLCHAIN, PATCHES, TRIPLE, digest
 from test_v1_binary32 import dot, mixed_abi
 from test_v1_control import BUILD, STRATA, call
+from test_v1_workload_compiler import KERNELS, SOURCES
 
 
 FRONTEND = ("--v1-frontend", "native")
@@ -145,20 +146,71 @@ pub extern "C" fn probe(n: i32, u: u32, ch: core::ffi::c_char, flag: bool) -> i3
     return {name: digest(work / name) for name in ("dot-c.elf", "dot-rs.elf", "mixed.elf")}
 
 
+def freeze_gate(work):
+    source = work / "freeze.ll"
+    source.write_text(f'''
+target triple = "{TRIPLE}"
+target datalayout = "{LAYOUT}"
+@data = internal global i64 51, align 8
+define i64 @entry() noinline optnone {{
+    %loaded = load volatile i64, ptr @data, align 8
+    %value = freeze i64 %loaded
+    %poison_stable = freeze i64 poison
+    %undef_stable = freeze i64 undef
+    %poison_diff = sub i64 %poison_stable, %poison_stable
+    %undef_diff = xor i64 %undef_stable, %undef_stable
+    %same = add i64 %poison_diff, %undef_diff
+    %result = add i64 %value, %same
+    ret i64 %result
+}}
+''')
+    image = work / "freeze.elf"
+    call(STRATA, "compile-v1", source, "entry", image, "--native-calls", *FRONTEND)
+    for engine in ("interpret-v1", "simulate-v1"):
+        assert "r8=51" in call(STRATA, engine, image).stdout.split()
+    return digest(image)
+
+
+def workload_gate(work):
+    directory = work / "reference-workloads"
+    directory.mkdir()
+    images = {}
+    fallbacks = {}
+    for language in ("c", "rs"):
+        source = SOURCES / f"workloads.{language}"
+        mode = "baseline" if language == "c" else "counted"
+        for kernel in KERNELS:
+            image = directory / f"{kernel}-{language}.elf"
+            result = call(STRATA, "compile-v1", source, kernel, image, *FRONTEND,
+                          "--regalloc", "global", "--control-flow", mode)
+            images[image.name] = digest(image)
+            if result.stderr:
+                fallbacks[image.name] = result.stderr.strip()
+    output = call("cargo", "test", "--offline", "--test", "v1_workloads", "--",
+                  "--ignored", "--nocapture", "compiled_reference_workloads",
+                  env={**os.environ, "STRATA_V1_WORKLOAD_DIR": str(directory)})
+    cases = [line for line in output.stdout.splitlines() if line.startswith("COMPILED_WORKLOAD ")]
+    assert len(cases) == 54 and len(set(cases)) == len(cases)
+    assert "V1 native frontend retried at -O1" in fallbacks.get("crc-c.elf", "")
+    return {"images": images, "scenarios": len(cases), "control_diagnostics": fallbacks}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clang-only", action="store_true")
     args = parser.parse_args()
     inputs = native_inputs(args.clang_only)
     clang = provider("clang", "STRATA_V1_NATIVE_CLANG")
+    workloads = None
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         work = Path(scratch)
-        images = {"native-clang.elf": clang_gate(work, clang)}
+        images = {"native-clang.elf": clang_gate(work, clang), "freeze.elf": freeze_gate(work)}
         versions = {"clang": call(clang, "--version").stdout.splitlines()[0]}
         if not args.clang_only:
             rustc = provider("rustc", "STRATA_V1_NATIVE_RUSTC")
             versions["rustc"] = call(rustc, "--version").stdout.strip()
             images.update(rust_gate(work, rustc))
+            workloads = workload_gate(work)
     assert inputs == native_inputs(args.clang_only), "native toolchain changed during the tests"
     result = {
         "triple": TRIPLE,
@@ -166,6 +218,7 @@ def main():
         "tools": inputs,
         "versions": versions,
         "images": images,
+        "reference_workloads": workloads,
         "dot_scenarios": 0 if args.clang_only else 24,
         "mixed_abi": not args.clang_only,
         "completed_both_frontends": not args.clang_only,
@@ -173,7 +226,8 @@ def main():
     }
     report = "v1-native-clang-target-report.json" if args.clang_only else "v1-native-frontend-target-report.json"
     atomic_json(BUILD / report, result)
-    print("PASS: native STRATA Clang" + ("" if args.clang_only else ", rustc, mixed ABI and 24 dot scenarios"))
+    print("PASS: native STRATA Clang and scalar freeze" if args.clang_only else
+          "PASS: native Clang and rustc, mixed ABI, 24 dot cases and 54 reference workload cases")
 
 
 if __name__ == "__main__":

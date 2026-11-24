@@ -542,6 +542,16 @@ class Emitter {
   void instruction(Instruction &i){
     if(isa<PHINode>(i))return;
     if(auto *b=dyn_cast<BinaryOperator>(&i)){binary(*b);return;}
+    if (auto *freeze = dyn_cast<FreezeInst>(&i)) {
+      require(V1ScalarAbi && !i.getType()->isVectorTy(), "only V1 scalar freeze is supported");
+      auto *operand = freeze->getOperand(0);
+      // V1 scalar lowering gives SSA values concrete bits. For literal undef
+      // or poison, choose zero once and give every use the same result.
+      if (isa<UndefValue>(operand)) constant(18, 0);
+      else get(operand, 18);
+      put(i);
+      return;
+    }
     if(i.getOpcode()==Instruction::FNeg){
       require(V1ScalarAbi&&i.getType()->isFloatTy(),"unsupported FP negation type");
       // LLVM fneg flips the sign bit without evaluating an FP operation.

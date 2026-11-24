@@ -48,10 +48,13 @@ fn native_tool(name: &str, variable: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-pub(super) fn emit_c(input: &Path, output: &Path, native: bool) -> Result<()> {
+pub(super) fn emit_c(input: &Path, output: &Path, native: bool, conservative: bool) -> Result<()> {
     let mut command = if native {
         let mut command = Command::new(native_tool("clang", "STRATA_V1_NATIVE_CLANG")?);
         command.arg(format!("--target={NATIVE_TRIPLE}"));
+        if conservative {
+            command.arg("-fno-unroll-loops");
+        }
         command
     } else {
         // ELFv2 keeps the extension intent of signed and unsigned i32
@@ -70,7 +73,7 @@ pub(super) fn emit_c(input: &Path, output: &Path, native: bool) -> Result<()> {
             .args([
                 "-S",
                 "-emit-llvm",
-                "-O3",
+                if conservative { "-O1" } else { "-O3" },
                 "-ffreestanding",
                 "-nostdlibinc",
                 "-ffp-contract=off",
@@ -87,7 +90,13 @@ pub(super) fn emit_c(input: &Path, output: &Path, native: bool) -> Result<()> {
     )
 }
 
-pub(super) fn emit_rust(input: &Path, output: &Path, name: &str, native: bool) -> Result<()> {
+pub(super) fn emit_rust(
+    input: &Path,
+    output: &Path,
+    name: &str,
+    native: bool,
+    conservative: bool,
+) -> Result<()> {
     let mut command = if native {
         let mut command = Command::new(native_tool("rustc", "STRATA_V1_NATIVE_RUSTC")?);
         let sysroot = std::env::var_os("STRATA_V1_NATIVE_RUST_SYSROOT")
@@ -107,6 +116,9 @@ pub(super) fn emit_rust(input: &Path, output: &Path, name: &str, native: bool) -
             .args(["--target", NATIVE_TRIPLE])
             .arg("--sysroot")
             .arg(sysroot);
+        if conservative {
+            command.args(["-C", "llvm-args=-unroll-threshold=0"]);
+        }
         command
     } else {
         let sysroot = std::env::var_os("STRATA_V1_RUST_SYSROOT")
@@ -139,7 +151,11 @@ pub(super) fn emit_rust(input: &Path, output: &Path, name: &str, native: bool) -
                 "--cfg",
                 "strata_v1",
                 "-C",
-                "opt-level=3",
+                if conservative {
+                    "opt-level=1"
+                } else {
+                    "opt-level=3"
+                },
                 "-C",
                 "overflow-checks=off",
                 "-C",

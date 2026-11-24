@@ -15,7 +15,13 @@ use crate::{
         verify::{inputs::AnalysisInputs, verify_v1},
     },
 };
-use std::{fmt::Write, fs, io::Read, path::Path, process::Command};
+use std::{
+    fmt::Write,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 /// Translate the backend's private mixed assembly. Keep symbolic targets until
 /// the V1 assembler knows the final lengths, including typed instruction words.
@@ -198,36 +204,26 @@ pub struct V1CompileOptions {
     pub frontend: V1Frontend,
 }
 
-pub fn compile_v1_with_options(
+fn emit_module(
     inputs: &[&Path],
-    entry: &str,
-    output: &Path,
+    directory: &Path,
     options: V1CompileOptions,
-) -> Result<usize> {
+    conservative: bool,
+) -> Result<PathBuf> {
     let V1CompileOptions {
-        allocation,
         native,
         control,
-        emission,
         frontend,
+        ..
     } = options;
-    if inputs.is_empty() {
-        return Err("V1 compilation requires at least one translation unit".into());
-    }
-    check_outputs(inputs, &[output])?;
-    let parent = output
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let temp = TemporaryDirectory::new(parent)?;
     let native_frontend = frontend == V1Frontend::Native;
     let mut modules = Vec::with_capacity(inputs.len());
     for (index, input) in inputs.iter().enumerate() {
         let input = input.canonicalize().map_err(|err| err.to_string())?;
-        let ir = temp.0.join(format!("unit-{index}.ll"));
+        let ir = directory.join(format!("unit-{index}.ll"));
         let module = match (input.extension().and_then(|ext| ext.to_str()), frontend) {
             (Some("c"), V1Frontend::Freestanding | V1Frontend::Native) => {
-                v1_frontend::emit_c(&input, &ir, native_frontend)?;
+                v1_frontend::emit_c(&input, &ir, native_frontend, conservative)?;
                 ir
             }
             (Some("rs"), V1Frontend::Freestanding | V1Frontend::Native) => {
@@ -236,6 +232,7 @@ pub fn compile_v1_with_options(
                     &ir,
                     &format!("strata_v1_{index}"),
                     native_frontend,
+                    conservative,
                 )?;
                 ir
             }
@@ -263,23 +260,48 @@ pub fn compile_v1_with_options(
         };
         modules.push(module);
     }
-    let linked = temp.0.join("linked.ll");
-    let module = if modules.len() == 1 {
-        &modules[0]
-    } else {
-        checked(
-            Command::new(backend())
-                .arg(if native_frontend {
-                    "--link-v1-native-target"
-                } else {
-                    "--link-v1-native"
-                })
-                .arg(&linked)
-                .args(&modules),
-            "V1 translation-unit linkage",
-        )?;
-        &linked
-    };
+    if modules.len() == 1 {
+        return Ok(modules.remove(0));
+    }
+    let linked = directory.join("linked.ll");
+    checked(
+        Command::new(backend())
+            .arg(if native_frontend {
+                "--link-v1-native-target"
+            } else {
+                "--link-v1-native"
+            })
+            .arg(&linked)
+            .args(&modules),
+        "V1 translation-unit linkage",
+    )?;
+    Ok(linked)
+}
+
+pub fn compile_v1_with_options(
+    inputs: &[&Path],
+    entry: &str,
+    output: &Path,
+    options: V1CompileOptions,
+) -> Result<usize> {
+    let V1CompileOptions {
+        allocation,
+        native,
+        control,
+        emission,
+        frontend,
+    } = options;
+    if inputs.is_empty() {
+        return Err("V1 compilation requires at least one translation unit".into());
+    }
+    check_outputs(inputs, &[output])?;
+    let parent = output
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let temp = TemporaryDirectory::new(parent)?;
+    let native_frontend = frontend == V1Frontend::Native;
+    let module = emit_module(inputs, &temp.0, options, false)?;
     let profile = MachineProfile::reference();
     let stack_top = profile.local_bytes - u64::from(profile.contexts) * profile.trap_stack_bytes;
     let stack_floor = (stack_top / 2).next_multiple_of(32);
@@ -293,7 +315,7 @@ pub fn compile_v1_with_options(
         profile.trap_stack_bytes
     );
     let deployment = Deployment::parse(&parse_json(manifest.as_bytes())?.canonical(), &profile)?;
-    let attempt = |mode: ControlFlow| -> Result<(Vec<u8>, usize)> {
+    let attempt = |module: &Path, mode: ControlFlow| -> Result<(Vec<u8>, usize)> {
         let path = temp.0.join("lowered.s");
         let mut lower = Command::new(backend());
         lower
@@ -386,14 +408,36 @@ pub fn compile_v1_with_options(
 
         Ok((bytes, count))
     };
-    let (bytes, count) = match attempt(control) {
-        Err(reason) if control != ControlFlow::Baseline => {
-            let baseline = attempt(ControlFlow::Baseline)?;
-            eprintln!(
-                "V1 control-flow fallback from {} to baseline: {reason}",
-                control.as_str()
-            );
-            baseline
+    let attempt_modes = |module: &Path| -> Result<(Vec<u8>, usize)> {
+        match attempt(module, control) {
+            Err(reason) if control != ControlFlow::Baseline => {
+                let baseline = attempt(module, ControlFlow::Baseline)?;
+                eprintln!(
+                    "V1 control-flow fallback from {} to baseline: {reason}",
+                    control.as_str()
+                );
+                Ok(baseline)
+            }
+            other => other,
+        }
+    };
+    let (bytes, count) = match attempt_modes(&module) {
+        Err(reason)
+            if native_frontend
+                && inputs.iter().any(|input| {
+                    matches!(
+                        input.extension().and_then(|ext| ext.to_str()),
+                        Some("c" | "rs")
+                    )
+                }) =>
+        {
+            let fallback = emit_module(inputs, &temp.0, options, true)
+                .and_then(|module| attempt_modes(&module))
+                .map_err(|fallback| {
+                    format!("{reason}\nV1 native frontend retry at -O1 failed: {fallback}")
+                })?;
+            eprintln!("V1 native frontend retried at -O1 with reduced loop unrolling: {reason}");
+            fallback
         }
         other => other?,
     };
