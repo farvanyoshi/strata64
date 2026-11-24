@@ -21,7 +21,7 @@
       "frame_bytes": 288,
       "spills": 28,
       "data_bytes": 3712,
-      "compile_seconds": 0.09467,
+      "compile_seconds": 0.07158,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -57,7 +57,7 @@
       "frame_bytes": 288,
       "spills": 28,
       "data_bytes": 3712,
-      "compile_seconds": 0.07356,
+      "compile_seconds": 0.06638,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -93,7 +93,7 @@
       "frame_bytes": 320,
       "spills": 31,
       "data_bytes": 3392,
-      "compile_seconds": 0.0649,
+      "compile_seconds": 0.04216,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -129,7 +129,7 @@
       "frame_bytes": 320,
       "spills": 31,
       "data_bytes": 3392,
-      "compile_seconds": 0.09743,
+      "compile_seconds": 0.06929,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -165,7 +165,7 @@
       "frame_bytes": 160,
       "spills": 12,
       "data_bytes": 2448,
-      "compile_seconds": 0.0835,
+      "compile_seconds": 0.05708,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -201,7 +201,7 @@
       "frame_bytes": 160,
       "spills": 12,
       "data_bytes": 2448,
-      "compile_seconds": 0.07959,
+      "compile_seconds": 0.04641,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -237,7 +237,7 @@
       "frame_bytes": 160,
       "spills": 13,
       "data_bytes": 2416,
-      "compile_seconds": 0.05728,
+      "compile_seconds": 0.07548,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -273,7 +273,7 @@
       "frame_bytes": 160,
       "spills": 13,
       "data_bytes": 2416,
-      "compile_seconds": 0.07842,
+      "compile_seconds": 0.04125,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -309,7 +309,7 @@
       "frame_bytes": 64,
       "spills": 0,
       "data_bytes": 672,
-      "compile_seconds": 0.05983,
+      "compile_seconds": 0.05218,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -345,7 +345,7 @@
       "frame_bytes": 64,
       "spills": 0,
       "data_bytes": 672,
-      "compile_seconds": 0.0857,
+      "compile_seconds": 0.06615,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -381,7 +381,7 @@
       "frame_bytes": 64,
       "spills": 0,
       "data_bytes": 808,
-      "compile_seconds": 0.07702,
+      "compile_seconds": 0.04496,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -417,7 +417,7 @@
       "frame_bytes": 64,
       "spills": 0,
       "data_bytes": 808,
-      "compile_seconds": 0.08972,
+      "compile_seconds": 0.0776,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -453,7 +453,7 @@
       "frame_bytes": 288,
       "spills": 25,
       "data_bytes": 6136,
-      "compile_seconds": 0.11398,
+      "compile_seconds": 0.0811,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -482,7 +482,7 @@
       "frame_bytes": 288,
       "spills": 25,
       "data_bytes": 6136,
-      "compile_seconds": 0.11368,
+      "compile_seconds": 0.08794,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -511,7 +511,7 @@
       "frame_bytes": 384,
       "spills": 30,
       "data_bytes": 6448,
-      "compile_seconds": 0.08825,
+      "compile_seconds": 0.08203,
       "counted_loops": 3,
       "fallback": false,
       "slot_reservations": {
@@ -540,7 +540,7 @@
       "frame_bytes": 384,
       "spills": 30,
       "data_bytes": 6448,
-      "compile_seconds": 0.12658,
+      "compile_seconds": 0.06674,
       "counted_loops": 3,
       "fallback": false,
       "slot_reservations": {
@@ -576,7 +576,7 @@
       "frame_bytes": 224,
       "spills": 16,
       "data_bytes": 4440,
-      "compile_seconds": 0.07982,
+      "compile_seconds": 0.07792,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -605,7 +605,7 @@
       "frame_bytes": 224,
       "spills": 16,
       "data_bytes": 4440,
-      "compile_seconds": 0.12515,
+      "compile_seconds": 0.08369,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -634,7 +634,7 @@
       "frame_bytes": 288,
       "spills": 19,
       "data_bytes": 5120,
-      "compile_seconds": 0.08897,
+      "compile_seconds": 0.08635,
       "counted_loops": 3,
       "fallback": false,
       "slot_reservations": {
@@ -663,7 +663,7 @@
       "frame_bytes": 288,
       "spills": 19,
       "data_bytes": 5120,
-      "compile_seconds": 0.07824,
+      "compile_seconds": 0.0787,
       "counted_loops": 3,
       "fallback": false,
       "slot_reservations": {
@@ -699,7 +699,7 @@
       "frame_bytes": 160,
       "spills": 6,
       "data_bytes": 2200,
-      "compile_seconds": 0.10414,
+      "compile_seconds": 0.0526,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -728,7 +728,7 @@
       "frame_bytes": 160,
       "spills": 6,
       "data_bytes": 2200,
-      "compile_seconds": 0.08096,
+      "compile_seconds": 0.08044,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -757,7 +757,7 @@
       "frame_bytes": 192,
       "spills": 7,
       "data_bytes": 2848,
-      "compile_seconds": 0.07803,
+      "compile_seconds": 0.07991,
       "counted_loops": 3,
       "fallback": false,
       "slot_reservations": {
@@ -786,7 +786,7 @@
       "frame_bytes": 192,
       "spills": 7,
       "data_bytes": 2848,
-      "compile_seconds": 0.11159,
+      "compile_seconds": 0.08521,
       "counted_loops": 3,
       "fallback": false,
       "slot_reservations": {
@@ -822,7 +822,7 @@
       "frame_bytes": 224,
       "spills": 18,
       "data_bytes": 2352,
-      "compile_seconds": 0.05256,
+      "compile_seconds": 0.08903,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -851,7 +851,7 @@
       "frame_bytes": 224,
       "spills": 18,
       "data_bytes": 2352,
-      "compile_seconds": 0.09129,
+      "compile_seconds": 0.0516,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -880,7 +880,7 @@
       "frame_bytes": 256,
       "spills": 20,
       "data_bytes": 2664,
-      "compile_seconds": 0.0713,
+      "compile_seconds": 0.07739,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -909,7 +909,7 @@
       "frame_bytes": 256,
       "spills": 20,
       "data_bytes": 2664,
-      "compile_seconds": 0.09968,
+      "compile_seconds": 0.0508,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -945,7 +945,7 @@
       "frame_bytes": 160,
       "spills": 10,
       "data_bytes": 1664,
-      "compile_seconds": 0.07751,
+      "compile_seconds": 0.07367,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -974,7 +974,7 @@
       "frame_bytes": 160,
       "spills": 10,
       "data_bytes": 1664,
-      "compile_seconds": 0.10098,
+      "compile_seconds": 0.08039,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1003,7 +1003,7 @@
       "frame_bytes": 160,
       "spills": 11,
       "data_bytes": 2024,
-      "compile_seconds": 0.09451,
+      "compile_seconds": 0.08092,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -1032,7 +1032,7 @@
       "frame_bytes": 160,
       "spills": 11,
       "data_bytes": 2024,
-      "compile_seconds": 0.09704,
+      "compile_seconds": 0.08095,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -1068,7 +1068,7 @@
       "frame_bytes": 128,
       "spills": 4,
       "data_bytes": 1168,
-      "compile_seconds": 0.09684,
+      "compile_seconds": 0.07951,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1097,7 +1097,7 @@
       "frame_bytes": 128,
       "spills": 4,
       "data_bytes": 1168,
-      "compile_seconds": 0.10181,
+      "compile_seconds": 0.08111,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1126,7 +1126,7 @@
       "frame_bytes": 128,
       "spills": 4,
       "data_bytes": 1456,
-      "compile_seconds": 0.08049,
+      "compile_seconds": 0.08174,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -1155,7 +1155,7 @@
       "frame_bytes": 128,
       "spills": 4,
       "data_bytes": 1456,
-      "compile_seconds": 0.08196,
+      "compile_seconds": 0.08737,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -1191,7 +1191,7 @@
       "frame_bytes": 288,
       "spills": 24,
       "data_bytes": 2344,
-      "compile_seconds": 0.05713,
+      "compile_seconds": 0.08507,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1220,7 +1220,7 @@
       "frame_bytes": 288,
       "spills": 24,
       "data_bytes": 2344,
-      "compile_seconds": 0.12698,
+      "compile_seconds": 0.08502,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1249,7 +1249,7 @@
       "frame_bytes": 320,
       "spills": 26,
       "data_bytes": 2304,
-      "compile_seconds": 0.10434,
+      "compile_seconds": 0.07521,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1278,7 +1278,7 @@
       "frame_bytes": 320,
       "spills": 26,
       "data_bytes": 2304,
-      "compile_seconds": 0.07805,
+      "compile_seconds": 0.0879,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1314,7 +1314,7 @@
       "frame_bytes": 160,
       "spills": 11,
       "data_bytes": 1528,
-      "compile_seconds": 0.07028,
+      "compile_seconds": 0.08056,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1343,7 +1343,7 @@
       "frame_bytes": 160,
       "spills": 11,
       "data_bytes": 1528,
-      "compile_seconds": 0.11976,
+      "compile_seconds": 0.0859,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1372,7 +1372,7 @@
       "frame_bytes": 160,
       "spills": 11,
       "data_bytes": 1600,
-      "compile_seconds": 0.11129,
+      "compile_seconds": 0.0837,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1401,7 +1401,7 @@
       "frame_bytes": 160,
       "spills": 11,
       "data_bytes": 1600,
-      "compile_seconds": 0.08408,
+      "compile_seconds": 0.06901,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1437,7 +1437,7 @@
       "frame_bytes": 128,
       "spills": 4,
       "data_bytes": 768,
-      "compile_seconds": 0.0691,
+      "compile_seconds": 0.0628,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1466,7 +1466,7 @@
       "frame_bytes": 128,
       "spills": 4,
       "data_bytes": 768,
-      "compile_seconds": 0.09506,
+      "compile_seconds": 0.07407,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1495,7 +1495,7 @@
       "frame_bytes": 128,
       "spills": 4,
       "data_bytes": 864,
-      "compile_seconds": 0.07118,
+      "compile_seconds": 0.06762,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1524,7 +1524,7 @@
       "frame_bytes": 128,
       "spills": 4,
       "data_bytes": 864,
-      "compile_seconds": 0.09536,
+      "compile_seconds": 0.07993,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1560,7 +1560,7 @@
       "frame_bytes": 384,
       "spills": 33,
       "data_bytes": 2352,
-      "compile_seconds": 0.10364,
+      "compile_seconds": 0.07462,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1589,7 +1589,7 @@
       "frame_bytes": 384,
       "spills": 33,
       "data_bytes": 2352,
-      "compile_seconds": 0.14167,
+      "compile_seconds": 0.07693,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1618,7 +1618,7 @@
       "frame_bytes": 448,
       "spills": 37,
       "data_bytes": 2664,
-      "compile_seconds": 0.08467,
+      "compile_seconds": 0.08719,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1647,7 +1647,7 @@
       "frame_bytes": 448,
       "spills": 37,
       "data_bytes": 2664,
-      "compile_seconds": 0.10946,
+      "compile_seconds": 0.09218,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1683,7 +1683,7 @@
       "frame_bytes": 288,
       "spills": 18,
       "data_bytes": 1664,
-      "compile_seconds": 0.05546,
+      "compile_seconds": 0.07963,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1712,7 +1712,7 @@
       "frame_bytes": 288,
       "spills": 18,
       "data_bytes": 1664,
-      "compile_seconds": 0.09101,
+      "compile_seconds": 0.06984,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1741,7 +1741,7 @@
       "frame_bytes": 288,
       "spills": 20,
       "data_bytes": 2024,
-      "compile_seconds": 0.11118,
+      "compile_seconds": 0.09756,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1770,7 +1770,7 @@
       "frame_bytes": 288,
       "spills": 20,
       "data_bytes": 2024,
-      "compile_seconds": 0.10927,
+      "compile_seconds": 0.09916,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1806,7 +1806,7 @@
       "frame_bytes": 224,
       "spills": 8,
       "data_bytes": 1168,
-      "compile_seconds": 0.06646,
+      "compile_seconds": 0.05836,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1835,7 +1835,7 @@
       "frame_bytes": 224,
       "spills": 8,
       "data_bytes": 1168,
-      "compile_seconds": 0.10605,
+      "compile_seconds": 0.10598,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1864,7 +1864,7 @@
       "frame_bytes": 224,
       "spills": 8,
       "data_bytes": 1456,
-      "compile_seconds": 0.09596,
+      "compile_seconds": 0.09215,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1893,7 +1893,7 @@
       "frame_bytes": 224,
       "spills": 8,
       "data_bytes": 1456,
-      "compile_seconds": 0.11294,
+      "compile_seconds": 0.09131,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -1929,7 +1929,7 @@
       "frame_bytes": 128,
       "spills": 12,
       "data_bytes": 1392,
-      "compile_seconds": 0.04524,
+      "compile_seconds": 0.03149,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -1965,7 +1965,7 @@
       "frame_bytes": 128,
       "spills": 12,
       "data_bytes": 1392,
-      "compile_seconds": 0.04709,
+      "compile_seconds": 0.03639,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2001,7 +2001,7 @@
       "frame_bytes": 256,
       "spills": 20,
       "data_bytes": 1664,
-      "compile_seconds": 0.03015,
+      "compile_seconds": 0.01816,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2037,7 +2037,7 @@
       "frame_bytes": 256,
       "spills": 20,
       "data_bytes": 1664,
-      "compile_seconds": 0.0487,
+      "compile_seconds": 0.01932,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2073,7 +2073,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 1200,
-      "compile_seconds": 0.02993,
+      "compile_seconds": 0.01661,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2109,7 +2109,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 1200,
-      "compile_seconds": 0.03861,
+      "compile_seconds": 0.03378,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2145,7 +2145,7 @@
       "frame_bytes": 192,
       "spills": 13,
       "data_bytes": 1568,
-      "compile_seconds": 0.03113,
+      "compile_seconds": 0.02673,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2181,7 +2181,7 @@
       "frame_bytes": 192,
       "spills": 13,
       "data_bytes": 1568,
-      "compile_seconds": 0.05157,
+      "compile_seconds": 0.03738,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2217,7 +2217,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 384,
-      "compile_seconds": 0.03459,
+      "compile_seconds": 0.02848,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2253,7 +2253,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 384,
-      "compile_seconds": 0.03203,
+      "compile_seconds": 0.02651,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2289,7 +2289,7 @@
       "frame_bytes": 96,
       "spills": 0,
       "data_bytes": 624,
-      "compile_seconds": 0.04517,
+      "compile_seconds": 0.03588,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2325,7 +2325,7 @@
       "frame_bytes": 96,
       "spills": 0,
       "data_bytes": 624,
-      "compile_seconds": 0.04306,
+      "compile_seconds": 0.02795,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2361,7 +2361,7 @@
       "frame_bytes": 864,
       "spills": 92,
       "data_bytes": 3080,
-      "compile_seconds": 0.15611,
+      "compile_seconds": 0.12596,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2390,7 +2390,7 @@
       "frame_bytes": 864,
       "spills": 92,
       "data_bytes": 3080,
-      "compile_seconds": 0.13389,
+      "compile_seconds": 0.13408,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2419,7 +2419,7 @@
       "frame_bytes": 960,
       "spills": 98,
       "data_bytes": 3304,
-      "compile_seconds": 0.12084,
+      "compile_seconds": 0.13971,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -2448,7 +2448,7 @@
       "frame_bytes": 960,
       "spills": 98,
       "data_bytes": 3304,
-      "compile_seconds": 0.17831,
+      "compile_seconds": 0.14573,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -2484,7 +2484,7 @@
       "frame_bytes": 384,
       "spills": 31,
       "data_bytes": 1704,
-      "compile_seconds": 0.15362,
+      "compile_seconds": 0.12092,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2513,7 +2513,7 @@
       "frame_bytes": 384,
       "spills": 31,
       "data_bytes": 1704,
-      "compile_seconds": 0.10778,
+      "compile_seconds": 0.13274,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2542,7 +2542,7 @@
       "frame_bytes": 448,
       "spills": 35,
       "data_bytes": 1960,
-      "compile_seconds": 0.14086,
+      "compile_seconds": 0.14042,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -2571,7 +2571,7 @@
       "frame_bytes": 448,
       "spills": 35,
       "data_bytes": 1960,
-      "compile_seconds": 0.16445,
+      "compile_seconds": 0.14387,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -2607,7 +2607,7 @@
       "frame_bytes": 128,
       "spills": 0,
       "data_bytes": 528,
-      "compile_seconds": 0.13152,
+      "compile_seconds": 0.13354,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2636,7 +2636,7 @@
       "frame_bytes": 128,
       "spills": 0,
       "data_bytes": 528,
-      "compile_seconds": 0.12071,
+      "compile_seconds": 0.13042,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2665,7 +2665,7 @@
       "frame_bytes": 160,
       "spills": 0,
       "data_bytes": 680,
-      "compile_seconds": 0.13717,
+      "compile_seconds": 0.13477,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -2694,7 +2694,7 @@
       "frame_bytes": 160,
       "spills": 0,
       "data_bytes": 680,
-      "compile_seconds": 0.13189,
+      "compile_seconds": 0.11655,
       "counted_loops": 2,
       "fallback": false,
       "slot_reservations": {
@@ -2730,7 +2730,7 @@
       "frame_bytes": 192,
       "spills": 18,
       "data_bytes": 1312,
-      "compile_seconds": 0.10535,
+      "compile_seconds": 0.05625,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2759,7 +2759,7 @@
       "frame_bytes": 192,
       "spills": 18,
       "data_bytes": 1312,
-      "compile_seconds": 0.10495,
+      "compile_seconds": 0.06938,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2788,7 +2788,7 @@
       "frame_bytes": 192,
       "spills": 20,
       "data_bytes": 1352,
-      "compile_seconds": 0.07465,
+      "compile_seconds": 0.08818,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2817,7 +2817,7 @@
       "frame_bytes": 192,
       "spills": 20,
       "data_bytes": 1352,
-      "compile_seconds": 0.09841,
+      "compile_seconds": 0.08392,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2853,7 +2853,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 768,
-      "compile_seconds": 0.05498,
+      "compile_seconds": 0.08703,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2882,7 +2882,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 768,
-      "compile_seconds": 0.0492,
+      "compile_seconds": 0.07132,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -2911,7 +2911,7 @@
       "frame_bytes": 128,
       "spills": 9,
       "data_bytes": 856,
-      "compile_seconds": 0.10524,
+      "compile_seconds": 0.08622,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2940,7 +2940,7 @@
       "frame_bytes": 128,
       "spills": 9,
       "data_bytes": 856,
-      "compile_seconds": 0.10634,
+      "compile_seconds": 0.07817,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -2976,7 +2976,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 176,
-      "compile_seconds": 0.07501,
+      "compile_seconds": 0.08169,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3005,7 +3005,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 176,
-      "compile_seconds": 0.09302,
+      "compile_seconds": 0.06658,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3034,7 +3034,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 248,
-      "compile_seconds": 0.08501,
+      "compile_seconds": 0.07859,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3063,7 +3063,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 248,
-      "compile_seconds": 0.08736,
+      "compile_seconds": 0.07245,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3099,7 +3099,7 @@
       "frame_bytes": 1632,
       "spills": 163,
       "data_bytes": 9560,
-      "compile_seconds": 0.11227,
+      "compile_seconds": 0.0566,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3128,7 +3128,7 @@
       "frame_bytes": 1632,
       "spills": 163,
       "data_bytes": 9560,
-      "compile_seconds": 0.11088,
+      "compile_seconds": 0.06772,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3157,7 +3157,7 @@
       "frame_bytes": 2944,
       "spills": 245,
       "data_bytes": 13320,
-      "compile_seconds": 0.1613,
+      "compile_seconds": 0.07985,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3186,7 +3186,7 @@
       "frame_bytes": 2944,
       "spills": 245,
       "data_bytes": 13320,
-      "compile_seconds": 0.13574,
+      "compile_seconds": 0.07899,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3222,7 +3222,7 @@
       "frame_bytes": 1088,
       "spills": 95,
       "data_bytes": 8424,
-      "compile_seconds": 0.12067,
+      "compile_seconds": 0.04297,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3251,7 +3251,7 @@
       "frame_bytes": 1088,
       "spills": 95,
       "data_bytes": 8424,
-      "compile_seconds": 0.12267,
+      "compile_seconds": 0.06679,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3280,7 +3280,7 @@
       "frame_bytes": 2368,
       "spills": 175,
       "data_bytes": 12216,
-      "compile_seconds": 0.16248,
+      "compile_seconds": 0.07659,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3309,7 +3309,7 @@
       "frame_bytes": 2368,
       "spills": 175,
       "data_bytes": 12216,
-      "compile_seconds": 0.17447,
+      "compile_seconds": 0.0758,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3345,7 +3345,7 @@
       "frame_bytes": 672,
       "spills": 42,
       "data_bytes": 4856,
-      "compile_seconds": 0.08764,
+      "compile_seconds": 0.06519,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3374,7 +3374,7 @@
       "frame_bytes": 672,
       "spills": 42,
       "data_bytes": 4856,
-      "compile_seconds": 0.11445,
+      "compile_seconds": 0.06326,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3403,7 +3403,7 @@
       "frame_bytes": 1504,
       "spills": 66,
       "data_bytes": 7400,
-      "compile_seconds": 0.14736,
+      "compile_seconds": 0.07677,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3432,7 +3432,7 @@
       "frame_bytes": 1504,
       "spills": 66,
       "data_bytes": 7400,
-      "compile_seconds": 0.12968,
+      "compile_seconds": 0.08151,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3468,7 +3468,7 @@
       "frame_bytes": 160,
       "spills": 17,
       "data_bytes": 1672,
-      "compile_seconds": 0.0862,
+      "compile_seconds": 0.07585,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3497,7 +3497,7 @@
       "frame_bytes": 160,
       "spills": 17,
       "data_bytes": 1672,
-      "compile_seconds": 0.10101,
+      "compile_seconds": 0.06567,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3526,7 +3526,7 @@
       "frame_bytes": 192,
       "spills": 19,
       "data_bytes": 1696,
-      "compile_seconds": 0.06275,
+      "compile_seconds": 0.07999,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3555,7 +3555,7 @@
       "frame_bytes": 192,
       "spills": 19,
       "data_bytes": 1696,
-      "compile_seconds": 0.04974,
+      "compile_seconds": 0.0902,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3584,7 +3584,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 896,
-      "compile_seconds": 0.06666,
+      "compile_seconds": 0.08444,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3613,7 +3613,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 896,
-      "compile_seconds": 0.06582,
+      "compile_seconds": 0.06126,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3642,7 +3642,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 984,
-      "compile_seconds": 0.09443,
+      "compile_seconds": 0.07857,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3671,7 +3671,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 984,
-      "compile_seconds": 0.0938,
+      "compile_seconds": 0.07334,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3700,7 +3700,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 216,
-      "compile_seconds": 0.05519,
+      "compile_seconds": 0.08006,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3729,7 +3729,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 216,
-      "compile_seconds": 0.09952,
+      "compile_seconds": 0.08813,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3758,7 +3758,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 296,
-      "compile_seconds": 0.05285,
+      "compile_seconds": 0.06455,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3787,7 +3787,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 296,
-      "compile_seconds": 0.10316,
+      "compile_seconds": 0.08167,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3816,7 +3816,7 @@
       "frame_bytes": 160,
       "spills": 17,
       "data_bytes": 1672,
-      "compile_seconds": 0.09886,
+      "compile_seconds": 0.06899,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3845,7 +3845,7 @@
       "frame_bytes": 160,
       "spills": 17,
       "data_bytes": 1672,
-      "compile_seconds": 0.07592,
+      "compile_seconds": 0.0737,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3874,7 +3874,7 @@
       "frame_bytes": 192,
       "spills": 19,
       "data_bytes": 1696,
-      "compile_seconds": 0.08329,
+      "compile_seconds": 0.07959,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3903,7 +3903,7 @@
       "frame_bytes": 192,
       "spills": 19,
       "data_bytes": 1696,
-      "compile_seconds": 0.09161,
+      "compile_seconds": 0.0607,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -3932,7 +3932,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 896,
-      "compile_seconds": 0.07984,
+      "compile_seconds": 0.06578,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3961,7 +3961,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 896,
-      "compile_seconds": 0.09411,
+      "compile_seconds": 0.06478,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -3990,7 +3990,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 984,
-      "compile_seconds": 0.07123,
+      "compile_seconds": 0.07824,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4019,7 +4019,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 984,
-      "compile_seconds": 0.07303,
+      "compile_seconds": 0.07946,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4048,7 +4048,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 216,
-      "compile_seconds": 0.09076,
+      "compile_seconds": 0.08256,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4077,7 +4077,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 216,
-      "compile_seconds": 0.07406,
+      "compile_seconds": 0.07182,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4106,7 +4106,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 296,
-      "compile_seconds": 0.07102,
+      "compile_seconds": 0.06268,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4135,7 +4135,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 296,
-      "compile_seconds": 0.09791,
+      "compile_seconds": 0.06353,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4164,7 +4164,7 @@
       "frame_bytes": 160,
       "spills": 17,
       "data_bytes": 1672,
-      "compile_seconds": 0.07238,
+      "compile_seconds": 0.06,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4193,7 +4193,7 @@
       "frame_bytes": 160,
       "spills": 17,
       "data_bytes": 1672,
-      "compile_seconds": 0.07845,
+      "compile_seconds": 0.07024,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4222,7 +4222,7 @@
       "frame_bytes": 192,
       "spills": 19,
       "data_bytes": 1696,
-      "compile_seconds": 0.07805,
+      "compile_seconds": 0.06511,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4251,7 +4251,7 @@
       "frame_bytes": 192,
       "spills": 19,
       "data_bytes": 1696,
-      "compile_seconds": 0.07735,
+      "compile_seconds": 0.06328,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4280,7 +4280,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 896,
-      "compile_seconds": 0.07434,
+      "compile_seconds": 0.07095,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4309,7 +4309,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 896,
-      "compile_seconds": 0.09563,
+      "compile_seconds": 0.08333,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4338,7 +4338,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 984,
-      "compile_seconds": 0.08083,
+      "compile_seconds": 0.06324,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4367,7 +4367,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 984,
-      "compile_seconds": 0.08824,
+      "compile_seconds": 0.0805,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4396,7 +4396,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 216,
-      "compile_seconds": 0.0876,
+      "compile_seconds": 0.07449,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4425,7 +4425,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 216,
-      "compile_seconds": 0.07359,
+      "compile_seconds": 0.08456,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4454,7 +4454,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 296,
-      "compile_seconds": 0.06177,
+      "compile_seconds": 0.08725,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4483,7 +4483,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 296,
-      "compile_seconds": 0.05408,
+      "compile_seconds": 0.0682,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4512,7 +4512,7 @@
       "frame_bytes": 160,
       "spills": 17,
       "data_bytes": 1672,
-      "compile_seconds": 0.09138,
+      "compile_seconds": 0.06761,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4541,7 +4541,7 @@
       "frame_bytes": 160,
       "spills": 17,
       "data_bytes": 1672,
-      "compile_seconds": 0.07008,
+      "compile_seconds": 0.08221,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4570,7 +4570,7 @@
       "frame_bytes": 192,
       "spills": 19,
       "data_bytes": 1696,
-      "compile_seconds": 0.08681,
+      "compile_seconds": 0.06774,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4599,7 +4599,7 @@
       "frame_bytes": 192,
       "spills": 19,
       "data_bytes": 1696,
-      "compile_seconds": 0.07587,
+      "compile_seconds": 0.08244,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4628,7 +4628,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 896,
-      "compile_seconds": 0.07173,
+      "compile_seconds": 0.06865,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4657,7 +4657,7 @@
       "frame_bytes": 96,
       "spills": 7,
       "data_bytes": 896,
-      "compile_seconds": 0.05984,
+      "compile_seconds": 0.07759,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4686,7 +4686,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 984,
-      "compile_seconds": 0.05321,
+      "compile_seconds": 0.07558,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4715,7 +4715,7 @@
       "frame_bytes": 96,
       "spills": 8,
       "data_bytes": 984,
-      "compile_seconds": 0.09108,
+      "compile_seconds": 0.0677,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4744,7 +4744,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 216,
-      "compile_seconds": 0.07066,
+      "compile_seconds": 0.08275,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4773,7 +4773,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 216,
-      "compile_seconds": 0.06945,
+      "compile_seconds": 0.08281,
       "counted_loops": 0,
       "fallback": false,
       "slot_reservations": {
@@ -4802,7 +4802,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 296,
-      "compile_seconds": 0.09846,
+      "compile_seconds": 0.06134,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
@@ -4831,7 +4831,7 @@
       "frame_bytes": 32,
       "spills": 0,
       "data_bytes": 296,
-      "compile_seconds": 0.08122,
+      "compile_seconds": 0.08001,
       "counted_loops": 1,
       "fallback": false,
       "slot_reservations": {
