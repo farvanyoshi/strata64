@@ -76,6 +76,30 @@ def reject_target_changes(work, output):
         assert original == output.read_bytes()
 
 
+def check_conservative_retry(work, source, clang):
+    # Force a frontend-specific failure without depending on which optimized
+    # applications happen to exceed the verifier's current analysis budget.
+    wrapper = work / "clang-with-bad-o3-ir"
+    wrapper.write_text(f"""#!/usr/bin/env python3
+from pathlib import Path
+import subprocess
+import sys
+args = sys.argv[1:]
+if "-O3" in args:
+    Path(args[args.index("-o") + 1]).write_text("invalid native LLVM IR")
+else:
+    subprocess.run([{str(clang.resolve())!r}, *args], check=True)
+""")
+    wrapper.chmod(0o755)
+    output = work / "native-retry.elf"
+    result = call(STRATA, "compile-v1", source, "entry", output, "--native-calls", *FRONTEND,
+                  env={**os.environ, "STRATA_V1_NATIVE_CLANG": str(wrapper)})
+    assert "V1 native frontend retried at -O1" in result.stderr, result.stderr
+    for engine in ("interpret-v1", "simulate-v1"):
+        assert "r8=351" in call(STRATA, engine, output).stdout.split()
+    return digest(output)
+
+
 def clang_gate(work, clang):
     c = work / "native-clang.c"
     c.write_text("""
@@ -114,7 +138,7 @@ uint64_t entry(void) {
     for engine in ("interpret-v1", "simulate-v1"):
         assert "r8=351" in call(STRATA, engine, output).stdout.split()
     reject_target_changes(work, output)
-    return digest(output)
+    return {output.name: digest(output), "native-retry.elf": check_conservative_retry(work, c, clang)}
 
 
 def rust_gate(work, rustc):
@@ -191,7 +215,6 @@ def workload_gate(work):
                   env={**os.environ, "STRATA_V1_WORKLOAD_DIR": str(directory)})
     cases = [line for line in output.stdout.splitlines() if line.startswith("COMPILED_WORKLOAD ")]
     assert len(cases) == 54 and len(set(cases)) == len(cases)
-    assert "V1 native frontend retried at -O1" in fallbacks.get("crc-c.elf", "")
     return {"images": images, "scenarios": len(cases), "control_diagnostics": fallbacks}
 
 
@@ -204,7 +227,8 @@ def main():
     workloads = None
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         work = Path(scratch)
-        images = {"native-clang.elf": clang_gate(work, clang), "freeze.elf": freeze_gate(work)}
+        images = clang_gate(work, clang)
+        images["freeze.elf"] = freeze_gate(work)
         versions = {"clang": call(clang, "--version").stdout.splitlines()[0]}
         if not args.clang_only:
             rustc = provider("rustc", "STRATA_V1_NATIVE_RUSTC")
