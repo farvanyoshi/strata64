@@ -75,6 +75,9 @@ build from both languages and execute as verified V1 images in both engines.
 The [freestanding frontend profile](docs/backend.md#freestanding-v1-c-and-rust-frontend-profile)
 builds the binary32 dot products directly from C and Rust source. Rust uses
 an offline core sysroot built from the matching vendored `rust-src` component.
+The [standalone STRATA frontends](docs/v1-native-frontends.md) add
+`strata64-unknown-none` to Clang and rustc. Use `--v1-frontend native` to compile
+with their target-specific LLVM IR and the verified STRATA linker.
 
 ## What works
 

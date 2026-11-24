@@ -1,10 +1,12 @@
-.PHONY: v1-rust-sysroot check-v1-foundation check-spec check build backend check-llvm check-calls check-linkage check-arithmetic check-native check-global check-control synth synth-core demo clean
+.PHONY: v1-native-frontends v1-rust-sysroot check-v1-foundation check-spec check build backend check-llvm check-calls check-linkage check-arithmetic check-native check-global check-control synth synth-core demo clean
 build:
 	cargo build --offline
 backend:
 	python3 scripts/build_llvm.py
 v1-rust-sysroot:
 	python3 scripts/build_v1_rust_sysroot.py
+v1-native-frontends:
+	python3 scripts/build_v1_native_frontends.py
 check-llvm: backend
 	python3 scripts/test_llvm.py
 	python3 scripts/test_regalloc.py

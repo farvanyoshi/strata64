@@ -17,7 +17,7 @@ def source_files(root):
     return {name:digest(root/name) for name in sorted(set(names)) if name and (root/name).is_file() and Path(name).parts[0] not in ('build','target','reports','.git')}
 def build_configuration():
     # Hash additional build options without copying potential credential values.
-    return {k:hashlib.sha256(v.encode()).hexdigest() for k,v in sorted(os.environ.items()) if k.startswith(('CARGO_','RUST','LLVM_','CLANG_')) or k in ('CPATH','C_INCLUDE_PATH','CPLUS_INCLUDE_PATH','LIBRARY_PATH','LD_LIBRARY_PATH','CC','CXX','CFLAGS','CXXFLAGS','LDFLAGS','PYTHONHASHSEED')}
+    return {k:hashlib.sha256(v.encode()).hexdigest() for k,v in sorted(os.environ.items()) if k.startswith(('CARGO_','RUST','LLVM_','CLANG_','STRATA_V1_NATIVE_')) or k in ('CPATH','C_INCLUDE_PATH','CPLUS_INCLUDE_PATH','LIBRARY_PATH','LD_LIBRARY_PATH','CC','CXX','CFLAGS','CXXFLAGS','LDFLAGS','PYTHONHASHSEED')}
 def tool_description(executable,args):
     p=subprocess.run([executable,*args],capture_output=True,timeout=20)
     if p.returncode:

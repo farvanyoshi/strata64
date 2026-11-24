@@ -21,12 +21,14 @@ compiler = acceptance.get('v1_scalar_compiler')
 native = acceptance.get('v1_native_compiler')
 control = acceptance.get('v1_control_compiler')
 workload = acceptance.get('v1_workload_compiler')
+native_frontends = acceptance.get('v1_native_frontend_targets')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
                        ('v1-workload-compiler-report.json', workload),
                        ('v1-core-synthesis-report.json', acceptance.get('v1_fetched_scalar_rtl')),
-                       ('v1-freestanding-frontend-report.json', acceptance.get('v1_freestanding_frontends'))]:
+                       ('v1-freestanding-frontend-report.json', acceptance.get('v1_freestanding_frontends')),
+                       ('v1-native-frontend-target-report.json', native_frontends)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -153,9 +155,13 @@ with tarfile.open(archive) as tar:
                              'scripts/test_v1_workload_compiler.py']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-workload-compiler-checkpoint.json'
-
-
-
+        if native_frontends and native_frontends['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-native-frontend-target-report.json',
+                             'docs/v1-native-frontends.md', 'scripts/test_v1_native_frontends.py',
+                             'scripts/build_v1_native_frontends.py', 'toolchains/native/llvm-22.1.8.patch',
+                             'toolchains/native/rust-1.98.1.patch']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-native-frontend-target-checkpoint.json'
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])

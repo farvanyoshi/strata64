@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Actual installed C/Rust frontend output and an independent integer oracle."""
 from pathlib import Path
-import random, subprocess
+import random, subprocess, sys
 from v1_mc_parity import check_emission
 root=Path(__file__).resolve().parents[1]
 build=root/'build';build.mkdir(exist_ok=True)
@@ -148,3 +148,6 @@ subprocess.run(
     cwd=root, check=True,
 )
 subprocess.run(["python3", "scripts/synthesize_core.py", "--v1"], cwd=root, check=True)
+
+if sys.argv[1:] == ["--native-frontends"]:
+    subprocess.run(["python3", "scripts/test_v1_native_frontends.py"], cwd=root, check=True)

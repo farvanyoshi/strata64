@@ -1,0 +1,199 @@
+--- a/compiler/rustc_codegen_llvm/src/va_arg.rs
++++ b/compiler/rustc_codegen_llvm/src/va_arg.rs
+@@ -1216,6 +1216,7 @@
+ 
+         Arch::Bpf => bug!("bpf does not support c-variadic functions"),
+         Arch::SpirV => bug!("spirv does not support c-variadic functions"),
++        Arch::Strata64 => bug!("STRATA-64 does not support c-variadic functions"),
+ 
+         Arch::Sparc | Arch::Avr | Arch::M68k | Arch::Msp430 => {
+             std::assert_matches!(stability, CVariadicStatus::Unstable { .. });
+--- a/compiler/rustc_llvm/build.rs
++++ b/compiler/rustc_llvm/build.rs
+@@ -28,6 +28,7 @@
+     "riscv",
+     "xtensa",
+     "bpf",
++    "strata64",
+ ];
+ 
+ const REQUIRED_COMPONENTS: &[&str] =
+--- a/compiler/rustc_llvm/src/lib.rs
++++ b/compiler/rustc_llvm/src/lib.rs
+@@ -231,6 +231,12 @@
+         LLVMInitializeWebAssemblyAsmParser
+     );
+     init_target!(
++        llvm_component = "strata64",
++        LLVMInitializeStrata64TargetInfo,
++        LLVMInitializeStrata64Target,
++        LLVMInitializeStrata64TargetMC
++    );
++    init_target!(
+         llvm_component = "bpf",
+         LLVMInitializeBPFTargetInfo,
+         LLVMInitializeBPFTarget,
+--- a/compiler/rustc_span/src/symbol.rs
++++ b/compiler/rustc_span/src/symbol.rs
+@@ -2046,6 +2046,7 @@
+         str_inherent_from_utf8_mut,
+         str_inherent_from_utf8_unchecked,
+         str_inherent_from_utf8_unchecked_mut,
++        strata64,
+         strict_provenance_lints,
+         string_deref_patterns,
+         stringify,
+--- a/compiler/rustc_target/src/asm/mod.rs
++++ b/compiler/rustc_target/src/asm/mod.rs
+@@ -282,7 +282,7 @@
+             Arch::M68k => Some(Self::M68k),
+             Arch::CSky => Some(Self::CSKY),
+             Arch::Xtensa => Some(Self::Xtensa),
+-            Arch::Other(_) => None,
++            Arch::Strata64 | Arch::Other(_) => None,
+         }
+     }
+ }
+--- a/compiler/rustc_target/src/callconv/mod.rs
++++ b/compiler/rustc_target/src/callconv/mod.rs
+@@ -704,6 +704,15 @@
+             Arch::PowerPC => powerpc::compute_abi_info(cx, self),
+             Arch::PowerPC64 => powerpc64::compute_abi_info(cx, self),
+             Arch::S390x => s390x::compute_abi_info(cx, self),
++            Arch::Strata64 => {
++                for arg in self.args.iter_mut().chain(std::iter::once(&mut self.ret)) {
++                    match arg.layout.backend_repr {
++                        BackendRepr::Scalar(_) => arg.extend_integer_width_to(64),
++                        _ if !arg.is_ignore() => arg.make_indirect(),
++                        _ => {}
++                    }
++                }
++            }
+             Arch::Msp430 => msp430::compute_abi_info(cx, self),
+             Arch::Sparc => sparc::compute_abi_info(cx, self),
+             Arch::Sparc64 => sparc64::compute_abi_info(cx, self),
+@@ -737,6 +746,11 @@
+             Arch::LoongArch32 | Arch::LoongArch64 => loongarch::compute_rust_abi_info(cx, self),
+             Arch::AArch64 => aarch64::compute_rust_abi_info(cx, self),
+             Arch::Bpf => bpf::compute_rust_abi_info(self),
++            Arch::Strata64 => {
++                for arg in self.args.iter_mut().chain(std::iter::once(&mut self.ret)) {
++                    arg.extend_integer_width_to(64);
++                }
++            }
+             _ => {}
+         };
+ 
+--- a/compiler/rustc_target/src/spec/mod.rs
++++ b/compiler/rustc_target/src/spec/mod.rs
+@@ -1715,6 +1715,7 @@
+     ("loongarch64-unknown-none", loongarch64_unknown_none),
+     ("loongarch64-unknown-none-softfloat", loongarch64_unknown_none_softfloat),
+ 
++    ("strata64-unknown-none", strata64_unknown_none),
+     ("aarch64-unknown-none", aarch64_unknown_none),
+     ("aarch64-unknown-none-softfloat", aarch64_unknown_none_softfloat),
+     ("aarch64_be-unknown-none-softfloat", aarch64_be_unknown_none_softfloat),
+@@ -1910,6 +1911,7 @@
+         Sparc = "sparc",
+         Sparc64 = "sparc64",
+         SpirV = "spirv",
++        Strata64 = "strata64",
+         Wasm32 = "wasm32",
+         Wasm64 = "wasm64",
+         X86 = "x86",
+@@ -1947,6 +1949,7 @@
+             Self::Sparc => sym::sparc,
+             Self::Sparc64 => sym::sparc64,
+             Self::SpirV => sym::spirv,
++            Self::Strata64 => sym::strata64,
+             Self::Wasm32 => sym::wasm32,
+             Self::Wasm64 => sym::wasm64,
+             Self::X86 => sym::x86,
+@@ -1965,7 +1968,7 @@
+             AmdGpu | Arm | Arm64EC | Avr | Bpf | CSky | Hexagon | LoongArch32 | LoongArch64
+             | M68k | Mips | Mips32r6 | Mips64 | Mips64r6 | Msp430 | Nvptx64 | PowerPC
+             | PowerPC64 | S390x | Sparc | Sparc64 | SpirV | Wasm32 | Wasm64 | X86 | X86_64
+-            | Xtensa | Other(_) => false,
++            | Strata64 | Xtensa | Other(_) => false,
+         }
+     }
+ }
+@@ -2209,7 +2212,7 @@
+ 
+         match self.arch {
+             // These targets just inherently do not support c-variadic definitions.
+-            Bpf | SpirV => CVariadicStatus::NotSupported,
++            Bpf | SpirV | Strata64 => CVariadicStatus::NotSupported,
+ 
+             // The c-variadic ABI for this target may change in the future, per this comment in
+             // clang:
+@@ -3866,6 +3869,7 @@
+             | Arch::SpirV
+             | Arch::Wasm32
+             | Arch::Wasm64
++            | Arch::Strata64
+             | Arch::Other(_) => return None,
+         })
+     }
+--- /dev/null
++++ b/compiler/rustc_target/src/spec/targets/strata64_unknown_none.rs
+@@ -0,0 +1,28 @@
++use crate::spec::{
++    Arch, Cc, LinkerFlavor, Lld, PanicStrategy, RelocModel, Target, TargetMetadata, TargetOptions,
++};
++
++pub(crate) fn target() -> Target {
++    Target {
++        llvm_target: "strata64-unknown-none".into(),
++        metadata: TargetMetadata {
++            description: Some("STRATA-64 bare-metal LLVM IR".into()),
++            tier: Some(3),
++            host_tools: Some(false),
++            std: Some(false),
++        },
++        pointer_width: 64,
++        data_layout: "e-p:64:64-i64:64-i32:32-i16:16-i8:8-n32:64-S256".into(),
++        arch: Arch::Strata64,
++        options: TargetOptions {
++            linker_flavor: LinkerFlavor::Gnu(Cc::No, Lld::No),
++            cpu: "generic".into(),
++            executables: false,
++            disable_redzone: true,
++            max_atomic_width: Some(0),
++            panic_strategy: PanicStrategy::Abort,
++            relocation_model: RelocModel::Static,
++            ..Default::default()
++        },
++    }
++}
+--- a/compiler/rustc_target/src/target_features.rs
++++ b/compiler/rustc_target/src/target_features.rs
+@@ -1143,7 +1143,7 @@
+             Arch::M68k => M68K_FEATURES,
+             Arch::Avr => AVR_FEATURES,
+             Arch::Xtensa => XTENSA_FEATURES,
+-            Arch::AmdGpu | Arch::Msp430 | Arch::SpirV | Arch::Other(_) => &[],
++            Arch::AmdGpu | Arch::Msp430 | Arch::SpirV | Arch::Strata64 | Arch::Other(_) => &[],
+         }
+     }
+ 
+@@ -1169,7 +1169,7 @@
+             Arch::CSky => CSKY_FEATURES_FOR_CORRECT_FIXED_LENGTH_VECTOR_ABI,
+             // FIXME: for some tier3 targets, we are overly cautious and always give warnings
+             // when passing args in vector registers.
+-            Arch::Msp430 | Arch::SpirV | Arch::Xtensa | Arch::Other(_) => &[],
++            Arch::Msp430 | Arch::SpirV | Arch::Strata64 | Arch::Xtensa | Arch::Other(_) => &[],
+         }
+     }
+ 
+--- a/library/core/src/ffi/primitives.rs
++++ b/library/core/src/ffi/primitives.rs
+@@ -123,6 +123,7 @@
+                 target_arch = "riscv32",
+                 target_arch = "riscv64",
+                 target_arch = "s390x",
++                target_arch = "strata64",
+                 target_arch = "xtensa",
+             )
+         ) => {

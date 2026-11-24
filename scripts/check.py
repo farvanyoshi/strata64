@@ -43,8 +43,14 @@ def numerical_sweep(engine):
 
 numeric_sweeps = {engine: numerical_sweep(engine) for engine in ENGINE_SOURCES}
 steps=[['python3','-W','error','scripts/test_acceptance_runner.py'],['python3','scripts/generate_verifier_obligations.py','--check'],['python3','-W','error','scripts/test_audit_evidence.py'],['python3','scripts/check_spec.py'],['python3','scripts/generate_v1.py','--check'],['python3','scripts/test_llvm_include_order.py'],['python3','scripts/build_llvm.py'],['python3','scripts/test_llvm.py'],['python3','scripts/test_regalloc.py'],['python3','scripts/test_llvm_rtl.py'],['python3','scripts/test_calls.py'],['python3','scripts/test_calls_rtl.py'],['python3','scripts/test_linkage.py'],['python3','scripts/test_units.py'],['python3','scripts/test_linkage_rtl.py'],['python3','scripts/test_division.py'],['python3','scripts/test_division_rtl.py'],['python3','scripts/test_native.py'],['python3','scripts/test_prepared.py'],['python3','scripts/test_prepared.py','--counted'],['python3','scripts/test_prepared.py','--counted','--full'],['python3','scripts/test_control_flow.py'],['python3','scripts/test_control_flow.py','--loop-exits','split'],['python3','scripts/test_loop_exits.py'],['python3','scripts/test_control_defaults.py'],['python3','scripts/test_global.py'],['python3','scripts/test_global_rtl.py'],['python3','scripts/generate_isa.py','--check'],['cargo','fmt','--check'],['cargo','clippy','--offline','--all-targets','--','-D','warnings'],['cargo','test','--offline','--','--nocapture'],['python3','scripts/test_v1_deployment_cli.py'],['python3','scripts/test_frontends.py'],['python3','scripts/test_rtl.py'],['python3','scripts/test_core.py'],['python3','scripts/audit_dot.py'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_i1','rtl/strata_i1.sv'],['verilator','--lint-only','-Wall','-Wno-UNUSEDPARAM','-Irtl','--top-module','strata_scalar_core','rtl/strata_scalar_core.sv','rtl/strata_scalar_issue.sv']]
-assert sys.argv[1:] in ([],['--resume']), 'usage: check.py [--resume]'
-runner=Runner(root,steps,resume=sys.argv[1:]==['--resume'])
+flags = sys.argv[1:]
+assert len(flags) == len(set(flags)) and set(flags) <= {'--resume', '--native-frontends'}, (
+    'usage: check.py [--resume] [--native-frontends]'
+)
+native_frontends = '--native-frontends' in flags
+if native_frontends:
+    steps[steps.index(['python3', 'scripts/test_frontends.py'])].append('--native-frontends')
+runner=Runner(root,steps,resume='--resume' in flags)
 report=runner.run()
 assert source_identity()==source_hashes, 'analysis source changed during acceptance'
 completed = {
@@ -315,6 +321,23 @@ require(digest(frontend_path) == artifacts['build/v1-freestanding-frontend-repor
 completed['v1_freestanding_frontends'] = {
     'tested': True, 'report_sha256': digest(frontend_path),
 }
+
+if native_frontends:
+    from test_v1_native_frontends import native_inputs
+
+    native_path = root / 'build/v1-native-frontend-target-report.json'
+    evidence = load_json(native_path)
+    patch_files = ('llvm-22.1.8.patch', 'rust-1.98.1.patch')
+    require(digest(native_path) == artifacts[str(native_path.relative_to(root))]
+            and evidence['completed_both_frontends'] and evidence['mixed_abi']
+            and evidence['dot_scenarios'] == 24
+            and evidence['patches'] == {
+                name: runner.binding['inputs'][f'toolchains/native/{name}'] for name in patch_files
+            }
+            and evidence['tools'] == native_inputs(), 'missing current standalone native frontend evidence')
+    completed['v1_native_frontend_targets'] = {
+        'tested': True, 'report_sha256': digest(native_path),
+    }
 
 rtl_path = root / 'build/v1-core-synthesis-report.json'
 rtl = load_json(rtl_path)

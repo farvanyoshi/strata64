@@ -342,9 +342,9 @@ library functions that survive optimization still require supported
 STRATA definitions or lowerings.
 
 The installed frontends use PowerPC64LE as their LLVM IR target.
-Standalone Clang and rustc architecture definitions for STRATA remain
-future work. Existing scalar workflows use the compatibility frontend
-by default. The tests cover 24 dot scenarios in both engines and mixed
+See the [standalone STRATA target build](v1-native-frontends.md) for
+the optional native Clang and rustc profile. Existing scalar workflows use the
+compatibility frontend by default. The tests cover 24 dot scenarios in both engines and mixed
 C/Rust calls with signed and unsigned 32-bit values, a high-bit C character,
 and a borrowed
 32-byte-aligned object. An incompatible result signature, unavailable
