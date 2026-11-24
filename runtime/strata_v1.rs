@@ -21,5 +21,7 @@ unsafe extern "C" {
     pub fn __strata_v1_dma_copy(destination: u64, source: u64, bytes: u64);
     pub fn __strata_v1_dma_get_start(destination: *mut u32, source: u64, bytes: u64, tag: u64);
     pub fn __strata_v1_dma_wait(tag: u64);
+    /// The host keeps this DRAM range readable and immutable until return.
+    pub fn __strata_v1_global_readonly(base: u64, bytes: u64);
     pub fn __strata_v1_load_global64(address: u64) -> u64;
 }

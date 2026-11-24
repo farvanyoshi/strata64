@@ -141,7 +141,12 @@ matrix workloads. The fetched V1 scalar profile accepts verified V1
 syllables and has separate differential and coarse synthesis evidence.
 [LLVM backend](docs/backend.md)
 
-1. Extend automatic vectorization and add automatic DMA tiling. The [native frontend target](docs/v1-native-frontends.md) supplies target-specific LLVM IR. The matrix workload already has an explicit double-buffered implementation. **xhigh** for alignment and alias proofs, FP order and asynchronous transfer scheduling.
+Opt-in [automatic loop optimization](docs/v1-loop-optimization.md) now emits
+eight-lane binary32 operations and double-buffered DMA for bounded packed
+matrix loops from ordinary C and Rust. The gate compares the optimized,
+scalar and serial schedules in the two reference engines.
+
+1. Extend automatic tiling beyond the bounded packed matrix shape. **xhigh** for general affine layouts, transfer leases and checked memory placement.
 2. Add X/F/vector and speculative/async/DMA/data-cache hardware to the fetched scalar core. **xhigh** for pipeline timing and differential traces.
 3. Add compiler memory planning, PGO, modulo scheduling, timed four-context execution and multicore integration. **xhigh** for shared-resource scheduling and memory placement.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.

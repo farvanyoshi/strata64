@@ -78,6 +78,9 @@ an offline core sysroot built from the matching vendored `rust-src` component.
 The [standalone STRATA frontends](docs/v1-native-frontends.md) add
 `strata64-unknown-none` to Clang and rustc. Use `--v1-frontend native` to compile
 with their target-specific LLVM IR and the verified STRATA linker.
+The opt-in [loop optimization modes](docs/v1-loop-optimization.md) add
+automatic binary32 vectorization and double-buffered inbound DMA tiling
+for bounded scalar loops.
 
 ## What works
 

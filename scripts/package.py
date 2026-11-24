@@ -22,13 +22,15 @@ native = acceptance.get('v1_native_compiler')
 control = acceptance.get('v1_control_compiler')
 workload = acceptance.get('v1_workload_compiler')
 native_frontends = acceptance.get('v1_native_frontend_targets')
+loop_optimization = acceptance.get('v1_loop_optimization')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
                        ('v1-workload-compiler-report.json', workload),
                        ('v1-core-synthesis-report.json', acceptance.get('v1_fetched_scalar_rtl')),
                        ('v1-freestanding-frontend-report.json', acceptance.get('v1_freestanding_frontends')),
-                       ('v1-native-frontend-target-report.json', native_frontends)]:
+                       ('v1-native-frontend-target-report.json', native_frontends),
+                       ('v1-loop-opt-report.json', loop_optimization)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -162,6 +164,12 @@ with tarfile.open(archive) as tar:
                              'toolchains/native/rust-1.98.1.patch']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-native-frontend-target-checkpoint.json'
+        if loop_optimization and loop_optimization['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-loop-opt-report.json',
+                             'docs/v1-loop-optimization.md', 'backend/v1-loop-opt.h',
+                             'backend/v1-dma-loop.h', 'tests/v1_loop_opt.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-loop-opt-checkpoint.json'
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])

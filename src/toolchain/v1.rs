@@ -366,6 +366,7 @@ pub fn compile_v1_with_options(
                 .arg(stack_top.to_string())
                 .args([
                     "--v1-scalar-abi",
+                    "--v1-driver-verification",
                     "--control-flow",
                     mode.as_str(),
                     "--v1-loop-opt",

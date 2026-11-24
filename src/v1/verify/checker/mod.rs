@@ -550,7 +550,10 @@ fn need_certificate_size(
     budget: &mut Budget,
 ) -> Result<()> {
     budget.charge(1)?;
-    if c.facts.is_empty() || c.facts.len() > 4096 * input.deployment().entries().len() {
+    if c.facts.is_empty()
+        || c.facts.len()
+            > super::analysis::PARTITIONS_PER_CONTEXT * input.deployment().entries().len()
+    {
         return Err(error(
             "certificate structure",
             "empty or excessive certificate partitions",

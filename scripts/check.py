@@ -343,6 +343,17 @@ if native_frontends:
     completed['v1_native_frontend_targets'] = {
         'tested': True, 'report_sha256': digest(native_path),
     }
+    loops_path = root / 'build/v1-loop-opt-report.json'
+    loops = load_json(loops_path)
+    require(digest(loops_path) == artifacts[str(loops_path.relative_to(root))]
+            and loops['binary32_scenarios'] == 248 and loops['dma_scenarios'] == 31
+            and loops['mode_and_fallback_checks']
+            and all(loops['binary32'][f'map_mul-{language}-vector']['cycles']
+                    < loops['binary32'][f'map_mul-{language}-off']['cycles']
+                    for language in ('c', 'rs'))
+            and all(loops['dma'][f'matrix-{language}-dma']['cycles'] < loops['dma']['serial']['cycles']
+                    for language in ('c', 'rs')), 'missing current V1 loop optimization evidence')
+    completed['v1_loop_optimization'] = {'tested': True, 'report_sha256': digest(loops_path)}
 
 rtl_path = root / 'build/v1-core-synthesis-report.json'
 rtl = load_json(rtl_path)

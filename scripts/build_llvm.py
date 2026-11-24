@@ -22,10 +22,12 @@ def main():
     names=',\n'.join(json.dumps(row['name']) for row in instructions)
     classes=','.join(str(row['cls']) for row in instructions)
     identity=','.join(str(byte) for byte in hashlib.sha256(catalog).digest())
+    profile=json.loads((root/'isa/v1/reference-profile.json').read_text())
     (build/'v1-mc-catalog.h').write_text(
         f'static constexpr llvm::StringRef V1MCNames[] = {{\n{names}\n}};\n'
         f'static constexpr unsigned V1MCClasses[] = {{{classes}}};\n'
         f'static constexpr unsigned V1MCCatalogHash[] = {{{identity}}};\n'
+        f'static constexpr uint64_t V1ReferenceDramBytes = {profile["dram_bytes"]};\n'
     )
     # Do not promote the default C system root ahead of libstdc++: its
     # include_next <stdlib.h> must still find the later default C include path.

@@ -151,3 +151,4 @@ subprocess.run(["python3", "scripts/synthesize_core.py", "--v1"], cwd=root, chec
 
 if sys.argv[1:] == ["--native-frontends"]:
     subprocess.run(["python3", "scripts/test_v1_native_frontends.py"], cwd=root, check=True)
+    subprocess.run(["python3", "scripts/test_v1_loop_opt.py"], cwd=root, check=True)

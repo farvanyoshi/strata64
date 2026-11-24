@@ -39,7 +39,7 @@ map supplies proof. The decoded instruction/boundary relation remains shared
 trusted code, challenged by independent reduced oracles.
 
 The default effort budget is 1,000,000 state/edge expansions, including invariant
-checking and annotation work. A separate 4,096-partition per-context bound, 256 guarded alternatives per
+checking and annotation work. A separate 8,192-partition per-context bound, 256 guarded alternatives per
 bundle, 64 speculative origins per value/state and 4,096 total dependency atoms
 limit growth. Retained-state accounting is capped at 512 MiB and transition scratch at 32 MiB by default; both limits are explicit in `VerificationOptions`. Exhaustion and unsupported proofs reject. Small counted counters use
 finite partitions; larger counters widen. This is not a termination prover.

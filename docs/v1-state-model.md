@@ -134,7 +134,7 @@ checking. Annotations still require their separate semantic checks, including
 rejection of range claims about values with pending writeback.
 
 The default shared budget is one million expansions. Existing limits remain:
-4,096 partitions per enabled context, 256 guarded alternatives, 64 speculative
+8,192 partitions per enabled context, 256 guarded alternatives, 64 speculative
 origins per value/state and 4,096 dependency atoms. Deterministic conservative
 storage estimates additionally cap retained state/index/projection storage at
 512 MiB and transition scratch at 32 MiB. `VerificationOptions` can lower or raise

@@ -12,6 +12,7 @@
 #include <llvm/IR/Dominators.h>
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Transforms/Utils/LoopSimplify.h>
+#include <llvm/Transforms/Utils/BasicBlockUtils.h>
 #include <llvm/Transforms/Utils/LCSSA.h>
 #include <llvm/Transforms/Utils/ScalarEvolutionExpander.h>
 #include <llvm/Transforms/Scalar/LoopRotation.h>
@@ -469,6 +470,7 @@ class Emitter {
   }
 
   void emitV1Builtin(CallInst &call, const V1Builtin &builtin) {
+    if (builtin.kind==V1Builtin::GlobalReadonly) return;
     bool explicitTag=builtin.kind==V1Builtin::GetStart||builtin.kind==V1Builtin::DmaWait;
     unsigned tag=0;
     if(explicitTag){
@@ -505,6 +507,17 @@ class Emitter {
       emitV1("vfma 1,3,2 [3]",3);
       emitV1("vst 1,16,0");
       break;
+    case V1Builtin::PanelMac:
+      emitV1("vld 2,17,0");
+      emitV1("vbcast 1,0,0 [3]");
+      emitV1("vbcast 3,18,0 [3]",3);
+      emitV1("vfma 1,3,2 [3]",3);
+      emit("addi r17 = r17, 32");
+      emitV1("vld 2,17,0");
+      emitV1("vbcast 3,19,0 [3]",3);
+      emitV1("vfma 1,3,2 [3]",3);
+      emitV1("vst 1,16,0");
+      break;
     case V1Builtin::CopyVector:
       emitV1("vld 1,17,0",3);
       emitV1("vst 1,16,0");
@@ -535,6 +548,7 @@ class Emitter {
     case V1Builtin::DmaWait:
       emitV1("dma.wait "+std::to_string(tag)+",0,0");
       break;
+    case V1Builtin::GlobalReadonly: break;
     case V1Builtin::Load:
       emitV1("ldg.async 0,16,0");
       emitV1("ldg.wait 18,0,0");
@@ -908,12 +922,12 @@ static void validateCalls(Function &f,std::set<Function*> &active,std::set<Funct
 }
 #include "verify-emission.h"
 int main(int argc,char **argv){
- bool fallbackAllowed=false;
+ bool fallbackAllowed=false,loopFallbackAllowed=false;
  try{
    if(argc==2&&std::string(argv[1])=="--version"){outs()<<"strata-llc LLVM "<<LLVM_VERSION_STRING<<" typed-ir-backend-v13\n";return 0;}
    if(argc>=2&&(std::string_view(argv[1])=="--link"||std::string_view(argv[1])=="--link-v1-native"||std::string_view(argv[1])=="--link-v1-native-target")){linkModules(argc,argv);return 0;}
-   require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split]");
-   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false,loopOptSet=false,mc=false;
+   require(argc>=5,"usage: strata-llc input.ll entry output.s local_bytes [--spill-all|--regalloc spill-all|block-local|global] [--calls|--native-calls] [--control-flow baseline|prepared|counted|all] [--loop-exits staged|split] [--v1-loop-opt off|vector|dma|all]");
+   bool spillAll=false,calls=false,native=false,global=false,allocationSet=false,controlSet=false,exitsSet=false,loopOptSet=false,driverVerification=false,mc=false;
    for(int n=5;n<argc;n++){std::string flag=argv[n];
      if(flag=="--control-flow"&&!controlSet){require(n+1<argc,"missing control-flow strategy");ControlMode=argv[++n];require(ControlMode=="baseline"||ControlMode=="prepared"||ControlMode=="counted"||ControlMode=="all","unknown control-flow strategy");controlSet=true;}
      else if(flag=="--loop-exits"&&!exitsSet){require(n+1<argc,"missing loop-exit strategy");LoopExits=argv[++n];require(LoopExits=="staged"||LoopExits=="split","unknown loop-exit strategy");exitsSet=true;}
@@ -930,6 +944,7 @@ int main(int argc,char **argv){
      else if(flag=="--v1-mc-stream"&&!mc)mc=true;
      else if(flag=="--v1-machine-stream"&&!mc){mc=true;V1UseMachine=true;}
      else if(flag=="--v1-scalar-abi"&&!V1ScalarAbi)V1ScalarAbi=true;
+     else if(flag=="--v1-driver-verification"&&!driverVerification)driverVerification=true;
      else if(flag=="--v1-native-target"&&!V1NativeTarget)V1NativeTarget=true;
      else if(flag=="--calls"&&!calls)calls=true;
      else if(flag=="--native-calls"&&!calls){calls=true;native=true;}
@@ -942,6 +957,7 @@ int main(int argc,char **argv){
    require(V1LoopMode=="off"||V1ScalarAbi,"V1 loop optimization requires the V1 ABI");
    if(mc)MCStream=std::make_unique<V1MCStream>();
    fallbackAllowed=ControlMode!="baseline";
+   loopFallbackAllowed=V1LoopMode!="off"&&!driverVerification;
    LLVMContext context;auto module=readModule(argv[1],context);auto *entry=module->getFunction(argv[2]);require(entry&&!entry->isDeclaration(),"entry function missing");std::set<Function*> active,done;validateCalls(*entry,active,done,calls);
    for(auto *function:done)if(!calls&&function!=entry){function->removeFnAttr(Attribute::NoInline);function->removeFnAttr(Attribute::OptimizeNone);function->addFnAttr(Attribute::AlwaysInline);}
    legacy::PassManager prepare;if(!calls)prepare.add(createAlwaysInlinerLegacyPass());prepare.add(createSROAPass());prepare.add(createInstructionCombiningPass());prepare.add(createCFGSimplificationPass());prepare.run(*module);require(!verifyModule(*module,&errs()),"invalid transformed LLVM IR");
@@ -949,14 +965,15 @@ int main(int argc,char **argv){
      LoopAnalysisManager lam;FunctionAnalysisManager fam;CGSCCAnalysisManager cgam;ModuleAnalysisManager mam;PassBuilder pb;
      pb.registerModuleAnalyses(mam);pb.registerCGSCCAnalyses(cgam);pb.registerFunctionAnalyses(fam);pb.registerLoopAnalyses(lam);pb.crossRegisterProxies(lam,fam,cgam,mam);
      const bool vector=V1LoopMode=="vector"||V1LoopMode=="all";
+     const bool dma=V1LoopMode=="dma"||V1LoopMode=="all";
      FunctionPassManager normalize;
-     if(vector) {
+     if(vector||dma) {
        normalize.addPass(LoopSimplifyPass());
        normalize.addPass(LCSSAPass());
      }
      for(auto &function:*module)if(!function.isDeclaration()) {
        normalize.run(function,fam);
-       if(V1ScalarAbi)optimizeV1Loops(function,fam,vector,alignToValue(capacity/2,32));
+       if(V1ScalarAbi&&done.count(&function))optimizeV1Loops(function,fam,vector,dma,alignToValue(capacity/2,32));
      }
      if(ControlMode=="counted"||ControlMode=="all") {
        FunctionPassManager rotate;
@@ -978,5 +995,15 @@ int main(int argc,char **argv){
    if(!V1ScalarAbi||!assembly.contains("\n{ @v1 "))
      verifyEmission(assembly,capacity,argv[0]);
    std::error_code ec;raw_fd_ostream file(argv[3],ec);require(!bool(ec),"cannot open output: "+ec.message());file<<(MCStream?MCStream->bytes():assembly);file.flush();require(!file.has_error(),"backend output write failed");return 0;
- }catch(const std::exception &error){if(fallbackAllowed){try{return baselineFallback(argc,argv,error.what());}catch(const std::exception &fallback){errs()<<"strata-llc fallback: "<<fallback.what()<<"\n";return 1;}}errs()<<"strata-llc: "<<error.what()<<"\n";return 1;}
+ }catch(const std::exception &error){
+   try{
+     if(loopFallbackAllowed)
+       return retryBackend(argc,argv,"--v1-loop-opt","off","V1 loop optimization fallback to off",error.what());
+     if(fallbackAllowed)
+       return retryBackend(argc,argv,"--control-flow","baseline","control-flow fallback to baseline",error.what());
+   }catch(const std::exception &fallback){
+     errs()<<"strata-llc fallback: "<<fallback.what()<<"\n";return 1;
+   }
+   errs()<<"strata-llc: "<<error.what()<<"\n";return 1;
+ }
 }

@@ -22,6 +22,9 @@ void __strata_v1_dma_copy(strata_u64 destination, strata_u64 source, strata_u64 
 /* Consume the same literal tag before accessing an incoming buffer. */
 void __strata_v1_dma_get_start(void *destination, strata_u64 source, strata_u64 bytes, strata_u64 tag);
 void __strata_v1_dma_wait(strata_u64 tag);
+/* The host keeps this DRAM range readable and immutable until return.
+ * A dominating constant range enables checked prefetch of packed panels. */
+void __strata_v1_global_readonly(strata_u64 base, strata_u64 bytes);
 strata_u64 __strata_v1_load_global64(strata_u64 address);
 
 #endif

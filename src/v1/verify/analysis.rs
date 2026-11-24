@@ -1,5 +1,9 @@
 //! One fixed-point driver and one independent inductiveness pass over complete
 //! analysis states. Context projections below are derived evidence, never roots.
+// Leave room for small asynchronous programs to cover every wait phase.
+// The retained-byte/working-set and expansion budgets still apply separately.
+pub(super) const PARTITIONS_PER_CONTEXT: usize = 8192;
+
 use super::{
     VerificationOptions, VerificationResult as Result,
     inputs::AnalysisInputs,
@@ -169,7 +173,7 @@ pub(super) fn infer(
                 budget.replace_memory(old_bytes, previous.estimated_bytes())?;
                 changed
             } else {
-                if facts.len() >= 4096 * inputs.deployment().entries().len() {
+                if facts.len() >= PARTITIONS_PER_CONTEXT * inputs.deployment().entries().len() {
                     let mut shapes = BTreeMap::new();
                     for s in facts.values() {
                         let c = s.contexts.values().next().unwrap();

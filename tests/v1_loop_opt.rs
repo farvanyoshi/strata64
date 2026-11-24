@@ -204,3 +204,269 @@ fn binary32() {
         }
     }
 }
+
+use std::collections::BTreeMap;
+use strata64::v1::{
+    Bundle,
+    cycle::CycleSimulator,
+    deployment::ContextId,
+    diagnostic::{Cause, TagIdentity, TagKind},
+    execution::{
+        EventKind, ExecutionBackend, ExecutionBinding, ExternalEvent, Replay, RequestKey,
+        RequestOutcome, Scenario,
+    },
+    install::{InstallationBackend, Installer},
+    verify::VerifiedDeployment,
+};
+
+fn matrix_events(
+    approval: &VerifiedDeployment,
+    bundles: &BTreeMap<usize, Bundle>,
+    initial: &[MemoryBytes],
+    delay: u128,
+    fail: bool,
+) -> (Vec<ExternalEvent>, Vec<u64>, Vec<(u8, u128)>) {
+    let mut probe = Installer::new(CycleSimulator::default()).unwrap();
+    let handle = probe.activate(approval.clone()).unwrap();
+    let binding = ExecutionBinding::installed(&handle);
+    let scenario = Scenario {
+        binding,
+        initial_memory: initial.to_vec(),
+        events: vec![],
+    };
+    Replay::new(&scenario, &handle)
+        .unwrap()
+        .start(probe.backend_mut())
+        .unwrap();
+    let mut events: Vec<ExternalEvent> = vec![];
+    let mut checkpoints = vec![];
+    let mut issues = vec![];
+    let mut consumed = vec![];
+    let mut generations = [0; 8];
+    for cycle in 0..6000 {
+        if let Some(event) = events.iter().find(|event| event.cycle == cycle) {
+            let revision = probe.backend().installation_boundary().revision;
+            probe
+                .backend_mut()
+                .apply_external(binding, revision, cycle, std::slice::from_ref(event))
+                .unwrap();
+        }
+        let boundary = probe.backend_mut().step(&handle).unwrap();
+        for item in boundary.trace {
+            if let TraceKind::WaitPublication { sequence } = item.event {
+                consumed.push(sequence);
+            }
+            let TraceKind::Issue { pc } = item.event else {
+                continue;
+            };
+            for i in &bundles[&pc].instructions {
+                if !matches!(i.opcode, Opcode::DmaGet | Opcode::LdgAsync) {
+                    continue;
+                }
+                let dma = i.opcode == Opcode::DmaGet;
+                let tag = if dma { (i.extensions[0] & 7) as u8 } else { 0 };
+                generations[tag as usize] += 1;
+                let sequence = issues.len() as u128 + 1;
+                if dma {
+                    assert_eq!(tag, ((sequence - 1) % 2) as u8);
+                    if sequence == 3 {
+                        assert!(consumed.contains(&1), "d0 reused before consumption");
+                    }
+                }
+                issues.push((tag, cycle));
+                let request = RequestKey {
+                    context: ContextId { core: 0, thread: 0 },
+                    tag: TagIdentity {
+                        bank: if dma { TagKind::Dma } else { TagKind::Async },
+                        index: tag,
+                        generation: generations[tag as usize],
+                    },
+                    sequence,
+                };
+                if dma && sequence == 2 {
+                    checkpoints.push(cycle as u64);
+                }
+                let outcome = if fail && sequence == 2 {
+                    RequestOutcome::Error { confirmed: 0 }
+                } else {
+                    RequestOutcome::Success(vec![])
+                };
+                events.push(ExternalEvent {
+                    cycle: cycle + delay,
+                    kind: EventKind::Response { request, outcome },
+                });
+            }
+        }
+        if let Some(stop) = boundary.stop {
+            if fail {
+                assert!(
+                    matches!(stop, ExecutionStop::Architectural(f) if f.cause == Cause::External)
+                );
+            } else {
+                assert_eq!(stop, ExecutionStop::Halted);
+            }
+            return (events, checkpoints, issues);
+        }
+    }
+    panic!("matrix scheduling probe exceeded its budget")
+}
+
+#[test]
+#[ignore = "scripts/test_v1_loop_opt.py supplies compiled images"]
+fn dma_panels() {
+    let dir = std::path::PathBuf::from(std::env::var_os("STRATA_V1_LOOP_FIXTURES").unwrap());
+    let profile = MachineProfile::reference();
+    let rows: Vec<_> = (0..48)
+        .map(|i| (i as u32).wrapping_mul(0xe160_c4f3).wrapping_add(37))
+        .collect();
+    let a = 0xf000_011fu32;
+    let b = 0xed00_5678u32;
+    let mut serial = 0;
+    for label in [
+        "serial",
+        "matrix-c-dma",
+        "matrix-rs-dma",
+        "matrix-c-off",
+        "matrix-rs-off",
+        "short_range-c-dma",
+        "wrapped_range-rs-dma",
+        "other_layout-c-dma",
+    ] {
+        let bytes = std::fs::read(dir.join(format!("{label}.elf"))).unwrap();
+        let image = InspectedImage::parse(&bytes, &profile).unwrap();
+        let approval = verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        let bundles = image.structure().bundles();
+        let code_bytes = bundles.values().map(|b| b.end - b.pc).sum::<usize>() * 4;
+        let optimized = label.starts_with("matrix") && label.ends_with("-dma");
+        let scalar = label != "serial" && !optimized;
+        let cases = if optimized {
+            vec![
+                (0usize, 6, false),
+                (1, 6, false),
+                (7, 6, false),
+                (8, 6, false),
+                (9, 6, false),
+                (16, 120, false),
+                (17, 6, false),
+                (24, 120, false),
+                (24, 120, true),
+                (25, 6, false),
+            ]
+        } else if scalar {
+            vec![(5, 6, false), (17, 6, false)]
+        } else {
+            vec![(24, 120, false)]
+        };
+        for (n, delay, fail) in cases {
+            let initial = vec![
+                local(0x5000, (n as u64).to_le_bytes().to_vec()),
+                local(0x5100, words(&[a, b])),
+                local(0x5500, vec![0xa5; 104]),
+                MemoryBytes {
+                    space: AddressSpace::Dram,
+                    base: 512,
+                    bytes: words(&rows),
+                },
+            ];
+            let columns = if n > 24 {
+                0
+            } else if fail {
+                8
+            } else {
+                n
+            };
+            let stride = if label.starts_with("other_layout") {
+                10
+            } else {
+                8
+            };
+            let mut expected = vec![0xa5; 104];
+            for i in 0..columns {
+                let tile = 16 * (i / 8);
+                let lane = i % 8;
+                let result = rows[tile + lane]
+                    .wrapping_mul(a)
+                    .wrapping_add(rows[tile + stride + lane].wrapping_mul(b));
+                expected[4 * i..4 * i + 4].copy_from_slice(&result.to_le_bytes());
+            }
+            let (events, checkpoints, issues) =
+                matrix_events(&approval, bundles, &initial, delay, fail);
+            let count = if scalar {
+                2 * columns
+            } else if fail {
+                2
+            } else {
+                columns.div_ceil(8)
+            };
+            assert_eq!(issues.len(), count, "{label} n={n}");
+            let run = differential::run_with_checkpoints(
+                approval.clone(),
+                initial,
+                events,
+                6000,
+                &checkpoints,
+                |_, _, _| {},
+            );
+            if fail {
+                assert!(
+                    matches!(run.stop, ExecutionStop::Architectural(f) if f.cause == Cause::External)
+                );
+            } else {
+                assert_eq!(run.stop, ExecutionStop::Halted);
+                assert_eq!(
+                    run.snapshot.contexts[0].bank.registers.scalar[8],
+                    columns as u64
+                );
+            }
+            let memory = run
+                .snapshot
+                .memory
+                .iter()
+                .find(|m| m.space == AddressSpace::Local(0))
+                .unwrap();
+            assert_eq!(&memory.bytes[0x5500..0x5568], expected, "{label} n={n}");
+            if n == 24 && !fail {
+                let cycles = run.snapshot.cores[0].cycle;
+                if label == "serial" {
+                    serial = cycles;
+                } else {
+                    assert!(
+                        cycles < serial,
+                        "{label} double-buffered {cycles} vs serial {serial}"
+                    );
+                    let prefetch = issues[1].1;
+                    assert!(
+                        run.trace
+                            .iter()
+                            .any(|r| matches!(r.event, TraceKind::Issue { pc }
+                        if bundles[&pc].instructions.iter().any(|i| i.opcode == Opcode::Vfma))
+                                && r.cycle > prefetch
+                                && r.cycle < prefetch + delay)
+                    );
+                }
+                let frame_floor = run
+                    .trace
+                    .iter()
+                    .filter_map(|item| match &item.event {
+                        TraceKind::Writeback(w)
+                            if w.destination.bank == Bank::Scalar && w.destination.index == 7 =>
+                        {
+                            Some(w.value[0])
+                        }
+                        _ => None,
+                    })
+                    .min()
+                    .unwrap();
+                println!(
+                    "V1_DMA_METRIC {label} {{\"cycles\":{cycles},\"code_bytes\":{code_bytes},\"frame_bytes\":{},\"transfer_bytes\":{}}}",
+                    496 * 1024 - frame_floor,
+                    64 * count
+                );
+            }
+        }
+    }
+}

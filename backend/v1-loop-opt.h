@@ -208,7 +208,7 @@ static Value *arrayAt(IRBuilder<> &builder, const V1Array &array, unsigned lane)
   if (array.address)
     return ConstantExpr::getIntToPtr(builder.getInt64(*array.address + 4 * lane),
                                      builder.getPtrTy());
-  return builder.CreateGEP(builder.getFloatTy(), array.base, builder.getInt64(lane));
+  return builder.CreateGEP(builder.getInt8Ty(), array.base, builder.getInt64(4 * lane));
 }
 
 static StringRef vectorizeBinary32(const V1UnitLoop &loop, const V1FloatLoop &fp, AAResults &aa) {
@@ -292,8 +292,11 @@ static StringRef vectorizeBinary32(const V1UnitLoop &loop, const V1FloatLoop &fp
   return {};
 }
 
+#include "v1-dma-loop.h"
+
 static void optimizeV1Loops(Function &function, FunctionAnalysisManager &analyses,
-                             bool vector, uint64_t arena) {
+                             bool vector, bool dma, uint64_t arena) {
+  bool replaced = false;
   for (auto &block : function) {
     auto &loops = analyses.getResult<LoopAnalysis>(function);
     auto *loop = loops.getLoopFor(&block);
@@ -303,8 +306,55 @@ static void optimizeV1Loops(Function &function, FunctionAnalysisManager &analyse
     if (!shape)
       continue;
     auto fp = V1FloatLoop::analyze(*shape, arena);
-    if (!fp)
+    if (!fp) {
+      auto *store = matrixStore(*shape);
+      if (!store || !llvm::any_of(*shape->body, [](Instruction &i) {
+            auto *call = dyn_cast<CallInst>(&i);
+            auto *callee = call ? call->getCalledFunction() : nullptr;
+            return callee && callee->getName() == "__strata_v1_load_global64";
+          }))
+        continue;
+      auto output = localArray(store->getPointerOperand(), *shape, arena,
+                               function.getParent()->getDataLayout());
+      if (!output)
+        continue;
+      auto &se = analyses.getResult<ScalarEvolutionAnalysis>(function);
+      if (shape->maximum > 24 &&
+          se.isLoopEntryGuardedByCond(loop, ICmpInst::ICMP_ULE, se.getSCEV(shape->count),
+                                    se.getConstant(shape->count->getType(), 24)))
+        shape->maximum = 24;
+      auto matrix = shape->maximum <= 24 ? matchPanelLoop(*shape, *store, *output) : std::nullopt;
+      if (dma && matrix &&
+          coversPanelRange(*shape, matrix->base, analyses.getResult<DominatorTreeAnalysis>(function))) {
+        emitPanelLoop(*shape, *matrix);
+        replaced = true;
+        errs() << "V1 DMA selected " << function.getName() << "\n";
+      } else {
+        if (dma)
+          errs() << "V1 DMA retained scalar " << function.getName()
+                 << (matrix ? " (missing or insufficient immutable input range)\n"
+                            : " (unsupported packed matrix loop)\n");
+        boundPanelReads(*shape);
+        // Use the same proved lane range for the scalar global address and
+        // destination. Keep the actual induction update and latch intact.
+        IRBuilder<> builder(shape->body, shape->body->getFirstNonPHIIt());
+        auto *mask = builder.getInt64(PowerOf2Ceil(shape->maximum) - 1);
+        auto *bounded = builder.CreateAnd(shape->index, mask, "strata.panel.index");
+        auto *next = shape->index->getIncomingValueForBlock(shape->body);
+        shape->index->replaceUsesWithIf(bounded, [&](Use &use) {
+          auto *i = dyn_cast<Instruction>(use.getUser());
+          return i && i->getParent() == shape->body && i != bounded && i != next &&
+                 i != output->element;
+        });
+        builder.SetInsertPoint(output->element);
+        auto *local = builder.CreateAnd(shape->index, mask, "strata.panel.output.index");
+        for (auto &operand : output->element->indices())
+          if (operand.get() == shape->index)
+            operand.set(local);
+      }
+      analyses.invalidate(function, PreservedAnalyses::none());
       continue;
+    }
     if (vector) {
       auto reason = vectorizeBinary32(*shape, *fp, analyses.getResult<AAManager>(function));
       errs() << "V1 vector " << (reason.empty() ? "selected " : "retained scalar ")
@@ -314,6 +364,10 @@ static void optimizeV1Loops(Function &function, FunctionAnalysisManager &analyse
       errs() << "\n";
     }
     boundLocalIndices(*shape, fp->arrays);
+    analyses.invalidate(function, PreservedAnalyses::none());
+  }
+  if (replaced) {
+    EliminateUnreachableBlocks(function);
     analyses.invalidate(function, PreservedAnalyses::none());
   }
 }

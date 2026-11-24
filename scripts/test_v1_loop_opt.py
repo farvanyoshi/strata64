@@ -7,6 +7,7 @@ import tempfile
 
 from acceptance_runner import atomic_json, digest
 from test_v1_control import BUILD, ROOT, STRATA, call
+from v1_mc_parity import check_emission
 
 SOURCES = ROOT / "examples/v1-loop-opt"
 
@@ -35,11 +36,84 @@ def vector(work):
     return reports
 
 
+def dma(work):
+    reports = {}
+    for language in ("c", "rs"):
+        for kernel, mode in [
+            ("matrix", "dma"), ("matrix", "off"), ("short_range", "dma"),
+            ("wrapped_range", "dma"), ("other_layout", "dma"),
+        ]:
+            label = f"{kernel}-{language}-{mode}"
+            image = work / f"{label}.elf"
+            args = (STRATA, "compile-v1", SOURCES / f"matrix.{language}", kernel, image,
+                    "--regalloc", "global", "--v1-frontend", "native", "--v1-loop-opt", mode)
+            result = call(*args)
+            if mode == "dma":
+                outcome = "selected" if kernel == "matrix" else "retained scalar"
+                assert f"V1 DMA {outcome} {kernel}" in result.stderr, result.stderr
+                if kernel == "matrix" and language == "c":
+                    check_emission(args, ROOT)
+            reports[label] = {"image_sha256": digest(image), "diagnostics": result.stderr.splitlines()}
+    image = work / "serial.elf"
+    call(STRATA, "compile-v1", SOURCES / "serial.c", "serial", image,
+         "--v1-frontend", "native", "--regalloc", "global", "--v1-loop-opt", "dma")
+    reports["serial"] = {"image_sha256": digest(image)}
+    result = call("cargo", "test", "--offline", "--test", "v1_loop_opt", "--", "--ignored",
+                  "--nocapture", "dma_panels", env={**os.environ, "STRATA_V1_LOOP_FIXTURES": str(work)})
+    for line in result.stdout.splitlines():
+        if line.startswith("V1_DMA_METRIC "):
+            label, measurements = line.removeprefix("V1_DMA_METRIC ").split(" ", 1)
+            reports[label].update(json.loads(measurements))
+    assert all("cycles" in reports[label] for label in ("serial", "matrix-c-dma", "matrix-rs-dma"))
+    return reports
+
+
+def modes(work):
+    combined = work / "combined.elf"
+    common = ("--regalloc", "global", "--v1-frontend", "native")
+    call(STRATA, "compile-v1", SOURCES / "matrix.c", "matrix", combined,
+         *common, "--v1-loop-opt", "all")
+    assert combined.read_bytes() == (work / "matrix-c-dma.elf").read_bytes()
+
+    source = SOURCES / "vector.c"
+    args = (STRATA, "compile-units-v1", "map_mul", combined, source, *common)
+    result = call(*args, "--v1-loop-opt", "vector")
+    assert "V1 vector selected map_mul" in result.stderr
+    prior = combined.read_bytes()
+    for options in (("--v1-loop-opt", "unknown"), ("--v1-loop-opt", "off", "--v1-loop-opt", "vector")):
+        call(*args, *options, success=False)
+        assert combined.read_bytes() == prior
+
+    # Inject a bad private record after successful optimized lowering. The
+    # final-byte verifier still owns acceptance of the fallback image.
+    wrapper = work / "backend-with-bad-optimized-output"
+    backend = Path(os.environ.get("STRATA_LLC", ROOT / "build/strata-llc")).resolve()
+    wrapper.write_text(f"""#!/usr/bin/env python3
+from pathlib import Path
+import subprocess
+import sys
+args = sys.argv[1:]
+subprocess.run([{str(backend)!r}, *args], check=True)
+if args[args.index('--v1-loop-opt') + 1] == 'vector':
+    Path(args[2]).write_bytes(b'invalid MC record')
+""")
+    wrapper.chmod(0o755)
+    result = call(*args, "--v1-loop-opt", "vector", env={**os.environ, "STRATA_LLC": str(wrapper)})
+    assert "V1 loop optimization fallback to off" in result.stderr, result.stderr
+    call(STRATA, "verify-v1", combined)
+    return True
+
+
 def main():
     with tempfile.TemporaryDirectory(dir=BUILD) as directory:
-        report = {"binary32": vector(Path(directory)), "binary32_scenarios": 248}
+        work = Path(directory)
+        report = {
+            "binary32": vector(work), "binary32_scenarios": 248,
+            "dma": dma(work), "dma_scenarios": 31,
+            "mode_and_fallback_checks": modes(work),
+        }
     atomic_json(BUILD / "v1-loop-opt-report.json", report)
-    print("PASS: 248 binary32 vectorization scenarios in both reference engines")
+    print("PASS: 248 binary32 and 31 DMA-loop scenarios in both reference engines")
 
 
 if __name__ == "__main__":
