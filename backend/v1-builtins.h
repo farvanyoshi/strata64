@@ -4,7 +4,7 @@
 #pragma once
 
 struct V1Builtin {
-  enum Kind { WindowOffset, Fma, VectorFma, Sum, Mac, PanelMac, CopyVector, VarintLen, VarintDecode, Crc, Aes, AesLast, Copy, GetStart, DmaWait, GlobalReadonly, Load } kind;
+  enum Kind { WindowOffset, Fma, VectorFma, Sum, Mac, PanelMac, CopyVector, VarintLen, VarintDecode, Crc, Aes, AesLast, Copy, GetStart, Get2dStart, DmaWait, GlobalReadonly, Load } kind;
   StringRef name, arguments;
   bool scalarResult;
 };
@@ -27,6 +27,7 @@ static const V1Builtin *v1Builtin(StringRef name) {
     {V1Builtin::AesLast,      "__strata_v1_aesenclast",    "pp",  false},
     {V1Builtin::Copy,         "__strata_v1_dma_copy",      "uuu", false},
     {V1Builtin::GetStart,     "__strata_v1_dma_get_start", "puuu", false},
+    {V1Builtin::Get2dStart,   "__strata_v1_dma_get2d_start", "puuuuu", false},
     {V1Builtin::DmaWait,      "__strata_v1_dma_wait",      "u",    false},
     {V1Builtin::GlobalReadonly, "__strata_v1_global_readonly", "uu", false},
     {V1Builtin::Load,         "__strata_v1_load_global64", "u",   true},

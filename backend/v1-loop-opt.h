@@ -325,7 +325,7 @@ static void optimizeV1Loops(Function &function, FunctionAnalysisManager &analyse
         shape->maximum = 24;
       auto matrix = shape->maximum <= 24 ? matchPanelLoop(*shape, *store, *output) : std::nullopt;
       if (dma && matrix &&
-          coversPanelRange(*shape, matrix->base, analyses.getResult<DominatorTreeAnalysis>(function))) {
+          coversPanelRange(*shape, *matrix, analyses.getResult<DominatorTreeAnalysis>(function))) {
         emitPanelLoop(*shape, *matrix);
         replaced = true;
         errs() << "V1 DMA selected " << function.getName() << "\n";
@@ -333,7 +333,7 @@ static void optimizeV1Loops(Function &function, FunctionAnalysisManager &analyse
         if (dma)
           errs() << "V1 DMA retained scalar " << function.getName()
                  << (matrix ? " (missing or insufficient immutable input range)\n"
-                            : " (unsupported packed matrix loop)\n");
+                            : " (unsupported affine matrix loop)\n");
         boundPanelReads(*shape);
         // Use the same proved lane range for the scalar global address and
         // destination. Keep the actual induction update and latch intact.

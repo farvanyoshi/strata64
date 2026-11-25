@@ -35,24 +35,44 @@ struct V1PanelProduct {
   }
 };
 
-// Check each lane of the bounded matrix. LLVM can express the packed address
-// with shifts and disjoint ORs instead of division, remainder and addition.
+struct V1PanelChoice {
+  Value *condition = nullptr;
+  bool taken = false;
+};
+
+// Evaluate each checked lane with the original LLVM integer semantics. A
+// single loop-invariant Boolean may select between two exact source layouts.
 static std::optional<APInt> panelInteger(Value *v, const V1UnitLoop &loop, unsigned lane,
-                                         SmallPtrSetImpl<Instruction *> &used, unsigned depth = 0) {
+                                         SmallPtrSetImpl<Instruction *> &used, V1PanelChoice &choice,
+                                         unsigned depth = 0) {
   if (depth == 12)
     return {};
   if (auto *constant = dyn_cast<ConstantInt>(v))
     return constant->getValue();
   if (v == loop.index)
     return APInt(64, lane);
+  if (auto *select = dyn_cast<SelectInst>(v)) {
+    auto *condition = select->getCondition();
+    auto *definition = dyn_cast<Instruction>(condition);
+    if (!select->getType()->isIntegerTy(64) ||
+        (definition && definition->getParent() == loop.body) ||
+        (choice.condition && choice.condition != condition))
+      return {};
+    choice.condition = condition;
+    if (select->getParent() == loop.body)
+      used.insert(select);
+    return panelInteger(select->getOperand(choice.taken ? 1 : 2), loop, lane, used,
+                        choice, depth + 1);
+  }
   auto *op = dyn_cast<BinaryOperator>(v);
-  if (!op || op->getParent() != loop.body || !op->getType()->isIntegerTy(64))
+  if (!op || !op->getType()->isIntegerTy(64))
     return {};
-  auto left = panelInteger(op->getOperand(0), loop, lane, used, depth + 1);
-  auto right = panelInteger(op->getOperand(1), loop, lane, used, depth + 1);
+  auto left = panelInteger(op->getOperand(0), loop, lane, used, choice, depth + 1);
+  auto right = panelInteger(op->getOperand(1), loop, lane, used, choice, depth + 1);
   if (!left || !right || left->getBitWidth() != 64 || right->getBitWidth() != 64)
     return {};
-  used.insert(op);
+  if (op->getParent() == loop.body)
+    used.insert(op);
   bool wrap = false, signedWrap = false;
   APInt result(64, 0);
   switch (op->getOpcode()) {
@@ -77,6 +97,11 @@ static std::optional<APInt> panelInteger(Value *v, const V1UnitLoop &loop, unsig
     if (op->hasNoSignedWrap())
       (void)left->sadd_ov(*right, signedWrap);
     break;
+  case Instruction::Sub:
+    result = left->usub_ov(*right, wrap);
+    if (op->hasNoSignedWrap())
+      (void)left->ssub_ov(*right, signedWrap);
+    break;
   case Instruction::Mul:
     result = left->umul_ov(*right, wrap);
     if (op->hasNoSignedWrap())
@@ -84,7 +109,7 @@ static std::optional<APInt> panelInteger(Value *v, const V1UnitLoop &loop, unsig
     break;
   default: return {};
   }
-  if (wrap || signedWrap)
+  if ((wrap && op->hasNoUnsignedWrap()) || signedWrap)
     return {};
   return result;
 }
@@ -97,14 +122,20 @@ static void boundPanelReads(const V1UnitLoop &loop) {
       continue;
     uint64_t mask = 0;
     SmallPtrSet<Instruction *, 16> uses;
+    V1PanelChoice choice;
     bool known = true;
-    for (unsigned lane = 0; lane < loop.maximum; ++lane) {
-      auto address = panelInteger(call->getArgOperand(0), loop, lane, uses);
-      if (!address) {
-        known = false;
-        break;
+    for (bool taken : {false, true}) {
+      choice.taken = taken;
+      for (unsigned lane = 0; lane < loop.maximum; ++lane) {
+        auto address = panelInteger(call->getArgOperand(0), loop, lane, uses, choice);
+        if (!address) {
+          known = false;
+          break;
+        }
+        mask |= address->getZExtValue();
       }
-      mask |= address->getZExtValue();
+      if (!known || !choice.condition)
+        break;
     }
     if (known) {
       // Every source bit observed across the proved lane interval is retained.
@@ -126,11 +157,64 @@ static StoreInst *matrixStore(const V1UnitLoop &loop) {
   return result;
 }
 
+struct V1PanelLayout {
+  // Inferred from DRAM offsets below 1 GiB, so these signed differences and
+  // the endpoints of the at-most-three panels fit in int64_t.
+  int64_t base;
+  int64_t panelStride;
+  int64_t rowStride;
+
+  int64_t address(unsigned panel, unsigned row) const {
+    return base + panel * panelStride + row * rowStride;
+  }
+  std::pair<int64_t, int64_t> extent(unsigned panels) const {
+    auto last = address(panels - 1, 0);
+    return {std::min(base, last) + std::min<int64_t>(0, rowStride),
+            std::max(base, last) + std::max<int64_t>(0, rowStride) + 32};
+  }
+  bool operator==(const V1PanelLayout &other) const {
+    return base == other.base && panelStride == other.panelStride && rowStride == other.rowStride;
+  }
+};
+
 struct V1PanelLoop {
   V1Array output;
-  uint64_t base;
+  V1PanelLayout layout;
+  std::optional<V1PanelLayout> alternative;
+  Value *condition;
   Value *coefficients[2];
 };
+
+static std::optional<V1PanelLayout> inferLayout(const V1UnitLoop &loop,
+                                                 const V1PanelProduct (&products)[2],
+                                                 SmallPtrSetImpl<Instruction *> &used,
+                                                 V1PanelChoice &choice) {
+  auto read = [&](unsigned lane, unsigned row) -> std::optional<int64_t> {
+    auto address = panelInteger(products[row].read->getArgOperand(0), loop, lane, used, choice);
+    if (!address || address->uge(V1ReferenceDramBytes) || (*address & 7) != 0)
+      return {};
+    return address->getZExtValue();
+  };
+  auto base = read(0, 0);
+  auto row1 = read(0, 1);
+  auto next = loop.maximum > 8 ? read(8, 0) : base;
+  if (!base || !row1 || !next)
+    return {};
+  V1PanelLayout layout{*base, *next - *base, *row1 - *base};
+  auto [low, end] = layout.extent((loop.maximum + 7) / 8);
+  if (low < 0 || uint64_t(end) > V1ReferenceDramBytes)
+    return {};
+  for (unsigned lane = 0; lane < loop.maximum; ++lane) {
+    for (unsigned row = 0; row < 2; ++row) {
+      auto address = read(lane, row);
+      auto shift = panelInteger(products[row].shift, loop, lane, used, choice);
+      auto expected = layout.address(lane / 8, row) + 4 * (lane % 8 & ~1u);
+      if (!address || *address != expected || !shift || *shift != 32 * (lane % 2))
+        return {};
+    }
+  }
+  return layout;
+}
 
 static std::optional<V1PanelLoop> matchPanelLoop(const V1UnitLoop &loop, StoreInst &store,
                                                  const V1Array &output) {
@@ -149,27 +233,25 @@ static std::optional<V1PanelLoop> matchPanelLoop(const V1UnitLoop &loop, StoreIn
   auto b = V1PanelProduct::match(sum->getOperand(1), loop, used);
   if (!a || !b || a->read == b->read)
     return {};
-  auto first = panelInteger(a->read->getArgOperand(0), loop, 0, used);
-  auto second = panelInteger(b->read->getArgOperand(0), loop, 0, used);
-  if (!first || !second)
-    return {};
-  if (first->ugt(*second)) {
+  // Keep original coefficient association and source row order. A negative
+  // physical stride still packs row zero before row one in local memory.
+  if (b->read->comesBefore(a->read))
     std::swap(a, b);
-    std::swap(first, second);
-  }
-  const uint64_t base = first->getZExtValue();
-  const uint64_t bytes = 64 * ((loop.maximum + 7) / 8);
-  if (base % 8 || base >= V1ReferenceDramBytes || bytes > V1ReferenceDramBytes - base)
+  V1PanelProduct products[] = {*a, *b};
+  V1PanelChoice choice;
+  auto layout = inferLayout(loop, products, used, choice);
+  if (!layout)
     return {};
-  for (unsigned lane = 0; lane < loop.maximum; ++lane) {
-    for (unsigned row = 0; row < 2; ++row) {
-      const auto &product = row == 0 ? *a : *b;
-      auto address = panelInteger(product.read->getArgOperand(0), loop, lane, used);
-      auto shift = panelInteger(product.shift, loop, lane, used);
-      uint64_t expected = base + 64 * (lane / 8) + 32 * row + 4 * (lane % 8 & ~1u);
-      if (!address || *address != expected || !shift || *shift != 32 * (lane % 2))
-        return {};
-    }
+  std::optional<V1PanelLayout> alternative;
+  if (choice.condition) {
+    choice.taken = true;
+    alternative = inferLayout(loop, products, used, choice);
+    if (!alternative || alternative->base != layout->base ||
+        alternative->panelStride != layout->panelStride ||
+        (alternative->rowStride < 0) != (layout->rowStride < 0))
+      return {};
+    if (*alternative == *layout)
+      alternative.reset();
   }
   for (auto &i : *loop.body) {
     if (!used.contains(&i))
@@ -178,11 +260,19 @@ static std::optional<V1PanelLoop> matchPanelLoop(const V1UnitLoop &loop, StoreIn
       if (cast<Instruction>(user)->getParent() != loop.body)
         return {};
   }
-  return V1PanelLoop{output, base, {a->coefficient, b->coefficient}};
+  return V1PanelLoop{output, *layout, alternative, choice.condition,
+                     {a->coefficient, b->coefficient}};
 }
 
-static bool coversPanelRange(const V1UnitLoop &loop, uint64_t base, DominatorTree &dominators) {
-  const uint64_t bytes = 64 * ((loop.maximum + 7) / 8);
+static bool coversPanelRange(const V1UnitLoop &loop, const V1PanelLoop &matrix,
+                             DominatorTree &dominators) {
+  unsigned panels = (loop.maximum + 7) / 8;
+  auto [low, end] = matrix.layout.extent(panels);
+  if (matrix.alternative) {
+    auto [otherLow, otherEnd] = matrix.alternative->extent(panels);
+    low = std::min(low, otherLow);
+    end = std::max(end, otherEnd);
+  }
   for (auto &i : instructions(*loop.body->getParent())) {
     auto *call = dyn_cast<CallInst>(&i);
     if (!call || !call->getCalledFunction() ||
@@ -194,8 +284,8 @@ static bool coversPanelRange(const V1UnitLoop &loop, uint64_t base, DominatorTre
     if (!start || !size)
       continue;
     uint64_t begin = start->getZExtValue(), length = size->getZExtValue();
-    if (begin <= base && length <= V1ReferenceDramBytes - begin &&
-        base - begin <= length && bytes <= length - (base - begin))
+    if (begin <= uint64_t(low) && length <= V1ReferenceDramBytes - begin &&
+        uint64_t(end) - begin <= length)
       return true;
   }
   return false;
@@ -215,6 +305,7 @@ static void emitPanelLoop(const V1UnitLoop &loop, const V1PanelLoop &matrix) {
     return module.getOrInsertFunction(name, type);
   };
   auto get = builtin("__strata_v1_dma_get_start", {pointer, u64, u64, u64});
+  auto get2d = builtin("__strata_v1_dma_get2d_start", {pointer, u64, u64, u64, u64, u64});
   auto wait = builtin("__strata_v1_dma_wait", {u64});
   auto mac = builtin("__strata_v1_i32x8_panel_mac", {pointer, pointer, u64, u64});
   auto copy = builtin("__strata_v1_copy32", {pointer, pointer});
@@ -242,9 +333,17 @@ static void emitPanelLoop(const V1UnitLoop &loop, const V1PanelLoop &matrix) {
   builder.SetInsertPoint(done);
   builder.CreateBr(loop.exit);
 
+  Value *stride = nullptr;
   auto issue = [&](unsigned panel) {
-    builder.CreateCall(get, {panels[panel % 2], builder.getInt64(matrix.base + 64 * panel),
-                            builder.getInt64(64), builder.getInt64(panel % 2)});
+    auto *destination = panels[panel % 2];
+    auto *source = builder.getInt64(matrix.layout.address(panel, 0));
+    auto *tag = builder.getInt64(panel % 2);
+    if (!matrix.alternative && matrix.layout.rowStride == 32) {
+      builder.CreateCall(get, {destination, source, builder.getInt64(64), tag});
+    } else {
+      builder.CreateCall(get2d, {destination, source, builder.getInt64(2), builder.getInt64(32),
+                                stride, tag});
+    }
   };
   auto compute = [&](unsigned panel) {
     builder.CreateCall(mac, {accumulator, panels[panel % 2],
@@ -281,25 +380,43 @@ static void emitPanelLoop(const V1UnitLoop &loop, const V1PanelLoop &matrix) {
 
   unsigned count = (loop.maximum + 7) / 8;
   builder.SetInsertPoint(start);
+  stride = builder.getInt64(matrix.layout.rowStride);
+  if (matrix.alternative)
+    stride = builder.CreateSelect(matrix.condition, builder.getInt64(matrix.alternative->rowStride),
+                                  stride, "strata.panel.stride");
   issue(0);
   for (unsigned panel = 0; panel < count; ++panel) {
     const unsigned column = 8 * panel;
     builder.CreateCall(wait, {builder.getInt64(panel % 2)});
     BasicBlock *next = nullptr;
     if (panel + 1 < count) {
-      auto *advance = block("strata.panel.prefetch");
+      auto *check = builder.GetInsertBlock();
+      auto *prefetch = block("strata.panel.prefetch");
+      auto *ready = block("strata.panel.ready");
+      auto *advance = block("strata.panel.advance");
       auto *last = block("strata.panel.last");
       next = block("strata.panel.next");
       builder.CreateCondBr(builder.CreateICmpUGT(loop.count, builder.getInt64(column + 8)),
-                           advance, last);
-      builder.SetInsertPoint(advance);
+                           prefetch, ready);
+      builder.SetInsertPoint(prefetch);
       issue(panel + 1);
+      auto *issued = builder.GetInsertBlock();
+      builder.CreateBr(ready);
+      builder.SetInsertPoint(ready);
+      // Retain whether the next tag was allocated across the shared MAC.
+      // Rechecking the trip-count comparison could lose that relationship.
+      auto *hasNext = builder.CreatePHI(builder.getInt1Ty(), 2);
+      hasNext->addIncoming(builder.getFalse(), check);
+      hasNext->addIncoming(builder.getTrue(), issued);
       compute(panel);
+      builder.CreateCondBr(hasNext, advance, last);
+      builder.SetInsertPoint(advance);
       builder.CreateCall(copy, {arrayAt(builder, matrix.output, column), accumulator});
       builder.CreateBr(next);
       builder.SetInsertPoint(last);
+    } else {
+      compute(panel);
     }
-    compute(panel);
     lastBase->addIncoming(arrayAt(builder, matrix.output, column), builder.GetInsertBlock());
     lastColumn->addIncoming(builder.getInt64(column), builder.GetInsertBlock());
     builder.CreateBr(storeLast);

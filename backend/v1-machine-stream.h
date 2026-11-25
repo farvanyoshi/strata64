@@ -82,8 +82,12 @@ class V1MachineStream {
       defs(name == "ldg.wait" ? B::R : B::Async,1);
       uses(name == "ldg.wait" ? B::Async : B::R,2);
       if (name == "ldg.wait") implicitDef(B::Async,field(2));
-    } else if (name == "dma.copy" || name == "dma.get") {
+    } else if (name == "dma.copy" || name == "dma.get" || name == "dma.get2d") {
       for (unsigned i=1;i<4;++i) uses(B::R,i);
+      if (name == "dma.get2d") {
+        implicitUse(B::R,(field(4)>>3)&63);
+        implicitUse(B::R,(field(4)>>9)&63);
+      }
       implicitDef(B::Dma,field(4)&7);
     } else if (name == "dma.wait") {
       uses(B::Dma,1);

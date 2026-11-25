@@ -23,6 +23,7 @@ control = acceptance.get('v1_control_compiler')
 workload = acceptance.get('v1_workload_compiler')
 native_frontends = acceptance.get('v1_native_frontend_targets')
 loop_optimization = acceptance.get('v1_loop_optimization')
+affine_dma = acceptance.get('v1_affine_dma')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -30,7 +31,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-core-synthesis-report.json', acceptance.get('v1_fetched_scalar_rtl')),
                        ('v1-freestanding-frontend-report.json', acceptance.get('v1_freestanding_frontends')),
                        ('v1-native-frontend-target-report.json', native_frontends),
-                       ('v1-loop-opt-report.json', loop_optimization)]:
+                       ('v1-loop-opt-report.json', loop_optimization),
+                       ('v1-affine-dma-report.json', affine_dma)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -170,6 +172,11 @@ with tarfile.open(archive) as tar:
                              'backend/v1-dma-loop.h', 'tests/v1_loop_opt.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-loop-opt-checkpoint.json'
+        if affine_dma and affine_dma['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-affine-dma-report.json',
+                             'examples/v1-loop-opt/affine.c', 'examples/v1-loop-opt/affine.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-affine-dma-checkpoint.json'
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])

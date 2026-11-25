@@ -354,6 +354,17 @@ if native_frontends:
             and all(loops['dma'][f'matrix-{language}-dma']['cycles'] < loops['dma']['serial']['cycles']
                     for language in ('c', 'rs')), 'missing current V1 loop optimization evidence')
     completed['v1_loop_optimization'] = {'tested': True, 'report_sha256': digest(loops_path)}
+    affine_path = root / 'build/v1-affine-dma-report.json'
+    affine = load_json(affine_path)
+    require(digest(affine_path) == artifacts[str(affine_path.relative_to(root))]
+            and affine['scenarios'] == 124 and len(affine['images']) == 20
+            and affine['engines'] == ['functional', 'cycle']
+            and set(affine['optimized_layouts']) == {
+                'row_major', 'reverse_rows', 'padded_panels', 'reverse_panels', 'runtime_stride'
+            }
+            and set(affine['scalar_fallbacks']) == {'short_affine', 'runtime_short', 'nonlinear'},
+            'missing current V1 affine DMA evidence')
+    completed['v1_affine_dma'] = {'tested': True, 'report_sha256': digest(affine_path)}
 
 rtl_path = root / 'build/v1-core-synthesis-report.json'
 rtl = load_json(rtl_path)

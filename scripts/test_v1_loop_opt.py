@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile scalar C/Rust fixtures and compare the verified loop variants."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -104,16 +105,65 @@ if args[args.index('--v1-loop-opt') + 1] == 'vector':
     return True
 
 
+def affine(work):
+    optimized = ("row_major", "reverse_rows", "padded_panels", "reverse_panels", "runtime_stride")
+    declined = ("short_affine", "runtime_short", "nonlinear")
+    images = {}
+    for language in ("c", "rs"):
+        for kernel, mode in [
+            *((name, "dma") for name in (*optimized, *declined)),
+            ("row_major", "off"), ("runtime_stride", "off"),
+        ]:
+            label = f"{kernel}-{language}-{mode}"
+            image = work / f"affine-{label}.elf"
+            args = (STRATA, "compile-v1", SOURCES / f"affine.{language}", kernel, image,
+                    "--regalloc", "global", "--v1-frontend", "native", "--v1-loop-opt", mode)
+            result = call(*args)
+            if mode == "dma":
+                outcome = "selected" if kernel in optimized else "retained scalar"
+                assert f"V1 DMA {outcome} {kernel}" in result.stderr, result.stderr
+                assert "fallback to off" not in result.stderr, result.stderr
+            if language == "c" and mode == "dma" and kernel in ("row_major", "runtime_stride"):
+                check_emission(args, ROOT)
+            images[label] = {"image_sha256": digest(image), "diagnostics": result.stderr.splitlines()}
+    result = call("cargo", "test", "--offline", "--test", "v1_loop_opt", "--", "--ignored",
+                  "--nocapture", "affine_dma", env={**os.environ, "STRATA_V1_LOOP_FIXTURES": str(work)})
+    cases = 0
+    for line in result.stdout.splitlines():
+        if line.startswith("V1_AFFINE_METRIC "):
+            label, measurements = line.removeprefix("V1_AFFINE_METRIC ").split(" ", 1)
+            image, choice = label.rsplit("-", 1)
+            images[image].setdefault("measurements", {})[choice] = json.loads(measurements)
+        elif line.startswith("V1_AFFINE_SCENARIOS "):
+            cases = int(line.split()[-1])
+    assert cases == 124
+    for language in ("c", "rs"):
+        for kernel, choices in (("row_major", ("0",)), ("runtime_stride", ("0", "1"))):
+            for choice in choices:
+                fast = images[f"{kernel}-{language}-dma"]["measurements"][choice]
+                slow = images[f"{kernel}-{language}-off"]["measurements"][choice]
+                assert fast["cycles"] < slow["cycles"]
+                assert fast["transfer_bytes"] == 192 < slow["transfer_bytes"]
+    return {"scenarios": cases, "images": images, "engines": ["functional", "cycle"],
+            "optimized_layouts": list(optimized), "scalar_fallbacks": list(declined)}
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--affine-only", action="store_true")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=BUILD) as directory:
         work = Path(directory)
-        report = {
-            "binary32": vector(work), "binary32_scenarios": 248,
-            "dma": dma(work), "dma_scenarios": 31,
-            "mode_and_fallback_checks": modes(work),
-        }
-    atomic_json(BUILD / "v1-loop-opt-report.json", report)
-    print("PASS: 248 binary32 and 31 DMA-loop scenarios in both reference engines")
+        if not args.affine_only:
+            report = {
+                "binary32": vector(work), "binary32_scenarios": 248,
+                "dma": dma(work), "dma_scenarios": 31,
+                "mode_and_fallback_checks": modes(work),
+            }
+            atomic_json(BUILD / "v1-loop-opt-report.json", report)
+            print("PASS: 248 binary32 and 31 DMA-loop scenarios in both reference engines")
+        atomic_json(BUILD / "v1-affine-dma-report.json", affine(work))
+        print("PASS: 124 affine DMA scenarios in both reference engines")
 
 
 if __name__ == "__main__":

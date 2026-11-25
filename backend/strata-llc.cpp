@@ -471,7 +471,8 @@ class Emitter {
 
   void emitV1Builtin(CallInst &call, const V1Builtin &builtin) {
     if (builtin.kind==V1Builtin::GlobalReadonly) return;
-    bool explicitTag=builtin.kind==V1Builtin::GetStart||builtin.kind==V1Builtin::DmaWait;
+    bool explicitTag=builtin.kind==V1Builtin::GetStart||builtin.kind==V1Builtin::Get2dStart||
+                     builtin.kind==V1Builtin::DmaWait;
     unsigned tag=0;
     if(explicitTag){
       auto *value=dyn_cast<ConstantInt>(call.getArgOperand(call.arg_size()-1));
@@ -545,6 +546,11 @@ class Emitter {
     case V1Builtin::GetStart:
       emitV1("dma.get 16,17,18 ["+std::to_string(tag)+"]");
       break;
+    case V1Builtin::Get2dStart: {
+      constexpr unsigned descriptor = (19 << 3) | (20 << 9);
+      emitV1("dma.get2d 16,17,18 ["+std::to_string(descriptor|tag)+"]");
+      break;
+    }
     case V1Builtin::DmaWait:
       emitV1("dma.wait "+std::to_string(tag)+",0,0");
       break;
