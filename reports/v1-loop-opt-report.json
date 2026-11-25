@@ -196,13 +196,13 @@
   "binary32_scenarios": 248,
   "dma": {
     "matrix-c-dma": {
-      "code_bytes": 1424,
+      "code_bytes": 1288,
       "cycles": 528,
       "diagnostics": [
         "V1 DMA selected matrix"
       ],
-      "frame_bytes": 224,
-      "image_sha256": "5dbf223967f13098df99413766acae388b1488b65d0e42544df6743f80ea7e3a",
+      "frame_bytes": 256,
+      "image_sha256": "34b54b53598ebf02f51935a6f374e54f7a3b1db27c4ad4f917d7f23a6a734fbb",
       "transfer_bytes": 192
     },
     "matrix-c-off": {
@@ -210,13 +210,13 @@
       "image_sha256": "67c593cc2f998073d662611dd908bbd24497691dc764858f36110775d0bc52d8"
     },
     "matrix-rs-dma": {
-      "code_bytes": 1424,
+      "code_bytes": 1288,
       "cycles": 528,
       "diagnostics": [
         "V1 DMA selected matrix"
       ],
-      "frame_bytes": 224,
-      "image_sha256": "5dbf223967f13098df99413766acae388b1488b65d0e42544df6743f80ea7e3a",
+      "frame_bytes": 256,
+      "image_sha256": "34b54b53598ebf02f51935a6f374e54f7a3b1db27c4ad4f917d7f23a6a734fbb",
       "transfer_bytes": 192
     },
     "matrix-rs-off": {
@@ -225,13 +225,13 @@
     },
     "other_layout-c-dma": {
       "diagnostics": [
-        "V1 DMA retained scalar other_layout (unsupported packed matrix loop)"
+        "V1 DMA retained scalar other_layout (missing or insufficient immutable input range)"
       ],
       "image_sha256": "d001120dc2873069b3db37765d603d33d96f024f96ddb6df6219ab8195747494"
     },
     "other_layout-rs-dma": {
       "diagnostics": [
-        "V1 DMA retained scalar other_layout (unsupported packed matrix loop)"
+        "V1 DMA retained scalar other_layout (missing or insufficient immutable input range)"
       ],
       "image_sha256": "00e65218ffd4381e1bb56c01c8e92ef690e197fed4953a46e29c826b0037f7eb"
     },

@@ -1,0 +1,329 @@
+{
+  "engines": [
+    "functional",
+    "cycle"
+  ],
+  "images": {
+    "nonlinear-c-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar nonlinear (unsupported affine matrix loop)"
+      ],
+      "image_sha256": "abd111b723bd0166fd857816c14ce379819fe94af2f7e4af23cd117a41eea161",
+      "measurements": {
+        "0": {
+          "code_bytes": 892,
+          "cycles": 11940,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "nonlinear-rs-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar nonlinear (unsupported affine matrix loop)"
+      ],
+      "image_sha256": "b1a958817e6b9c9341cb49ec93c5b713a97c297e86b5057516f7eef1d2659be4",
+      "measurements": {
+        "0": {
+          "code_bytes": 892,
+          "cycles": 11940,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "padded_panels-c-dma": {
+      "diagnostics": [
+        "V1 DMA selected padded_panels"
+      ],
+      "image_sha256": "475a5c7ebdd24bd0633ff1d60815f2e474460764a398273cead7033541032be1",
+      "measurements": {
+        "0": {
+          "code_bytes": 1344,
+          "cycles": 719,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "padded_panels-rs-dma": {
+      "diagnostics": [
+        "V1 DMA selected padded_panels"
+      ],
+      "image_sha256": "475a5c7ebdd24bd0633ff1d60815f2e474460764a398273cead7033541032be1",
+      "measurements": {
+        "0": {
+          "code_bytes": 1344,
+          "cycles": 719,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "reverse_panels-c-dma": {
+      "diagnostics": [
+        "V1 DMA selected reverse_panels"
+      ],
+      "image_sha256": "681da2db23ee508f0c15e93e13ef7f250c6da7f2e0861784a570b4f3db4790ae",
+      "measurements": {
+        "0": {
+          "code_bytes": 1344,
+          "cycles": 719,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "reverse_panels-rs-dma": {
+      "diagnostics": [
+        "V1 DMA selected reverse_panels"
+      ],
+      "image_sha256": "681da2db23ee508f0c15e93e13ef7f250c6da7f2e0861784a570b4f3db4790ae",
+      "measurements": {
+        "0": {
+          "code_bytes": 1344,
+          "cycles": 719,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "reverse_rows-c-dma": {
+      "diagnostics": [
+        "V1 DMA selected reverse_rows"
+      ],
+      "image_sha256": "3f44ae02d3d9fccacff8451f127f02be1e708c406e0647fb40130670739d47f0",
+      "measurements": {
+        "0": {
+          "code_bytes": 1344,
+          "cycles": 719,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "reverse_rows-rs-dma": {
+      "diagnostics": [
+        "V1 DMA selected reverse_rows"
+      ],
+      "image_sha256": "3f44ae02d3d9fccacff8451f127f02be1e708c406e0647fb40130670739d47f0",
+      "measurements": {
+        "0": {
+          "code_bytes": 1344,
+          "cycles": 719,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "row_major-c-dma": {
+      "diagnostics": [
+        "V1 DMA selected row_major"
+      ],
+      "image_sha256": "5c75c6e545c16803d1da6d657e4041f96fc180683dd393fe337affc8e7c8b243",
+      "measurements": {
+        "0": {
+          "code_bytes": 1344,
+          "cycles": 719,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "row_major-c-off": {
+      "diagnostics": [],
+      "image_sha256": "d728c94a1f1fa134372cfe8f3e8c429b782884f14c9b273aba8eb8288b27e272",
+      "measurements": {
+        "0": {
+          "code_bytes": 860,
+          "cycles": 11694,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "row_major-rs-dma": {
+      "diagnostics": [
+        "V1 DMA selected row_major"
+      ],
+      "image_sha256": "5c75c6e545c16803d1da6d657e4041f96fc180683dd393fe337affc8e7c8b243",
+      "measurements": {
+        "0": {
+          "code_bytes": 1344,
+          "cycles": 719,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "row_major-rs-off": {
+      "diagnostics": [],
+      "image_sha256": "b581078e124a3b3403e6e264b9542ecdd2e45258e7c82a1ca46fb950b8ef5f4d",
+      "measurements": {
+        "0": {
+          "code_bytes": 860,
+          "cycles": 11694,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "runtime_short-c-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar runtime_short (missing or insufficient immutable input range)"
+      ],
+      "image_sha256": "5300628ce0de4c950e9975bfa84f4cb0d94a4d65810e570d7e55682d77ac8408",
+      "measurements": {
+        "0": {
+          "code_bytes": 944,
+          "cycles": 11718,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        },
+        "1": {
+          "code_bytes": 944,
+          "cycles": 11718,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "runtime_short-rs-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar runtime_short (missing or insufficient immutable input range)"
+      ],
+      "image_sha256": "08ea5689d82d0e2692d167da742f18fd6d4f4841f02d3d06fac223a4c092a08c",
+      "measurements": {
+        "0": {
+          "code_bytes": 944,
+          "cycles": 11718,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        },
+        "1": {
+          "code_bytes": 944,
+          "cycles": 11718,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "runtime_stride-c-dma": {
+      "diagnostics": [
+        "V1 DMA selected runtime_stride"
+      ],
+      "image_sha256": "3db6126bb419dfbb2206caabce544af85a3bbafd5cd7ef27e18a841834f1d56f",
+      "measurements": {
+        "0": {
+          "code_bytes": 1444,
+          "cycles": 743,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        },
+        "1": {
+          "code_bytes": 1444,
+          "cycles": 743,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "runtime_stride-c-off": {
+      "diagnostics": [],
+      "image_sha256": "9d8126e8c218e5cb718080b1688ac9344c6f866fd6578398e1cadde55d434137",
+      "measurements": {
+        "0": {
+          "code_bytes": 940,
+          "cycles": 11715,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        },
+        "1": {
+          "code_bytes": 940,
+          "cycles": 11715,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "runtime_stride-rs-dma": {
+      "diagnostics": [
+        "V1 DMA selected runtime_stride"
+      ],
+      "image_sha256": "fa0ebe320ddb1169ba92ef0b6c7226d2370eec226399363ffe5c44fdb951e50d",
+      "measurements": {
+        "0": {
+          "code_bytes": 1444,
+          "cycles": 743,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        },
+        "1": {
+          "code_bytes": 1444,
+          "cycles": 743,
+          "frame_bytes": 256,
+          "transfer_bytes": 192
+        }
+      }
+    },
+    "runtime_stride-rs-off": {
+      "diagnostics": [],
+      "image_sha256": "89bc322c231b7f27826032ef5108860a56fd4c7b2473623053da9c4468d0853d",
+      "measurements": {
+        "0": {
+          "code_bytes": 936,
+          "cycles": 11712,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        },
+        "1": {
+          "code_bytes": 936,
+          "cycles": 11712,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "short_affine-c-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar short_affine (missing or insufficient immutable input range)"
+      ],
+      "image_sha256": "23743649ec6785d59c612d6db86eb36780712ae7b1f167ab60dbb59c6eeb4b68",
+      "measurements": {
+        "0": {
+          "code_bytes": 868,
+          "cycles": 11700,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    },
+    "short_affine-rs-dma": {
+      "diagnostics": [
+        "V1 DMA retained scalar short_affine (missing or insufficient immutable input range)"
+      ],
+      "image_sha256": "0ea482750f2704982dba8879dacaf1f9fb4ec2e06fd165168e083e5e0b1eba35",
+      "measurements": {
+        "0": {
+          "code_bytes": 868,
+          "cycles": 11700,
+          "frame_bytes": 32,
+          "transfer_bytes": 384
+        }
+      }
+    }
+  },
+  "optimized_layouts": [
+    "row_major",
+    "reverse_rows",
+    "padded_panels",
+    "reverse_panels",
+    "runtime_stride"
+  ],
+  "scalar_fallbacks": [
+    "short_affine",
+    "runtime_short",
+    "nonlinear"
+  ],
+  "scenarios": 124
+}

@@ -4,7 +4,7 @@
   "partial_state_model_replaced": true,
   "state_model_revision": 16,
   "independent_inferred_facts_complete": true,
-  "checker_revision": 19,
+  "checker_revision": 20,
   "architectural_fault_behavior_complete": true,
   "step_2_complete": true,
   "step_3_areas_complete": {
@@ -36,15 +36,15 @@
     "open_obligations": 1,
     "passing_fixtures": 109,
     "reference_complete": true,
-    "report_sha256": "36c3a2658aa8fd229eb761727aa89058580ae8a3161ce73852f9be2a63a29771",
+    "report_sha256": "79cc06ad257a9738ef7e16a90f86345952950d16be2cc63e84524ef1fe3a7a58",
     "witnessed_obligations": 45
   },
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 449,
+  "new_rust_tests": 452,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 532,
+  "total_rust_tests": 535,
   "step_4_implementation_complete": true,
   "acceptance_stages_passed": 38,
   "negative_evidence": {
