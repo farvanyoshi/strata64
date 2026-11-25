@@ -10,6 +10,8 @@ module strata_act #(parameter integer WORD_BITS=16) (
     input wire [1:0] store,
     input wire [2*WORD_BITS-1:0] store_addresses,
     input wire [1:0] store_vector,
+    input wire host_store,
+    input wire [WORD_BITS-1:0] host_address,
     input wire commit_publication,
     input wire [4:0] commit_count,
     input wire [16*WORD_BITS-1:0] commit_addresses,
@@ -69,7 +71,7 @@ module strata_act #(parameter integer WORD_BITS=16) (
 
         reg invalidated;
         always @* begin
-            invalidated=0;
+            invalidated=host_store && addresses[entry]==host_address;
             for(integer m=0;m<2;m=m+1)
                 if(store[m] && overlaps(addresses[entry],store_addresses[m*WORD_BITS +:WORD_BITS],
                                         store_vector[m]))invalidated=1;

@@ -17,7 +17,7 @@ use strata64::v1::{
     image_writer::{ImageSegment, ImageSpec, SegmentContents},
     profile::MachineProfile,
     rtl_scalar::{CODE_WORDS, FetchProfile, LOCAL_BYTES, ScalarFetchImage},
-    verify::{inputs::AnalysisInputs, verify_v1},
+    verify::{inputs::AnalysisInputs, resume::ResumeRegisters, verify_v1},
 };
 
 pub fn executable(source: &str, profile: &MachineProfile) -> Vec<u8> {
@@ -66,7 +66,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
     fs::create_dir_all(&inputs).unwrap();
     let bench = work.join("core.vvp");
     // Each analyzed hardware profile inherits the preceding feature set.
-    const FEATURES: [&str; 12] = [
+    const FEATURES: [&str; 13] = [
         "V1_VECTOR",
         "V1_CRYPTO",
         "V1_X",
@@ -79,6 +79,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         "V1_POISON",
         "V1_ACT",
         "V1_TRAP",
+        "V1_HANDLER",
     ];
     let active_features = match profile {
         FetchProfile::Scalar => 0,
@@ -94,6 +95,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::Poison => 10,
         FetchProfile::AliasCapture => 11,
         FetchProfile::TrapRecord => 12,
+        FetchProfile::HandlerDispatch => 13,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -178,6 +180,18 @@ pub fn compare(
         hex(payload.return_permissions()),
     )
     .unwrap();
+    if fetch == FetchProfile::HandlerDispatch {
+        let text = payload.handler().map_or_else(
+            || "0 0 0 0\n".into(),
+            |h| {
+                format!(
+                    "{:x} {:x} {:x} {:x}\n",
+                    h.entry, h.user_words, h.stack_floor, h.stack_top
+                )
+            },
+        );
+        fs::write(inputs.join("core.handler.hex"), text).unwrap();
+    }
     let mut hw = Command::new("vvp");
     hw.current_dir(work)
         .arg(bench)
@@ -295,6 +309,21 @@ pub fn compare(
     let mut ssb = vec![];
     let mut ssb_count = None;
     let mut act = vec![];
+    let mut dispatch = None;
+    let mut persisted_fault = None;
+    let mut preparations = [None; 8];
+    let mut preparation_words = [[0_u32; 12]; 8];
+    let mut shadow = ResumeRegisters {
+        scalar: [0; 64],
+        vector: [[0; 4]; 32],
+        predicate: [false; 16],
+        branch: [0; 8],
+        lc: 0,
+        ec: 0,
+        rrb: 0,
+        scalar_poison: [false; 64],
+        vector_poison: [false; 32],
+    };
     for line in text.lines() {
         let fields: Vec<_> = line.split_ascii_whitespace().collect();
         let number = |n: usize| fields[n].parse::<u128>().unwrap();
@@ -353,6 +382,47 @@ pub fn compare(
                 ],
             )),
             Some("VSTORE") => hw_stores.push((number(1), number(2), 32, hex_vector(fields[3]))),
+            Some("PREP") if number(2) != 0 => {
+                preparations[number(1) as usize] =
+                    Some((number(3) as usize, number(4), number(5) as usize));
+            }
+            Some("PWORD") => {
+                preparation_words[number(1) as usize][number(2) as usize] = number(3) as u32
+            }
+            Some("DISPATCH") => {
+                dispatch = Some((
+                    number(1) as usize,
+                    number(2) as usize,
+                    number(3),
+                    number(4),
+                    number(5),
+                    (number(6) != 0).then(|| number(7) as u64),
+                ))
+            }
+            Some("USER_FAULT") => {
+                persisted_fault = Some((
+                    number(1) as usize,
+                    number(2),
+                    number(3),
+                    number(4),
+                    (number(5) != 0).then(|| number(6) as u64),
+                ))
+            }
+            Some("USER_CONTROL") => {
+                shadow.predicate = std::array::from_fn(|i| number(1) & (1 << i) != 0);
+                shadow.lc = number(2) as u64;
+                shadow.ec = number(3) as u64;
+                shadow.rrb = number(4) as u8;
+            }
+            Some("USER_R") => {
+                shadow.scalar[number(1) as usize] = number(2) as u64;
+                shadow.scalar_poison[number(1) as usize] = number(3) != 0;
+            }
+            Some("USER_V") => {
+                shadow.vector[number(1) as usize] = hex_vector(fields[2]);
+                shadow.vector_poison[number(1) as usize] = number(3) != 0;
+            }
+            Some("USER_B") => shadow.branch[number(1) as usize] = number(2) as u64,
             Some("FAULT_ADDRESS") => {
                 fault_address = Some((number(1) != 0).then(|| number(2) as u64))
             }
@@ -371,7 +441,10 @@ pub fn compare(
             );
             assert_eq!(Some(ready), cycles);
             assert_eq!(ready, saved.ready_cycle);
-            if fetch == FetchProfile::TrapRecord {
+            if matches!(
+                fetch,
+                FetchProfile::TrapRecord | FetchProfile::HandlerDispatch
+            ) {
                 assert_eq!(
                     fault_address,
                     Some(saved.bad_address),
@@ -404,6 +477,7 @@ pub fn compare(
             | FetchProfile::Poison
             | FetchProfile::AliasCapture
             | FetchProfile::TrapRecord
+            | FetchProfile::HandlerDispatch
     ) {
         assert_eq!(hw_stores, expected_stores, "{name} store publication order");
     }
@@ -413,10 +487,37 @@ pub fn compare(
     assert_eq!(hw_stores, expected_stores, "{name} store publications");
     assert_eq!(cycles, Some(sw.snapshot.cores[0].cycle), "{name} cycles");
     let context = &sw.snapshot.contexts[0];
-    let bank = context
+    let user_bank = context
         .suspended
         .as_ref()
         .map_or(&context.bank, |saved| &saved.bank);
+    let bank = if let Some((target, pc, issued, ready, cause, address)) = dispatch {
+        let saved = context.suspended.as_ref().unwrap();
+        let fault = &saved.fault;
+        assert_eq!(
+            (pc, issued, ready, cause, address),
+            (
+                fault.pc,
+                fault.detected_cycle,
+                fault.ready_cycle,
+                fault.cause as u128,
+                fault.bad_address
+            )
+        );
+        assert_eq!(
+            persisted_fault,
+            Some((pc, issued, ready, cause, address)),
+            "{name} retained original fault"
+        );
+        assert_eq!(shadow, saved.bank.registers, "{name} suspended registers");
+        assert!(
+            hw_issue.contains(&(ready + 1, target)),
+            "{name} handler must issue one cycle after drain"
+        );
+        &context.bank
+    } else {
+        user_bank
+    };
     expected_poison.sort_unstable();
     hw_poison.sort_unstable();
     assert_eq!(hw_poison, expected_poison, "{name} poisoned writebacks");
@@ -445,12 +546,13 @@ pub fn compare(
             | FetchProfile::Poison
             | FetchProfile::AliasCapture
             | FetchProfile::TrapRecord
+            | FetchProfile::HandlerDispatch
     ) {
-        let entries = bank.store_epoch.as_deref().unwrap_or(&[]);
+        let entries = user_bank.store_epoch.as_deref().unwrap_or(&[]);
         assert_eq!(ssb_count, Some(entries.len()), "{name} store epoch depth");
         assert_eq!(ssb, entries, "{name} store epoch in issue order");
         assert!(
-            bank.commit.is_none(),
+            user_bank.commit.is_none(),
             "{name} ended before its commit drain"
         );
     }
@@ -461,18 +563,51 @@ pub fn compare(
             | FetchProfile::Poison
             | FetchProfile::AliasCapture
             | FetchProfile::TrapRecord
+            | FetchProfile::HandlerDispatch
     ) {
         assert_eq!(
             fetch_counts,
             Some(sw.snapshot.cores[0].fetch_counts),
             "{name} fetch requests"
         );
-        assert_eq!(loop_enabled, bank.loop_buffer_enabled, "{name} loop enable");
-        assert_eq!(loop_interval, bank.loop_interval, "{name} loop interval");
-        assert_eq!(loop_words, bank.loop_words, "{name} loop buffer");
+        assert_eq!(
+            loop_enabled, user_bank.loop_buffer_enabled,
+            "{name} loop enable"
+        );
+        assert_eq!(
+            loop_interval, user_bank.loop_interval,
+            "{name} loop interval"
+        );
+        assert_eq!(loop_words, user_bank.loop_words, "{name} loop buffer");
     }
     act.sort_by_key(|a| a.generation);
-    assert_eq!(act, bank.act, "{name} alias capture records");
+    if fetch == FetchProfile::HandlerDispatch {
+        assert_eq!(
+            preparations.iter().flatten().count(),
+            user_bank.preparations.len(),
+            "{name} retained preparation count"
+        );
+        for p in &user_bank.preparations {
+            let index = usize::from(p.slot);
+            let remaining = p.ready_cycle.saturating_sub(cycles.unwrap());
+            let words = if remaining == 0 {
+                p.words.as_slice()
+            } else {
+                &[]
+            };
+            assert_eq!(
+                preparations[index],
+                Some((p.pc, remaining, words.len())),
+                "{name} retained preparation metadata"
+            );
+            assert_eq!(
+                &preparation_words[index][..words.len()],
+                words,
+                "{name} retained prepared bundle"
+            );
+        }
+    }
+    assert_eq!(act, user_bank.act, "{name} alias capture records");
     let local = sw
         .snapshot
         .memory

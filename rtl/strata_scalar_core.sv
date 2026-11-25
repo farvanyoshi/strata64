@@ -16,10 +16,20 @@ module strata_scalar_core #(
     parameter bit V1_SSB=0,
     parameter bit V1_POISON=0,
     parameter bit V1_ACT=0,
-    parameter bit V1_TRAP=0
+    parameter bit V1_TRAP=0,
+    parameter bit V1_HANDLER=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
+    input wire [31:0] handler_entry,handler_user_words,
+    input wire [63:0] handler_stack_floor,handler_stack_top,
+    input wire debug_suspended,
+    output wire handler_active,
+    output wire [15:0] debug_predicates,
+    output wire [31:0] saved_fault_pc,
+    output wire [4:0] saved_fault_cause,
+    output wire saved_fault_address_valid,
+    output wire [63:0] saved_fault_address,saved_fault_cycle,saved_ready_cycle,
     input wire trap_resume,input wire trap_register_write,input wire [5:0] trap_register,input wire [63:0] trap_value,
     output wire trap_ready,output wire [31:0] fault_pc,output wire [63:0] fault_cycle,output wire [4:0] fault_cause,
     output wire fault_address_valid,
@@ -51,7 +61,7 @@ module strata_scalar_core #(
     output wire debug_local_ready
 );
     generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0 ||
-                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT))begin:invalid_parameters
+                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP))begin:invalid_parameters
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
@@ -87,7 +97,7 @@ module strata_scalar_core #(
     assign debug_loop_data=debug_loop_valid?loop_debug_data[debug_loop_index[3:0]]:0;
     always @* begin
         loop_bundle=0;loop_length=0;
-        loop_hit=(loop_interval_valid || counted_taken) && preview_pc>=selected_loop_begin;
+        loop_hit=!handler_active && (loop_interval_valid || counted_taken) && preview_pc>=selected_loop_begin;
         for(loop_scan=0;loop_scan<12;loop_scan=loop_scan+1)begin
             if(loop_length==0)begin
                 if(preview_pc+32'(loop_scan)>=selected_loop_end || !loop_read_valid[(int'(preview_pc[3:0])+loop_scan)%16] ||
@@ -118,7 +128,7 @@ module strata_scalar_core #(
             end
         end
     end
-    wire fast_transfer=accepted_issue && transfer_candidate && prepared_ready;
+    wire fast_transfer=accepted_issue && transfer_candidate && prepared_ready && !handler_active;
     assign debug_preparation_valid=preparation_valid[debug_preparation_register];
     assign debug_preparation_pc=debug_preparation_valid?target_pc[debug_preparation_register]:0;
     assign debug_preparation_remaining=debug_preparation_valid?preparation_remaining[debug_preparation_register]:0;
@@ -126,11 +136,18 @@ module strata_scalar_core #(
     assign debug_preparation_length=debug_buffer_ready?target_length[debug_preparation_register]:0;
     assign debug_preparation_data=(debug_buffer_ready && debug_preparation_word<12)?target_bundle[debug_preparation_register][debug_preparation_word*32 +:32]:0;
     reg [31:0] fetch_pc, code_limit;
+    reg [31:0] handler_pc, user_end;
+    reg [63:0] trap_floor,trap_top;
+    wire dispatch_handler;
+    wire [31:0] dispatch_pc;
+    wire [31:0] fetch_limit=V1_HANDLER && !handler_active && handler_pc!=0 ? user_end : code_limit;
+    wire [31:0] fetch_start=handler_active ? handler_pc : 32'b0;
     reg [31:0] return_targets [0:CODE_WORDS/32-1];
     wire [63:0] return_address;
     localparam integer TA=($clog2(CODE_WORDS/32)>0)?$clog2(CODE_WORDS/32):1;
     wire [TA-1:0] return_word=TA'(return_address>>5);
-    wire return_allowed=(return_address<{32'b0,code_limit}) && (return_address<64'(CODE_WORDS)) && return_targets[return_word][return_address[4:0]];
+    wire return_allowed=(return_address<{32'b0,fetch_limit}) && return_address>={32'b0,fetch_start} &&
+        (return_address<64'(CODE_WORDS)) && return_targets[return_word][return_address[4:0]];
     always @(posedge clk)begin
         if(!reset && !running && !fault && !start && target_write && 32'(target_address)<CODE_WORDS/32)return_targets[TA'(target_address)]<=target_data;
     end
@@ -139,11 +156,14 @@ module strata_scalar_core #(
     reg fetch_fault;
     integer k;
     wire accepted_start=start && !running;
-    wire accepted_resume=trap_resume && trap_ready;
-    assign trap_ready=fault && !pipeline_busy;
+    wire host_repair_allowed=trap_ready && fault_cause!=5'd11;
+    wire accepted_resume=trap_resume && host_repair_allowed;
+    assign trap_ready=fault && !pipeline_busy && !dispatch_handler;
     assign fault_ready_cycle=trap_ready ? cycle : 64'b0;
-    wire fetch_enable=accepted_start || accepted_resume || (accepted_issue && !accepted_halt && !fast_transfer && !loop_hit);
-    wire [31:0] requested_pc=accepted_start?32'b0:(accepted_resume?pc:preview_pc);
+    wire fetch_enable=accepted_start || accepted_resume || dispatch_handler ||
+        (accepted_issue && !accepted_halt && !fast_transfer && !loop_hit);
+    wire [31:0] requested_pc=accepted_start ? 32'b0 :
+        dispatch_handler ? dispatch_pc : accepted_resume ? pc : preview_pc;
     genvar bank;
     generate for(bank=0;bank<16;bank=bank+1)begin:banks
         // Each of the sixteen loop banks has eight full-PC-tagged words.
@@ -165,7 +185,7 @@ module strata_scalar_core #(
         assign loop_debug_valid[bank]=loop_valid[debug_loop_index[6:4]];
         always @(posedge clk)begin
             if(reset || accepted_start)loop_valid<=0;
-            else if(accepted_issue && (loop_started || counter_begin) && fill_offset<length)begin
+            else if(accepted_issue && !handler_active && (loop_started || counter_begin) && fill_offset<length)begin
                 loop_valid[fill_pc[6:4]]<=1;loop_tags[fill_pc[6:4]]<=fill_pc;
                 loop_words[fill_pc[6:4]]<=bundle[fill_offset*32 +:32];
             end
@@ -197,10 +217,10 @@ module strata_scalar_core #(
         end
     end endgenerate
     always @* begin
-        bundle=0;length=0;fetch_fault=(code_limit==0 || code_limit>CODE_WORDS);
+        bundle=0;length=0;fetch_fault=(code_limit==0 || code_limit>CODE_WORDS || fetch_pc<fetch_start);
         for(k=0;k<12;k=k+1)begin
             if(length==0)begin
-                if(fetch_pc+32'(k)>=code_limit)fetch_fault=1;
+                if(fetch_pc+32'(k)>=fetch_limit)fetch_fault=1;
                 bundle[k*32 +:32]=bank_read[(int'(fetch_pc[3:0])+k)%16];
                 if(bank_read[(int'(fetch_pc[3:0])+k)%16][31])length=4'(k+1);
             end
@@ -243,8 +263,8 @@ module strata_scalar_core #(
             end
             if(accepted_issue)begin
                 handoff_valid<=0;
-                if(counter_begin)loop_started<=1;
-                if(counted_taken)begin loop_interval_valid<=1;loop_begin<=preview_pc;loop_end<=pc+{28'b0,length};end
+                if(counter_begin && !handler_active)loop_started<=1;
+                if(counted_taken && !handler_active)begin loop_interval_valid<=1;loop_begin<=preview_pc;loop_end<=pc+{28'b0,length};end
                 if(!accepted_halt && !fast_transfer && !loop_hit)primary_fetches<=primary_fetches+1;
                 if(!accepted_halt && !fast_transfer && loop_hit)begin
                     loop_buffer_hits<=loop_buffer_hits+1;handoff_valid<=1;handoff_pc<=preview_pc;
@@ -257,35 +277,46 @@ module strata_scalar_core #(
                     handoff_bundle<=target_bundle[selected_preparation];handoff_length<=target_length[selected_preparation];
                 end
                 for(state_index=0;state_index<8;state_index=state_index+1)begin
-                    if(branch_invalidate[state_index])begin preparation_valid[state_index]<=0;buffer_valid[state_index]<=0;end
+                    if(!handler_active && branch_invalidate[state_index])begin preparation_valid[state_index]<=0;buffer_valid[state_index]<=0;end
                 end
             end
-            if(trap_branch_write && trap_ready)begin preparation_valid[trap_branch_register]<=0;buffer_valid[trap_branch_register]<=0;end
+            if(trap_branch_write && host_repair_allowed)begin preparation_valid[trap_branch_register]<=0;buffer_valid[trap_branch_register]<=0;end
             if(preparation_request)begin
                 preparation_fetches<=preparation_fetches+1;
                 preparation_valid[preparation_register]<=1;buffer_valid[preparation_register]<=0;
                 target_pc[preparation_register]<=preparation_address[31:0];preparation_remaining[preparation_register]<=3;
                 response_register<=preparation_register;response_pc<=preparation_address[31:0];
             end
-            if(accepted_resume)begin handoff_valid<=0;primary_fetches<=primary_fetches+1;end
+            if(accepted_resume || dispatch_handler)begin handoff_valid<=0;primary_fetches<=primary_fetches+1;end
         end
     end
     assign issue_valid=running && engine_ready;
     always @(posedge clk)begin
-        if(reset)begin running<=0;fetch_pc<=0;code_limit<=0;end
-        else if(start && !running)begin running<=1;fetch_pc<=0;code_limit<=program_words;end
+        if(reset)begin
+            running<=0;fetch_pc<=0;code_limit<=0;handler_pc<=0;user_end<=0;trap_floor<=0;trap_top<=0;
+        end else if(accepted_start)begin
+            running<=1;fetch_pc<=0;code_limit<=program_words;
+            handler_pc<=handler_entry;user_end<=handler_user_words;
+            trap_floor<=handler_stack_floor;trap_top<=handler_stack_top;
+        end else if(dispatch_handler)begin running<=1;fetch_pc<=dispatch_pc;end
         else if(accepted_resume)begin running<=1;fetch_pc<=pc;end
         else begin
             if(fetch_enable)fetch_pc<=requested_pc;
-            if(halted || (fault && !pipeline_busy))running<=0;
+            if(halted || trap_ready)running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP)) engine(
-        .trap_resume(accepted_resume),.trap_register_write(trap_register_write && trap_ready),.trap_register(trap_register),.trap_value(trap_value),
-        .trap_branch_write(trap_branch_write && trap_ready),.trap_branch_register(trap_branch_register),
-        .trap_counter_write(trap_counter_write && trap_ready),.debug_counter(debug_counter),.debug_epilogue(debug_epilogue),.debug_rotation(debug_rotation),
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER)) engine(
+        .handler_entry(handler_pc),.handler_stack_floor(trap_floor),.handler_stack_top(trap_top),
+        .dispatch_handler(dispatch_handler),.dispatch_pc(dispatch_pc),.handler_active(handler_active),
+        .debug_suspended(debug_suspended),.debug_predicates(debug_predicates),
+        .saved_fault_pc(saved_fault_pc),.saved_fault_cause(saved_fault_cause),
+        .saved_fault_address_valid(saved_fault_address_valid),.saved_fault_address(saved_fault_address),
+        .saved_fault_cycle(saved_fault_cycle),.saved_ready_cycle(saved_ready_cycle),
+        .trap_resume(accepted_resume),.trap_register_write(trap_register_write && host_repair_allowed),.trap_register(trap_register),.trap_value(trap_value),
+        .trap_branch_write(trap_branch_write && host_repair_allowed),.trap_branch_register(trap_branch_register),
+        .trap_counter_write(trap_counter_write && host_repair_allowed),.debug_counter(debug_counter),.debug_epilogue(debug_epilogue),.debug_rotation(debug_rotation),
         .counter_begin(counter_begin),.counted_taken(counted_taken),
-        .prepared_ready(prepared_ready),.prepared_token(prepared_token),
+        .prepared_ready(prepared_ready && !handler_active),.prepared_token(prepared_token && !handler_active),
         .transfer_address(transfer_address),.transfer_register(transfer_register),.transfer_register_only(transfer_register_only),.transfer_candidate(transfer_candidate),
         .preparation_request(preparation_request),.preparation_register(preparation_register),.preparation_address(preparation_address),.branch_invalidate(branch_invalidate),
         .accepted_issue(accepted_issue),.cycle_advance(cycle_advance),.accepted_halt(accepted_halt),
@@ -294,7 +325,7 @@ module strata_scalar_core #(
         .fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
         .fault_address_valid(fault_address_valid),.fault_address(fault_address),
         .clk(clk),.reset(reset || (start && !running)),.startup_boundary(!reset && start && !running),.bundle_valid(running),.bundle_fault(fetch_fault),
-        .host_local_write(local_write && !running && !start),.host_local_address(local_address),.host_local_data(local_data),
+        .host_local_write(local_write && !running && !start && (!fault || host_repair_allowed)),.host_local_address(local_address),.host_local_data(local_data),
         .debug_local_address(debug_local_address),.debug_local_value(debug_local_value),.debug_local_ready(debug_local_ready),
         .preview_pc(preview_pc),.pipeline_busy(pipeline_busy),
         .bundle_words(bundle),.bundle_length(length),.issue_ready(engine_ready),.pc(pc),.cycle(cycle),.halted(halted),.fault(fault),

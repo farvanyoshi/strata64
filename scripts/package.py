@@ -36,6 +36,7 @@ ssb_rtl = acceptance.get('v1_fetched_store_buffer_rtl')
 poison_rtl = acceptance.get('v1_fetched_poison_rtl')
 act_rtl = acceptance.get('v1_fetched_act_rtl')
 trap_rtl = acceptance.get('v1_fetched_trap_record_rtl')
+handler_rtl = acceptance.get('v1_fetched_handler_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -56,7 +57,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-store-buffer-core-synthesis-report.json', ssb_rtl),
                        ('v1-poison-core-synthesis-report.json', poison_rtl),
                        ('v1-act-core-synthesis-report.json', act_rtl),
-                       ('v1-trap-record-core-synthesis-report.json', trap_rtl)]:
+                       ('v1-trap-record-core-synthesis-report.json', trap_rtl),
+                       ('v1-handler-core-synthesis-report.json', handler_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -297,6 +299,14 @@ with tarfile.open(archive) as tar:
                              'tests/v1_fetched_trap_record_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-trap-record-checkpoint.json'
+
+        if handler_rtl and handler_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-handler-core-synthesis-report.json',
+                             'docs/v1-fetched-handler.md', 'profiles/rtl-v1-handler-fetch.json',
+                             'tests/v1_fetched_handler_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-handler-checkpoint.json'
+
 
 
 

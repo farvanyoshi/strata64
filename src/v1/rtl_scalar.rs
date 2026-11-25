@@ -1,7 +1,7 @@
 //! Trusted-host projection for the single-context V1 fetched core.
 use super::{
     Descriptor, LaneType, Opcode,
-    deployment::{ContextId, Entry},
+    deployment::{ContextId, Entry, RangeKind},
     profile::MachineProfile,
     verify::VerifiedDeployment,
 };
@@ -20,6 +20,7 @@ pub const STORE_BUFFER_PROFILE_NAME: &str = "rtl-v1-store-buffer-fetch";
 pub const POISON_PROFILE_NAME: &str = "rtl-v1-poison-fetch";
 pub const ACT_PROFILE_NAME: &str = "rtl-v1-act-fetch";
 pub const TRAP_RECORD_PROFILE_NAME: &str = "rtl-v1-trap-record-fetch";
+pub const HANDLER_PROFILE_NAME: &str = "rtl-v1-handler-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -39,6 +40,7 @@ pub enum FetchProfile {
     Poison,
     AliasCapture,
     TrapRecord,
+    HandlerDispatch,
 }
 
 impl FetchProfile {
@@ -57,8 +59,18 @@ impl FetchProfile {
             Self::Poison => POISON_PROFILE_NAME,
             Self::AliasCapture => ACT_PROFILE_NAME,
             Self::TrapRecord => TRAP_RECORD_PROFILE_NAME,
+            Self::HandlerDispatch => HANDLER_PROFILE_NAME,
         }
     }
+}
+
+/// Validated machine words for one supervisor segment in the fetched profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HandlerFetchLayout {
+    pub user_words: u32,
+    pub entry: u32,
+    pub stack_floor: u64,
+    pub stack_top: u64,
 }
 
 /// A complete code image and return-permission map for the validated subset.
@@ -68,6 +80,7 @@ pub struct ScalarFetchImage {
     return_permissions: Vec<u32>,
     image_identity: [u8; 32],
     profile: FetchProfile,
+    handler: Option<HandlerFetchLayout>,
 }
 
 impl ScalarFetchImage {
@@ -78,7 +91,8 @@ impl ScalarFetchImage {
     pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
         use Opcode::*;
         let name = profile.name();
-        let trap_record = profile == FetchProfile::TrapRecord;
+        let dispatch = profile == FetchProfile::HandlerDispatch;
+        let trap_record = dispatch || profile == FetchProfile::TrapRecord;
         let act = trap_record || profile == FetchProfile::AliasCapture;
         let poison = act || profile == FetchProfile::Poison;
         let store_buffer = poison || profile == FetchProfile::StoreBuffer;
@@ -103,25 +117,61 @@ impl ScalarFetchImage {
                     pc: 0,
                 }]
             || image.entry() != 0
-            || !image.handlers().is_empty()
             || !image.overlays().is_empty()
         {
             return Err(format!(
                 "{name} requires reference timing and one reset context at PC 0"
             ));
         }
-        let [code] = image.regions() else {
-            return Err(format!(
-                "{name} requires a single code region and boot-initialized data"
-            ));
+        let (user, supervisor) = match image.regions() {
+            [code] if image.handlers().is_empty() => (code, None),
+            [code, handler] if dispatch && image.handlers().len() == 1 => (code, Some(handler)),
+            _ => {
+                return Err(format!(
+                    "{name} requires user code and at most one declared supervisor code region"
+                ));
+            }
         };
-        if !code.executable
-            || code.supervisor
-            || code.base != 0
-            || code.bytes.len() / 4 > CODE_WORDS
+        if !user.executable
+            || user.supervisor
+            || user.base != 0
+            || user.bytes.len() / 4 > CODE_WORDS
         {
-            return Err(format!("{name} code region does not fit"));
+            return Err(format!("{name} user code region does not fit"));
         }
+        let user_words = (user.bytes.len() / 4) as u32;
+        let handler = if let Some(code) = supervisor {
+            let declared = &image.handlers()[0];
+            if !code.executable
+                || !code.supervisor
+                || code.base < u64::from(user_words)
+                || code
+                    .base
+                    .checked_add((code.bytes.len() / 4) as u64)
+                    .is_none_or(|end| end > CODE_WORDS as u64)
+                || code.base != declared.pc as u64
+            {
+                return Err(format!(
+                    "{name} needs a supervisor region beginning at its handler entry"
+                ));
+            }
+            let stack = image
+                .deployment()
+                .ranges()
+                .iter()
+                .find(|r| {
+                    r.kind == RangeKind::Trap && r.context == (ContextId { core: 0, thread: 0 })
+                })
+                .ok_or_else(|| format!("{name} needs the verified trap-stack range"))?;
+            Some(HandlerFetchLayout {
+                user_words,
+                entry: code.base as u32,
+                stack_floor: stack.base,
+                stack_top: stack.base + stack.bytes,
+            })
+        } else {
+            None
+        };
         for bundle in image.structure().bundles().values() {
             let mut slots = [0; 5];
             for inst in &bundle.instructions {
@@ -136,8 +186,14 @@ impl ScalarFetchImage {
                     LdS | ChkS => poison,
                     LdA | LdSa | LdC | ChkA => act,
                     Trap => trap_record,
-                    MovSr => rotating && matches!(inst.ra, 0..=15 | 23 | 30),
-                    MovRs => rotating && matches!(inst.rd, 2..=4 | 8..=15),
+                    MovSr => {
+                        (rotating && matches!(inst.ra, 0..=15 | 23 | 30))
+                            || (dispatch && matches!(inst.ra, 16..=22))
+                    }
+                    MovRs => {
+                        (rotating && matches!(inst.rd, 2..=4 | 8..=15))
+                            || (dispatch && inst.rd == 16)
+                    }
                     CmpEq | CmpLt | CmpLtu => {
                         (2..=14).contains(&inst.rd)
                             && inst.rd.is_multiple_of(2)
@@ -205,24 +261,35 @@ impl ScalarFetchImage {
             }
         }
 
-        let words = code
-            .bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .copied()
-            .map(u32::from_le_bytes)
-            .collect();
+        let mut words = Vec::with_capacity(supervisor.map_or(user_words as usize, |code| {
+            code.base as usize + code.bytes.len() / 4
+        }));
+        for code in [Some(user), supervisor].into_iter().flatten() {
+            words.resize(code.base as usize, 0);
+            words.extend(
+                code.bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .copied()
+                    .map(u32::from_le_bytes),
+            );
+        }
         Ok(Self {
             words,
             return_permissions: image.structure().control().return_bitmap(CODE_WORDS)?,
             image_identity: image.digest(),
             profile,
+            handler,
         })
     }
 
     pub fn profile(&self) -> FetchProfile {
         self.profile
+    }
+
+    pub fn handler(&self) -> Option<HandlerFetchLayout> {
+        self.handler
     }
 
     pub fn words(&self) -> &[u32] {

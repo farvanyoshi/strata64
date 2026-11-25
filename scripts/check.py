@@ -59,7 +59,8 @@ completed = {
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
                  'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
-                 'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch'],
+                 'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
+                 'rtl-v1-handler-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -683,6 +684,28 @@ require(digest(trap_path) == artifacts[str(trap_path.relative_to(root))]
 completed['v1_fetched_trap_record_rtl'] = {
     'tested': True, 'report_sha256': digest(trap_path), 'cause_bits': 5, 'address_bits': 64,
     'trap_vector': 0, 'address_scenarios': 6,
+}
+
+handler_path = root / 'build/v1-handler-core-synthesis-report.json'
+handler_rtl = load_json(handler_path)
+require(digest(handler_path) == artifacts[str(handler_path.relative_to(root))]
+        and handler_rtl['profile'] == 'rtl-v1-handler-fetch'
+        and handler_rtl['latches'] == handler_rtl['check_problems'] == 0
+        and handler_rtl['shadow_register_payload_bits'] == 12800
+        and handler_rtl['trap_entry_fetch_cycles'] == 1
+        and {'V1_HANDLER_BANK retained_store_epoch=true saved_physical_mapping=true',
+             'V1_HANDLER_CALL local_native_return=true suspended_preparation_retained=true',
+             'V1_HANDLER_DOUBLE_FAULT original_cause_retained=true',
+             'V1_HANDLER_DISABLED host_service=true',
+             'test supervisor_dispatch_uses_a_clean_trap_bank_and_retains_user_state ... ok',
+             'test supervisor_handler_calls_use_its_own_branch_bank ... ok',
+             'test fault_in_supervisor_handler_stops_without_redispatch ... ok',
+             'test handler_profile_preserves_host_traps_when_tvec_is_zero ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 supervisor dispatch evidence')
+completed['v1_fetched_handler_rtl'] = {
+    'tested': True, 'report_sha256': digest(handler_path), 'supervisor_regions': 1,
+    'shadow_register_payload_bits': 12800, 'trap_entry_fetch_cycles': 1,
+    'double_fault_original_state_retained': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

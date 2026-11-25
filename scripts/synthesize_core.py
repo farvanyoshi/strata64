@@ -22,8 +22,10 @@ variants.add_argument('--v1-store-buffer', action='store_true', help='synthesize
 variants.add_argument('--v1-poison', action='store_true', help='synthesize bounds speculation and poison sidebands')
 variants.add_argument('--v1-act', action='store_true', help='synthesize the alias-capture table')
 variants.add_argument('--v1-trap-record', action='store_true', help='synthesize explicit traps with host service')
+variants.add_argument('--v1-handler', action='store_true', help='synthesize verified supervisor dispatch and shadow banks')
 args = parser.parse_args()
-act_profile = args.v1_act or args.v1_trap_record
+trap_profile = args.v1_trap_record or args.v1_handler
+act_profile = args.v1_act or trap_profile
 poison = args.v1_poison or act_profile
 store_buffer = args.v1_store_buffer or poison
 rotating = args.v1_rotating or store_buffer
@@ -34,7 +36,9 @@ typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_trap_record:
+if args.v1_handler:
+    profile, artifact, netlist = 'rtl-v1-handler-fetch', 'v1-handler-core', 'strata_v1_handler_core'
+elif args.v1_trap_record:
     profile, artifact, netlist = ('rtl-v1-trap-record-fetch', 'v1-trap-record-core',
                                   'strata_v1_trap_record_core')
 elif args.v1_act:
@@ -200,10 +204,16 @@ if act_profile:
     assert descriptor['act_entries'] == 32 and descriptor['latencies']['act_checked_load'] == 3
     report.update(act_entries=descriptor['act_entries'], act_generation_bits=descriptor['act_generation_bits'],
                   checked_load_cycles=descriptor['latencies']['act_checked_load'])
-if args.v1_trap_record:
+if trap_profile:
     assert len(issue['ports']['fault_cause']['bits']) == descriptor['fault_cause_bits'] == 5
     assert len(issue['ports']['fault_address']['bits']) == 64
-    assert descriptor['trap_vector'] == 0
-    report.update(fault_cause_bits=5, fault_address_bits=64, trap_vector=0)
+    report.update(fault_cause_bits=5, fault_address_bits=64, trap_vector=descriptor['trap_vector'])
+if args.v1_handler:
+    shadow_names = {'suspended_scalar', 'vector_extension.suspended_vector', 'suspended_branch'}
+    shadow_bits = sum(m['bits'] for m in memories if m['name'] in shadow_names)
+    assert shadow_bits == descriptor['shadow_register_payload_bits'], (shadow_bits, shadow_names)
+    assert descriptor['latencies']['trap_entry_fetch'] == 1
+    assert len(issue['ports']['saved_fault_cause']['bits']) == 5
+    report.update(shadow_register_payload_bits=shadow_bits, trap_entry_fetch_cycles=1)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")
