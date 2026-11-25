@@ -19,6 +19,7 @@ pub const ROTATING_PROFILE_NAME: &str = "rtl-v1-rotating-fetch";
 pub const STORE_BUFFER_PROFILE_NAME: &str = "rtl-v1-store-buffer-fetch";
 pub const POISON_PROFILE_NAME: &str = "rtl-v1-poison-fetch";
 pub const ACT_PROFILE_NAME: &str = "rtl-v1-act-fetch";
+pub const TRAP_RECORD_PROFILE_NAME: &str = "rtl-v1-trap-record-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -37,6 +38,7 @@ pub enum FetchProfile {
     StoreBuffer,
     Poison,
     AliasCapture,
+    TrapRecord,
 }
 
 impl FetchProfile {
@@ -54,6 +56,7 @@ impl FetchProfile {
             Self::StoreBuffer => STORE_BUFFER_PROFILE_NAME,
             Self::Poison => POISON_PROFILE_NAME,
             Self::AliasCapture => ACT_PROFILE_NAME,
+            Self::TrapRecord => TRAP_RECORD_PROFILE_NAME,
         }
     }
 }
@@ -75,21 +78,8 @@ impl ScalarFetchImage {
     pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
         use Opcode::*;
         let name = profile.name();
-        let vector = profile != FetchProfile::Scalar;
-        let complete_x = matches!(
-            profile,
-            FetchProfile::CompleteX
-                | FetchProfile::TypedVectors
-                | FetchProfile::IeeeFormats
-                | FetchProfile::CompleteF
-                | FetchProfile::BaseInteger
-                | FetchProfile::Rotating
-                | FetchProfile::StoreBuffer
-                | FetchProfile::Poison
-                | FetchProfile::AliasCapture
-        );
-        let crypto = complete_x || profile == FetchProfile::Crypto;
-        let act = profile == FetchProfile::AliasCapture;
+        let trap_record = profile == FetchProfile::TrapRecord;
+        let act = trap_record || profile == FetchProfile::AliasCapture;
         let poison = act || profile == FetchProfile::Poison;
         let store_buffer = poison || profile == FetchProfile::StoreBuffer;
         let rotating = store_buffer || profile == FetchProfile::Rotating;
@@ -97,6 +87,9 @@ impl ScalarFetchImage {
         let full_f = base || profile == FetchProfile::CompleteF;
         let ieee = full_f || profile == FetchProfile::IeeeFormats;
         let typed = ieee || profile == FetchProfile::TypedVectors;
+        let complete_x = typed || profile == FetchProfile::CompleteX;
+        let crypto = complete_x || profile == FetchProfile::Crypto;
+        let vector = crypto || profile == FetchProfile::Binary32;
 
         let [entry] = approval.images() else {
             return Err(format!("{name} requires exactly one shared image"));
@@ -142,6 +135,7 @@ impl ScalarFetchImage {
                     StS | Scommit | Sabort => store_buffer,
                     LdS | ChkS => poison,
                     LdA | LdSa | LdC | ChkA => act,
+                    Trap => trap_record,
                     MovSr => rotating && matches!(inst.ra, 0..=15 | 23 | 30),
                     MovRs => rotating && matches!(inst.rd, 2..=4 | 8..=15),
                     CmpEq | CmpLt | CmpLtu => {

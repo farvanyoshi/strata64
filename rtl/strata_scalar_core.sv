@@ -15,12 +15,15 @@ module strata_scalar_core #(
     parameter bit V1_ROTATE=0,
     parameter bit V1_SSB=0,
     parameter bit V1_POISON=0,
-    parameter bit V1_ACT=0
+    parameter bit V1_ACT=0,
+    parameter bit V1_TRAP=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
     input wire trap_resume,input wire trap_register_write,input wire [5:0] trap_register,input wire [63:0] trap_value,
-    output wire trap_ready,output wire [31:0] fault_pc,output wire [63:0] fault_cycle,output wire [2:0] fault_cause,
+    output wire trap_ready,output wire [31:0] fault_pc,output wire [63:0] fault_cycle,output wire [4:0] fault_cause,
+    output wire fault_address_valid,
+    output wire [63:0] fault_address,fault_ready_cycle,
     input wire code_write,input wire [$clog2(CODE_WORDS)-1:0] code_address,input wire [31:0] code_data,
     input wire target_write,input wire [$clog2(CODE_WORDS)-1:0] target_address,input wire [31:0] target_data,
     input wire trap_counter_write,output wire [63:0] debug_counter,debug_epilogue,
@@ -48,7 +51,7 @@ module strata_scalar_core #(
     output wire debug_local_ready
 );
     generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0 ||
-                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON))begin:invalid_parameters
+                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT))begin:invalid_parameters
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
@@ -138,6 +141,7 @@ module strata_scalar_core #(
     wire accepted_start=start && !running;
     wire accepted_resume=trap_resume && trap_ready;
     assign trap_ready=fault && !pipeline_busy;
+    assign fault_ready_cycle=trap_ready ? cycle : 64'b0;
     wire fetch_enable=accepted_start || accepted_resume || (accepted_issue && !accepted_halt && !fast_transfer && !loop_hit);
     wire [31:0] requested_pc=accepted_start?32'b0:(accepted_resume?pc:preview_pc);
     genvar bank;
@@ -276,7 +280,7 @@ module strata_scalar_core #(
             if(halted || (fault && !pipeline_busy))running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP)) engine(
         .trap_resume(accepted_resume),.trap_register_write(trap_register_write && trap_ready),.trap_register(trap_register),.trap_value(trap_value),
         .trap_branch_write(trap_branch_write && trap_ready),.trap_branch_register(trap_branch_register),
         .trap_counter_write(trap_counter_write && trap_ready),.debug_counter(debug_counter),.debug_epilogue(debug_epilogue),.debug_rotation(debug_rotation),
@@ -288,6 +292,7 @@ module strata_scalar_core #(
         .program_words(code_limit),.return_allowed(return_allowed),.return_address(return_address),
         .debug_branch_register(debug_branch_register),.debug_branch_value(debug_branch_value),
         .fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
+        .fault_address_valid(fault_address_valid),.fault_address(fault_address),
         .clk(clk),.reset(reset || (start && !running)),.startup_boundary(!reset && start && !running),.bundle_valid(running),.bundle_fault(fetch_fault),
         .host_local_write(local_write && !running && !start),.host_local_address(local_address),.host_local_data(local_data),
         .debug_local_address(debug_local_address),.debug_local_value(debug_local_value),.debug_local_ready(debug_local_ready),

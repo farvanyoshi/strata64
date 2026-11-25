@@ -65,6 +65,36 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
     let inputs = work.join("build");
     fs::create_dir_all(&inputs).unwrap();
     let bench = work.join("core.vvp");
+    // Each analyzed hardware profile inherits the preceding feature set.
+    const FEATURES: [&str; 12] = [
+        "V1_VECTOR",
+        "V1_CRYPTO",
+        "V1_X",
+        "V1_F",
+        "V1_FP",
+        "V1_APPROX",
+        "V1_BASE",
+        "V1_ROTATE",
+        "V1_SSB",
+        "V1_POISON",
+        "V1_ACT",
+        "V1_TRAP",
+    ];
+    let active_features = match profile {
+        FetchProfile::Scalar => 0,
+        FetchProfile::Binary32 => 1,
+        FetchProfile::Crypto => 2,
+        FetchProfile::CompleteX => 3,
+        FetchProfile::TypedVectors => 4,
+        FetchProfile::IeeeFormats => 5,
+        FetchProfile::CompleteF => 6,
+        FetchProfile::BaseInteger => 7,
+        FetchProfile::Rotating => 8,
+        FetchProfile::StoreBuffer => 9,
+        FetchProfile::Poison => 10,
+        FetchProfile::AliasCapture => 11,
+        FetchProfile::TrapRecord => 12,
+    };
     let output = Command::new("iverilog")
         .current_dir(root)
         .args([
@@ -76,95 +106,11 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "-Ptb_scalar_core.LOCAL_BYTES=524288",
             "-Ptb_scalar_core.V1_ENCODING=1",
         ])
-        .args(match profile {
-            FetchProfile::Scalar => &[][..],
-            FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
-            FetchProfile::AliasCapture => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-                "-Ptb_scalar_core.V1_F=1",
-                "-Ptb_scalar_core.V1_FP=1",
-                "-Ptb_scalar_core.V1_APPROX=1",
-                "-Ptb_scalar_core.V1_BASE=1",
-                "-Ptb_scalar_core.V1_ROTATE=1",
-                "-Ptb_scalar_core.V1_SSB=1",
-                "-Ptb_scalar_core.V1_POISON=1",
-                "-Ptb_scalar_core.V1_ACT=1",
-            ],
-            FetchProfile::Poison => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-                "-Ptb_scalar_core.V1_F=1",
-                "-Ptb_scalar_core.V1_FP=1",
-                "-Ptb_scalar_core.V1_APPROX=1",
-                "-Ptb_scalar_core.V1_BASE=1",
-                "-Ptb_scalar_core.V1_ROTATE=1",
-                "-Ptb_scalar_core.V1_SSB=1",
-                "-Ptb_scalar_core.V1_POISON=1",
-            ],
-            FetchProfile::StoreBuffer => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-                "-Ptb_scalar_core.V1_F=1",
-                "-Ptb_scalar_core.V1_FP=1",
-                "-Ptb_scalar_core.V1_APPROX=1",
-                "-Ptb_scalar_core.V1_BASE=1",
-                "-Ptb_scalar_core.V1_ROTATE=1",
-                "-Ptb_scalar_core.V1_SSB=1",
-            ],
-            FetchProfile::Rotating => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-                "-Ptb_scalar_core.V1_F=1",
-                "-Ptb_scalar_core.V1_FP=1",
-                "-Ptb_scalar_core.V1_APPROX=1",
-                "-Ptb_scalar_core.V1_BASE=1",
-                "-Ptb_scalar_core.V1_ROTATE=1",
-            ],
-            FetchProfile::BaseInteger => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-                "-Ptb_scalar_core.V1_F=1",
-                "-Ptb_scalar_core.V1_FP=1",
-                "-Ptb_scalar_core.V1_APPROX=1",
-                "-Ptb_scalar_core.V1_BASE=1",
-            ],
-            FetchProfile::CompleteF => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-                "-Ptb_scalar_core.V1_F=1",
-                "-Ptb_scalar_core.V1_FP=1",
-                "-Ptb_scalar_core.V1_APPROX=1",
-            ],
-            FetchProfile::IeeeFormats => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-                "-Ptb_scalar_core.V1_F=1",
-                "-Ptb_scalar_core.V1_FP=1",
-            ],
-            FetchProfile::TypedVectors => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-                "-Ptb_scalar_core.V1_F=1",
-            ],
-            FetchProfile::CompleteX => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-                "-Ptb_scalar_core.V1_X=1",
-            ],
-            FetchProfile::Crypto => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-            ],
-        })
+        .args(
+            FEATURES[..active_features]
+                .iter()
+                .map(|name| format!("-Ptb_scalar_core.{name}=1")),
+        )
         .arg("-o")
         .arg(&bench)
         .args([
@@ -340,6 +286,7 @@ pub fn compare(
     let mut predicates = 1;
     let mut memory = vec![0u8; LOCAL_BYTES as usize];
     let mut fault = None;
+    let mut fault_address = None;
     let mut cycles = None;
     let mut fetch_counts = None;
     let mut loop_enabled = false;
@@ -406,6 +353,9 @@ pub fn compare(
                 ],
             )),
             Some("VSTORE") => hw_stores.push((number(1), number(2), 32, hex_vector(fields[3]))),
+            Some("FAULT_ADDRESS") => {
+                fault_address = Some((number(1) != 0).then(|| number(2) as u64))
+            }
             Some("FAULT_CONTEXT") => fault = Some((number(1), number(2), number(3), number(4))),
             _ => {}
         }
@@ -421,6 +371,13 @@ pub fn compare(
             );
             assert_eq!(Some(ready), cycles);
             assert_eq!(ready, saved.ready_cycle);
+            if fetch == FetchProfile::TrapRecord {
+                assert_eq!(
+                    fault_address,
+                    Some(saved.bad_address),
+                    "{name} saved fault address"
+                );
+            }
         }
         other => panic!("{name}: {other:?}"),
     }
@@ -443,7 +400,10 @@ pub fn compare(
     }
     if matches!(
         fetch,
-        FetchProfile::StoreBuffer | FetchProfile::Poison | FetchProfile::AliasCapture
+        FetchProfile::StoreBuffer
+            | FetchProfile::Poison
+            | FetchProfile::AliasCapture
+            | FetchProfile::TrapRecord
     ) {
         assert_eq!(hw_stores, expected_stores, "{name} store publication order");
     }
@@ -481,7 +441,10 @@ pub fn compare(
     assert_eq!(rotation, Some(bank.registers.rrb), "{name} rotation base");
     if matches!(
         fetch,
-        FetchProfile::StoreBuffer | FetchProfile::Poison | FetchProfile::AliasCapture
+        FetchProfile::StoreBuffer
+            | FetchProfile::Poison
+            | FetchProfile::AliasCapture
+            | FetchProfile::TrapRecord
     ) {
         let entries = bank.store_epoch.as_deref().unwrap_or(&[]);
         assert_eq!(ssb_count, Some(entries.len()), "{name} store epoch depth");
@@ -497,6 +460,7 @@ pub fn compare(
             | FetchProfile::StoreBuffer
             | FetchProfile::Poison
             | FetchProfile::AliasCapture
+            | FetchProfile::TrapRecord
     ) {
         assert_eq!(
             fetch_counts,

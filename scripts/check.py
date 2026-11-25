@@ -59,7 +59,7 @@ completed = {
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
                  'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
-                 'rtl-v1-poison-fetch', 'rtl-v1-act-fetch'],
+                 'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -664,6 +664,25 @@ require(digest(act_path) == artifacts[str(act_path.relative_to(root))]
 completed['v1_fetched_act_rtl'] = {
     'tested': True, 'report_sha256': digest(act_path), 'records': 32, 'generation_bits': 128,
     'checked_load_cycles': 3, 'partial_overlap_and_commit': True,
+}
+
+trap_path = root / 'build/v1-trap-record-core-synthesis-report.json'
+trap_rtl = load_json(trap_path)
+require(digest(trap_path) == artifacts[str(trap_path.relative_to(root))]
+        and trap_rtl['profile'] == 'rtl-v1-trap-record-fetch'
+        and trap_rtl['latches'] == trap_rtl['check_problems'] == 0
+        and trap_rtl['fault_cause_bits'] == 5 and trap_rtl['fault_address_bits'] == 64
+        and trap_rtl['trap_vector'] == 0
+        and {'V1_TRAP_EXPLICIT cause=10 older_fixed_drain=true retained_epoch=true',
+             'V1_TRAP_COMMIT publication=19 fault_detected=4',
+             'V1_TRAP_ADDRESS cases=6 lane_priority=true zero_is_valid=true',
+             'test architectural_trap_stops_precisely_and_preserves_the_suspended_epoch ... ok',
+             'test architectural_trap_drains_the_earlier_commit_to_its_exact_boundary ... ok',
+             'test fault_address_identifies_the_relevant_access_in_slot_and_lane_order ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 trap-record evidence')
+completed['v1_fetched_trap_record_rtl'] = {
+    'tested': True, 'report_sha256': digest(trap_path), 'cause_bits': 5, 'address_bits': 64,
+    'trap_vector': 0, 'address_scenarios': 6,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

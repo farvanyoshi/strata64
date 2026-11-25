@@ -21,8 +21,10 @@ variants.add_argument('--v1-rotating', action='store_true', help='synthesize phy
 variants.add_argument('--v1-store-buffer', action='store_true', help='synthesize local store forwarding and commit')
 variants.add_argument('--v1-poison', action='store_true', help='synthesize bounds speculation and poison sidebands')
 variants.add_argument('--v1-act', action='store_true', help='synthesize the alias-capture table')
+variants.add_argument('--v1-trap-record', action='store_true', help='synthesize explicit traps with host service')
 args = parser.parse_args()
-poison = args.v1_poison or args.v1_act
+act_profile = args.v1_act or args.v1_trap_record
+poison = args.v1_poison or act_profile
 store_buffer = args.v1_store_buffer or poison
 rotating = args.v1_rotating or store_buffer
 base = args.v1_base or rotating
@@ -32,7 +34,10 @@ typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_act:
+if args.v1_trap_record:
+    profile, artifact, netlist = ('rtl-v1-trap-record-fetch', 'v1-trap-record-core',
+                                  'strata_v1_trap_record_core')
+elif args.v1_act:
     profile, artifact, netlist = 'rtl-v1-act-fetch', 'v1-act-core', 'strata_v1_act_core'
 elif args.v1_poison:
     profile, artifact, netlist = 'rtl-v1-poison-fetch', 'v1-poison-core', 'strata_v1_poison_core'
@@ -187,7 +192,7 @@ if poison:
         assert len(issue['netnames'][signal]['bits']) == descriptor[key]
         report[key] = descriptor[key]
     report['failed_speculative_load_cycles'] = descriptor['latencies']['failed_speculative_load']
-if args.v1_act:
+if act_profile:
     assert physical_instances('strata_act') == 1
     act = next(body for name, body in net['modules'].items() if instance_of(name, 'strata_act'))
     assert len(act['netnames']['occupied']['bits']) == len(act['netnames']['valid']['bits']) == 32
@@ -195,5 +200,10 @@ if args.v1_act:
     assert descriptor['act_entries'] == 32 and descriptor['latencies']['act_checked_load'] == 3
     report.update(act_entries=descriptor['act_entries'], act_generation_bits=descriptor['act_generation_bits'],
                   checked_load_cycles=descriptor['latencies']['act_checked_load'])
+if args.v1_trap_record:
+    assert len(issue['ports']['fault_cause']['bits']) == descriptor['fault_cause_bits'] == 5
+    assert len(issue['ports']['fault_address']['bits']) == 64
+    assert descriptor['trap_vector'] == 0
+    report.update(fault_cause_bits=5, fault_address_bits=64, trap_vector=0)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

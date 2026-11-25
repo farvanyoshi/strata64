@@ -101,7 +101,9 @@ stores, byte-equivalent forwarding, and fixed 16-cycle commit. The
 [poison profile](docs/v1-fetched-poison.md) adds speculative loads,
 recovery checks and poison on scalar and vector writebacks. The
 [alias-capture profile](docs/v1-fetched-act.md) adds alias checks, checked
-reloads, and a 32-entry physical alias-capture table.
+reloads, and a 32-entry physical alias-capture table. The
+[trap-record profile](docs/v1-fetched-trap-record.md) adds explicit traps
+and saved fault addresses with a disabled trap vector for host service.
 
 ## What works
 
