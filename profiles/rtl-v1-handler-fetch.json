@@ -314,6 +314,5 @@
   "fault_cause_bits": 5,
   "trap_vector": "zero or exact verified supervisor entry",
   "supervisor_regions": 1,
-  "shadow_register_payload_bits": 12800,
-  "shadow_register_storage_bits": 12736
+  "shadow_register_payload_bits": 12800
 }

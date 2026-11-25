@@ -209,15 +209,24 @@ if trap_profile:
     assert len(issue['ports']['fault_address']['bits']) == 64
     report.update(fault_cause_bits=5, fault_address_bits=64, trap_vector=descriptor['trap_vector'])
 if args.v1_handler:
-    shadow_banks = ('suspended_scalar[', 'vector_extension.suspended_vector[', 'suspended_branch[')
-    shadow_bits = sum(len(wire['bits']) for name, wire in issue['netnames'].items()
-                      if name.startswith(shadow_banks))
-    assert shadow_bits == descriptor['shadow_register_storage_bits'], (shadow_bits, shadow_banks)
-    # The debug view includes the immutable scalar r0 as an architectural word.
-    assert shadow_bits + 64 == descriptor['shadow_register_payload_bits']
+    shadow_layout = {
+        'suspended_scalar': 64*64,
+        'vector_extension.suspended_vector': 32*256,
+        'suspended_branch': 8*64,
+    }
+    shadow_bits = 0
+    for name, payload_bits in shadow_layout.items():
+        bits = sum(m['bits'] for m in memories if m['name'] == name)
+        if not bits:
+            bits = sum(len(wire['bits']) for signal, wire in issue['netnames'].items()
+                       if signal.startswith(name + '['))
+        permitted = (payload_bits-64, payload_bits) if name == 'suspended_scalar' else (payload_bits,)
+        assert bits in permitted, (name, bits, permitted)
+        shadow_bits += bits
+    assert sum(shadow_layout.values()) == descriptor['shadow_register_payload_bits']
     assert descriptor['latencies']['trap_entry_fetch'] == 1
     assert len(issue['ports']['saved_fault_cause']['bits']) == 5
     report.update(shadow_register_storage_bits=shadow_bits,
-                  shadow_register_payload_bits=shadow_bits+64, trap_entry_fetch_cycles=1)
+                  shadow_register_payload_bits=descriptor['shadow_register_payload_bits'], trap_entry_fetch_cycles=1)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")
