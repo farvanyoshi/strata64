@@ -39,4 +39,5 @@ saved records and full local memory against both reference engines.
 They cover an open store epoch, rotated physical destinations, handler
 native calls, a suspended prepared target, a double fault, and the
 disabled-vector fallback. The synthesis report records the user shadow
-register payload and fixed trap fetch boundary.
+register payload and fixed trap fetch boundary. Its storage count excludes
+the immutable scalar r0.

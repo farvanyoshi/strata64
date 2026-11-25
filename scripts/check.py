@@ -692,6 +692,7 @@ require(digest(handler_path) == artifacts[str(handler_path.relative_to(root))]
         and handler_rtl['profile'] == 'rtl-v1-handler-fetch'
         and handler_rtl['latches'] == handler_rtl['check_problems'] == 0
         and handler_rtl['shadow_register_payload_bits'] == 12800
+        and handler_rtl['shadow_register_storage_bits'] == 12736
         and handler_rtl['trap_entry_fetch_cycles'] == 1
         and {'V1_HANDLER_BANK retained_store_epoch=true saved_physical_mapping=true',
              'V1_HANDLER_CALL local_native_return=true suspended_preparation_retained=true',
@@ -704,7 +705,8 @@ require(digest(handler_path) == artifacts[str(handler_path.relative_to(root))]
         <= set(rust_log.splitlines()), 'missing fetched V1 supervisor dispatch evidence')
 completed['v1_fetched_handler_rtl'] = {
     'tested': True, 'report_sha256': digest(handler_path), 'supervisor_regions': 1,
-    'shadow_register_payload_bits': 12800, 'trap_entry_fetch_cycles': 1,
+    'shadow_register_payload_bits': 12800, 'shadow_register_storage_bits': 12736,
+    'trap_entry_fetch_cycles': 1,
     'double_fault_original_state_retained': True,
 }
 
