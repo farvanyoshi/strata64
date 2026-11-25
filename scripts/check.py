@@ -760,14 +760,17 @@ require(digest(async_path) == artifacts[str(async_path.relative_to(root))]
         and async_rtl['generation_bits'] == 128
         and async_rtl['global_request_ports'] == 2 and async_rtl['global_response_ports'] == 1
         and async_rtl['wait_result_ports'] == 1
+        and async_rtl['wait_countdown_bits'] == 64
         and {'V1_ASYNC_WAIT dual_submit=true fence_retains_tags=true same_boundary_bypass=true stale_responses_held=true',
              'V1_ASYNC_FAILURE terminal_tag_retained=true failed_wait_unpublished=true exact_drain=true',
              'V1_ASYNC_CAPACITY tags=16 shared_region=true same_cycle_tag_reuse=true',
+             'V1_ASYNC_TIMED schedules=3 wait_cycles=[8,11,15] data_hidden=true',
+             'V1_ASYNC_TIMED_FAULT deadline_cycle=7 retained_pending_and_terminal_tags=true',
              'test global_address_fault_cancels_the_other_memory_slot_and_integer_result ... ok'}
         <= set(rust_log.splitlines()), 'missing fetched V1 async read evidence')
 completed['v1_fetched_async_rtl'] = {
     'tested': True, 'report_sha256': digest(async_path), 'tags': 16,
-    'dual_submit': True, 'same_boundary_wait_bypass': True, 'mode': 'F',
+    'dual_submit': True, 'same_boundary_wait_bypass': True, 'modes': ['F', 'T'],
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

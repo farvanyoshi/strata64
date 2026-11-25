@@ -1,8 +1,8 @@
 # Tagged global reads on fetched V1 RTL
 
 The [async profile](../profiles/rtl-v1-async-fetch.json) extends ordinary
-eight-slot execution with `ldg.async`, `ldg.wait` and `fence` for one Mode F
-context. It supports the reference DRAM and shared scratchpad address
+eight-slot execution with `ldg.async`, `ldg.wait` and `fence` for one context
+in Mode F or T. It supports the reference DRAM and shared scratchpad address
 geometry. The loader requires a verified image whose deployment has no
 remote-local owned ranges.
 
@@ -21,12 +21,19 @@ reads and retains their tags. The primary SRAM prefetches the fallthrough
 at wait start. Architectural fetch accounting charges that request when
 the wait publishes.
 
+Mode T samples the verified read or fence budget when the wait starts.
+A response that arrives early stays in the tag table until the configured
+publication boundary. A response on that boundary can publish immediately.
+A missing response raises Deadline. A terminal response error raises
+External at the same boundary. Both faults retain the original tag and
+the pre-wait register value.
+
 An invalid global address cancels the entire bundle before any request
 leaves the core. An external failure stops at the wait's saved PC, retains
 the failed tag and drains older fixed effects before reporting the ready
 cycle. The loaded epoch binds the fabric response interface. The trusted
-transport supplies memory service and a fresh epoch on launch. Timed waits,
-global writes and atomics, DMA, AXI, remote-local service, and recovery with
+transport supplies memory service and a fresh epoch on launch. Global
+writes and atomics, DMA, AXI, remote-local service, and recovery with
 live fabric state are subsequent hardware work.
 
 ## Reproducing the evidence
@@ -42,4 +49,7 @@ issue and publication cycles, and live terminal tag state with both engines.
 They fill all 16 slots, reuse a tag on its publication boundary, and exercise
 early and late responses, shared and DRAM addressing, stale epochs and
 generations, a misordered response, and both issue-time and external faults.
-The synthesis report separates the tag-table storage from the core memories.
+Three Mode T schedules produce identical architectural traces after excluding
+the arrival events. The fault cases distinguish a missed deadline from an
+early terminal error. The synthesis report measures the 64-bit countdown
+and separates the tag-table storage from the core memories.

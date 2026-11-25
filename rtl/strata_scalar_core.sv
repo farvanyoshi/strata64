@@ -59,6 +59,8 @@ module strata_scalar_core #(
     input wire [127:0] global_response_epoch,global_response_generation,
     input wire [63:0] global_response_value,
     output wire global_response_accept,
+    input wire timed_waits,
+    input wire [63:0] async_wait_budget,fence_wait_budget,
     output wire wait_publish,
     output wire [127:0] wait_sequence,
     output wire [5:0] wait_result_register,
@@ -220,6 +222,23 @@ module strata_scalar_core #(
     assign trap_ready=fault && !pipeline_busy && !dispatch_handler;
     assign fault_ready_cycle=trap_ready ? cycle : 64'b0;
     wire wait_prefetch;
+    wire wait_timed;
+    wire [63:0] async_wait_cycles,fence_wait_cycles;
+    generate if(V1_ASYNC)begin:wait_configuration
+        reg mode_t;
+        reg [63:0] async_cycles,fence_cycles;
+        always @(posedge clk)
+            if(reset)begin mode_t<=0;async_cycles<=0;fence_cycles<=0;end
+            else if(accepted_start)begin
+                mode_t<=timed_waits;async_cycles<=async_wait_budget;fence_cycles<=fence_wait_budget;
+            end
+        assign wait_timed=mode_t;
+        assign async_wait_cycles=async_cycles;assign fence_wait_cycles=fence_cycles;
+    end else begin:no_wait_configuration
+        assign wait_timed=0;
+        assign async_wait_cycles=0;assign fence_wait_cycles=0;
+        wire unused_wait_config = &{1'b0,timed_waits,async_wait_budget,fence_wait_budget};
+    end endgenerate
     wire primary_issue=accepted_issue && !accepted_halt && !fast_transfer && !loop_hit;
     wire fetch_enable=accepted_start || accepted_resume || dispatch_handler || wait_prefetch || primary_issue;
     wire [31:0] requested_pc=accepted_start ? 32'b0 :
@@ -380,6 +399,7 @@ module strata_scalar_core #(
         .global_response_tag(global_response_tag),.global_response_generation(global_response_generation),
         .global_response_error(global_response_error),.global_response_value(global_response_value),
         .global_response_accept(global_response_accept),.wait_prefetch(wait_prefetch),.wait_publish(wait_publish),
+        .wait_timed(wait_timed),.async_wait_cycles(async_wait_cycles),.fence_wait_cycles(fence_wait_cycles),
         .wait_sequence(wait_sequence),.wait_result_register(wait_result_register),.wait_result_value(wait_result_value),
         .external_fault_tag(external_fault_tag),.external_fault_generation(external_fault_generation),
         .debug_suspended(debug_suspended),.debug_predicates(debug_predicates),

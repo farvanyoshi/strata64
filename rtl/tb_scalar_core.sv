@@ -62,6 +62,9 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [63:0] wait_result_value;
     wire [3:0] external_fault_tag;
     integer event_file=0,event_ready=0,event_accept=0;
+    reg timed_waits=0;
+    reg [63:0] async_wait_budget=0,fence_wait_budget=0;
+    reg [63:0] hidden_wait_original;
     reg debug_suspended=0;
     reg [31:0] handler_entry=0,handler_user_words=0;
     reg [63:0] handler_stack_floor=0,handler_stack_top=0;
@@ -82,6 +85,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .global_response_tag(global_response_tag),.global_response_generation(global_response_generation),
         .global_response_epoch(global_response_epoch),.global_response_error(global_response_error),
         .global_response_value(global_response_value),.global_response_accept(global_response_accept),
+        .timed_waits(timed_waits),.async_wait_budget(async_wait_budget),.fence_wait_budget(fence_wait_budget),
         .wait_publish(wait_publish),.wait_sequence(wait_sequence),.wait_result_register(wait_result_register),
         .wait_result_value(wait_result_value),.external_fault_tag(external_fault_tag),
         .external_fault_generation(external_fault_generation),
@@ -445,6 +449,12 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
         if(V1_ASYNC)begin
             install_epoch=128'd1;
+            fd=$fopen("build/core.wait.hex","r");
+            if(fd==0)$fatal(1,"missing verified wait configuration");
+            rc=$fscanf(fd,"%h %h %h",timed_waits,async_wait_budget,fence_wait_budget);
+            $fclose(fd);
+            if(rc!=3 || async_wait_budget==0 || fence_wait_budget==0)
+                $fatal(1,"invalid verified wait configuration");
             if($test$plusargs("async_events"))begin
                 event_file=$fopen("build/core.responses.hex","r");
                 if(event_file==0)$fatal(1,"missing asynchronous response stream");
@@ -467,6 +477,13 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             end
             if(issue_valid && (!V1_ENCODING || dut.engine.issue_fire || dut.wait_prefetch))
                 $display("ISSUE %0d %0d",cycle,pc);
+            if(V1_ASYNC && dut.engine.async_waiting && !wait_publish)begin
+                debug_register=wait_result_register;#1;
+                if(debug_value!=hidden_wait_original)$fatal(1,"early wait value escaped before publication");
+            end
+            if(V1_ASYNC && dut.wait_prefetch)
+                hidden_wait_original=dut.engine.wait_fence ? 64'b0 :
+                    dut.engine.issue_scalar[dut.engine.wait_destination];
             // Host attempts during execution must not modify either SRAM.
             if(inject_write)begin target_write=1;target_address=0;target_data=0;code_write=1;code_address=0;code_data=0;local_write=1;local_address=0;local_data=64'hffffffffffffffff;end
             if(inject_start && i==2)start=1;

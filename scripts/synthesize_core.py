@@ -268,8 +268,11 @@ if args.v1_async:
     assert len(ports['global_read_valid']['bits']) == descriptor['global_read_ports'] == 2
     assert len(ports['global_response_valid']['bits']) == descriptor['global_response_ports'] == 1
     assert len(ports['execution_epoch']['bits']) == descriptor['fabric_epoch_bits'] == 128
+    countdown = len(read_port['netnames']['remaining']['bits'])
+    assert countdown == descriptor['wait_countdown_bits'] == 64
     report.update(async_tags=descriptor['async_tags'], generation_bits=descriptor['async_generation_bits'],
                   global_request_ports=2, global_response_ports=1,
-                  async_storage_bits=sum(bits.values()), wait_result_ports=1, fabric_epoch_bits=128)
+                  async_storage_bits=sum(bits.values()), wait_result_ports=1, fabric_epoch_bits=128,
+                  wait_countdown_bits=countdown)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

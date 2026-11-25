@@ -25,8 +25,17 @@ use strata64::v1::{
 };
 
 pub fn executable(source: &str, profile: &MachineProfile) -> Vec<u8> {
+    executable_mode(source, profile, 0, [64; 4])
+}
+
+pub fn executable_mode(
+    source: &str,
+    profile: &MachineProfile,
+    mode: u8,
+    waits: [u64; 4],
+) -> Vec<u8> {
     let deployment = Deployment::parse(
-        br#"{"contexts":[{"core":0,"entry":0,"thread":0}],"mode":0,"ranges":[{"base":65536,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":0,"bytes":65536,"core":0,"kind":"arena","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}],"wait_budgets":[64,64,64,64]}"#,
+        format!(r#"{{"contexts":[{{"core":0,"entry":0,"thread":0}}],"mode":{mode},"ranges":[{{"base":65536,"bytes":32768,"core":0,"kind":"stack","thread":0}},{{"base":0,"bytes":65536,"core":0,"kind":"arena","thread":0}},{{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}}],"wait_budgets":{waits:?}}}"#).replace(' ', "").as_bytes(),
         profile,
     )
     .unwrap();
@@ -220,6 +229,18 @@ pub fn compare_events(
         hex(payload.return_permissions()),
     )
     .unwrap();
+    if let Some(wait) = payload.async_timing() {
+        fs::write(
+            inputs.join("core.wait.hex"),
+            format!(
+                "{:x} {:x} {:x}\n",
+                u8::from(wait.timed),
+                wait.read_cycles,
+                wait.fence_cycles
+            ),
+        )
+        .unwrap();
+    }
     if matches!(
         fetch,
         FetchProfile::HandlerDispatch | FetchProfile::RepairWindow

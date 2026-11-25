@@ -47,6 +47,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     input wire [127:0] global_response_generation,
     input wire [63:0] global_response_value,
     output wire global_response_accept,
+    input wire wait_timed,
+    input wire [63:0] async_wait_cycles,fence_wait_cycles,
     output wire wait_prefetch,wait_publish,
     output wire [127:0] wait_sequence,
     output wire [5:0] wait_result_register,
@@ -172,7 +174,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [3:0] wait_tag;
     reg [5:0] wait_destination;
     wire [1:0] async_conflict;
-    wire wait_admissible,async_waiting,wait_success,wait_failure;
+    wire wait_admissible,async_waiting,wait_success,wait_failure,wait_deadline;
+    wire wait_fault=wait_failure || wait_deadline;
     assign wait_publish=wait_success && !fault && !halted;
     assign pc=async_waiting && !wait_publish ? waiting_pc : instruction_pc;
     for(genvar scalar=0;scalar<64;scalar=scalar+1)begin:wait_bypass
@@ -189,8 +192,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             .response_tag(global_response_tag),.response_generation(global_response_generation),
             .response_error(global_response_error),.response_value(global_response_value),
             .response_accept(global_response_accept),.wait_start(wait_prefetch),.wait_fence(wait_fence),
+            .wait_timed(wait_timed),.wait_budget(wait_fence ? fence_wait_cycles : async_wait_cycles),
+            .wait_advance(!fault && !halted),
             .wait_tag(wait_tag),.wait_destination(wait_destination),.wait_admissible(wait_admissible),
-            .waiting(async_waiting),.wait_success(wait_success),.wait_failure(wait_failure),
+            .waiting(async_waiting),.wait_success(wait_success),.wait_failure(wait_failure),.wait_deadline(wait_deadline),
             .result_destination(wait_result_register),.result_value(wait_result_value),
             .wait_sequence(wait_sequence),.failed_tag(external_fault_tag),
             .failed_generation(external_fault_generation),.quiet(async_quiet)
@@ -199,12 +204,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign async_conflict=0;
         assign global_read_generations=0;assign global_read_sequences=0;
         assign global_response_accept=0;
-        assign wait_admissible=0;assign async_waiting=0;assign wait_success=0;assign wait_failure=0;
+        assign wait_admissible=0;assign async_waiting=0;assign wait_success=0;assign wait_failure=0;assign wait_deadline=0;
         assign wait_result_register=0;assign wait_result_value=0;assign wait_sequence=0;
         assign external_fault_tag=0;assign external_fault_generation=0;
         assign async_quiet=1;
         wire unused_async = &{1'b0,global_response_valid,global_response_tag,global_response_generation,
-            global_response_error,global_response_value,wait_fence,wait_tag,wait_destination};
+            global_response_error,global_response_value,wait_fence,wait_tag,wait_destination,
+            wait_timed,async_wait_cycles,fence_wait_cycles};
     end endgenerate
     reg [63:0] suspended_scalar [0:63];
     reg [63:0] suspended_scalar_poison;
@@ -424,7 +430,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     assign accepted_halt=issue_fire && stop_halt;
     wire resume_hold=resume_request && !resume_approved;
     assign cycle_advance=!halted && ((!fault && (bubble_count!=0 ||
-        (async_waiting && !wait_publish && (!wait_failure || pipeline_busy)) ||
+        (async_waiting && !wait_publish && (!wait_fault || pipeline_busy)) ||
         ((!async_waiting || wait_publish) && bundle_valid && !resume_hold &&
          ((!issue_fault && !bundle_fault) || pipeline_busy)))) ||
         (fault && (pipeline_busy || dispatch_handler)));
@@ -1231,8 +1237,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 for(stage=0;stage<2;stage=stage+1)begin high_data[i][stage]<=high_data[i][stage+1];high_rd[i][stage]<=high_rd[i][stage+1];end
             end
             if(!halted && !fault)begin
-                if(async_waiting && wait_failure)begin
-                    fault<=1;fault_pc<=waiting_pc;fault_cycle<=cycle;fault_cause<=5'd9;
+                if(async_waiting && wait_fault)begin
+                    fault<=1;fault_pc<=waiting_pc;fault_cycle<=cycle;
+                    fault_cause<=wait_deadline ? 5'd5 : 5'd9;
                     fault_address_valid<=0;fault_address<=0;
                     if(pipeline_busy)cycle<=cycle+1;
                 end else if(async_waiting && !wait_publish)cycle<=cycle+1;

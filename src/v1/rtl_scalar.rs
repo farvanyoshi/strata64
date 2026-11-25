@@ -85,6 +85,14 @@ pub struct HandlerFetchLayout {
     pub stack_top: u64,
 }
 
+/// Installation-time wait configuration for the single-context fabric port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AsyncWaitTiming {
+    pub timed: bool,
+    pub read_cycles: u64,
+    pub fence_cycles: u64,
+}
+
 /// A complete code image and return-permission map for the validated subset.
 /// Code words retain their native V1 encodings and syllable addresses.
 pub struct ScalarFetchImage {
@@ -94,6 +102,7 @@ pub struct ScalarFetchImage {
     image_identity: [u8; 32],
     profile: FetchProfile,
     handler: Option<HandlerFetchLayout>,
+    async_timing: Option<AsyncWaitTiming>,
 }
 
 impl ScalarFetchImage {
@@ -126,7 +135,7 @@ impl ScalarFetchImage {
         };
         let image = entry.image();
         if approval.profile().hash() != MachineProfile::reference().hash()
-            || image.deployment().mode() != 0
+            || image.deployment().mode() > u8::from(async_reads)
             || image.deployment().entries()
                 != [Entry {
                     context: ContextId { core: 0, thread: 0 },
@@ -167,6 +176,14 @@ impl ScalarFetchImage {
             return Err(format!("{name} user code region does not fit"));
         }
         let user_words = (user.bytes.len() / 4) as u32;
+        let async_timing = async_reads.then(|| {
+            let [read_cycles, _, _, fence_cycles] = image.deployment().waits();
+            AsyncWaitTiming {
+                timed: image.deployment().mode() == 1,
+                read_cycles,
+                fence_cycles,
+            }
+        });
         let handler = if let Some(code) = supervisor {
             let declared = &image.handlers()[0];
             if !code.executable
@@ -323,6 +340,7 @@ impl ScalarFetchImage {
             image_identity: image.digest(),
             profile,
             handler,
+            async_timing,
         })
     }
 
@@ -332,6 +350,10 @@ impl ScalarFetchImage {
 
     pub fn handler(&self) -> Option<HandlerFetchLayout> {
         self.handler
+    }
+
+    pub fn async_timing(&self) -> Option<AsyncWaitTiming> {
+        self.async_timing
     }
 
     pub fn words(&self) -> &[u32] {

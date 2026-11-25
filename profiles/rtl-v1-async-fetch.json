@@ -211,7 +211,7 @@
     "V1_BASE": 1,
     "V1_ASYNC": 1
   },
-  "loading": "verified single Mode F reset context without remote-local ownership ranges",
+  "loading": "verified single Mode F or T reset context without remote-local ownership ranges",
   "local_store_banks": 4,
   "local_read_ports_per_bank": 18,
   "vector_registers": 32,
@@ -247,5 +247,10 @@
   "global_address_regions": [
     "DRAM",
     "shared"
-  ]
+  ],
+  "supported_modes": [
+    "F",
+    "T"
+  ],
+  "wait_countdown_bits": 64
 }

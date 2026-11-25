@@ -2,7 +2,8 @@
 mod fetched;
 
 use fetched::{
-    ReadResponse, build_bench, build_bench_in, compare, compare_events, executable, local,
+    ReadResponse, build_bench, build_bench_in, compare, compare_events, executable,
+    executable_mode, local,
 };
 use strata64::v1::{
     diagnostic::Cause,
@@ -223,4 +224,98 @@ fn full_async_table_reclaims_a_tag_on_its_wait_publication_cycle() {
         record.cycle == 27 && matches!(record.event, TraceKind::WaitPublication { sequence: 2 })
     }));
     println!("V1_ASYNC_CAPACITY tags=16 shared_region=true same_cycle_tag_reuse=true");
+}
+
+#[test]
+fn timed_waits_publish_at_fixed_deadlines_even_when_already_ready() {
+    let (work, bench) = build_bench_in(FETCH, "-timed");
+    let profile = MachineProfile::reference();
+    let bytes = executable_mode(
+        "{ldg.async 0,0,0}
+         {nop.n 0,0,2}
+         {ldg.wait 8,0,0}
+         {ldg.async 1,0,0}
+         {fence 0,0,0}
+         {ldg.wait 9,1,0}
+         {add 10,8,9}
+         {halt 0,0,0}",
+        &profile,
+        1,
+        [4, 64, 64, 2],
+    );
+    let schedules = [
+        ("already-ready", [2, 9]),
+        ("available-during-wait", [6, 10]),
+        ("on-both-deadlines", [8, 11]),
+    ];
+    let mut traces = vec![];
+    for (name, cycles) in schedules {
+        let out = compare_events(
+            (&work, &bench, FETCH),
+            name,
+            &bytes,
+            None,
+            vec![global(AddressSpace::Dram, &[21])],
+            &[
+                response(cycles[0], 0, 1, 1, 21),
+                response(cycles[1], 1, 1, 2, 21),
+            ],
+        );
+        assert_eq!(out.snapshot.contexts[0].bank.registers.scalar[10], 42);
+        let waits: Vec<_> = out
+            .trace
+            .iter()
+            .filter_map(|r| matches!(r.event, TraceKind::WaitPublication { .. }).then_some(r.cycle))
+            .collect();
+        assert_eq!(waits, [8, 11, 15]);
+        traces.push(
+            out.trace
+                .into_iter()
+                .filter(|r| !matches!(r.event, TraceKind::External(_)))
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(traces.windows(2).all(|p| p[0] == p[1]));
+    println!("V1_ASYNC_TIMED schedules=3 wait_cycles=[8,11,15] data_hidden=true");
+}
+
+#[test]
+fn timed_wait_distinguishes_missing_response_from_an_early_terminal_error() {
+    let (work, bench) = build_bench_in(FETCH, "-timed-fault");
+    let profile = MachineProfile::reference();
+    let bytes = executable_mode(
+        "{movi 8,0,17}
+         {ldg.async 2,0,0}
+         {ldg.wait 8,2,0}
+         {halt 0,0,0}",
+        &profile,
+        1,
+        [4, 64, 64, 2],
+    );
+    let terminal = [ReadResponse {
+        error: true,
+        ..response(3, 2, 1, 1, 0)
+    }];
+    for (name, cause, external) in [
+        ("missed-deadline", Cause::Deadline, &[][..]),
+        ("known-error-withheld", Cause::External, &terminal[..]),
+    ] {
+        let out = compare_events(
+            (&work, &bench, FETCH),
+            name,
+            &bytes,
+            Some(cause),
+            vec![],
+            external,
+        );
+        let saved = out.snapshot.contexts[0].suspended.as_ref().unwrap();
+        assert_eq!(
+            (saved.fault.detected_cycle, saved.fault.ready_cycle),
+            (7, 7)
+        );
+        assert_eq!(saved.bank.registers.scalar[8], 17);
+        assert_eq!(saved.bank.requests.len(), 1);
+        assert_eq!(saved.wait.as_ref().unwrap().deadline, Some(7));
+    }
+    println!("V1_ASYNC_TIMED_FAULT deadline_cycle=7 retained_pending_and_terminal_tags=true");
 }

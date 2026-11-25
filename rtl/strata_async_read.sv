@@ -1,4 +1,4 @@
-// Single-context Mode F read port. External responses are offered at the
+// Single-context global read port. External responses are offered at the
 // beginning of a core boundary. The oldest pending allocation accepts one
 // response per boundary; completed tags remain allocated until consumed.
 module strata_async_read (
@@ -13,11 +13,13 @@ module strata_async_read (
     input wire [63:0] response_value,
     output wire response_accept,
     input wire wait_start,wait_fence,
+    input wire wait_timed,wait_advance,
+    input wire [63:0] wait_budget,
     input wire [3:0] wait_tag,
     input wire [5:0] wait_destination,
     output wire wait_admissible,
     output reg waiting,
-    output wire wait_success,wait_failure,
+    output wire wait_success,wait_failure,wait_deadline,
     output reg [5:0] result_destination,
     output wire [63:0] result_value,
     output reg [127:0] wait_sequence,
@@ -32,6 +34,8 @@ module strata_async_read (
     reg [127:0] sequence_cursor;
     reg [3:0] active_tag;
     reg active_fence;
+    reg timed;
+    reg [63:0] remaining;
 
     reg head_valid;
     reg [3:0] head_tag;
@@ -56,7 +60,8 @@ module strata_async_read (
         assign occupied[tag]=state[tag]!=FREE && !(consume && active_tag==4'(tag));
     end
     assign quiet=!(|occupied);
-    assign wait_admissible=(wait_fence || occupied[wait_tag]) && !(&wait_sequence);
+    assign wait_admissible=(wait_fence || occupied[wait_tag]) && !(&wait_sequence) &&
+        (!wait_timed || wait_budget!=0);
 
     reg all_ready,has_error;
     reg [127:0] earliest_error;
@@ -73,8 +78,10 @@ module strata_async_read (
             end
         end
     end
-    assign wait_failure=waiting && has_error;
-    assign wait_success=waiting && all_ready && !has_error;
+    wire due=waiting && (!timed || remaining==0);
+    assign wait_failure=due && has_error;
+    assign wait_success=due && all_ready && !has_error;
+    assign wait_deadline=due && timed && !all_ready && !has_error;
     assign result_value=active_fence ? 64'b0 :
         response_accept && response_tag==active_tag ? response_value : data[active_tag];
     assign failed_generation=generation[failed_tag];
@@ -91,6 +98,7 @@ module strata_async_read (
     always @(posedge clk)begin
         if(reset)begin
             waiting<=0;active_tag<=0;active_fence<=0;result_destination<=0;
+            timed<=0;remaining<=0;
             sequence_cursor<=0;wait_sequence<=0;
             for(integer slot=0;slot<16;slot=slot+1)begin
                 state[slot]<=FREE;generation[slot]<=0;order[slot]<=0;data[slot]<=0;
@@ -106,9 +114,10 @@ module strata_async_read (
             end
             if(wait_start)begin
                 waiting<=1;active_tag<=wait_tag;active_fence<=wait_fence;
+                timed<=wait_timed;remaining<=wait_timed ? wait_budget-64'd1 : 64'b0;
                 result_destination<=wait_fence ? 6'b0 : wait_destination;
                 wait_sequence<=wait_sequence+128'd1;
-            end
+            end else if(waiting && timed && wait_advance && remaining!=0)remaining<=remaining-64'd1;
             if(issue)begin
                 for(integer lane=0;lane<2;lane=lane+1)begin
                     if(submit[lane])begin
