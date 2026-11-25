@@ -12,7 +12,7 @@
       ],
       "cycles": 308,
       "code_bytes": 668,
-      "compile_seconds": 0.1705
+      "compile_seconds": 0.131
     },
     {
       "case": "mixed",
@@ -23,7 +23,7 @@
       ],
       "cycles": 308,
       "code_bytes": 668,
-      "compile_seconds": 0.1705
+      "compile_seconds": 0.131
     },
     {
       "case": "mixed",
@@ -34,7 +34,7 @@
       ],
       "cycles": 308,
       "code_bytes": 668,
-      "compile_seconds": 0.1705
+      "compile_seconds": 0.131
     },
     {
       "case": "mixed",
@@ -45,7 +45,7 @@
       ],
       "cycles": 74,
       "code_bytes": 284,
-      "compile_seconds": 0.1985
+      "compile_seconds": 0.14
     },
     {
       "case": "mixed",
@@ -56,7 +56,7 @@
       ],
       "cycles": 74,
       "code_bytes": 284,
-      "compile_seconds": 0.1985
+      "compile_seconds": 0.14
     },
     {
       "case": "mixed",
@@ -67,7 +67,7 @@
       ],
       "cycles": 74,
       "code_bytes": 284,
-      "compile_seconds": 0.1985
+      "compile_seconds": 0.14
     },
     {
       "case": "statics",
@@ -78,7 +78,7 @@
       ],
       "cycles": 397,
       "code_bytes": 932,
-      "compile_seconds": 0.1602
+      "compile_seconds": 0.1322
     },
     {
       "case": "statics",
@@ -89,7 +89,7 @@
       ],
       "cycles": 397,
       "code_bytes": 932,
-      "compile_seconds": 0.1602
+      "compile_seconds": 0.1322
     },
     {
       "case": "statics",
@@ -100,7 +100,7 @@
       ],
       "cycles": 397,
       "code_bytes": 932,
-      "compile_seconds": 0.1602
+      "compile_seconds": 0.1322
     },
     {
       "case": "statics",
@@ -111,7 +111,7 @@
       ],
       "cycles": 78,
       "code_bytes": 324,
-      "compile_seconds": 0.1686
+      "compile_seconds": 0.1187
     },
     {
       "case": "statics",
@@ -122,7 +122,7 @@
       ],
       "cycles": 78,
       "code_bytes": 324,
-      "compile_seconds": 0.1686
+      "compile_seconds": 0.1187
     },
     {
       "case": "statics",
@@ -133,7 +133,7 @@
       ],
       "cycles": 78,
       "code_bytes": 324,
-      "compile_seconds": 0.1686
+      "compile_seconds": 0.1187
     },
     {
       "case": "pointer",
@@ -144,7 +144,7 @@
       ],
       "cycles": 910,
       "code_bytes": 1216,
-      "compile_seconds": 0.1323
+      "compile_seconds": 0.0802
     },
     {
       "case": "pointer",
@@ -155,7 +155,7 @@
       ],
       "cycles": 1564,
       "code_bytes": 1216,
-      "compile_seconds": 0.1323
+      "compile_seconds": 0.0802
     },
     {
       "case": "pointer",
@@ -166,7 +166,7 @@
       ],
       "cycles": 980,
       "code_bytes": 1216,
-      "compile_seconds": 0.1323
+      "compile_seconds": 0.0802
     },
     {
       "case": "pointer",
@@ -177,7 +177,7 @@
       ],
       "cycles": 833,
       "code_bytes": 916,
-      "compile_seconds": 0.1272
+      "compile_seconds": 0.1065
     },
     {
       "case": "pointer",
@@ -188,7 +188,7 @@
       ],
       "cycles": 1487,
       "code_bytes": 916,
-      "compile_seconds": 0.1272
+      "compile_seconds": 0.1065
     },
     {
       "case": "pointer",
@@ -199,29 +199,29 @@
       ],
       "cycles": 903,
       "code_bytes": 916,
+      "compile_seconds": 0.1065
+    },
+    {
+      "case": "rust_entry",
+      "inline": false,
+      "arguments": [
+        0,
+        0
+      ],
+      "cycles": 120,
+      "code_bytes": 436,
       "compile_seconds": 0.1272
     },
     {
       "case": "rust_entry",
       "inline": false,
       "arguments": [
-        0,
-        0
-      ],
-      "cycles": 120,
-      "code_bytes": 436,
-      "compile_seconds": 0.15
-    },
-    {
-      "case": "rust_entry",
-      "inline": false,
-      "arguments": [
         6,
         7
       ],
       "cycles": 120,
       "code_bytes": 436,
-      "compile_seconds": 0.15
+      "compile_seconds": 0.1272
     },
     {
       "case": "rust_entry",
@@ -232,7 +232,7 @@
       ],
       "cycles": 120,
       "code_bytes": 436,
-      "compile_seconds": 0.15
+      "compile_seconds": 0.1272
     },
     {
       "case": "rust_entry",
@@ -243,7 +243,7 @@
       ],
       "cycles": 42,
       "code_bytes": 168,
-      "compile_seconds": 0.1491
+      "compile_seconds": 0.1248
     },
     {
       "case": "rust_entry",
@@ -254,7 +254,7 @@
       ],
       "cycles": 42,
       "code_bytes": 168,
-      "compile_seconds": 0.1491
+      "compile_seconds": 0.1248
     },
     {
       "case": "rust_entry",
@@ -265,7 +265,7 @@
       ],
       "cycles": 42,
       "code_bytes": 168,
-      "compile_seconds": 0.1491
+      "compile_seconds": 0.1248
     },
     {
       "case": "recursive",
@@ -276,7 +276,7 @@
       ],
       "cycles": 190,
       "code_bytes": 908,
-      "compile_seconds": 0.057
+      "compile_seconds": 0.0456
     },
     {
       "case": "recursive",
@@ -287,7 +287,7 @@
       ],
       "cycles": 641,
       "code_bytes": 908,
-      "compile_seconds": 0.057
+      "compile_seconds": 0.0456
     },
     {
       "case": "recursive",
@@ -298,7 +298,7 @@
       ],
       "cycles": 1368,
       "code_bytes": 908,
-      "compile_seconds": 0.057
+      "compile_seconds": 0.0456
     },
     {
       "case": "mixed_reverse",
@@ -309,7 +309,7 @@
       ],
       "cycles": 302,
       "code_bytes": 668,
-      "compile_seconds": 0.1874
+      "compile_seconds": 0.139
     },
     {
       "case": "mixed_reverse",
@@ -320,7 +320,7 @@
       ],
       "cycles": 74,
       "code_bytes": 284,
-      "compile_seconds": 0.1496
+      "compile_seconds": 0.1457
     }
   ],
   "checks": [
