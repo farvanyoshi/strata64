@@ -54,7 +54,7 @@ retain the suppressed-poison/recovery paths instead of terminating analysis.
 
 Implemented checks cover local scalar/vector/gather footprint envelopes, same-
 bundle memory checks, local ownership, tag allocation/consumption, bounded interval DMA
-including constant signed 2D strides and list/payload leases, zero sizes, cache geometry,
+including bounded signed 2D stride intervals and list/payload leases, zero sizes, cache geometry,
 per-set reservations, pin/dirty restrictions, fills/flushes, ACT invalidation,
 16-entry store epochs and fixed 16-cycle commit publication. A fence observes completion of prior
 requests but neither consumes tags nor releases leases/publishes data.

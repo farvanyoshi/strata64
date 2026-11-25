@@ -589,6 +589,26 @@ fn dma_2d_negative_stride_list_leases_and_zero_rows_are_checked() {
 }
 
 #[test]
+fn dma_2d_bounded_stride_encloses_every_possible_row() {
+    let code = |source: u64| {
+        format!(
+            "{{ld.lsd 5,0,0}}\n{{movi 6,0,8}}\n{{nop.n 0,0,2}}\n{{and 5,5,6}}\n\
+             {{movi 1,0,16}}\n{{movi 2,0,{} [{}]}}\n{{movi 3,0,2}}\n{{movi 4,0,8}}\n\
+             {{dma.get2d 1,2,3 [0xa20]}}\n{{dma.wait 0,0,0}}\n{{halt 0,0,0}}",
+            source & 63,
+            source >> 6
+        )
+    };
+    check(&code(256)).unwrap();
+    let source = MachineProfile::reference().dram_bytes() - 8;
+    assert!(
+        check(&code(source))
+            .unwrap_err()
+            .contains("DMA variable endpoint")
+    );
+}
+
+#[test]
 fn bounded_dma_ranges_do_not_invent_minimum_wait_delay_or_drop_short_success() {
     let prefix = "{ld.lsd 8,0,0}\n{nop.n 0,0,2}\n{movi 9,0,33 [0]}\n{cmp.leu 2,8,9}\n{(p3) br @done}\n{movi 1,0,0 [2]}\n{dma.get 1,0,8 [0]}\n";
     check(&(prefix.to_owned() + "{dma.wait 0,0,0}\ndone:\n{halt 0,0,0}")).unwrap();

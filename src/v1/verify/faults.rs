@@ -159,11 +159,50 @@ fn all_global_addresses(
                 })
             }))
 }
-fn all_linear_dma_addresses(
+fn all_strided_dma_addresses(
     i: &Instruction,
     s: &BankFacts,
     p: &crate::v1::profile::MachineProfile,
 ) -> bool {
+    let Descriptor::Dma {
+        row_bytes: Some(width),
+        stride: Some(stride),
+        ..
+    } = i.descriptor
+    else {
+        return false;
+    };
+    let rows = s.r(i.rb).range.max();
+    let width = s.r(width).range.max();
+    let Some(bytes) = rows.checked_mul(width) else {
+        return false;
+    };
+    if bytes == 0 {
+        return true;
+    }
+    if bytes > p.max_dma_bytes
+        || s.r(i.rd).range.max() as u128 + bytes as u128 > p.local_bytes as u128
+    {
+        return false;
+    }
+    let Some(first) = s.r(i.ra).range.singleton() else {
+        return false;
+    };
+    let Some((low, envelope)) =
+        super::memory::strided_envelope(first, rows, width, s.r(stride).range)
+    else {
+        return false;
+    };
+    all_global_addresses(super::domain::WordRange::constant(low), envelope, 1, p)
+}
+fn all_dma_addresses(
+    i: &Instruction,
+    s: &BankFacts,
+    p: &crate::v1::profile::MachineProfile,
+) -> bool {
+    if i.opcode == Opcode::DmaGet2d {
+        return all_strided_dma_addresses(i, s, p);
+    }
     let bytes = s.r(i.rb).range.max();
     if bytes > p.max_dma_bytes {
         return false;
@@ -357,7 +396,7 @@ pub(crate) fn issue(
                 must = route.min() >= limit;
             }
             Policy::Dma => {
-                if !zero_dma(i, s) && !all_linear_dma_addresses(i, s, input.profile()) {
+                if !zero_dma(i, s) && !all_dma_addresses(i, s, input.profile()) {
                     causes.push(Cause::Data);
                 }
             }
@@ -466,6 +505,75 @@ mod address_oracle {
     use super::super::{domain::WordRange, state::AnalysisState, tests::fixture};
     use super::*;
     use crate::v1::{deployment::ContextId, profile::MachineProfile};
+    #[test]
+    fn strided_dma_fault_elision_matches_a_reduced_row_oracle() {
+        let p = MachineProfile::reference();
+        let image =
+            fixture::state_model_image("{dma.get2d 1,2,3 [0xa20]}\n{halt 0,0,0}", 0, false, 5);
+        let input = AnalysisInputs::new(&image, &p).unwrap();
+        let bundle = &input.program().bundles()[&0];
+        let id = ContextId { core: 0, thread: 0 };
+        let mut state = AnalysisState::bootstrap(&input).unwrap();
+        let env = Environment {
+            code_regions: None,
+            local_words: None,
+            context: id,
+            deployment: input.deployment(),
+            profile: &p,
+            proofs: input.proofs(),
+            ownership: None,
+            control_reads: None,
+        };
+        for dst in [0, p.local_bytes - 16, p.local_bytes, u64::MAX] {
+            for base in [
+                0,
+                4,
+                31,
+                p.dram_bytes - 8,
+                p.dram_bytes,
+                1u64 << 60,
+                (1u64 << 60) + p.shared_bytes - 8,
+                u64::MAX - 8,
+            ] {
+                for count in [0, 1, 2, 3] {
+                    for width in [0, 1, 8, 32] {
+                        for stride in [-32i64, -8, -1, 0, 8, 32, i64::MAX, i64::MIN] {
+                            let c = state.contexts.get_mut(&id).unwrap();
+                            for (index, value) in [dst, base, count, width, stride as u64]
+                                .into_iter()
+                                .enumerate()
+                            {
+                                c.bank.registers.scalar[index + 1].range =
+                                    WordRange::constant(value);
+                            }
+                            let region = if base >> 60 == 1 {
+                                (1i128 << 60, (1i128 << 60) + p.shared_bytes as i128)
+                            } else {
+                                (0, p.dram_bytes as i128)
+                            };
+                            let valid = count == 0
+                                || width == 0
+                                || (dst as u128 + (count * width) as u128 <= p.local_bytes as u128
+                                    && (0..count).all(|row| {
+                                        let first = base as i128 + row as i128 * stride as i128;
+                                        first >= region.0 && first + width as i128 <= region.1
+                                    }));
+                            let actual = issue(bundle, c, &input, &env).unwrap();
+                            assert_eq!(
+                                actual
+                                    .candidates
+                                    .iter()
+                                    .any(|(_, cause, _)| *cause == Cause::Data),
+                                !valid,
+                                "destination {dst} source {base} rows {count} width {width} stride {stride}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn exact_addresses_challenge_removed_impossible_fault_paths() {
         let p = MachineProfile::reference();

@@ -208,7 +208,7 @@ reason if loop recognition retains ordinary lowering or a failed optimized
 image requires a verified baseline retry. Compiler-generated prepared
 targets and counted edges are resolved in the final layout. Existing V1
 instruction encodings and catalog identity remain valid. Handler contracts
-must be regenerated for checker revision 19.
+must be regenerated for checker revision 20.
 
 The [control-flow compiler report](../reports/v1-control-compiler-report.json)
 records code and peak frame bytes, scalar local-memory traffic, compile

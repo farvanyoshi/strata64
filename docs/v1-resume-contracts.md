@@ -103,7 +103,7 @@ origins, scaled aliases, predicate conditions, ordered store values, possible AC
 validity and counter-spill precision facts. Earlier checkpoints retain their
 original source/version identities; current claims must be regenerated.
 
-Model revision 16 and checker revision 19 use contract format 7. Earlier handler digests
+Model revision 16 and checker revision 20 use contract format 7. Earlier handler digests
 must be rederived because DMA service facts now distinguish exact remainders
 from bounded remainders that no pending response can use. Checker revision 17
 also derived native return edges from checked b0 values. Revision 19 checks

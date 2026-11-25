@@ -264,6 +264,22 @@ impl Environment<'_> {
         }
     }
 }
+/// Enclose every row of a positive-size 2D transfer. The signed stride range
+/// must stay within one signed half of the word range. The same
+/// packed local footprint applies to every stride in this envelope.
+pub(super) fn strided_envelope(
+    source: u64,
+    rows: u64,
+    width: u64,
+    stride: WordRange,
+) -> Option<(u64, u64)> {
+    let (min_stride, max_stride) = stride.signed()?;
+    let intervals = rows.checked_sub(1)? as i128;
+    let lo = u64::try_from(source as i128 + intervals * min_stride.min(0) as i128).ok()?;
+    let hi = u64::try_from(source as i128 + intervals * max_stride.max(0) as i128).ok()?;
+    Some((lo, (hi - lo).checked_add(width)?))
+}
+
 fn amount(v: &Value) -> Result<u64> {
     v.range.singleton().ok_or_else(|| {
         error(
@@ -790,39 +806,27 @@ pub(crate) fn memory_effects(
                     coalesce(&mut remote);
                     leases.extend(remote);
                 } else if i.opcode == DmaGet2d {
-                    let stride = amount(before.r(stride.unwrap()))? as i64;
+                    let stride = before.r(stride.unwrap()).range;
                     let source = before.r(i.ra).range.singleton().ok_or_else(|| {
                         error(
                             "DMA 2D endpoints",
                             "strided source address is not known",
-                            "establish a source range before starting 2D DMA",
+                            "establish the first source row before starting 2D DMA",
                         )
                     })?;
-                    let last = source as i128 + (count - 1) as i128 * stride as i128;
-                    if !(0..=u64::MAX as i128).contains(&last) {
-                        return Err(error(
+                    let (low, end) = strided_envelope(source, count, block, stride).ok_or_else(|| {
+                        error(
                             "DMA 2D endpoints",
-                            "signed row stride crosses address-space bounds",
-                            "adjust the first row/count/stride",
-                        ));
-                    }
-                    let low = source.min(last as u64);
-                    let high = source.max(last as u64);
-                    let end = (high as u128 + block as u128)
-                        .checked_sub(low as u128)
-                        .unwrap();
-                    if end > u64::MAX as u128 {
-                        return Err(error(
-                            "DMA 2D endpoints",
-                            "row envelope overflows",
-                            "refine row count, bytes and stride",
-                        ));
-                    }
-                    let remote = env.global(&Value::constant(low), end as u64, false)?;
+                            "signed stride cannot be enclosed without crossing address-space bounds",
+                            "refine the first row, count, width and signed stride",
+                        )
+                    })?;
+                    let remote = env.global(&Value::constant(low), end, false)?;
                     if remote.is_empty() {
                         if extent.singleton().is_none()
                             || count_range.singleton().is_none()
                             || block_range.singleton().is_none()
+                            || stride.singleton().is_none()
                         {
                             return Err(error(
                                 "DMA variable endpoint",
@@ -840,7 +844,7 @@ pub(crate) fn memory_effects(
                         env.lease_safe(&f, before)?;
                         leases.push(f);
                     }
-                    if low >> 60 != high >> 60 {
+                    if low >> 60 != (low + (end - block)) >> 60 {
                         return Err(error(
                             "DMA 2D endpoints",
                             "rows cross a global region boundary",

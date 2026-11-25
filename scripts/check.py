@@ -59,7 +59,7 @@ completed = {
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
     'v1_state_model_revision': 16,
-    'v1_checker_revision': 19,
+    'v1_checker_revision': 20,
     'v1_static_handler_policy_complete': True,
     'v1_static_handler_policy_revision': 1,
     'v1_canonical_resume_contracts_complete': True,
