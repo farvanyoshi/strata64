@@ -1,0 +1,15 @@
+{
+  "first_magnitude": 847249409,
+  "exclusive_end_magnitudes": [
+    1124073472,
+    1125515264
+  ],
+  "nontrivial_inputs": 555089918,
+  "interval_ulp_bound": 16,
+  "ambiguous_input_bits": [],
+  "source_sha256": {
+    "scripts/generate_rtl_exp2.py": "cd37f29ea9984ff446e4ac436e22fbde5b37a8fdf2071923cb6d716a089f493c",
+    "scripts/tools/rtl_exp2_audit.cpp": "aece994c2002d6fddd59052bf9bbf8c24331979885b6b4a5f50e7e147346e62b",
+    "rtl/strata_exp2_constants.svh": "37788557bdc3da089e046553c101884ea4c61daab106e5543226bd9406bfbc1e"
+  }
+}
