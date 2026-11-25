@@ -1,6 +1,6 @@
 // V1 alias-capture table for a single local-store observer.
-// An invalidated entry still occupies capacity. A new scalar destination
-// removes the old identity, while a byte writer only clears its valid bit.
+// An invalidated record still occupies a slot. A new scalar destination
+// removes its previous record, while a byte writer clears only validity.
 module strata_act #(parameter integer WORD_BITS=16) (
     input wire clk,reset,
     input wire [63:0] remove,
@@ -17,23 +17,34 @@ module strata_act #(parameter integer WORD_BITS=16) (
     output reg [63:0] register_valid,
     output reg [64*WORD_BITS-1:0] register_addresses
 );
-    reg [31:0] occupied, valid, next_occupied, next_valid;
-    reg [5:0] owners [0:31], next_owners [0:31];
-    reg [WORD_BITS-1:0] addresses [0:31], next_addresses [0:31];
-    reg [127:0] identity [0:31], next_identity [0:31], next_generation;
-    integer entry, lane, committed, slot;
-    reg [4:0] candidate;
-    reg free_slot;
-    reg [127:0] oldest;
-    reg [WORD_BITS-1:0] addr, writer;
+    reg [31:0] occupied, valid;
+    reg [5:0] owners [0:31];
+    reg [WORD_BITS-1:0] addresses [0:31];
+    (* keep *) reg [127:0] identity [0:31];
+    // The age mask records the occupied entries older than an entry.
+    // Eviction uses that relation independently of the wide identity counter.
+    reg [31:0] older [0:31];
+    wire [31:0] kept, oldest_first, oldest_second;
+
+    function automatic [31:0] lowest_slot(input [31:0] mask);
+        lowest_slot=mask & (32'd0-mask);
+    endfunction
 
     function automatic overlaps(input [WORD_BITS-1:0] probe,
                                 input [WORD_BITS-1:0] writer_base,
                                 input wide);
-        // The verified core has naturally aligned stores. An ordinary
-        // subword store invalidates the addressed eight-byte ACT word.
+        // A naturally aligned byte/half/word store affects one ACT word.
         overlaps=wide ? probe[WORD_BITS-1:2]==writer_base[WORD_BITS-1:2] : probe==writer_base;
     endfunction
+
+    wire [31:0] take_first=install[0] ?
+        lowest_slot((&kept) ? oldest_first : ~kept) : 32'b0;
+    wire [31:0] vacant_second=~(kept | take_first);
+    wire [31:0] take_second=install[1] ?
+        lowest_slot((|vacant_second) ? vacant_second : oldest_second) : 32'b0;
+    wire [31:0] remaining=kept & ~(take_first | take_second);
+    wire [127:0] first_serial=generation+128'd1;
+    wire [127:0] second_serial=first_serial+{127'b0,install[0]};
 
     always @* begin
         register_valid=0;
@@ -45,69 +56,51 @@ module strata_act #(parameter integer WORD_BITS=16) (
             end
     end
 
-    always @* begin
-        next_occupied=occupied;
-        next_valid=valid;
-        next_generation=generation;
-        candidate=0;free_slot=0;oldest=0;addr=0;writer=0;
-        for(entry=0;entry<32;entry=entry+1)begin
-            next_owners[entry]=owners[entry];
-            next_addresses[entry]=addresses[entry];
-            next_identity[entry]=identity[entry];
-            if(occupied[entry])begin
-                if(remove[owners[entry]])begin
-                    next_occupied[entry]=0;
-                    next_valid[entry]=0;
-                end
-                addr=addresses[entry];
-                for(lane=0;lane<2;lane=lane+1)begin
-                    writer=store_addresses[lane*WORD_BITS +:WORD_BITS];
-                    if(store[lane] && overlaps(addr,writer,store_vector[lane]))
-                        next_valid[entry]=0;
-                end
-                if(commit_publication)
-                    for(committed=0;committed<16;committed=committed+1)
-                        if(5'(committed)<commit_count &&
-                            addr==commit_addresses[committed*WORD_BITS +:WORD_BITS])
-                            next_valid[entry]=0;
-            end
-        end
-        // M0 installs first. M1 observes any slot M0 just occupied.
-        for(slot=0;slot<2;slot=slot+1)
-            if(install[slot])begin
-                candidate=0;free_slot=0;oldest={128{1'b1}};
-                for(entry=0;entry<32;entry=entry+1)
-                    if(!free_slot)begin
-                        if(!next_occupied[entry])begin
-                            candidate=5'(entry);
-                            free_slot=1;
-                        end else if(next_identity[entry]<oldest)begin
-                            candidate=5'(entry);
-                            oldest=next_identity[entry];
-                        end
-                    end
-                next_generation=next_generation+128'd1;
-                next_occupied[candidate]=1;
-                next_valid[candidate]=1;
-                next_owners[candidate]=install_registers[slot*6 +:6];
-                next_addresses[candidate]=install_addresses[slot*WORD_BITS +:WORD_BITS];
-                next_identity[candidate]=next_generation;
-            end
-    end
+    always @(posedge clk)
+        if(reset)generation<=0;
+        else if(|install)generation<=install[1] ? second_serial : first_serial;
 
-    always @(posedge clk)begin
-        if(reset)begin
-            occupied<=0;
-            valid<=0;
-            generation<=0;
-        end else if((|remove) || (|install) || (|store) || commit_publication)begin
-            occupied<=next_occupied;
-            valid<=next_valid;
-            generation<=next_generation;
-            for(integer i=0;i<32;i=i+1)begin
-                owners[i]<=next_owners[i];
-                addresses[i]<=next_addresses[i];
-                identity[i]<=next_identity[i];
+    for(genvar entry=0;entry<32;entry=entry+1)begin:records
+        wire unused_snapshot_identity = &{1'b0,identity[entry]};
+        assign kept[entry]=occupied[entry] && !remove[owners[entry]];
+        assign oldest_first[entry]=kept[entry] && !(|(older[entry] & kept));
+        assign oldest_second[entry]=kept[entry] && !take_first[entry] &&
+            !(|(older[entry] & kept & ~take_first));
+
+        reg invalidated;
+        always @* begin
+            invalidated=0;
+            for(integer m=0;m<2;m=m+1)
+                if(store[m] && overlaps(addresses[entry],store_addresses[m*WORD_BITS +:WORD_BITS],
+                                        store_vector[m]))invalidated=1;
+            for(integer c=0;c<16;c=c+1)
+                if(commit_publication && 5'(c)<commit_count &&
+                    addresses[entry]==commit_addresses[c*WORD_BITS +:WORD_BITS])invalidated=1;
+        end
+
+        always @(posedge clk)begin
+            if(reset)begin
+                occupied[entry]<=0;
+                valid[entry]<=0;
+                older[entry]<=0;
+            end else if(take_second[entry])begin
+                owners[entry]<=install_registers[11:6];
+                addresses[entry]<=install_addresses[WORD_BITS +:WORD_BITS];
+                identity[entry]<=second_serial;
+                older[entry]<=remaining | take_first;
+                occupied[entry]<=1;
+                valid[entry]<=1;
+            end else if(take_first[entry])begin
+                owners[entry]<=install_registers[5:0];
+                addresses[entry]<=install_addresses[0 +:WORD_BITS];
+                identity[entry]<=first_serial;
+                older[entry]<=remaining;
+                occupied[entry]<=1;
+                valid[entry]<=1;
+            end else begin
+                older[entry]<=older[entry] & remaining;
+                occupied[entry]<=remaining[entry];
+                valid[entry]<=remaining[entry] && valid[entry] && !invalidated;
             end
         end
     end
