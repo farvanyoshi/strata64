@@ -79,6 +79,16 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(match profile {
             FetchProfile::Scalar => &[][..],
             FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
+            FetchProfile::Rotating => &[
+                "-Ptb_scalar_core.V1_VECTOR=1",
+                "-Ptb_scalar_core.V1_CRYPTO=1",
+                "-Ptb_scalar_core.V1_X=1",
+                "-Ptb_scalar_core.V1_F=1",
+                "-Ptb_scalar_core.V1_FP=1",
+                "-Ptb_scalar_core.V1_APPROX=1",
+                "-Ptb_scalar_core.V1_BASE=1",
+                "-Ptb_scalar_core.V1_ROTATE=1",
+            ],
             FetchProfile::BaseInteger => &[
                 "-Ptb_scalar_core.V1_VECTOR=1",
                 "-Ptb_scalar_core.V1_CRYPTO=1",
@@ -238,7 +248,9 @@ pub fn compare(
                     Bank::Branch => 2,
                     Bank::Lc => 3,
                     Bank::Vector => 4,
-                    other => panic!("unsupported RTL trace bank {other:?}"),
+                    Bank::Ec => 5,
+                    Bank::Rrb => 6,
+                    Bank::Special => panic!("special writeback outside fetched RTL profile"),
                 };
                 expected_writes.push((
                     result.ready_cycle,
@@ -270,10 +282,16 @@ pub fn compare(
     let mut branches = [0u64; 8];
     let mut vectors = [[0u64; 4]; 32];
     let mut counter = None;
+    let mut epilogue = None;
+    let mut rotation = None;
     let mut predicates = 1;
     let mut memory = vec![0u8; LOCAL_BYTES as usize];
     let mut fault = None;
     let mut cycles = None;
+    let mut fetch_counts = None;
+    let mut loop_enabled = false;
+    let mut loop_interval = None;
+    let mut loop_words = vec![];
     for line in text.lines() {
         let fields: Vec<_> = line.split_ascii_whitespace().collect();
         let number = |n: usize| fields[n].parse::<u128>().unwrap();
@@ -283,12 +301,24 @@ pub fn compare(
             Some("BREG") => branches[number(1) as usize] = number(2) as u64,
             Some("VREG") => vectors[number(1) as usize] = hex_vector(fields[2]),
             Some("LC") => counter = Some(number(1) as u64),
+            Some("EC") => epilogue = Some(number(1) as u64),
+            Some("RRB") => rotation = Some(number(1) as u8),
             Some("MEM") => {
                 let offset = number(1) as usize * 8;
                 memory[offset..offset + 8].copy_from_slice(&(number(2) as u64).to_le_bytes());
             }
             Some("PRED") => predicates = number(1) as u16,
             Some("CYCLES") => cycles = Some(number(1)),
+            Some("FETCHES") => {
+                fetch_counts = Some(std::array::from_fn(|index| number(index + 1) as u64));
+            }
+            Some("LOOP") => {
+                loop_enabled = number(1) != 0;
+                loop_interval = (number(2) != 0).then(|| (number(3) as usize, number(4) as usize));
+            }
+            Some("LWORD") if number(2) != 0 => {
+                loop_words.push((number(1) as u16, number(3) as usize, number(4) as u32))
+            }
             Some("WB") => {
                 hw_writes.push((number(1), number(2), number(3), [number(4) as u64, 0, 0, 0]))
             }
@@ -359,6 +389,18 @@ pub fn compare(
         "{name} predicates"
     );
     assert_eq!(counter, Some(bank.registers.lc), "{name} loop counter");
+    assert_eq!(epilogue, Some(bank.registers.ec), "{name} epilogue counter");
+    assert_eq!(rotation, Some(bank.registers.rrb), "{name} rotation base");
+    if fetch == FetchProfile::Rotating {
+        assert_eq!(
+            fetch_counts,
+            Some(sw.snapshot.cores[0].fetch_counts),
+            "{name} fetch requests"
+        );
+        assert_eq!(loop_enabled, bank.loop_buffer_enabled, "{name} loop enable");
+        assert_eq!(loop_interval, bank.loop_interval, "{name} loop interval");
+        assert_eq!(loop_words, bank.loop_words, "{name} loop buffer");
+    }
     let local = sw
         .snapshot
         .memory

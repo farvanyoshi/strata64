@@ -151,6 +151,8 @@ for profile, flags in (
     ("--v1-full-f", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1", "-GV1_FP=1", "-GV1_APPROX=1"]),
     ("--v1-base", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
                    "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1"]),
+    ("--v1-rotating", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
+                       "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_ROTATE=1"]),
 ):
     subprocess.run(
         ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",

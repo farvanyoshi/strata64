@@ -93,7 +93,9 @@ typed conversions and exact bf16 dot accumulation. The [full F profile](docs/v1-
 also runs the bit-exact binary32 approximation instructions. The
 [base integer and local-memory profile](docs/v1-fetched-base.md) adds
 all ordinary local access forms, dual gather and the remaining integer
-operations that use the general-purpose registers and predicates.
+operations that use the general-purpose registers and predicates. The
+[rotating profile](docs/v1-fetched-rotating.md) exercises loop setup, kernel
+and epilogue rotation, and delayed writes to physical registers.
 
 ## What works
 

@@ -15,6 +15,7 @@ pub const TYPED_VECTOR_PROFILE_NAME: &str = "rtl-v1-typed-vector-fetch";
 pub const IEEE_PROFILE_NAME: &str = "rtl-v1-ieee-fetch";
 pub const FULL_F_PROFILE_NAME: &str = "rtl-v1-full-f-fetch";
 pub const BASE_PROFILE_NAME: &str = "rtl-v1-base-fetch";
+pub const ROTATING_PROFILE_NAME: &str = "rtl-v1-rotating-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -29,6 +30,7 @@ pub enum FetchProfile {
     IeeeFormats,
     CompleteF,
     BaseInteger,
+    Rotating,
 }
 
 impl FetchProfile {
@@ -42,6 +44,7 @@ impl FetchProfile {
             Self::IeeeFormats => IEEE_PROFILE_NAME,
             Self::CompleteF => FULL_F_PROFILE_NAME,
             Self::BaseInteger => BASE_PROFILE_NAME,
+            Self::Rotating => ROTATING_PROFILE_NAME,
         }
     }
 }
@@ -71,9 +74,11 @@ impl ScalarFetchImage {
                 | FetchProfile::IeeeFormats
                 | FetchProfile::CompleteF
                 | FetchProfile::BaseInteger
+                | FetchProfile::Rotating
         );
         let crypto = complete_x || profile == FetchProfile::Crypto;
-        let base = profile == FetchProfile::BaseInteger;
+        let rotating = profile == FetchProfile::Rotating;
+        let base = rotating || profile == FetchProfile::BaseInteger;
         let full_f = base || profile == FetchProfile::CompleteF;
         let ieee = full_f || profile == FetchProfile::IeeeFormats;
         let typed = ieee || profile == FetchProfile::TypedVectors;
@@ -118,6 +123,9 @@ impl ScalarFetchImage {
                         base || inst.extensions.is_empty() && inst.rb == 0
                     }
                     LdLsh | LdLshU | LdLsb | StLsh | Vgather => base,
+                    LoopSet | BrCtop => rotating,
+                    MovSr => rotating && matches!(inst.ra, 0..=15 | 23 | 30),
+                    MovRs => rotating && matches!(inst.rd, 2..=4 | 8..=15),
                     CmpEq | CmpLt | CmpLtu => {
                         (2..=14).contains(&inst.rd)
                             && inst.rd.is_multiple_of(2)

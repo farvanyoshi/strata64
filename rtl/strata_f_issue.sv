@@ -6,6 +6,8 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     input wire [27:0] descriptor,
     input wire [63:0] scalar_a,scalar_b,scalar_c,
     input wire [255:0] vector_a,vector_b,vector_c,
+    input wire [5:0] scalar_destination_index,
+    input wire [4:0] vector_destination_index,
     output wire [5:0] accumulator,
     output reg invalid,
     output wire busy,
@@ -30,6 +32,8 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     wire scalar_fp=op<=FMA;
     wire scalar_destination=scalar_fp || op==VEXT || op==VCMP || op==VRED_ADD ||
                             op==VRED_MAX || op==VFIND || op==VCMPEQB;
+    wire [5:0] issued_destination=scalar_destination ? scalar_destination_index :
+                                  {1'b0,vector_destination_index};
     wire binary32_type=ty==1;
     wire other_ieee=IEEE_FORMATS && (ty==0 || ty==2 || ty==6);
     wire float_type=binary32_type || other_ieee;
@@ -242,7 +246,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
             else begin
                 valid<={approx_fire,valid[4:1]};
                 is_exponential<={exponential,is_exponential[4:1]};
-                destination<={rd,destination[29:6]};
+                destination<={issued_destination,destination[29:6]};
             end
         end
     end else begin:no_approximation
@@ -267,7 +271,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     assign busy=valid2 || (|valid3) || (|valid4) || approx_busy;
     assign write_valid={approx_write,valid4[0],valid3[0],valid2,fire && latency==1};
     assign write_vector={1'b1,vector4[0],vector3[0],vector2,!scalar_destination};
-    assign write_register={approx_destination,rd4[5:0],rd3[5:0],rd2,rd};
+    assign write_register={approx_destination,rd4[5:0],rd3[5:0],rd2,issued_destination};
     assign write_data={
         approx_result,
         select_fp[0] ? published_fp : select_dot[0] ? published_dot :
@@ -279,12 +283,12 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
         else begin
             valid2<=fire && latency==2;
             vector2<=!scalar_destination;
-            rd2<=rd;
+            rd2<=issued_destination;
             if(fire && latency==2)data2<=later_result;
 
             valid3<={fire && latency==3,valid3[1]};
             vector3<={!scalar_destination,vector3[1]};
-            rd3<={rd,rd3[11:6]};
+            rd3<={issued_destination,rd3[11:6]};
             if(fire && latency==3)data3[511:256]<=later_result;
             if(valid3[1])data3[255:0]<=data3[511:256];
 
@@ -293,7 +297,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
             select_fp<={fp_arithmetic,select_fp[2:1]};
             select_dot<={op==VDOT_B,select_dot[2:1]};
             select_reduction<={reduction && float_type,select_reduction[2:1]};
-            rd4<={rd,rd4[17:6]};
+            rd4<={issued_destination,rd4[17:6]};
             format4<={ty,format4[11:4]};
             if(fire && latency==4)data4[767:512]<=later_result;
             if(valid4[2])data4[511:256]<=data4[767:512];

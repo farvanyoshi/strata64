@@ -11,7 +11,8 @@ module strata_scalar_core #(
     parameter bit V1_F=0,
     parameter bit V1_FP=0,
     parameter bit V1_APPROX=0,
-    parameter bit V1_BASE=0
+    parameter bit V1_BASE=0,
+    parameter bit V1_ROTATE=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -19,7 +20,8 @@ module strata_scalar_core #(
     output wire trap_ready,output wire [31:0] fault_pc,output wire [63:0] fault_cycle,output wire [2:0] fault_cause,
     input wire code_write,input wire [$clog2(CODE_WORDS)-1:0] code_address,input wire [31:0] code_data,
     input wire target_write,input wire [$clog2(CODE_WORDS)-1:0] target_address,input wire [31:0] target_data,
-    input wire trap_counter_write,output wire [63:0] debug_counter,
+    input wire trap_counter_write,output wire [63:0] debug_counter,debug_epilogue,
+    output wire [5:0] debug_rotation,
     input wire [6:0] debug_loop_index,output wire debug_loop_valid,
     output wire [31:0] debug_loop_pc,output wire [31:0] debug_loop_data,
     output reg loop_started,output reg loop_interval_valid,
@@ -41,7 +43,7 @@ module strata_scalar_core #(
     input wire [$clog2(LOCAL_BYTES/8)-1:0] debug_local_address,output wire [63:0] debug_local_value
 );
     generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0 ||
-                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX))begin:invalid_parameters
+                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE))begin:invalid_parameters
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
@@ -269,10 +271,11 @@ module strata_scalar_core #(
             if(halted || (fault && !pipeline_busy))running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE)) engine(
         .trap_resume(accepted_resume),.trap_register_write(trap_register_write && trap_ready),.trap_register(trap_register),.trap_value(trap_value),
         .trap_branch_write(trap_branch_write && trap_ready),.trap_branch_register(trap_branch_register),
-        .trap_counter_write(trap_counter_write && trap_ready),.debug_counter(debug_counter),.counter_begin(counter_begin),.counted_taken(counted_taken),
+        .trap_counter_write(trap_counter_write && trap_ready),.debug_counter(debug_counter),.debug_epilogue(debug_epilogue),.debug_rotation(debug_rotation),
+        .counter_begin(counter_begin),.counted_taken(counted_taken),
         .prepared_ready(prepared_ready),.prepared_token(prepared_token),
         .transfer_address(transfer_address),.transfer_register(transfer_register),.transfer_register_only(transfer_register_only),.transfer_candidate(transfer_candidate),
         .preparation_request(preparation_request),.preparation_register(preparation_register),.preparation_address(preparation_address),.branch_invalidate(branch_invalidate),

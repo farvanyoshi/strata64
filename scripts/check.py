@@ -57,7 +57,8 @@ assert source_identity()==source_hashes, 'analysis source changed during accepta
 completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
-                 'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch', 'rtl-v1-base-fetch'],
+                 'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
+                 'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -555,7 +556,7 @@ base_profile = load_json(root / 'profiles/rtl-v1-base-fetch.json')
 opcodes = load_json(root / 'isa/v1/isa.json')['instructions']
 operations = set(base_profile['instructions'])
 ordinary_local = {op['name'] for op in opcodes if op['format'] in {'mem', 'vmem', 'gather'}
-                  and not op['name'] in {'ld.s', 'ld.a', 'ld.c', 'ld.sa', 'st.s'}}
+                  and op['name'] not in {'ld.s', 'ld.a', 'ld.c', 'ld.sa', 'st.s'}}
 integer_ops = {op['name'] for op in opcodes if op['cls'] == 1
                and op['name'] not in {'mov.sr', 'mov.rs'}}
 require(digest(base_path) == artifacts[str(base_path.relative_to(root))]
@@ -566,7 +567,7 @@ require(digest(base_path) == artifacts[str(base_path.relative_to(root))]
         and base_rtl['gather_latency'] == 5
         and len(ordinary_local) == base_profile['normal_local_operations'] == 14
         and len(integer_ops) == base_profile['integer_opcodes'] == 50
-        and ordinary_local | integer_ops <= operations
+        and (ordinary_local | integer_ops) <= operations
         and {'V1_BASE_INTEGER class_opcodes=50 compare_modes=4',
              'V1_BASE_MEMORY widths=4 unextended_post=true signed_descriptors=true faults=1',
              'V1_BASE_GATHER simultaneous_writebacks=4 gather_slots=2 lanes=8 faults=2',
@@ -579,6 +580,27 @@ completed['v1_fetched_base_rtl'] = {
     'tested': True, 'report_sha256': digest(base_path), 'integer_opcodes': 50,
     'ordinary_local_opcodes': 14, 'local_read_ports_per_bank': 18,
     'gather_latency': 5, 'gather_offsets_per_slot': 8, 'simultaneous_memory_writebacks': 4,
+}
+
+rotate_path = root / 'build/v1-rotating-core-synthesis-report.json'
+rotate_rtl = load_json(rotate_path)
+require(digest(rotate_path) == artifacts[str(rotate_path.relative_to(root))]
+        and rotate_rtl['profile'] == 'rtl-v1-rotating-fetch'
+        and rotate_rtl['latches'] == rotate_rtl['check_problems'] == 0
+        and rotate_rtl['rotation_bits'] == 6
+        and rotate_rtl['epilogue_bits'] == rotate_rtl['issue_counter_bits'] == 64
+        and {'V1_ROTATE_COUNTERS rotation_modulus=64 epilogue=true stage_predicates=8',
+             'V1_ROTATE_PIPELINES delayed_memory_integer_float_x=true latencies=4',
+             'V1_ROTATE_SPECIAL branch_alias=true wrapped_predicate_pair=true',
+             'V1_ROTATE_CANCEL cause=data pending_physical_write=true',
+             'test rotating_hardware_counts_epilogue_and_injects_new_logical_stage_zero ... ok',
+             'test rotating_hardware_binds_all_pipeline_destinations_before_rotating ... ok',
+             'test rotating_hardware_checks_user_special_aliases_and_wrapped_predicate_pairs ... ok',
+             'test cancelled_rotating_branch_retains_mapping_until_prior_writes_drain ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 rotation evidence')
+completed['v1_fetched_rotating_rtl'] = {
+    'tested': True, 'report_sha256': digest(rotate_path), 'rotation_bits': 6,
+    'epilogue_bits': 64, 'stage_predicates': 8, 'delayed_physical_writebacks': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

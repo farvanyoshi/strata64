@@ -17,14 +17,18 @@ variants.add_argument('--v1-typed-vectors', action='store_true', help='synthesiz
 variants.add_argument('--v1-ieee', action='store_true', help='synthesize all IEEE arithmetic formats')
 variants.add_argument('--v1-full-f', action='store_true', help='synthesize every V1 F and X opcode')
 variants.add_argument('--v1-base', action='store_true', help='synthesize scalar integer, predicates and ordinary local memory')
+variants.add_argument('--v1-rotating', action='store_true', help='synthesize physical register rotation')
 args = parser.parse_args()
-full_f = args.v1_full_f or args.v1_base
+base = args.v1_base or args.v1_rotating
+full_f = args.v1_full_f or base
 ieee_formats = args.v1_ieee or full_f
 typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_base:
+if args.v1_rotating:
+    profile, artifact, netlist = 'rtl-v1-rotating-fetch', 'v1-rotating-core', 'strata_v1_rotating_core'
+elif args.v1_base:
     profile, artifact, netlist = 'rtl-v1-base-fetch', 'v1-base-core', 'strata_v1_base_core'
 elif args.v1_full_f:
     profile, artifact, netlist = 'rtl-v1-full-f-fetch', 'v1-full-f-core', 'strata_v1_full_f_core'
@@ -134,11 +138,20 @@ if full_f:
     assert reciprocal==exp2==descriptor['approximation_lanes']==16
     report.update(reciprocal_lanes=reciprocal, exp2_lanes=exp2,
                   approximation_latency=descriptor['latencies']['binary32_approximation'])
-if args.v1_base:
+if base:
     assert descriptor['gather_ports_per_bank'] == 16
     assert local_read_ports == 2 + descriptor['gather_ports_per_bank']
     assert all(m['read_ports'] == local_read_ports + 1 for m in local), local
     report.update(gather_ports_per_bank=descriptor['gather_ports_per_bank'],
                   gather_latency=descriptor['latencies']['gather'])
+if args.v1_rotating:
+    issue = next(module for module in net['modules'].values()
+                 if 'rrb' in module['netnames'] and 'issue_count' in module['netnames'])
+    expected_widths = {'rrb': 'rotation_bits', 'ec': 'epilogue_bits'}
+    for signal, specification in expected_widths.items():
+        assert len(issue['netnames'][signal]['bits']) == descriptor[specification]
+    assert len(issue['netnames']['issue_count']['bits']) == 64
+    report.update({key: descriptor[key] for key in expected_widths.values()})
+    report['issue_counter_bits'] = 64
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
-print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with two synchronous reads each, zero latches")
+print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

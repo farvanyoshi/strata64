@@ -31,6 +31,7 @@ typed_rtl = acceptance.get('v1_fetched_typed_vector_rtl')
 ieee_rtl = acceptance.get('v1_fetched_ieee_rtl')
 full_f_rtl = acceptance.get('v1_fetched_full_f_rtl')
 base_rtl = acceptance.get('v1_fetched_base_rtl')
+rotate_rtl = acceptance.get('v1_fetched_rotating_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -46,7 +47,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-typed-vector-core-synthesis-report.json', typed_rtl),
                        ('v1-ieee-core-synthesis-report.json', ieee_rtl),
                        ('v1-full-f-core-synthesis-report.json', full_f_rtl),
-                       ('v1-base-core-synthesis-report.json', base_rtl)]:
+                       ('v1-base-core-synthesis-report.json', base_rtl),
+                       ('v1-rotating-core-synthesis-report.json', rotate_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -252,6 +254,14 @@ with tarfile.open(archive) as tar:
                              'tests/v1_fetched_base_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-base-checkpoint.json'
+
+        if rotate_rtl and rotate_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-rotating-core-synthesis-report.json',
+                             'docs/v1-fetched-rotating.md', 'profiles/rtl-v1-rotating-fetch.json',
+                             'rtl/v1_profile_id.svh', 'tests/v1_fetched_rotation_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-rotating-checkpoint.json'
+
 
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
