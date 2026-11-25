@@ -148,6 +148,7 @@ for profile, flags in (
     ("--v1-x", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1"]),
     ("--v1-typed-vectors", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1"]),
     ("--v1-ieee", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1", "-GV1_FP=1"]),
+    ("--v1-full-f", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1", "-GV1_FP=1", "-GV1_APPROX=1"]),
 ):
     subprocess.run(
         ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
@@ -156,10 +157,16 @@ for profile, flags in (
          "rtl/strata_crc32c.sv", "rtl/strata_aes_round.sv", "rtl/strata_sha256.sv",
          "rtl/strata_x_integer.sv", "rtl/strata_mask_permute.sv", "rtl/strata_f_issue.sv",
          "rtl/strata_vector_integer.sv", "rtl/strata_f32_reduce.sv", "rtl/strata_ieee_pipeline.sv",
-         "rtl/strata_ieee_vector.sv", "rtl/strata_float_convert.sv", "rtl/strata_bf16_dot.sv"],
+         "rtl/strata_ieee_vector.sv", "rtl/strata_float_convert.sv", "rtl/strata_bf16_dot.sv",
+         "rtl/strata_f32_reciprocal.sv", "rtl/strata_f32_exp2.sv"],
         cwd=root, check=True,
     )
     subprocess.run(["python3", "scripts/synthesize_core.py", profile], cwd=root, check=True)
+
+subprocess.run(
+    ["python3", "scripts/generate_rtl_exp2.py", "--check",
+     "--audit", "build/v1-rtl-exp2-domain-report.json"], cwd=root, check=True,
+)
 
 if sys.argv[1:] == ["--native-frontends"]:
     subprocess.run(["python3", "scripts/test_v1_native_frontends.py"], cwd=root, check=True)

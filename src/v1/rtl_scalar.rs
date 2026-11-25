@@ -13,6 +13,7 @@ pub const CRYPTO_PROFILE_NAME: &str = "rtl-v1-crypto-fetch";
 pub const X_PROFILE_NAME: &str = "rtl-v1-x-fetch";
 pub const TYPED_VECTOR_PROFILE_NAME: &str = "rtl-v1-typed-vector-fetch";
 pub const IEEE_PROFILE_NAME: &str = "rtl-v1-ieee-fetch";
+pub const FULL_F_PROFILE_NAME: &str = "rtl-v1-full-f-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -25,6 +26,7 @@ pub enum FetchProfile {
     CompleteX,
     TypedVectors,
     IeeeFormats,
+    CompleteF,
 }
 
 impl FetchProfile {
@@ -36,6 +38,7 @@ impl FetchProfile {
             Self::CompleteX => X_PROFILE_NAME,
             Self::TypedVectors => TYPED_VECTOR_PROFILE_NAME,
             Self::IeeeFormats => IEEE_PROFILE_NAME,
+            Self::CompleteF => FULL_F_PROFILE_NAME,
         }
     }
 }
@@ -60,10 +63,14 @@ impl ScalarFetchImage {
         let vector = profile != FetchProfile::Scalar;
         let complete_x = matches!(
             profile,
-            FetchProfile::CompleteX | FetchProfile::TypedVectors | FetchProfile::IeeeFormats
+            FetchProfile::CompleteX
+                | FetchProfile::TypedVectors
+                | FetchProfile::IeeeFormats
+                | FetchProfile::CompleteF
         );
         let crypto = complete_x || profile == FetchProfile::Crypto;
-        let ieee = profile == FetchProfile::IeeeFormats;
+        let full_f = profile == FetchProfile::CompleteF;
+        let ieee = full_f || profile == FetchProfile::IeeeFormats;
         let typed = ieee || profile == FetchProfile::TypedVectors;
 
         let [entry] = approval.images() else {
@@ -135,6 +142,7 @@ impl ScalarFetchImage {
                     Vand | Vor | Vxor | Vshl | Vshr | Vsra | Vdot8I32 | Vperm | Vfindb
                     | Vcmpeqb => typed,
                     VdotbF32 => ieee,
+                    Vrcp | Vrsq | Vexp2 => full_f,
                     Vcvt => {
                         typed
                             && matches!(inst.descriptor, Descriptor::Convert { source, destination }

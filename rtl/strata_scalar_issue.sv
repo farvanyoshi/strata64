@@ -5,7 +5,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     parameter bit V1_CRYPTO=0,
     parameter bit V1_X=0,
     parameter bit V1_F=0,
-    parameter bit V1_FP=0
+    parameter bit V1_FP=0,
+    parameter bit V1_APPROX=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire bundle_valid,
@@ -68,9 +69,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire issue_fire;
     wire fp_busy;
     wire [1:0] f_invalid;
-    wire [3:0] f_write_valid [0:1], f_write_vector [0:1];
-    wire [23:0] f_write_register [0:1];
-    wire [1023:0] f_write_data [0:1];
+    wire [4:0] f_write_valid [0:1], f_write_vector [0:1];
+    wire [29:0] f_write_register [0:1];
+    wire [1279:0] f_write_data [0:1];
     reg [1:0] vector_memory, memory_post_write;
     reg [63:0] memory_post_value [0:1];
     reg [5:0] memory_post_rd [0:1];
@@ -471,7 +472,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             if(x_wb3)r[x_wb3_rd]<={58'b0,x_wb3_value};
             middle_valid<=0;
             for(exec_slot=0;exec_slot<2;exec_slot=exec_slot+1)
-                for(write_slot=0;write_slot<4;write_slot=write_slot+1)
+                for(write_slot=0;write_slot<5;write_slot=write_slot+1)
                     if(f_write_valid[exec_slot][write_slot] && !f_write_vector[exec_slot][write_slot])
                         r[f_write_register[exec_slot][write_slot*6 +:6]]<=f_write_data[exec_slot][write_slot*256 +:64];
             for(i=0;i<2;i=i+1)begin
@@ -584,7 +585,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 wire [63:0] scalar_a=f_ra==0 ? 64'b0 : r[f_ra];
                 wire [63:0] scalar_b=f_rb==0 ? 64'b0 : r[f_rb];
                 wire [63:0] scalar_c=acc==0 ? 64'b0 : r[acc];
-                strata_f_issue #(.TYPED_VECTORS(V1_F),.IEEE_FORMATS(V1_FP)) lane(
+                strata_f_issue #(.TYPED_VECTORS(V1_F),.IEEE_FORMATS(V1_FP),.APPROXIMATIONS(V1_APPROX)) lane(
                     .clk(clk),.reset(reset),.launch_bundle(issue_fire),.present(f_present[f]),
                     .guard(predicates[f_word[f][27:24]]),.has_extension(f_has_extension[f]),
                     .instruction(f_word[f][23:0]),.descriptor(f_desc[f]),
@@ -748,7 +749,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 if(sha_writeback)v[sha_wb_rd]<=sha_result;
                 if(aes_writeback)v[aes_wb_rd]<=aes_result;
                 for(vector_slot=0;vector_slot<2;vector_slot=vector_slot+1)
-                    for(vector_write=0;vector_write<4;vector_write=vector_write+1)
+                    for(vector_write=0;vector_write<5;vector_write=vector_write+1)
                         if(f_write_valid[vector_slot][vector_write] && f_write_vector[vector_slot][vector_write])
                             v[f_write_register[vector_slot][vector_write*6 +:5]]<=
                                 f_write_data[vector_slot][vector_write*256 +:256];

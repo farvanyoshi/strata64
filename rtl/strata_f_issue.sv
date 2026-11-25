@@ -1,6 +1,6 @@
 // An F slot with independently scheduled writebacks at latencies 1..4.
 // Structural validation uses the decoded fields before bundle issue.
-module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMATS=0) (
+module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMATS=0, parameter bit APPROXIMATIONS=0) (
     input wire clk, reset, launch_bundle, present, guard, has_extension,
     input wire [23:0] instruction,
     input wire [27:0] descriptor,
@@ -9,9 +9,9 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     output wire [5:0] accumulator,
     output reg invalid,
     output wire busy,
-    output wire [3:0] write_valid,write_vector,
-    output wire [23:0] write_register,
-    output wire [1023:0] write_data
+    output wire [4:0] write_valid,write_vector,
+    output wire [29:0] write_register,
+    output wire [1279:0] write_data
 );
     `define STRATA_F_FN(name) issue_``name
     `include "v1_f_fields.svh"
@@ -38,7 +38,8 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     wire fp_arithmetic=arithmetic && float_type;
     wire reduction=op==VRED_ADD || op==VRED_MAX;
     wire acc_op=op==FMA || op==VFMA || op==VDOT8 || op==VDOT_B;
-    wire reads_b=!(op==VABS || op==VBCAST || op==VEXT || op==VCVT || reduction);
+    wire approx=op==VRCP || op==VRSQ || op==VEXP2;
+    wire reads_b=!(op==VABS || op==VBCAST || op==VEXT || op==VCVT || reduction || approx);
     wire read_a_scalar=scalar_fp || op==VBCAST;
     wire read_b_scalar=scalar_fp || op==VFIND;
     wire [1:0] lane_width=issue_lane_width_selector(ty);
@@ -69,6 +70,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
                     VCVT:if(!TYPED_VECTORS || (IEEE_FORMATS ? ty>9 || dst_ty>9 :
                              !int_type || !issue_is_integer_lane(dst_ty)))invalid=1;
                     VDOT_B:if(!IEEE_FORMATS || !binary32_type)invalid=1;
+                    VRCP,VRSQ,VEXP2:if(!APPROXIMATIONS || !binary32_type)invalid=1;
                     VDOT8:if(!TYPED_VECTORS || ty!=3 || mode>1)invalid=1;
                     default:invalid=1;
                 endcase
@@ -88,6 +90,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
             end
             if(fp_arithmetic || reduction || op==VDOT8 || op==VDOT_B ||
                (float_type && (op==VMIN || op==VMAX || op==VABS)))latency=4;
+            else if(approx)latency=6;
             else if(op==VMUL || op==VFMA)latency=3;
             else if(op==VCVT)latency=2;
         end
@@ -211,6 +214,44 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
         assign published_dot=0;
     end
 
+    wire approx_busy, approx_write;
+    wire [5:0] approx_destination;
+    wire [255:0] approx_result;
+    if(APPROXIMATIONS)begin:f32_approximation
+        wire approx_fire=fire && approx;
+        wire exponential=op==VEXP2;
+        wire [255:0] reciprocal_value, exponential_value;
+        for(genvar approx_lane=0;approx_lane<8;approx_lane=approx_lane+1)begin:lanes
+            localparam integer START=approx_lane*32;
+            wire [31:0] direct, power;
+            strata_f32_reciprocal reciprocal(.clk(clk),.enable(approx_fire && !exponential),
+                .square_root(op==VRSQ),.operand(vector_a[START +:32]),.result(direct));
+            strata_f32_exp2 exp2(.clk(clk),.enable(approx_fire && exponential),
+                .operand(vector_a[START +:32]),.result(power));
+            assign reciprocal_value[START +:32]=direct;
+            assign exponential_value[START +:32]=power;
+        end
+        reg [4:0] valid,is_exponential;
+        reg [29:0] destination;
+        assign approx_busy=|valid;
+        assign approx_write=valid[0];
+        assign approx_destination=destination[5:0];
+        assign approx_result=is_exponential[0] ? exponential_value : reciprocal_value;
+        always @(posedge clk)begin
+            if(reset)valid<=0;
+            else begin
+                valid<={approx_fire,valid[4:1]};
+                is_exponential<={exponential,is_exponential[4:1]};
+                destination<={rd,destination[29:6]};
+            end
+        end
+    end else begin:no_approximation
+        assign approx_busy=0;
+        assign approx_write=0;
+        assign approx_destination=0;
+        assign approx_result=0;
+    end
+
     reg valid2, vector2;
     reg [5:0] rd2;
     reg [255:0] data2;
@@ -223,11 +264,12 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     assign type_at_write=format4[3:0];
     assign vector_at_write=vector4[0];
     reg [767:0] data4;
-    assign busy=valid2 || (|valid3) || (|valid4);
-    assign write_valid={valid4[0],valid3[0],valid2,fire && latency==1};
-    assign write_vector={vector4[0],vector3[0],vector2,!scalar_destination};
-    assign write_register={rd4[5:0],rd3[5:0],rd2,rd};
+    assign busy=valid2 || (|valid3) || (|valid4) || approx_busy;
+    assign write_valid={approx_write,valid4[0],valid3[0],valid2,fire && latency==1};
+    assign write_vector={1'b1,vector4[0],vector3[0],vector2,!scalar_destination};
+    assign write_register={approx_destination,rd4[5:0],rd3[5:0],rd2,rd};
     assign write_data={
+        approx_result,
         select_fp[0] ? published_fp : select_dot[0] ? published_dot :
             select_reduction[0] ? {192'b0,published_reduction} : data4[255:0],
         data3[255:0],data2,fast_result

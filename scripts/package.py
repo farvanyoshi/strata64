@@ -29,6 +29,7 @@ crypto_rtl = acceptance.get('v1_fetched_crypto_rtl')
 x_rtl = acceptance.get('v1_fetched_x_rtl')
 typed_rtl = acceptance.get('v1_fetched_typed_vector_rtl')
 ieee_rtl = acceptance.get('v1_fetched_ieee_rtl')
+full_f_rtl = acceptance.get('v1_fetched_full_f_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -42,11 +43,17 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-crypto-core-synthesis-report.json', crypto_rtl),
                        ('v1-x-core-synthesis-report.json', x_rtl),
                        ('v1-typed-vector-core-synthesis-report.json', typed_rtl),
-                       ('v1-ieee-core-synthesis-report.json', ieee_rtl)]:
+                       ('v1-ieee-core-synthesis-report.json', ieee_rtl),
+                       ('v1-full-f-core-synthesis-report.json', full_f_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
         shutil.copyfile(path, reports/name)
+if full_f_rtl and full_f_rtl['tested']:
+    name = 'v1-rtl-exp2-domain-report.json'
+    path = root / 'build' / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == full_f_rtl['exp2_domain_report_sha256']
+    shutil.copyfile(path, reports/name)
 conformance = acceptance.get('v1_reference_conformance')
 if conformance and conformance['harness_tested']:
     name = 'v1-reference-conformance-report.json'
@@ -226,6 +233,16 @@ with tarfile.open(archive) as tar:
                              'tests/v1_fetched_ieee_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-ieee-checkpoint.json'
+
+        if full_f_rtl and full_f_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-full-f-core-synthesis-report.json',
+                             'reports/v1-rtl-exp2-domain-report.json', 'audits/v1-rtl-exp2-mpfr.txt',
+                             'docs/v1-fetched-full-f.md', 'profiles/rtl-v1-full-f-fetch.json',
+                             'rtl/strata_f32_reciprocal.sv', 'rtl/strata_f32_exp2.sv',
+                             'rtl/strata_exp2_constants.svh', 'scripts/generate_rtl_exp2.py',
+                             'scripts/tools/rtl_exp2_audit.cpp', 'tests/v1_fetched_approximation_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-full-f-checkpoint.json'
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])

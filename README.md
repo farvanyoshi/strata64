@@ -89,7 +89,8 @@ runs SHA-256 steps, LEB128, carryless multiply, bit permutations and byte
 matching. The [typed-vector profile](docs/v1-fetched-typed-vectors.md)
 exercises both F slots, integer vectors and binary32 reductions. The
 [IEEE profile](docs/v1-fetched-ieee.md) adds the other floating formats,
-typed conversions and exact bf16 dot accumulation.
+typed conversions and exact bf16 dot accumulation. The [full F profile](docs/v1-fetched-full-f.md)
+also runs the bit-exact binary32 approximation instructions.
 
 ## What works
 

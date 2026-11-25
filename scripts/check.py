@@ -57,7 +57,7 @@ assert source_identity()==source_hashes, 'analysis source changed during accepta
 completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
-                 'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch'],
+                 'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -518,6 +518,35 @@ require(digest(ieee_path) == artifacts[str(ieee_path.relative_to(root))]
 completed['v1_fetched_ieee_rtl'] = {
     'tested': True, 'report_sha256': digest(ieee_path), 'float_formats': 4,
     'conversion_type_pairs': 100, 'binary64_host_comparisons': 16960,
+}
+
+full_f_path = root / 'build/v1-full-f-core-synthesis-report.json'
+exp2_path = root / 'build/v1-rtl-exp2-domain-report.json'
+full_f = load_json(full_f_path)
+exp2 = load_json(exp2_path)
+require(digest(full_f_path) == artifacts[str(full_f_path.relative_to(root))]
+        and digest(exp2_path) == artifacts[str(exp2_path.relative_to(root))]
+        and full_f['profile'] == 'rtl-v1-full-f-fetch'
+        and full_f['latches'] == full_f['check_problems'] == 0
+        and full_f['reciprocal_lanes'] == full_f['exp2_lanes'] == 16
+        and full_f['approximation_latency'] == 6
+        and exp2['first_magnitude'] == 0x32800001
+        and exp2['exclusive_end_magnitudes'] == [0x43000000, 0x43160000]
+        and exp2['nontrivial_inputs'] == 555089918 and exp2['interval_ulp_bound'] == 16
+        and exp2['ambiguous_input_bits'] == []
+        and exp2['source_sha256'] == {name: runner.binding['inputs'][name] for name in (
+            'scripts/generate_rtl_exp2.py', 'scripts/tools/rtl_exp2_audit.cpp',
+            'rtl/strata_exp2_constants.svh')}
+        and {'V1_F_APPROX reciprocal_inputs=10250 exp2_mpfr_inputs=7431',
+             'V1_F_APPROX_FOCUS f_slots=2 latency=6 faults=1',
+             'test approximation_pipelines_match_integer_midpoints_and_mpfr ... ok',
+             'test fetched_f_approximations_obey_six_cycle_results_and_fault_drain ... ok'}
+        <= set(rust_log.splitlines()), 'missing exact approximation RTL evidence')
+completed['v1_fetched_full_f_rtl'] = {
+    'tested': True, 'report_sha256': digest(full_f_path), 'class_opcodes': 32,
+    'exp2_domain_report_sha256': digest(exp2_path),
+    'exp2_nontrivial_inputs': exp2['nontrivial_inputs'], 'exp2_mpfr_witnesses': 7431,
+    'reciprocal_and_root_inputs_each': 10250, 'approximation_latency': 6,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT
