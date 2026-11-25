@@ -3,7 +3,8 @@
 module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit V1_ENCODING=0,
     parameter bit V1_VECTOR=0,
     parameter bit V1_CRYPTO=0,
-    parameter bit V1_X=0
+    parameter bit V1_X=0,
+    parameter bit V1_F=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire bundle_valid,
@@ -51,8 +52,6 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     `include "isa_constants.svh"
     localparam [8:0] OP_V1_LD_LSW_U = {3'd0, 6'd17};
     localparam [5:0] VLD = 19, VST = 20;
-    localparam [5:0] FADD = 0, FSUB = 1, FMUL = 2, FMA = 3,
-                     VADD = 4, VSUB = 5, VMUL = 6, VBCAST = 12, VEXT = 13, VFMA = 16;
     `include "v1_leb128.svh"
     localparam [8:0] OP_VARINT_LEN={3'd1,6'd50}, OP_VARINT_ELEN={3'd1,6'd51};
     localparam [5:0] CRC32C=0, HMIX=1, CLMUL=2, CLMULH=3, PEXT=4, PDEP=5,
@@ -67,22 +66,19 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [5:0] x_wb3_value;
     wire issue_fire;
     wire fp_busy;
-    wire [255:0] vector_a;
+    wire [1:0] f_invalid;
+    wire [3:0] f_write_valid [0:1], f_write_vector [0:1];
+    wire [23:0] f_write_register [0:1];
+    wire [1023:0] f_write_data [0:1];
     reg [1:0] vector_memory, memory_post_write;
     reg [63:0] memory_post_value [0:1];
     reg [5:0] memory_post_rd [0:1];
     reg [27:0] memory_desc [0:1], memory_displacement [0:1];
     integer memory_exts [0:1];
     reg [63:0] address_offset, post_delta;
-    reg [27:0] fp_word;
-    reg [27:0] fp_desc;
-    reg fp_present, fp_active, fp_vector, fp_arithmetic;
-    reg [5:0] fp_rd, fp_ra, fp_rb, fp_acc, fp_opcode;
-    reg [2:0] fp_extract_lane;
-    wire [31:0] fp_extract_value = vector_a[fp_extract_lane*32 +:32];
-    wire [31:0] fp_scalar_result;
-    wire fp_writeback,fp_wb_vector;
-    wire [5:0] fp_wb_rd;
+    reg [27:0] f_word [0:1], f_desc [0:1];
+    reg [1:0] f_present, f_has_extension;
+    integer f_slots;
     wire [63:0] memory_raw [0:1];
     reg [63:0] r [0:63];
     reg [63:0] breg [0:7];
@@ -140,8 +136,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [31:0] next_pc;
     reg [63:0] duration;
     reg stop_halt, decode_fault, data_fault, fetch_fault;
-    wire issue_fault=decode_fault || data_fault || parsing_fault || fetch_fault;
-    wire [2:0] decoded_cause=decode_fault ? 3'd6 : data_fault ? 3'd1 : parsing_fault ? 3'd4 : 3'd2;
+    wire structural_fault=decode_fault || (|f_invalid);
+    wire issue_fault=structural_fault || data_fault || parsing_fault || fetch_fault;
+    wire [2:0] decoded_cause=structural_fault ? 3'd6 : data_fault ? 3'd1 : parsing_fault ? 3'd4 : 3'd2;
     reg [31:0] w;
     reg [30:0] e;
     reg [63:0] a,b,value,immediate;
@@ -199,8 +196,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         memory_unsigned_word=0;memory_load=0;memory_store=0;memory_active=0;product=0;
         vector_memory=0;memory_post_write=0;address_offset=0;post_delta=0;
         x_word=0;x_present=0;
-        fp_word=0;fp_desc=0;fp_present=0;fp_active=0;fp_vector=0;fp_arithmetic=0;
-        fp_rd=0;fp_ra=0;fp_rb=0;fp_acc=0;fp_opcode=0;fp_extract_lane=0;
+        f_word[0]=0;f_word[1]=0;f_desc[0]=0;f_desc[1]=0;
+        f_present=0;f_has_extension=0;f_slots=0;
         for(k=0;k<2;k=k+1)begin
             memory_address[k]=0;memory_store_data[k]=0;
             memory_width[k]=0;memory_destination[k]=0;latency[k]=1;
@@ -258,10 +255,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         end
                         lane=lane+1;
                     end else if(V1_VECTOR && w[30:28]==2)begin
-                        if(fp_present || n_ext>1)decode_fault=1;
-                        fp_word=w[27:0];fp_desc=n_ext==0 ? 28'd1 : packed_immediate[33:6];
-                        fp_present=1;
-                        if(n_ext==0 && w[23:18]!=VFMA)decode_fault=1;
+                        if(f_slots>=(V1_F ? 2 : 1) || n_ext>1)decode_fault=1;
+                        else begin
+                            f_word[f_slots]=w[27:0];
+                            f_desc[f_slots]=n_ext==0 ? 28'd1 : packed_immediate[33:6];
+                            f_has_extension[f_slots]=n_ext!=0;
+                            f_present[f_slots]=1;
+                        end
+                        f_slots=f_slots+1;
                     end else if(V1_CRYPTO && w[30:28]==3)begin
                         if(x_present || n_ext!=0)decode_fault=1;
                         x_word=w[27:0];x_present=1;
@@ -349,28 +350,6 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     if(x_word[17] || x_word[11] || x_word[5])decode_fault=1;
                 default:decode_fault=1;
             endcase
-        end
-        if(fp_present)begin
-            fp_opcode=fp_word[23:18];fp_rd=fp_word[17:12];fp_ra=fp_word[11:6];fp_rb=fp_word[5:0];
-            fp_active=predicates[fp_word[27:24]];
-            fp_acc=fp_desc[20] ? fp_desc[15:10] : fp_rd;
-            fp_extract_lane=fp_desc[6:4];
-            fp_vector=fp_opcode==VADD || fp_opcode==VSUB || fp_opcode==VMUL || fp_opcode==VFMA || fp_opcode==VBCAST;
-            fp_arithmetic=fp_opcode!=VBCAST && fp_opcode!=VEXT;
-            if(fp_desc[3:0]!=1)decode_fault=1;
-            case(fp_opcode)
-                FADD,FSUB,FMUL,VADD,VSUB,VMUL:begin
-                    if(fp_desc[27:4]!=0)decode_fault=1;
-                end
-                FMA,VFMA:begin
-                    if((fp_desc & ~28'h010fc0f)!=0 || (!fp_desc[20] && fp_desc[15:10]!=0))decode_fault=1;
-                end
-                VBCAST:if(fp_desc[27:4]!=0 || fp_rb!=0)decode_fault=1;
-                VEXT:if(fp_desc[27:7]!=0 || fp_rb!=0 || fp_ra>31)decode_fault=1;
-                default:decode_fault=1;
-            endcase
-            if(fp_vector && (fp_rd>31 || (fp_arithmetic && (fp_ra>31 || fp_rb>31 || fp_acc>31))))
-                decode_fault=1;
         end
         for(k=0;k<2;k=k+1)begin
             if(k<memory_lanes)begin
@@ -471,7 +450,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         end
     end
     assign issue_fire=issue_ready && bundle_valid && !issue_fault && !bundle_fault;
-    integer i,stage;
+    integer i,stage,exec_slot,write_slot;
     always @(posedge clk)begin
         if(reset)begin
             pc<=0;cycle<=V1_ENCODING && startup_boundary?64'd1:64'd0;lc<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
@@ -490,8 +469,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             if(x_wb2)r[x_wb2_rd]<=x_wb2_value;
             if(x_wb3)r[x_wb3_rd]<={58'b0,x_wb3_value};
             middle_valid<=0;
-            if(fp_writeback && !fp_wb_vector && fp_wb_rd!=0)
-                r[fp_wb_rd]<={32'b0,fp_scalar_result};
+            for(exec_slot=0;exec_slot<2;exec_slot=exec_slot+1)
+                for(write_slot=0;write_slot<4;write_slot=write_slot+1)
+                    if(f_write_valid[exec_slot][write_slot] && !f_write_vector[exec_slot][write_slot])
+                        r[f_write_register[exec_slot][write_slot*6 +:6]]<=f_write_data[exec_slot][write_slot*256 +:64];
             for(i=0;i<2;i=i+1)begin
                 if(middle_valid[i])r[middle_rd[i]]<=middle_data[i];
                 if(load_valid[i][0] && load_rd[i][0]!=0)r[load_rd[i][0]]<=load_data[i];
@@ -524,8 +505,6 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                                 endcase
                             end
                         end
-                        if(fp_active && fp_opcode==VEXT && fp_rd!=0)
-                            r[fp_rd]<={32'b0,fp_extract_value};
                         if(counter_write)lc<=counter_value;
                         if(preparation_request)breg[preparation_register]<=preparation_address;
                         if(call_write)breg[0]<={32'b0,pc}+{60'b0,bundle_length};
@@ -537,7 +516,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         end
     end
     // Register SRAM output metadata independently of the physical RAM banks.
-    genvar m,bank,fp_lane;
+    genvar m,bank,f;
     for(m=0;m<2;m=m+1)begin:scalar_load_metadata
         always @(posedge clk) if(!reset && issue_fire && memory_active[m] && memory_load[m] && !vector_memory[m]) begin
             load_unsigned_word[m]<=memory_unsigned_word[m];
@@ -585,36 +564,43 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             assign memory_raw[m]=vector_raw[m][selected_bank*64 +:64];
         end
 
-        // Separate M and F writeback paths cover simultaneous vector results.
+        // Two F lanes in the typed-vector profile. Each latency has a
+        // dedicated architectural writeback path alongside M and X.
         reg [255:0] v [0:31];
-        wire [255:0] vector_b=v[fp_rb[4:0]], vector_c=v[fp_acc[4:0]];
-        wire [31:0] fp_scalar_a=fp_ra != 0 ? r[fp_ra][31:0] : 32'b0;
-        wire [31:0] fp_scalar_b=fp_rb != 0 ? r[fp_rb][31:0] : 32'b0;
-        wire [31:0] fp_scalar_c=fp_acc != 0 ? r[fp_acc][31:0] : 32'b0;
-        wire [1:0] fp_op=fp_opcode==VFMA ? 2'd3 : fp_opcode[1:0];
-        wire [255:0] fp_result;
-        assign fp_scalar_result=fp_result[31:0];
         reg [1:0] valid [0:1];
         reg [4:0] destination [0:1][0:1];
         reg [255:0] load_value [0:1];
-        reg [2:0] fp_valid, fp_vector_destination;
-        reg [5:0] fp_dest [0:2];
-        wire launch=issue_fire && fp_active && fp_arithmetic && (fp_vector || fp_rd!=0);
-        assign vector_a=v[fp_ra[4:0]];
+        wire [1:0] f_busy;
         assign debug_vector_value=v[debug_vector_register];
-        assign fp_busy=(|fp_valid) || (|valid[0]) || (|valid[1]);
-        assign fp_writeback=fp_valid[0];
-        assign fp_wb_vector=fp_vector_destination[0];
-        assign fp_wb_rd=fp_dest[0];
+        assign fp_busy=(|f_busy) || (|valid[0]) || (|valid[1]);
         for(m=0;m<2;m=m+1)begin:lanes
             assign vector_store_data[m]=v[memory_destination[m][4:0]];
         end
-        for(fp_lane=0;fp_lane<8;fp_lane=fp_lane+1)begin:binary32
-            wire [31:0] a_lane=fp_vector ? vector_a[fp_lane*32 +:32] : fp_scalar_a;
-            wire [31:0] b_lane=fp_vector ? vector_b[fp_lane*32 +:32] : fp_scalar_b;
-            wire [31:0] c_lane=fp_vector ? vector_c[fp_lane*32 +:32] : fp_scalar_c;
-            strata_binary32 lane(.clk(clk),.enable(launch && (fp_lane==0 || fp_vector)),.op(fp_op),
-                .a(a_lane),.b(b_lane),.c(c_lane),.result(fp_result[fp_lane*32 +:32]));
+        for(f=0;f<2;f=f+1)begin:f_slots_execution
+            if(f==0 || V1_F)begin:enabled
+                wire [5:0] f_ra=f_word[f][11:6], f_rb=f_word[f][5:0];
+                wire [5:0] acc;
+                wire [31:0] scalar_a=f_ra==0 ? 32'b0 : r[f_ra][31:0];
+                wire [31:0] scalar_b=f_rb==0 ? 32'b0 : r[f_rb][31:0];
+                wire [31:0] scalar_c=acc==0 ? 32'b0 : r[acc][31:0];
+                strata_f_issue #(.TYPED_VECTORS(V1_F)) lane(
+                    .clk(clk),.reset(reset),.launch_bundle(issue_fire),.present(f_present[f]),
+                    .guard(predicates[f_word[f][27:24]]),.has_extension(f_has_extension[f]),
+                    .instruction(f_word[f][23:0]),.descriptor(f_desc[f]),
+                    .scalar_a(scalar_a),.scalar_b(scalar_b),.scalar_c(scalar_c),
+                    .vector_a(v[f_ra[4:0]]),.vector_b(v[f_rb[4:0]]),.vector_c(v[acc[4:0]]),
+                    .accumulator(acc),.invalid(f_invalid[f]),.busy(f_busy[f]),
+                    .write_valid(f_write_valid[f]),.write_vector(f_write_vector[f]),
+                    .write_register(f_write_register[f]),.write_data(f_write_data[f]));
+            end else begin:disabled
+                wire unused_slot = &{1'b0,f_word[f],f_desc[f],f_present[f],f_has_extension[f]};
+                assign f_busy[f]=0;
+                assign f_invalid[f]=0;
+                assign f_write_valid[f]=0;
+                assign f_write_vector[f]=0;
+                assign f_write_register[f]=0;
+                assign f_write_data[f]=0;
+            end
         end
         wire aes_writeback, sha_writeback;
         wire [4:0] aes_wb_rd, sha_wb_rd;
@@ -752,20 +738,19 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             assign sha_wb_rd=0;
             assign sha_result=0;
         end
-        integer index,slot;
+        integer index,slot,vector_slot,vector_write;
         always @(posedge clk)begin
             if(reset)begin
                 for(index=0;index<32;index=index+1)v[index]<=0;
                 for(slot=0;slot<2;slot=slot+1)valid[slot]<=0;
-                fp_valid<=0;
             end else begin
-                fp_valid<={launch,fp_valid[2:1]};
-                fp_vector_destination<={fp_vector,fp_vector_destination[2:1]};
-                fp_dest[0]<=fp_dest[1];fp_dest[1]<=fp_dest[2];fp_dest[2]<=fp_rd;
                 if(sha_writeback)v[sha_wb_rd]<=sha_result;
                 if(aes_writeback)v[aes_wb_rd]<=aes_result;
-                if(fp_writeback && fp_wb_vector)v[fp_wb_rd[4:0]]<=fp_result;
-                if(issue_fire && fp_active && fp_opcode==VBCAST)v[fp_rd[4:0]]<={8{fp_scalar_a}};
+                for(vector_slot=0;vector_slot<2;vector_slot=vector_slot+1)
+                    for(vector_write=0;vector_write<4;vector_write=vector_write+1)
+                        if(f_write_valid[vector_slot][vector_write] && f_write_vector[vector_slot][vector_write])
+                            v[f_write_register[vector_slot][vector_write*6 +:5]]<=
+                                f_write_data[vector_slot][vector_write*256 +:256];
                 for(slot=0;slot<2;slot=slot+1)begin
                     if(valid[slot][0])v[destination[slot][0]]<=load_value[slot];
                     valid[slot]<={issue_fire && memory_active[slot] && memory_load[slot] && vector_memory[slot],valid[slot][1]};
@@ -787,11 +772,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign x_wb3=0;
         assign x_wb3_rd=0;
         assign x_wb3_value=0;
-        assign fp_writeback=0;
-        assign fp_wb_vector=0;
-        assign fp_wb_rd=0;
-        assign fp_scalar_result=0;
-        assign vector_a=0;
+        wire unused_f_payload = &{1'b0,f_word[0],f_word[1],f_desc[0],f_desc[1],f_present,f_has_extension};
+        assign f_invalid=0;
+        for(f=0;f<2;f=f+1)begin:no_f_slots
+            assign f_write_valid[f]=0;
+            assign f_write_vector[f]=0;
+            assign f_write_register[f]=0;
+            assign f_write_data[f]=0;
+        end
         reg [63:0] local_words [0:LOCAL_BYTES/8-1];
         integer lane_index,byte_lane;
         reg [63:0] data [0:1];

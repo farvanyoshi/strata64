@@ -58,6 +58,29 @@ def fetched_varint(directory, images):
     return rows
 
 
+def fetched_vectors(directory, images):
+    run = call(
+        "cargo", "test", "--offline", "--test", "v1_fetched_f_rtl", "--",
+        "--ignored", "--nocapture", "fetched_typed_vectors_run_compiled_dot_and_matrix",
+        env={**os.environ, "STRATA_V1_WORKLOAD_DIR": str(directory)},
+    )
+    rows = []
+    for line in run.stdout.splitlines():
+        if line.startswith("V1_F_WORKLOAD "):
+            _, image, scenario, cycles = line.split()
+            rows.append({"image": image, "scenario": scenario,
+                         "cycles": int(cycles.removeprefix("cycles=")),
+                         "image_sha256": images[image]["image_sha256"]})
+    assert run.stdout.count("test fetched_typed_vectors_run_compiled_dot_and_matrix ... ok") == 1
+    assert len(rows) == 12 and {(row["image"], row["scenario"]) for row in rows} == {
+        (f"{kernel}-{lang}", scenario) for lang in ("c", "rs")
+        for kernel, cases in (("dot", ("terms-0", "terms-8", "terms-31")),
+                              ("matmul", ("rows-0-depth-3", "rows-1-depth-0", "rows-2-depth-3")))
+        for scenario in cases
+    }
+    return rows
+
+
 def main():
     images = {}
     with tempfile.TemporaryDirectory(dir=BUILD) as temporary:
@@ -103,6 +126,7 @@ def main():
 
         fetched_crypto_rows = fetched_crypto(directory, images)
         fetched_varint_rows = fetched_varint(directory, images)
+        fetched_vector_rows = fetched_vectors(directory, images)
 
         invalid = directory / "invalid.ll"
         output_path = directory / "retained.elf"
@@ -142,6 +166,7 @@ def main():
         "verified_images": images,
         "fetched_crypto_rtl": fetched_crypto_rows,
         "fetched_varint_rtl": fetched_varint_rows,
+        "fetched_typed_vector_rtl": fetched_vector_rows,
         "scenarios": len(samples),
         "engines": ["functional", "cycle"],
         "allocator": "global",
@@ -154,6 +179,7 @@ def main():
     print(f"V1 workload compiler: {len(images)} C/Rust images, {len(samples)} scenarios in both engines")
     print(f"V1 fetched crypto RTL: {len(fetched_crypto_rows)} compiled scenarios")
     print(f"V1 fetched X RTL: {len(fetched_varint_rows)} compiled varint scenarios")
+    print(f"V1 fetched typed-vector RTL: {len(fetched_vector_rows)} compiled dot and matrix scenarios")
 
 
 if __name__ == "__main__":

@@ -79,6 +79,12 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(match profile {
             FetchProfile::Scalar => &[][..],
             FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
+            FetchProfile::TypedVectors => &[
+                "-Ptb_scalar_core.V1_VECTOR=1",
+                "-Ptb_scalar_core.V1_CRYPTO=1",
+                "-Ptb_scalar_core.V1_X=1",
+                "-Ptb_scalar_core.V1_F=1",
+            ],
             FetchProfile::CompleteX => &[
                 "-Ptb_scalar_core.V1_VECTOR=1",
                 "-Ptb_scalar_core.V1_CRYPTO=1",
@@ -99,6 +105,9 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_sha256.sv",
             "rtl/strata_x_integer.sv",
             "rtl/strata_mask_permute.sv",
+            "rtl/strata_f_issue.sv",
+            "rtl/strata_vector_integer.sv",
+            "rtl/strata_f32_reduce.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -287,7 +296,20 @@ pub fn compare(
     assert_eq!(hw_issue, expected_issue, "{name} issue order");
     expected_writes.sort_unstable();
     hw_writes.sort_unstable();
-    assert_eq!(hw_writes, expected_writes, "{name} writebacks");
+    if hw_writes != expected_writes {
+        let first = hw_writes
+            .iter()
+            .zip(&expected_writes)
+            .position(|(hw, sw)| hw != sw)
+            .unwrap_or_else(|| hw_writes.len().min(expected_writes.len()));
+        panic!(
+            "{name} writeback {first}: RTL {:?} ({} total), reference {:?} ({} total)",
+            hw_writes.get(first),
+            hw_writes.len(),
+            expected_writes.get(first),
+            expected_writes.len(),
+        );
+    }
     // Disjoint stores visible at the same boundary have no architectural order.
     expected_stores.sort_unstable();
     hw_stores.sort_unstable();

@@ -400,7 +400,7 @@ fn binary32_pipeline_matches_independent_ieee_arithmetic() {
     let bench = work.join("binary32.vvp");
     let build = Command::new("iverilog")
         .current_dir(root)
-        .args(["-g2012", "-s", "tb_strata_binary32", "-o"])
+        .args(["-g2012", "-Irtl", "-s", "tb_strata_binary32", "-o"])
         .arg(&bench)
         .args(["rtl/strata_binary32.sv", "rtl/tb_strata_binary32.sv"])
         .output()

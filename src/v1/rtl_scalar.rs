@@ -11,6 +11,7 @@ pub const PROFILE_NAME: &str = "rtl-v1-scalar-fetch";
 pub const VECTOR_PROFILE_NAME: &str = "rtl-v1-vector-fetch";
 pub const CRYPTO_PROFILE_NAME: &str = "rtl-v1-crypto-fetch";
 pub const X_PROFILE_NAME: &str = "rtl-v1-x-fetch";
+pub const TYPED_VECTOR_PROFILE_NAME: &str = "rtl-v1-typed-vector-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -21,6 +22,7 @@ pub enum FetchProfile {
     Binary32,
     Crypto,
     CompleteX,
+    TypedVectors,
 }
 
 impl FetchProfile {
@@ -30,6 +32,7 @@ impl FetchProfile {
             Self::Binary32 => VECTOR_PROFILE_NAME,
             Self::Crypto => CRYPTO_PROFILE_NAME,
             Self::CompleteX => X_PROFILE_NAME,
+            Self::TypedVectors => TYPED_VECTOR_PROFILE_NAME,
         }
     }
 }
@@ -52,8 +55,12 @@ impl ScalarFetchImage {
         use Opcode::*;
         let name = profile.name();
         let vector = profile != FetchProfile::Scalar;
-        let crypto = matches!(profile, FetchProfile::Crypto | FetchProfile::CompleteX);
-        let complete_x = profile == FetchProfile::CompleteX;
+        let complete_x = matches!(
+            profile,
+            FetchProfile::CompleteX | FetchProfile::TypedVectors
+        );
+        let crypto = complete_x || profile == FetchProfile::Crypto;
+        let typed = profile == FetchProfile::TypedVectors;
 
         let [entry] = approval.images() else {
             return Err(format!("{name} requires exactly one shared image"));
@@ -103,7 +110,7 @@ impl ScalarFetchImage {
                     | Mulhu | Mulhs | Popc | Clz | Ctz | Bswap | Bget | Bset | LcGet | LcSet
                     | Br | NopN | Halt | BrCall | BrRet | Bprep | BrReg | BrCloop => true,
                     Vld | Vst => vector,
-                    Fadd | Fsub | Fmul | Fma | Vadd | Vsub | Vmul | Vfma | Vext | Vbcast => {
+                    Fadd | Fsub | Fmul | Fma => {
                         vector
                             && matches!(
                                 inst.descriptor,
@@ -112,6 +119,23 @@ impl ScalarFetchImage {
                                     ..
                                 }
                             )
+                    }
+                    Vadd | Vsub | Vmul | Vfma | Vext | Vbcast => {
+                        vector
+                            && matches!(inst.descriptor, Descriptor::Typed { ty, .. }
+                            if ty == LaneType::F32 || typed && !ty.floating())
+                    }
+                    Vmin | Vmax | Vabs | Vcmp | Vsel | VredAdd | VredMax => {
+                        typed
+                            && matches!(inst.descriptor, Descriptor::Typed { ty, .. }
+                            if ty == LaneType::F32 || !ty.floating())
+                    }
+                    Vand | Vor | Vxor | Vshl | Vshr | Vsra | Vdot8I32 | Vperm | Vfindb
+                    | Vcmpeqb => typed,
+                    Vcvt => {
+                        typed
+                            && matches!(inst.descriptor, Descriptor::Convert { source, destination }
+                        if !source.floating() && !destination.floating())
                     }
                     Crc32c | Aesenc | Aesenclast | Aesdec | Aesdeclast => crypto,
                     Hmix | Clmul | Clmulh | Pext | Pdep | VarintD | VarintE | VarintLen
@@ -128,7 +152,13 @@ impl ScalarFetchImage {
             }
             if slots
                 .iter()
-                .zip([2, 2, u8::from(vector), u8::from(crypto), 1])
+                .zip([
+                    2,
+                    2,
+                    u8::from(vector) + u8::from(typed),
+                    u8::from(crypto),
+                    1,
+                ])
                 .any(|(&actual, cap)| actual > cap)
             {
                 return Err(format!("{name} slot capacity at PC {}", bundle.pc));

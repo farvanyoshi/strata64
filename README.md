@@ -86,7 +86,8 @@ with timing and state compared against both reference engines. The
 [fetched V1 crypto profile](docs/v1-fetched-crypto.md) adds CRC32C and both
 directions of AES rounds. The [full X profile](docs/v1-fetched-x.md) also
 runs SHA-256 steps, LEB128, carryless multiply, bit permutations and byte
-matching.
+matching. The [typed-vector profile](docs/v1-fetched-typed-vectors.md)
+exercises both F slots, integer vectors and binary32 reductions.
 
 ## What works
 

@@ -56,7 +56,8 @@ report=runner.run()
 assert source_identity()==source_hashes, 'analysis source changed during acceptance'
 completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
-                 'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch'],
+                 'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
+                 'rtl-v1-typed-vector-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -468,6 +469,34 @@ completed['v1_fetched_x_rtl'] = {
     'tested': True, 'report_sha256': digest(x_path), 'class_opcodes': 15,
     'sha_schedule_words': 48, 'sha_rounds': 64, 'bit_operation_cases': 33,
     'varint_boundary_cases': 12, 'varint_fault_cases': 4, 'compiled_runs': x_workloads,
+}
+
+typed_path = root / 'build/v1-typed-vector-core-synthesis-report.json'
+typed_report = load_json(typed_path)
+typed_workloads = workload_compiler['fetched_typed_vector_rtl']
+require(digest(typed_path) == artifacts[str(typed_path.relative_to(root))]
+        and typed_report['profile'] == 'rtl-v1-typed-vector-fetch'
+        and typed_report['latches'] == typed_report['check_problems'] == 0
+        and typed_report['f_slots'] == typed_report['integer_vector_lanes']
+        == typed_report['binary32_reduction_lanes'] == 2 and typed_report['binary32_lanes'] == 16
+        and {'V1_F_INTEGER widths=6 vector_writebacks=5 issue_operations=8',
+             'V1_F_BINARY32 reduction_cases=8 faults=1',
+             'test fetched_two_f_slots_execute_the_integer_lane_inventory ... ok',
+             'test fetched_f32_order_and_reduction_match_independent_rounding ... ok'}
+        <= set(rust_log.splitlines())
+        and len(typed_workloads) == 12
+        and {(row['image'], row['scenario']) for row in typed_workloads} == {
+            (f'{kernel}-{lang}', scenario) for lang in ('c', 'rs')
+            for kernel, cases in (('dot', ('terms-0', 'terms-8', 'terms-31')),
+                                  ('matmul', ('rows-0-depth-3', 'rows-1-depth-0', 'rows-2-depth-3')))
+            for scenario in cases
+        }
+        and all(row['cycles'] > 0
+                and row['image_sha256'] == artifacts[f"build/v1-compiled-workloads/{row['image']}.elf"]
+                for row in typed_workloads), 'missing fetched typed-vector RTL evidence')
+completed['v1_fetched_typed_vector_rtl'] = {
+    'tested': True, 'report_sha256': digest(typed_path), 'issue_operations': 8,
+    'simultaneous_vector_writebacks': 5, 'integer_types': 6, 'compiled_runs': typed_workloads,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

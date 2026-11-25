@@ -13,10 +13,15 @@ variants.add_argument('--v1', action='store_true', help='synthesize the fetched 
 variants.add_argument('--v1-vector', action='store_true', help='synthesize fetched V1 vector and binary32 RTL')
 variants.add_argument('--v1-crypto', action='store_true', help='synthesize fetched V1 CRC32C and AES RTL')
 variants.add_argument('--v1-x', action='store_true', help='synthesize the full fetched V1 X class')
+variants.add_argument('--v1-typed-vectors', action='store_true', help='synthesize two typed-vector F slots')
 args = parser.parse_args()
-crypto = args.v1_crypto or args.v1_x
+complete_x = args.v1_x or args.v1_typed_vectors
+crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_x:
+if args.v1_typed_vectors:
+    profile, artifact, netlist = ('rtl-v1-typed-vector-fetch', 'v1-typed-vector-core',
+                                  'strata_v1_typed_vector_core')
+elif args.v1_x:
     profile, artifact, netlist = 'rtl-v1-x-fetch', 'v1-x-core', 'strata_v1_x_core'
 elif args.v1_crypto:
     profile, artifact, netlist = 'rtl-v1-crypto-fetch', 'v1-crypto-core', 'strata_v1_crypto_core'
@@ -32,11 +37,17 @@ settings = ' '.join(f'-set {name} {value}' for name, value in parameters.items()
 parameter = f'chparam {settings} strata_scalar_core; ' if settings else ''
 sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_binary32.sv '
            'rtl/strata_crc32c.sv rtl/strata_aes_round.sv rtl/strata_sha256.sv '
-           'rtl/strata_x_integer.sv rtl/strata_mask_permute.sv')
+           'rtl/strata_x_integer.sv rtl/strata_mask_permute.sv rtl/strata_f_issue.sv '
+           'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv')
 script=f'read_verilog -sv -Irtl {sources}; {parameter}hierarchy -check -top strata_scalar_core; proc; opt; memory_dff; memory_share; memory_collect; opt; check -assert; stat; write_json build/{netlist}.json'
 with (root/f'build/{artifact}-synthesis.stdout').open('w') as out:
     subprocess.run(['yosys','-Q','-T','-l',f'build/{artifact}-synthesis.log','-p',script],cwd=root,stdout=out,check=True)
 net=json.loads((root/f'build/{netlist}.json').read_text())
+def physical_instances(target, module='strata_scalar_core'):
+    return sum(1 if cell['type'] == target else
+               physical_instances(target, cell['type']) if cell['type'] in net['modules'] else 0
+               for cell in net['modules'][module].get('cells', {}).values())
+
 cells=Counter();memories=[]
 for module,body in net['modules'].items():
     for name,cell in body.get('cells',{}).items():
@@ -55,8 +66,8 @@ assert all(m['bits']==524288*8//len(local) and m['synchronous_read_ports']==2 fo
 if vector:
     vectors=[m for m in memories if m['name']=='vector_extension.v']
     assert len(vectors)==1 and vectors[0]['bits']==32*256,vectors
-    fp_instances=cells['strata_binary32']
-    assert fp_instances==descriptor['binary32_lanes']==8,cells
+    fp_instances=physical_instances('strata_binary32')
+    assert fp_instances==descriptor['binary32_lanes'],cells
 targets=[m for m in memories if m['name']=='return_targets']
 branches=[m for m in memories if m['name']=='breg']
 assert len(targets)==1 and targets[0]['bits']==32768 and targets[0]['synchronous_read_ports']==0,targets
@@ -77,12 +88,18 @@ if crypto:
                   crc32c_input_bytes=descriptor['crc_input_bytes'],
                   crc32c_latency=descriptor['latencies']['crc32c'],
                   aes_round_latency=descriptor['latencies']['aes_round'])
-assert cells['strata_sha256'] == int(args.v1_x), cells
-assert cells['strata_x_integer'] == cells['strata_mask_permute'] == int(args.v1_x), cells
-if args.v1_x:
+assert cells['strata_sha256'] == int(complete_x), cells
+assert cells['strata_x_integer'] == cells['strata_mask_permute'] == int(complete_x), cells
+if complete_x:
     report.update(sha_units=cells['strata_sha256'], integer_x_units=cells['strata_x_integer'],
                   bit_permutation_units=cells['strata_mask_permute'],
                   sha_latency=descriptor['latencies']['sha256'],
                   vmatchlen_latency=descriptor['latencies']['vmatchlen'])
+if args.v1_typed_vectors:
+    integer_f=physical_instances('strata_vector_integer')
+    reductions=physical_instances('strata_f32_reduce')
+    assert integer_f==reductions==descriptor['issue_slots']['F']==2
+    report.update(f_slots=integer_f, integer_vector_lanes=integer_f,
+                  binary32_reduction_lanes=reductions)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with two synchronous reads each, zero latches")

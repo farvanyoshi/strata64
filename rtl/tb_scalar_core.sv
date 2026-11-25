@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
@@ -28,7 +28,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [63:0] cycle,debug_value,debug_local_value;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
@@ -89,7 +89,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
     end endgenerate
     generate if(V1_VECTOR)begin:trace_vector_boundaries
-        integer slot;
+        integer slot,port;
         always @(posedge clk) if(!reset && running)begin
             for(slot=0;slot<2;slot=slot+1)begin
                 if(dut.engine.vector_extension.valid[slot][0])
@@ -104,18 +104,18 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                             dut.engine.vector_extension.vector_store_data[slot]);
                 end
             end
-            if(dut.engine.fp_writeback)begin
-                if(dut.engine.fp_wb_vector)
-                    $display("VWB %0d %0d %064h",cycle+1,dut.engine.fp_wb_rd,dut.engine.vector_extension.fp_result);
-                else if(dut.engine.fp_wb_rd!=0)
-                    $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.fp_wb_rd,dut.engine.fp_scalar_result);
-            end
-            if(dut.engine.issue_fire && dut.engine.fp_active)begin
-                if(dut.engine.fp_opcode==dut.engine.VBCAST)
-                    $display("VWB %0d %0d %064h",cycle+1,dut.engine.fp_rd,{8{dut.engine.vector_extension.fp_scalar_a}});
-                if(dut.engine.fp_opcode==dut.engine.VEXT && dut.engine.fp_rd!=0)
-                    $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.fp_rd,dut.engine.fp_extract_value);
-            end
+            for(slot=0;slot<2;slot=slot+1)
+                for(port=0;port<4;port=port+1)
+                    if(dut.engine.f_write_valid[slot][port])begin
+                        if(dut.engine.f_write_vector[slot][port])
+                            $display("VWB %0d %0d %064h",cycle+1,
+                                dut.engine.f_write_register[slot][port*6 +:6],
+                                dut.engine.f_write_data[slot][port*256 +:256]);
+                        else
+                            $display("WB %0d 0 %0d %0d",cycle+1,
+                                dut.engine.f_write_register[slot][port*6 +:6],
+                                dut.engine.f_write_data[slot][port*256 +:64]);
+                    end
         end
     end endgenerate
     generate if(V1_CRYPTO)begin:trace_crypto_boundaries

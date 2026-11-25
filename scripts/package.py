@@ -27,6 +27,7 @@ affine_dma = acceptance.get('v1_affine_dma')
 vector_rtl = acceptance.get('v1_fetched_vector_rtl')
 crypto_rtl = acceptance.get('v1_fetched_crypto_rtl')
 x_rtl = acceptance.get('v1_fetched_x_rtl')
+typed_rtl = acceptance.get('v1_fetched_typed_vector_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -38,7 +39,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-affine-dma-report.json', affine_dma),
                        ('v1-vector-core-synthesis-report.json', vector_rtl),
                        ('v1-crypto-core-synthesis-report.json', crypto_rtl),
-                       ('v1-x-core-synthesis-report.json', x_rtl)]:
+                       ('v1-x-core-synthesis-report.json', x_rtl),
+                       ('v1-typed-vector-core-synthesis-report.json', typed_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -205,6 +207,14 @@ with tarfile.open(archive) as tar:
                              'rtl/strata_x_integer.sv', 'rtl/v1_leb128.svh', 'tests/v1_fetched_x_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-x-checkpoint.json'
+
+        if typed_rtl and typed_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-typed-vector-core-synthesis-report.json',
+                             'docs/v1-fetched-typed-vectors.md', 'profiles/rtl-v1-typed-vector-fetch.json',
+                             'rtl/strata_f_issue.sv', 'rtl/strata_f32_reduce.sv',
+                             'rtl/strata_vector_integer.sv', 'tests/v1_fetched_f_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-typed-vector-checkpoint.json'
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])
