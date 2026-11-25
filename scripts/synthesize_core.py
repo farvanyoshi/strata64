@@ -19,8 +19,10 @@ variants.add_argument('--v1-full-f', action='store_true', help='synthesize every
 variants.add_argument('--v1-base', action='store_true', help='synthesize scalar integer, predicates and ordinary local memory')
 variants.add_argument('--v1-rotating', action='store_true', help='synthesize physical register rotation')
 variants.add_argument('--v1-store-buffer', action='store_true', help='synthesize local store forwarding and commit')
+variants.add_argument('--v1-poison', action='store_true', help='synthesize bounds speculation and poison sidebands')
 args = parser.parse_args()
-rotating = args.v1_rotating or args.v1_store_buffer
+store_buffer = args.v1_store_buffer or args.v1_poison
+rotating = args.v1_rotating or store_buffer
 base = args.v1_base or rotating
 full_f = args.v1_full_f or base
 ieee_formats = args.v1_ieee or full_f
@@ -28,7 +30,9 @@ typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_store_buffer:
+if args.v1_poison:
+    profile, artifact, netlist = 'rtl-v1-poison-fetch', 'v1-poison-core', 'strata_v1_poison_core'
+elif args.v1_store_buffer:
     profile, artifact, netlist = ('rtl-v1-store-buffer-fetch', 'v1-store-buffer-core',
                                   'strata_v1_store_buffer_core')
 elif args.v1_rotating:
@@ -163,7 +167,7 @@ if rotating:
     assert len(issue['netnames']['issue_count']['bits']) == 64
     report.update({key: descriptor[key] for key in expected_widths.values()})
     report['issue_counter_bits'] = 64
-if args.v1_store_buffer:
+if store_buffer:
     assert physical_instances('strata_store_buffer') == 1
     epoch_storage = {m['name']: m['bits'] for m in memories if instance_of(m['module'], 'strata_store_buffer')}
     assert epoch_storage == {'addresses': 16*16, 'data': 16*64}, epoch_storage
@@ -173,5 +177,11 @@ if args.v1_store_buffer:
                   store_buffer_bits=sum(epoch_storage.values()),
                   commit_cycles=descriptor['latencies']['store_epoch_commit'],
                   commit_service_words_per_cycle=descriptor['commit_service_words_per_cycle'])
+if args.v1_poison:
+    for signal, key in (('scalar_poison', 'scalar_poison_bits'),
+                        ('vector_extension.poison', 'vector_poison_bits')):
+        assert len(issue['netnames'][signal]['bits']) == descriptor[key]
+        report[key] = descriptor[key]
+    report['failed_speculative_load_cycles'] = descriptor['latencies']['failed_speculative_load']
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

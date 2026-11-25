@@ -6,12 +6,14 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     input wire [27:0] descriptor,
     input wire [63:0] scalar_a,scalar_b,scalar_c,
     input wire [255:0] vector_a,vector_b,vector_c,
+    input wire scalar_a_poison,scalar_b_poison,scalar_c_poison,
+    input wire vector_a_poison,vector_b_poison,vector_c_poison,
     input wire [5:0] scalar_destination_index,
     input wire [4:0] vector_destination_index,
     output wire [5:0] accumulator,
     output reg invalid,
     output wire busy,
-    output wire [4:0] write_valid,write_vector,
+    output wire [4:0] write_valid,write_vector,write_poison,
     output wire [29:0] write_register,
     output wire [1279:0] write_data
 );
@@ -46,6 +48,10 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     wire reads_b=!(op==VABS || op==VBCAST || op==VEXT || op==VCVT || reduction || approx);
     wire read_a_scalar=scalar_fp || op==VBCAST;
     wire read_b_scalar=scalar_fp || op==VFIND;
+    wire issued_poison=(read_a_scalar ? scalar_a_poison : vector_a_poison) ||
+        (reads_b && (read_b_scalar ? scalar_b_poison : vector_b_poison)) ||
+        (acc_op && (scalar_fp ? scalar_c_poison : vector_c_poison)) ||
+        (op==VSEL && scalar_c_poison);
     wire [1:0] lane_width=issue_lane_width_selector(ty);
     wire [5:0] lane_count=other_ieee ? (ty==0 ? 6'd4 : 6'd16) :
                           lane_width==2 ? 6'd8 : lane_width==1 ? 6'd16 : 6'd32;
@@ -218,7 +224,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
         assign published_dot=0;
     end
 
-    wire approx_busy, approx_write;
+    wire approx_busy, approx_write, approx_poison;
     wire [5:0] approx_destination;
     wire [255:0] approx_result;
     if(APPROXIMATIONS)begin:f32_approximation
@@ -235,10 +241,11 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
             assign reciprocal_value[START +:32]=direct;
             assign exponential_value[START +:32]=power;
         end
-        reg [4:0] valid,is_exponential;
+        reg [4:0] valid,is_exponential,poison;
         reg [29:0] destination;
         assign approx_busy=|valid;
         assign approx_write=valid[0];
+        assign approx_poison=poison[0];
         assign approx_destination=destination[5:0];
         assign approx_result=is_exponential[0] ? exponential_value : reciprocal_value;
         always @(posedge clk)begin
@@ -246,23 +253,25 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
             else begin
                 valid<={approx_fire,valid[4:1]};
                 is_exponential<={exponential,is_exponential[4:1]};
+                poison<={issued_poison,poison[4:1]};
                 destination<={issued_destination,destination[29:6]};
             end
         end
     end else begin:no_approximation
         assign approx_busy=0;
         assign approx_write=0;
+        assign approx_poison=0;
         assign approx_destination=0;
         assign approx_result=0;
     end
 
-    reg valid2, vector2;
+    reg valid2, vector2, poison2;
     reg [5:0] rd2;
     reg [255:0] data2;
-    reg [1:0] valid3, vector3;
+    reg [1:0] valid3, vector3, poison3;
     reg [11:0] rd3;
     reg [511:0] data3;
-    reg [2:0] valid4, vector4, select_fp, select_reduction, select_dot;
+    reg [2:0] valid4, vector4, poison4, select_fp, select_reduction, select_dot;
     reg [17:0] rd4;
     reg [11:0] format4;
     assign type_at_write=format4[3:0];
@@ -272,28 +281,35 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     assign write_valid={approx_write,valid4[0],valid3[0],valid2,fire && latency==1};
     assign write_vector={1'b1,vector4[0],vector3[0],vector2,!scalar_destination};
     assign write_register={approx_destination,rd4[5:0],rd3[5:0],rd2,issued_destination};
-    assign write_data={
+    assign write_poison={approx_poison,poison4[0],poison3[0],poison2,issued_poison};
+    wire [1279:0] result_data={
         approx_result,
         select_fp[0] ? published_fp : select_dot[0] ? published_dot :
             select_reduction[0] ? {192'b0,published_reduction} : data4[255:0],
         data3[255:0],data2,fast_result
     };
+    for(genvar port=0;port<5;port=port+1)begin:zerofill_poison
+        assign write_data[port*256 +:256]=write_poison[port] ? 256'b0 : result_data[port*256 +:256];
+    end
     always @(posedge clk)begin
         if(reset)begin valid2<=0;valid3<=0;valid4<=0;end
         else begin
             valid2<=fire && latency==2;
             vector2<=!scalar_destination;
+            poison2<=issued_poison;
             rd2<=issued_destination;
             if(fire && latency==2)data2<=later_result;
 
             valid3<={fire && latency==3,valid3[1]};
             vector3<={!scalar_destination,vector3[1]};
+            poison3<={issued_poison,poison3[1]};
             rd3<={issued_destination,rd3[11:6]};
             if(fire && latency==3)data3[511:256]<=later_result;
             if(valid3[1])data3[255:0]<=data3[511:256];
 
             valid4<={fire && latency==4,valid4[2:1]};
             vector4<={!scalar_destination,vector4[2:1]};
+            poison4<={issued_poison,poison4[2:1]};
             select_fp<={fp_arithmetic,select_fp[2:1]};
             select_dot<={op==VDOT_B,select_dot[2:1]};
             select_reduction<={reduction && float_type,select_reduction[2:1]};

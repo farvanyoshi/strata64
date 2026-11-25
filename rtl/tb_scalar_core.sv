@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
@@ -28,10 +28,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [63:0] cycle,debug_value,debug_local_value;
     wire [63:0] debug_epilogue;
     wire [5:0] debug_rotation;
-    wire debug_local_ready;
+    wire debug_local_ready,debug_scalar_poison,debug_vector_poison;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
@@ -49,23 +49,38 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .local_write(local_write),.local_address(local_address),.local_data(local_data),
         .running(running),.halted(halted),.fault(fault),.pc(pc),.cycle(cycle),.issue_valid(issue_valid),.pipeline_busy(pipeline_busy),
         .debug_register(debug_register),.debug_value(debug_value),
+        .debug_scalar_poison(debug_scalar_poison),.debug_vector_poison(debug_vector_poison),
         .debug_vector_register(debug_vector_register),.debug_vector_value(debug_vector_value),.debug_local_address(debug_local_address),.debug_local_value(debug_local_value),.debug_local_ready(debug_local_ready)
     );
+    task automatic poison_write(input [63:0] edge_cycle,input vector_bank,input [5:0] destination);
+        if(V1_POISON)$display("POISON_WB %0d %0d %0d",edge_cycle,vector_bank,destination);
+    endtask
+
     generate if(V1_ENCODING)begin:trace_v1_boundaries
         integer lane,predicate;
         always @(posedge clk)if(!reset && running)begin
             for(lane=0;lane<2;lane=lane+1)begin
-                if(dut.engine.middle_valid[lane])
+                if(dut.engine.middle_valid[lane])begin
                     $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.middle_rd[lane],dut.engine.middle_data[lane]);
-                if(dut.engine.load_valid[lane][0] && dut.engine.load_rd[lane][0]!=0)
+                    if(dut.engine.middle_poison[lane])poison_write(cycle+1,1'b0,dut.engine.middle_rd[lane]);
+                end
+                if(dut.engine.load_valid[lane][0] && dut.engine.load_rd[lane][0]!=0)begin
                     $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.load_rd[lane][0],dut.engine.load_data[lane]);
-                if(dut.engine.low_valid[lane][0] && dut.engine.low_rd[lane][0]!=0)
+                    if(dut.engine.load_poison_writeback[lane])poison_write(cycle+1,1'b0,dut.engine.load_rd[lane][0]);
+                end
+                if(dut.engine.low_valid[lane][0] && dut.engine.low_rd[lane][0]!=0)begin
                     $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.low_rd[lane][0],dut.engine.low_data[lane][0]);
-                if(dut.engine.high_valid[lane][0] && dut.engine.high_rd[lane][0]!=0)
+                    if(dut.engine.low_poison[lane][0])poison_write(cycle+1,1'b0,dut.engine.low_rd[lane][0]);
+                end
+                if(dut.engine.high_valid[lane][0] && dut.engine.high_rd[lane][0]!=0)begin
                     $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.high_rd[lane][0],dut.engine.high_data[lane][0]);
+                    if(dut.engine.high_poison[lane][0])poison_write(cycle+1,1'b0,dut.engine.high_rd[lane][0]);
+                end
                 if(dut.engine.issue_fire)begin
-                    if(dut.engine.write_en[lane] && dut.engine.latency[lane]==1)
+                    if(dut.engine.write_en[lane] && dut.engine.latency[lane]==1)begin
                         $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.destinations[lane],dut.engine.values[lane]);
+                        if(dut.engine.lane_poison[lane])poison_write(cycle+1,1'b0,dut.engine.destinations[lane]);
+                    end
                     if(dut.engine.bwrite_en[lane])
                         $display("WB %0d 2 %0d %0d",cycle+1,dut.engine.destinations[lane][2:0],dut.engine.values[lane]);
                     if(dut.engine.memory_active[lane] && dut.engine.memory_store[lane] &&
@@ -127,6 +142,9 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             for(slot=0;slot<2;slot=slot+1)
                 for(port=0;port<5;port=port+1)
                     if(dut.engine.f_write_valid[slot][port])begin
+                        if(dut.engine.f_write_poison[slot][port])
+                            poison_write(cycle+1,dut.engine.f_write_vector[slot][port],
+                                         dut.engine.f_write_register[slot][port*6 +:6]);
                         if(dut.engine.f_write_vector[slot][port])
                             $display("VWB %0d %0d %064h",cycle+1,
                                 dut.engine.f_write_register[slot][port*6 +:6],
@@ -140,16 +158,26 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     end endgenerate
     generate if(V1_CRYPTO)begin:trace_crypto_boundaries
         always @(posedge clk) if(!reset && running)begin
-            if(dut.engine.x_wb2)
+            if(dut.engine.x_wb2)begin
                 $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.x_wb2_rd,dut.engine.x_wb2_value);
-            if(dut.engine.x_wb3)
+                if(dut.engine.x_poison2)poison_write(cycle+1,1'b0,dut.engine.x_wb2_rd);
+            end
+            if(dut.engine.x_wb3)begin
                 $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.x_wb3_rd,dut.engine.x_wb3_value);
-            if(dut.engine.vector_extension.sha_writeback)
-                $display("VWB %0d %0d %064h",cycle+1,
-                    dut.engine.vector_extension.sha_wb_rd,dut.engine.vector_extension.sha_result);
-            if(dut.engine.vector_extension.aes_writeback)
-                $display("VWB %0d %0d %064h",cycle+1,
-                    dut.engine.vector_extension.aes_wb_rd,dut.engine.vector_extension.aes_result);
+                if(dut.engine.x_poison3)poison_write(cycle+1,1'b0,dut.engine.x_wb3_rd);
+            end
+            if(dut.engine.vector_extension.sha_writeback)begin
+                $display("VWB %0d %0d %064h",cycle+1,dut.engine.vector_extension.sha_wb_rd,
+                    dut.engine.vector_extension.sha_poison ? 256'b0 : dut.engine.vector_extension.sha_result);
+                if(dut.engine.vector_extension.sha_poison)
+                    poison_write(cycle+1,1'b1,{1'b0,dut.engine.vector_extension.sha_wb_rd});
+            end
+            if(dut.engine.vector_extension.aes_writeback)begin
+                $display("VWB %0d %0d %064h",cycle+1,dut.engine.vector_extension.aes_wb_rd,
+                    dut.engine.vector_extension.aes_poison ? 256'b0 : dut.engine.vector_extension.aes_result);
+                if(dut.engine.vector_extension.aes_poison)
+                    poison_write(cycle+1,1'b1,{1'b0,dut.engine.vector_extension.aes_wb_rd});
+            end
         end
     end endgenerate
     task tick;begin #5;clk=1;#5;clk=0;end endtask
@@ -238,11 +266,17 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         if(fault)$display("FAULT_CONTEXT %0d %0d %0d %0d",fault_pc,fault_cycle,cycle,fault_cause);
         $display("CYCLES %0d",cycle);
         $display("PRED %0d",dut.engine.predicates);
-        for(i=0;i<64;i=i+1)begin debug_register=6'(i);#1;$display("REG %0d %0d",i,debug_value);end
+        for(i=0;i<64;i=i+1)begin
+            debug_register=6'(i);#1;
+            $display("REG %0d %0d",i,debug_value);
+            if(V1_POISON && debug_scalar_poison)$display("POISON_REG 0 %0d",i);
+        end
         for(i=0;i<8;i=i+1)begin debug_branch_register=3'(i);#1;$display("BREG %0d %0d",i,debug_branch_value);end
         for(i=0;i<($test$plusargs("all_memory")?LOCAL_BYTES/8:128);i=i+1)begin debug_local_address=LA'(i);#1;$display("MEM %0d %0d",i,debug_local_value);end
         if(V1_VECTOR)for(i=0;i<32;i=i+1)begin
-            debug_vector_register=5'(i);#1;$display("VREG %0d %064h",i,debug_vector_value);
+            debug_vector_register=5'(i);#1;
+            $display("VREG %0d %064h",i,debug_vector_value);
+            if(V1_POISON && debug_vector_poison)$display("POISON_REG 1 %0d",i);
         end
         $display("FETCHES %0d %0d %0d",primary_fetches,preparation_fetches,loop_buffer_hits);
         for(i=0;i<8;i=i+1)begin

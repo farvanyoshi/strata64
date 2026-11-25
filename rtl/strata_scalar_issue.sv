@@ -9,7 +9,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     parameter bit V1_APPROX=0,
     parameter bit V1_BASE=0,
     parameter bit V1_ROTATE=0,
-    parameter bit V1_SSB=0
+    parameter bit V1_SSB=0,
+    parameter bit V1_POISON=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire bundle_valid,
@@ -53,6 +54,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     output reg halted, output reg fault,
     input wire [5:0] debug_register,
     output wire [63:0] debug_value,
+    output wire debug_scalar_poison,debug_vector_poison,
     input wire [4:0] debug_vector_register,
     output wire [255:0] debug_vector_value
 );
@@ -74,14 +76,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [27:0] x_word;
     wire unused_x_word = &{1'b0,x_word};
     reg x_present;
-    wire x_busy, parsing_fault, x_wb2, x_wb3;
+    wire x_busy, parsing_fault, x_wb2, x_wb3, x_poison2, x_poison3;
     wire [5:0] x_wb2_rd, x_wb3_rd;
     wire [63:0] x_wb2_value;
     wire [5:0] x_wb3_value;
     wire issue_fire;
     wire fp_busy;
     wire [1:0] f_invalid;
-    wire [4:0] f_write_valid [0:1], f_write_vector [0:1];
+    wire [4:0] f_write_valid [0:1], f_write_vector [0:1], f_write_poison [0:1];
     wire [29:0] f_write_register [0:1];
     wire [1279:0] f_write_data [0:1];
     reg [1:0] vector_memory, memory_gather, memory_post_write;
@@ -93,7 +95,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [LOCAL_WORD_BITS-1:0] commit_address;
     wire [63:0] commit_data;
     wire quiet=!pipeline_busy && ssb_count==0;
-    wire gather_busy, gather_fault;
+    wire gather_busy, gather_overlap;
+    wire [1:0] gather_fault;
     reg [63:0] memory_post_value [0:1];
     reg [5:0] memory_post_rd [0:1];
     reg [27:0] memory_desc [0:1], memory_displacement [0:1];
@@ -104,6 +107,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     integer f_slots;
     wire [63:0] memory_raw [0:1];
     reg [63:0] r [0:63];
+    reg [63:0] scalar_poison;
+    wire [31:0] vector_poison;
     reg [63:0] breg [0:7];
     reg [63:0] lc,counter_value,ec,epilogue_value,issue_count;
     reg [5:0] rrb,rotation_value;
@@ -131,7 +136,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [1:0] memory_load, memory_store, memory_active, memory_unsigned;
     wire [1:0] active_appends=buffered_store & memory_active;
     wire [1:0] active_controls=epoch_control & memory_active;
-    reg [1:0] load_unsigned;
+    reg [1:0] load_unsigned, load_suppressed, load_poison_writeback;
+    reg [1:0] memory_poison_fault, memory_data_fault, suppressed_load;
+    reg [1:0] integer_poison_fault, lane_poison;
+    reg memory_overlap;
     reg [2:0] latency [0:1];
     reg [127:0] product;
     // Different operation latencies use distinct writeback paths; variable-depth
@@ -153,13 +161,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             {{48{load_shifted[convert][15] && !load_unsigned[convert]}},load_shifted[convert][15:0]}:
             load_width[convert]==4?{{32{load_shifted[convert][31] && !load_unsigned[convert]}},load_shifted[convert][31:0]}:load_shifted[convert];
     end endgenerate
-    reg [1:0] middle_valid;
+    reg [1:0] middle_valid, middle_poison;
     reg [5:0] middle_rd [0:1];
     reg [63:0] middle_data [0:1];
-    reg [1:0] low_valid [0:1];
+    reg [1:0] low_valid [0:1], low_poison [0:1];
     reg [5:0] low_rd [0:1][0:1];
     reg [63:0] low_data [0:1][0:1];
-    reg [2:0] high_valid [0:1];
+    reg [2:0] high_valid [0:1], high_poison [0:1];
     reg [5:0] high_rd [0:1][0:2];
     reg [63:0] high_data [0:1][0:2];
     reg [15:0] predicates;
@@ -174,26 +182,42 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [63:0] values [0:1];
     reg [5:0] destinations [0:1];
     reg [1:0] write_en;
-    reg [15:0] next_predicates, predicate_write_mask;
+    reg [15:0] next_predicates, predicate_write_mask, predicate_force_clear;
     reg [31:0] next_pc;
     reg [63:0] duration;
-    reg stop_halt, decode_fault, data_fault, fetch_fault, resource_fault;
+    reg stop_halt, decode_fault, fetch_fault, resource_fault, control_poison_fault;
     wire structural_fault=decode_fault || (|f_invalid);
-    wire epoch_conflict=V1_SSB &&
-        ((ssb_busy && (|memory_active)) || (&active_controls) ||
-         ((|(memory_active & memory_store & ~buffered_store)) && (ssb_count!=0 || (|active_appends))) ||
-         {1'b0,ssb_count}+{5'b0,active_appends[0]}+{5'b0,active_appends[1]}>6'd16);
-    wire issue_fault=structural_fault || resource_fault || epoch_conflict ||
-        data_fault || gather_fault || parsing_fault || fetch_fault;
-    wire [2:0] decoded_cause=structural_fault ? 3'd6 : (resource_fault || epoch_conflict) ? 3'd7 :
-        (data_fault || gather_fault) ? 3'd1 : parsing_fault ? 3'd4 : 3'd2;
+    wire [1:0] active_ordinary_store=memory_active & memory_store & ~buffered_store;
+    wire [1:0] epoch_resource;
+    assign epoch_resource[0]=V1_SSB &&
+        ((active_ordinary_store[0] && ssb_count!=0) ||
+         (active_appends[0] && ssb_count==16));
+    assign epoch_resource[1]=V1_SSB &&
+        ((&active_controls) ||
+         (active_ordinary_store[1] && (ssb_count!=0 || active_appends[0])) ||
+         (active_appends[1] && (active_ordinary_store[0] ||
+            ssb_count+{4'b0,active_appends[0]}>=5'd16)));
+    wire [1:0] local_data_fault=memory_data_fault | gather_fault |
+        {(memory_overlap || gather_overlap),1'b0};
+    wire [2:0] memory_cause [0:1];
+    for(genvar n=0;n<2;n=n+1)begin:issue_memory_causes
+        assign memory_cause[n]=ssb_busy && memory_active[n] ? 3'd7 :
+            memory_poison_fault[n] ? 3'd3 : local_data_fault[n] ? 3'd1 :
+            epoch_resource[n] ? 3'd7 : 3'd0;
+    end
+    // Structural faults precede the M, I, F, X and B issue checks.
+    wire [2:0] decoded_cause=structural_fault ? 3'd6 :
+        memory_cause[0]!=0 ? memory_cause[0] : memory_cause[1]!=0 ? memory_cause[1] :
+        (|integer_poison_fault) ? 3'd3 : parsing_fault ? 3'd4 :
+        control_poison_fault ? 3'd3 : resource_fault ? 3'd7 : fetch_fault ? 3'd2 : 3'd0;
+    wire issue_fault=decoded_cause!=0;
     reg [31:0] w;
     reg [30:0] e;
     reg [63:0] a,b,value,immediate;
     reg [61:0] packed_immediate;
     reg [8:0] operation;
     reg [5:0] rd,ra,rb;
-    reg active,cond,seen_stop,scalar_result,has_post;
+    reg active,cond,seen_stop,scalar_result,has_post,source_poison_a,source_poison_b,result_poison;
     reg [27:0] descriptor;
     reg [5:0] shift;
     reg [6:0] field_width;
@@ -248,6 +272,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     assign pipeline_busy=x_busy || fp_busy || gather_busy || ssb_busy || (|middle_valid) || (|load_valid[0]) || (|load_valid[1]) || (|low_valid[0]) || (|low_valid[1]) || (|high_valid[0]) || (|high_valid[1]);
     assign issue_ready=!halted && !fault && bubble_count==0;
     assign debug_value=debug_register==0 ? 64'b0 : r[debug_register];
+    assign debug_scalar_poison=scalar_poison[debug_register];
+    assign debug_vector_poison=vector_poison[debug_vector_register];
     always @* begin
         bwrite_en=0;call_write=0;branch_invalidate=0;counter_write=0;counter_value=lc;
         epilogue_write=0;epilogue_value=ec;rotation_write=0;rotation_value=rrb;special_lc_write=0;
@@ -255,6 +281,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_unsigned=0;memory_load=0;memory_store=0;memory_active=0;product=0;
         buffered_store=0;epoch_control=0;commit_control=0;resource_fault=0;
+        memory_poison_fault=0;memory_data_fault=0;suppressed_load=0;memory_overlap=0;
+        integer_poison_fault=0;control_poison_fault=0;lane_poison=0;predicate_force_clear=0;
         vector_memory=0;memory_gather=0;memory_post_write=0;address_offset=0;post_delta=0;has_post=0;
         x_word=0;x_present=0;
         f_word[0]=0;f_word[1]=0;f_desc[0]=0;f_desc[1]=0;
@@ -269,12 +297,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         lane_extensions[0]=0;lane_extensions[1]=0;lane_descriptor[0]=0;lane_descriptor[1]=0;
         branch_word=0;branch_immediate=0;branch_valid=0;
         next_pc=pc+{28'b0,bundle_length};next_predicates=predicates;predicate_write_mask=0;
-        duration=1;stop_halt=0;decode_fault=0;data_fault=0;fetch_fault=0;
+        duration=1;stop_halt=0;decode_fault=0;fetch_fault=0;
         w=0;e=0;a=0;b=0;value=0;immediate=0;packed_immediate=0;
         operation=0;rd=0;ra=0;rb=0;active=0;cond=0;seen_stop=0;
         lane=0;n_ext=0;bit_index=0;
         descriptor=0;shift=0;field_width=0;field_mask=0;predicate_pair=0;scalar_result=0;
         predicate_low=0;predicate_high=0;scalar_a_index=0;scalar_b_index=0;
+        source_poison_a=0;source_poison_b=0;result_poison=0;
         if(bundle_length==0 || bundle_length>12)decode_fault=1;
         // Route variable-length syllables to exactly two execution lanes.
         // Do not instantiate one ALU per possible syllable position.
@@ -300,7 +329,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         1:immediate={{30{packed_immediate[33]}},packed_immediate[33:0]};
                         default:immediate={{2{packed_immediate[61]}},packed_immediate};
                     endcase
-                    if(({w[30:28],w[23:18]}==OP_BGET || {w[30:28],w[23:18]}==OP_BSET || {w[30:28],w[23:18]}==OP_BR_CALL || {w[30:28],w[23:18]}==OP_BR_RET || {w[30:28],w[23:18]}==OP_BR_REG || {w[30:28],w[23:18]}==OP_LC_GET || {w[30:28],w[23:18]}==OP_LC_SET || {w[30:28],w[23:18]}==OP_BR_CLOOP || {w[30:28],w[23:18]}==OP_BR_CTOP) && n_ext!=0)decode_fault=1;
+                    if(({w[30:28],w[23:18]}==OP_BGET || {w[30:28],w[23:18]}==OP_BSET || {w[30:28],w[23:18]}==OP_BR_CALL || {w[30:28],w[23:18]}==OP_BR_RET || {w[30:28],w[23:18]}==OP_BR_REG || {w[30:28],w[23:18]}==OP_LC_GET || {w[30:28],w[23:18]}==OP_LC_SET || {w[30:28],w[23:18]}==OP_BR_CLOOP || {w[30:28],w[23:18]}==OP_BR_CTOP || {w[30:28],w[23:18]}==OP_CHK_S) && n_ext!=0)decode_fault=1;
                     if({w[30:28],w[23:18]}==OP_BPREP && n_ext>1)decode_fault=1;
                     if(w[30:28]==0)begin
                         if(memory_lanes>=2)decode_fault=1;
@@ -347,6 +376,18 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 active=predicates[physical_predicate(w[27:24],rrb[2:0])];immediate=lane_immediate[k];value=0;
                 descriptor=lane_descriptor[k];
                 scalar_result=1;
+                source_poison_a=V1_POISON && scalar_poison[scalar_a_index];
+                source_poison_b=V1_POISON && scalar_poison[scalar_b_index];
+                case(operation)
+                    OP_MOVI,OP_BGET,OP_LC_GET,OP_MOV_SR:result_poison=0;
+                    OP_MOV,OP_ADDI,OP_SHLI,OP_SHRI,OP_SRAI,OP_ROTI,OP_POPC,OP_CLZ,OP_CTZ,OP_BSWAP,
+                    OP_VARINT_ELEN,OP_EXTR,OP_TBIT:result_poison=source_poison_a;
+                    OP_DEP:result_poison=source_poison_b ||
+                        (V1_POISON && scalar_poison[physical_scalar(rd,rrb[4:0])]);
+                    OP_SEL:result_poison=predicates[physical_predicate(descriptor[3:0],rrb[2:0])] ?
+                        source_poison_a : source_poison_b;
+                    default:result_poison=source_poison_a || source_poison_b;
+                endcase
                 if(!V1_BASE && operation>=OP_CMP_NE && operation<=OP_PNOT)decode_fault=1;
                 case(operation)
                     OP_ADD:value=a+b;
@@ -422,14 +463,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         endcase
                     end
                     OP_MOV_RS:begin
-                        scalar_result=0;value=a;
+                        scalar_result=0;value=a;integer_poison_fault[k]=active && source_poison_a;
                         if(!V1_ROTATE || w[27:24]!=0 || rb!=0 || bundle_length!=1 || !quiet)
                             decode_fault=1;
                         case(rd)
                             2:begin counter_write=1;counter_value=a;special_lc_write=1;end
                             3:begin epilogue_write=1;epilogue_value=a;end
                             4:begin
-                                if(a[63:6]!=0)decode_fault=1;
+                                if(!source_poison_a && a[63:6]!=0)decode_fault=1;
                                 rotation_write=1;rotation_value=a[5:0];
                             end
                             8,9,10,11,12,13,14,15:begin bwrite_en[k]=1;branch_invalidate[rd[2:0]]=1;end
@@ -439,7 +480,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     OP_BSET:begin
                         scalar_result=0;
                         if(rd>7 || rb!=0)decode_fault=1;
-                        value=a;bwrite_en[k]=active;
+                        value=a;bwrite_en[k]=active;integer_poison_fault[k]=active && source_poison_a;
                         if(active)branch_invalidate[rd[2:0]]=1;
                     end
                     OP_MUL,OP_MULHU,OP_MULHS:begin
@@ -493,6 +534,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                             endcase
                             predicate_write_mask[predicate_low]=1;
                             predicate_write_mask[predicate_high]=1;
+                            if(active && result_poison)begin
+                                predicate_force_clear[predicate_low]=1;
+                                predicate_force_clear[predicate_high]=1;
+                            end
                         end
                     end
                     OP_PAND,OP_POR,OP_PNOT:begin
@@ -512,7 +557,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     end
                     default:decode_fault=1;
                 endcase
-                values[k]=value;destinations[k]=bwrite_en[k] ? rd : physical_scalar(rd,rrb[4:0]);
+                lane_poison[k]=scalar_result && result_poison;
+                values[k]=lane_poison[k] && operation!=OP_MOV && operation!=OP_SEL ? 64'b0 : value;
+                destinations[k]=bwrite_en[k] ? rd : physical_scalar(rd,rrb[4:0]);
                 write_en[k]=active && rd!=0 && scalar_result;
             end
         end
@@ -555,7 +602,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         memory_gather[k]=1;
                         memory_destination[k]={1'b0,physical_vector(rd[4:0],rrb[3:0])};
                     end
-                    OP_LD_LSD:begin memory_load[k]=1;memory_width[k]=8;end
+                    OP_LD_LSD,OP_LD_S:begin
+                        if(operation==OP_LD_S && !V1_POISON)decode_fault=1;
+                        memory_load[k]=1;memory_width[k]=8;
+                    end
                     OP_LD_LSH,OP_LD_LSH_U:begin
                         if(!V1_BASE)decode_fault=1;
                         memory_load[k]=1;memory_width[k]=2;memory_unsigned[k]=operation==OP_LD_LSH_U;
@@ -607,7 +657,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         if(memory_exts[k]==2)
                             address_offset={{36{memory_displacement[k][27]}},memory_displacement[k]};
                     end
-                    if(has_post && (buffered_store[k] || (memory_load[k] && !vector_memory[k] && rd==ra)))
+                    if(has_post && (buffered_store[k] || operation==OP_LD_S || (memory_load[k] && !vector_memory[k] && rd==ra)))
                         decode_fault=1;
                     memory_post_write[k]=memory_active[k] && has_post && ra!=0;
                     memory_post_rd[k]=scalar_a_index;
@@ -615,17 +665,26 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 end else if(V1_ENCODING && !memory_gather[k] && !epoch_control[k] && (memory_exts[k]!=0 || w[5:0]!=0))
                     decode_fault=1;
                 memory_address[k]=a+address_offset;
-                if(memory_active[k] && !memory_gather[k] && !epoch_control[k])begin
-                    if((address_offset[63] ? memory_address[k]>a : memory_address[k]<a) ||
+                if(memory_active[k] && !epoch_control[k])begin
+                    memory_poison_fault[k]=V1_POISON &&
+                        (scalar_poison[scalar_a_index] ||
+                        (memory_store[k] && (vector_memory[k] ? vector_poison[memory_destination[k][4:0]] :
+                                                              scalar_poison[scalar_b_index])) ||
+                        (memory_gather[k] && vector_poison[physical_vector(w[4:0],rrb[3:0])]));
+                    if(!memory_gather[k] &&
+                       ((address_offset[63] ? memory_address[k]>a : memory_address[k]<a) ||
                        memory_address[k]>64'(LOCAL_BYTES)-64'(memory_width[k]) ||
-                       (memory_address[k] & (64'(memory_width[k])-1))!=0)
-                        data_fault=1;
+                       (memory_address[k] & (64'(memory_width[k])-1))!=0))begin
+                        if(operation==OP_LD_S)suppressed_load[k]=1;
+                        else memory_data_fault[k]=1;
+                    end
                 end
             end
         end
-        if(memory_lanes==2 && (&memory_active) && !(|memory_gather) && (|memory_store))begin
+        if(memory_lanes==2 && (&memory_active) && !(|memory_gather) &&
+            !(|suppressed_load) && !(|epoch_control) && (|memory_store))begin
             if(memory_address[0]<memory_address[1]+64'(memory_width[1]) &&
-               memory_address[1]<memory_address[0]+64'(memory_width[0]))data_fault=1;
+               memory_address[1]<memory_address[0]+64'(memory_width[0]))memory_overlap=1;
         end
         if(V1_SSB)begin
             if((|epoch_control) && bundle_length!=1 &&
@@ -651,11 +710,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     if(w[27:24]!=0 || w[17:12]!=0 || w[5:0]!=0)decode_fault=1;
                     counter_write=1;
                     counter_value=w[11:6]==0 ? 64'b0 : r[physical_scalar(w[11:6],rrb[4:0])];
+                    control_poison_fault=V1_POISON && scalar_poison[physical_scalar(w[11:6],rrb[4:0])];
                 end
                 OP_LOOP_SET:begin
                     if(!V1_ROTATE || w[27:24]!=0 || bundle_length!=1 || !quiet)decode_fault=1;
                     counter_write=1;
                     counter_value=w[11:6]==0 ? 64'b0 : r[physical_scalar(w[11:6],rrb[4:0])];
+                    control_poison_fault=V1_POISON && scalar_poison[physical_scalar(w[11:6],rrb[4:0])];
                     epilogue_write=1;epilogue_value={52'b0,w[17:12],w[5:0]};
                     rotation_write=1;rotation_value=0;
                     next_predicates[15:8]=8'b1;
@@ -688,6 +749,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         next_pc=transfer_address[31:0];duration=prepared_ready?1:3;
                     end
                 end
+                OP_CHK_S:begin
+                    if(!V1_POISON)decode_fault=1;
+                    if(active && scalar_poison[physical_scalar(w[17:12],rrb[4:0])])begin
+                        next_pc=pc+{28'b0,bundle_length}+{{20{w[11]}},w[11:0]};
+                        duration=3;
+                        if(next_pc>=program_words)fetch_fault=1;
+                    end
+                end
                 OP_NOP_N:if(active)duration=V1_ENCODING && branch_immediate==0 ? 64'd1 : branch_immediate;
                 OP_HALT:if(active)begin
                     stop_halt=1;
@@ -696,6 +765,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 default:decode_fault=1;
             endcase
         end
+        next_predicates=next_predicates & ~predicate_force_clear;
     end
     assign issue_fire=issue_ready && bundle_valid && !issue_fault && !bundle_fault;
     assign debug_local_ready=!ssb_busy;
@@ -744,32 +814,41 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     always @(posedge clk)begin
         if(reset)begin
             pc<=0;cycle<=V1_ENCODING && startup_boundary?64'd1:64'd0;lc<=0;ec<=0;rrb<=0;issue_count<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
-            middle_valid<=0;
+            middle_valid<=0;scalar_poison<=0;
             for(i=0;i<64;i=i+1)r[i]<=0;
             for(i=0;i<8;i=i+1)breg[i]<=0;
             for(i=0;i<2;i=i+1)begin load_valid[i]<=0;low_valid[i]<=0;high_valid[i]<=0;end
         end else begin
             if(fault && !pipeline_busy)begin
-                if(trap_register_write && trap_register!=0)r[trap_register]<=trap_value;
+                if(trap_register_write && trap_register!=0)begin
+                    r[trap_register]<=trap_value;
+                    scalar_poison[trap_register]<=0;
+                end
                 if(trap_counter_write)lc<=trap_value;
                 if(trap_branch_write)breg[trap_branch_register]<=trap_value;
                 if(trap_resume)begin fault<=0;bubble_count<=0;end
             end
             // Older writebacks drain before host handler servicing.
-            if(x_wb2)r[x_wb2_rd]<=x_wb2_value;
-            if(x_wb3)r[x_wb3_rd]<={58'b0,x_wb3_value};
+            if(x_wb2)begin r[x_wb2_rd]<=x_wb2_value;scalar_poison[x_wb2_rd]<=x_poison2;end
+            if(x_wb3)begin r[x_wb3_rd]<={58'b0,x_wb3_value};scalar_poison[x_wb3_rd]<=x_poison3;end
             middle_valid<=0;
             for(exec_slot=0;exec_slot<2;exec_slot=exec_slot+1)
                 for(write_slot=0;write_slot<5;write_slot=write_slot+1)
-                    if(f_write_valid[exec_slot][write_slot] && !f_write_vector[exec_slot][write_slot])
+                    if(f_write_valid[exec_slot][write_slot] && !f_write_vector[exec_slot][write_slot])begin
                         r[f_write_register[exec_slot][write_slot*6 +:6]]<=f_write_data[exec_slot][write_slot*256 +:64];
+                        scalar_poison[f_write_register[exec_slot][write_slot*6 +:6]]<=f_write_poison[exec_slot][write_slot];
+                    end
             for(i=0;i<2;i=i+1)begin
-                if(middle_valid[i])r[middle_rd[i]]<=middle_data[i];
-                if(load_valid[i][0] && load_rd[i][0]!=0)r[load_rd[i][0]]<=load_data[i];
-                if(low_valid[i][0] && low_rd[i][0]!=0)r[low_rd[i][0]]<=low_data[i][0];
-                if(high_valid[i][0] && high_rd[i][0]!=0)r[high_rd[i][0]]<=high_data[i][0];
+                if(middle_valid[i])begin r[middle_rd[i]]<=middle_data[i];scalar_poison[middle_rd[i]]<=middle_poison[i];end
+                if(load_valid[i][0] && load_rd[i][0]!=0)begin r[load_rd[i][0]]<=load_data[i];scalar_poison[load_rd[i][0]]<=load_poison_writeback[i];end
+                if(low_valid[i][0] && low_rd[i][0]!=0)begin r[low_rd[i][0]]<=low_data[i][0];scalar_poison[low_rd[i][0]]<=low_poison[i][0];end
+                if(high_valid[i][0] && high_rd[i][0]!=0)begin r[high_rd[i][0]]<=high_data[i][0];scalar_poison[high_rd[i][0]]<=high_poison[i][0];end
                 load_valid[i]<={1'b0,load_valid[i][1]};low_valid[i]<={1'b0,low_valid[i][1]};high_valid[i]<={1'b0,high_valid[i][2:1]};
-                load_data[i]<=load_converted[i];load_rd[i][0]<=load_rd[i][1];
+                load_data[i]<=load_suppressed[i] ? 64'b0 : load_converted[i];
+                load_poison_writeback[i]<=load_suppressed[i];
+                load_rd[i][0]<=load_rd[i][1];
+                low_poison[i][0]<=low_poison[i][1];
+                high_poison[i][1:0]<=high_poison[i][2:1];
                 low_data[i][0]<=low_data[i][1];low_rd[i][0]<=low_rd[i][1];
                 for(stage=0;stage<2;stage=stage+1)begin high_data[i][stage]<=high_data[i][stage+1];high_rd[i][stage]<=high_rd[i][stage+1];end
             end
@@ -784,14 +863,20 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         for(i=0;i<2;i=i+1)begin
                             if(memory_active[i] && memory_load[i] && !vector_memory[i] &&
                                (!V1_ENCODING || memory_destination[i]!=0))load_valid[i][1]<=1;
-                            if(memory_post_write[i])r[memory_post_rd[i]]<=memory_post_value[i];
+                            if(memory_post_write[i])begin
+                                r[memory_post_rd[i]]<=memory_post_value[i];
+                                scalar_poison[memory_post_rd[i]]<=0;
+                            end
                             if(bwrite_en[i])breg[destinations[i][2:0]]<=values[i];
                             if(write_en[i])begin
                                 case(latency[i])
-                                    2:begin middle_valid[i]<=1;middle_rd[i]<=destinations[i];middle_data[i]<=values[i];end
-                                    3:begin low_valid[i][1]<=1;low_rd[i][1]<=destinations[i];low_data[i][1]<=values[i];end
-                                    4:begin high_valid[i][2]<=1;high_rd[i][2]<=destinations[i];high_data[i][2]<=values[i];end
-                                    default:r[destinations[i]]<=values[i];
+                                    2:begin middle_valid[i]<=1;middle_rd[i]<=destinations[i];middle_data[i]<=values[i];middle_poison[i]<=lane_poison[i];end
+                                    3:begin low_valid[i][1]<=1;low_rd[i][1]<=destinations[i];low_data[i][1]<=values[i];low_poison[i][1]<=lane_poison[i];end
+                                    4:begin high_valid[i][2]<=1;high_rd[i][2]<=destinations[i];high_data[i][2]<=values[i];high_poison[i][2]<=lane_poison[i];end
+                                    default:begin
+                                        r[destinations[i]]<=values[i];
+                                        scalar_poison[destinations[i]]<=lane_poison[i];
+                                    end
                                 endcase
                             end
                         end
@@ -814,7 +899,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     genvar m,bank,f;
     for(m=0;m<2;m=m+1)begin:scalar_load_metadata
         always @(posedge clk) if(!reset && issue_fire && memory_active[m] && memory_load[m] && !vector_memory[m]) begin
-            load_unsigned[m]<=memory_unsigned[m];
+            load_unsigned[m]<=memory_unsigned[m];load_suppressed[m]<=suppressed_load[m];
             load_width[m]<=memory_width[m];load_offset[m]<=memory_address[m][2:0];
             load_rd[m][1]<=memory_destination[m];
         end
@@ -833,7 +918,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         reg [3:0] gather_valid [0:1];
         reg [4:0] gather_rd [0:1][0:3];
         reg [255:0] gather_payload [0:1][0:2];
-        wire [1:0] gather_faults;
+        wire [1:0] gather_faults, gather_overlaps;
+        reg [31:0] poison;
+        assign vector_poison=poison;
         wire [63:0] debug_bank [0:3];
         wire [255:0] vector_raw [0:1], vector_store_data [0:1];
         for(bank=0;bank<4;bank=bank+1)begin:banks
@@ -852,7 +939,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 wire [ROW_BITS-1:0] row=ROW_BITS'(memory_address[m]>>5);
                 wire selected=vector_memory[m] || memory_address[m][4:3]==2'(bank);
                 always @(posedge clk) if(!reset && issue_fire && memory_active[m] && selected)begin
-                    if(memory_load[m])data<=words[row];
+                    if(memory_load[m] && !suppressed_load[m])data<=words[row];
                     if(memory_store[m] && !buffered_store[m])
                         for(byte_lane=0;byte_lane<8;byte_lane=byte_lane+1)
                             if(vector_memory[m])
@@ -862,7 +949,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                                 words[row][byte_lane*8 +:8]<=memory_store_data[m][(byte_lane-int'(memory_address[m][2:0]))*8 +:8];
                 end
                 always @(posedge clk)
-                    if(!reset && issue_fire && memory_active[m] && selected && memory_load[m])
+                    if(!reset && issue_fire && memory_active[m] && selected && memory_load[m] && !suppressed_load[m])
                         forwarded<=epoch_word({row,2'(bank)},ssb_count,ssb_addresses,ssb_data);
                 assign vector_raw[m][bank*64 +:64]=V1_SSB && forwarded[64] ? forwarded[63:0] : data;
                 if(V1_BASE)begin:gather_ports
@@ -903,30 +990,33 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign debug_vector_value=v[debug_vector_register];
         assign fp_busy=(|f_busy) || (|valid[0]) || (|valid[1]);
         assign gather_busy=(|gather_valid[0]) || (|gather_valid[1]);
-        assign gather_fault=|gather_faults;
+        assign gather_fault=gather_faults;
+        assign gather_overlap=|gather_overlaps;
         for(m=0;m<2;m=m+1)begin:lanes
             assign vector_store_data[m]=v[memory_destination[m][4:0]];
             if(V1_BASE)begin:gather_reads
                 localparam integer OTHER=1-m;
                 wire gather_issue=issue_fire && memory_active[m] && memory_gather[m];
                 wire [255:0] offsets=v[physical_vector(memory_word[m][4:0],rrb[3:0])];
-                wire [7:0] bad;
+                wire [7:0] bad, overlap;
                 for(genvar lane_number=0;lane_number<8;lane_number=lane_number+1)begin:reads
                     wire [64:0] address=gather_address[m][lane_number];
                     reg [2:0] bank_half;
                     wire [63:0] read_word=gather_raw[bank_half[2:1]][m][lane_number];
                     assign gather_address[m][lane_number]={1'b0,memory_address[m]}+
                         {33'b0,offsets[lane_number*32 +:32]};
-                    assign bad[lane_number]=address[1:0]!=0 || address>65'(LOCAL_BYTES)-65'd4 ||
-                        (memory_store[OTHER] && memory_active[OTHER] &&
-                         address<{1'b0,memory_address[OTHER]}+{59'b0,memory_width[OTHER]} &&
-                         {1'b0,memory_address[OTHER]}<address+65'd4);
+                    assign bad[lane_number]=address[1:0]!=0 || address>65'(LOCAL_BYTES)-65'd4;
+                    assign overlap[lane_number]=memory_store[OTHER] && memory_active[OTHER] &&
+                        address<{1'b0,memory_address[OTHER]}+{59'b0,memory_width[OTHER]} &&
+                        {1'b0,memory_address[OTHER]}<address+65'd4;
                     always @(posedge clk) if(!reset && gather_issue)bank_half<=address[4:2];
                     assign gather_value[m][lane_number*32 +:32]=bank_half[0] ? read_word[63:32] : read_word[31:0];
                 end
                 assign gather_faults[m]=memory_gather[m] && memory_active[m] && (|bad);
+                assign gather_overlaps[m]=memory_gather[m] && memory_active[m] && (|overlap);
             end else begin:no_gather_reads
                 assign gather_faults[m]=0;
+                assign gather_overlaps[m]=0;
                 assign gather_value[m]=0;
                 for(genvar lane_number=0;lane_number<8;lane_number=lane_number+1)begin:unused_lanes
                     assign gather_address[m][lane_number]=0;
@@ -952,9 +1042,15 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     .instruction(f_word[f][23:0]),.descriptor(f_desc[f]),
                     .scalar_a(scalar_a),.scalar_b(scalar_b),.scalar_c(scalar_c),
                     .vector_a(v[physical_vector(f_ra[4:0],rrb[3:0])]),.vector_b(v[physical_vector(f_rb[4:0],rrb[3:0])]),.vector_c(v[physical_vector(acc[4:0],rrb[3:0])]),
+                    .scalar_a_poison(scalar_poison[physical_scalar(f_ra,rrb[4:0])]),
+                    .scalar_b_poison(scalar_poison[physical_scalar(f_rb,rrb[4:0])]),
+                    .scalar_c_poison(scalar_poison[physical_scalar(acc,rrb[4:0])]),
+                    .vector_a_poison(poison[physical_vector(f_ra[4:0],rrb[3:0])]),
+                    .vector_b_poison(poison[physical_vector(f_rb[4:0],rrb[3:0])]),
+                    .vector_c_poison(poison[physical_vector(acc[4:0],rrb[3:0])]),
                     .scalar_destination_index(scalar_destination),.vector_destination_index(vector_destination),
                     .accumulator(acc),.invalid(f_invalid[f]),.busy(f_busy[f]),
-                    .write_valid(f_write_valid[f]),.write_vector(f_write_vector[f]),
+                    .write_valid(f_write_valid[f]),.write_vector(f_write_vector[f]),.write_poison(f_write_poison[f]),
                     .write_register(f_write_register[f]),.write_data(f_write_data[f]));
             end else begin:disabled
                 wire unused_slot = &{1'b0,f_word[f],f_desc[f],f_present[f],f_has_extension[f]};
@@ -962,11 +1058,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 assign f_invalid[f]=0;
                 assign f_write_valid[f]=0;
                 assign f_write_vector[f]=0;
+            assign f_write_poison[f]=0;
                 assign f_write_register[f]=0;
                 assign f_write_data[f]=0;
             end
         end
-        wire aes_writeback, sha_writeback;
+        wire aes_writeback, sha_writeback, aes_poison, sha_poison;
         wire [4:0] aes_wb_rd, sha_wb_rd;
         wire [255:0] aes_result, sha_result;
         if(V1_CRYPTO)begin:crypto_extension
@@ -979,7 +1076,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             wire is_crc=op_x==CRC32C;
             wire crc_launch=x_launch && is_crc && rd_x!=0;
             wire aes_launch=x_launch && op_x>=AESENC && op_x<=AESDECLAST;
-            reg [1:0] aes_valid;
+            reg [1:0] aes_valid, aes_taint;
             reg [4:0] aes_rd [0:1];
 
             wire [63:0] x_scalar_a=ra_x!=0 ? r[physical_scalar(ra_x,rrb[4:0])] : 64'b0;
@@ -988,7 +1085,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             strata_crc32c crc(.clk(clk),.enable(crc_launch),.state(x_scalar_a[31:0]),
                 .data(x_scalar_b),.result(crc_result));
 
-            wire [255:0] x_vector_a=v[physical_vector(ra_x[4:0],rrb[3:0])], x_vector_b=v[physical_vector(rb_x[4:0],rrb[3:0])];
+            wire [4:0] vector_a_index=physical_vector(ra_x[4:0],rrb[3:0]);
+            wire [4:0] vector_b_index=physical_vector(rb_x[4:0],rrb[3:0]);
+            wire [255:0] x_vector_a=v[vector_a_index], x_vector_b=v[vector_b_index];
+            wire vector_use_poison=poison[vector_a_index] || poison[vector_b_index];
+            wire scalar_use_poison=scalar_poison[physical_scalar(ra_x,rrb[4:0])] ||
+                (op_x!=VARINT_E && scalar_poison[physical_scalar(rb_x,rrb[4:0])]);
             for(genvar block=0;block<2;block=block+1)begin:halves
                 strata_aes_round round(.clk(clk),.enable(aes_launch),
                     .inverse(op_x[1]),.last(op_x[0]),
@@ -997,10 +1099,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             end
             assign aes_writeback=aes_valid[0];
             assign aes_wb_rd=aes_rd[0];
+            assign aes_poison=aes_taint[0];
             always @(posedge clk)begin
                 if(reset)aes_valid<=0;
                 else begin
                     aes_valid<={aes_launch,aes_valid[1]};
+                    aes_taint<={vector_use_poison,aes_taint[1]};
                     aes_rd[1]<=vector_destination;
                     aes_rd[0]<=aes_rd[1];
                 end
@@ -1011,13 +1115,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             // pipes publish independently, including at a common boundary.
             wire fast_launch, extended_busy;
             wire [63:0] integer_result;
-            reg fast_valid, selected_crc;
+            reg fast_valid, selected_crc, fast_poison;
             reg [5:0] fast_rd;
             reg [63:0] fast_value;
             assign x_busy=fast_valid || (|aes_valid) || extended_busy;
             assign x_wb2=fast_valid;
             assign x_wb2_rd=fast_rd;
-            assign x_wb2_value=selected_crc ? {32'b0,crc_result} : fast_value;
+            assign x_poison2=fast_poison;
+            assign x_wb2_value=fast_poison ? 64'b0 : selected_crc ? {32'b0,crc_result} : fast_value;
             always @(posedge clk)begin
                 if(reset)fast_valid<=0;
                 else begin
@@ -1026,6 +1131,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         fast_rd<=scalar_destination;
                         selected_crc<=is_crc;
                         fast_value<=integer_result;
+                        fast_poison<=scalar_use_poison;
                     end
                 end
             end
@@ -1037,7 +1143,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 strata_x_integer bits(.op(op_x[2:0]),.a(x_scalar_a),.b(x_scalar_b),.result(bit_result));
                 assign integer_result=op_x==VARINT_D ? decoded[63:0] :
                     op_x==VARINT_E ? leb128_encode(x_scalar_a[55:0],encoded_length) : bit_result;
-                assign parsing_fault=x_active && ((op_x==VARINT_D && decoded[67:64]==0) ||
+                assign parsing_fault=x_active && !scalar_use_poison && ((op_x==VARINT_D && decoded[67:64]==0) ||
                                                    (op_x==VARINT_E && encoded_length==0));
                 assign fast_launch=x_launch && op_x<=VARINT_E && rd_x!=0;
 
@@ -1049,29 +1155,35 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         if(x_vector_a[8*byte_index +:8]!=x_vector_b[8*byte_index +:8])
                             match_length=6'(byte_index);
                 end
-                reg [1:0] match_valid;
+                reg [1:0] match_valid, match_poison;
                 reg [5:0] match_rd [0:1], match_data [0:1];
                 assign x_wb3=match_valid[0];
                 assign x_wb3_rd=match_rd[0];
-                assign x_wb3_value=match_data[0];
+                assign x_poison3=match_poison[0];
+                assign x_wb3_value=match_poison[0] ? 6'b0 : match_data[0];
 
                 wire sha_launch=x_launch && (op_x==SHA256R || op_x==SHA256MSG);
                 wire sha_schedule=op_x==SHA256MSG;
                 strata_sha256 sha(.clk(clk),.enable(sha_launch),.schedule(sha_schedule),
                     .left(sha_schedule ? x_vector_a : v[vector_destination]),
                     .right(sha_schedule ? x_vector_b : x_vector_a),.result(sha_result));
-                reg [2:0] sha_valid;
+                reg [2:0] sha_valid, sha_taint;
                 reg [4:0] sha_rd [0:2];
                 assign sha_writeback=sha_valid[0];
                 assign sha_wb_rd=sha_rd[0];
+                assign sha_poison=sha_taint[0];
                 assign extended_busy=(|match_valid) || (|sha_valid);
                 always @(posedge clk)begin
                     if(reset)begin match_valid<=0;sha_valid<=0;end
                     else begin
                         match_valid<={x_launch && op_x==VMATCHLEN && rd_x!=0,match_valid[1]};
+                        match_poison<={vector_use_poison,match_poison[1]};
                         match_rd[1]<=scalar_destination;match_rd[0]<=match_rd[1];
                         match_data[1]<=match_length;match_data[0]<=match_data[1];
                         sha_valid<={sha_launch,sha_valid[2:1]};
+                        sha_taint<={poison[vector_a_index] ||
+                                    (sha_schedule ? poison[vector_b_index] : poison[vector_destination]),
+                                    sha_taint[2:1]};
                         sha_rd[2]<=vector_destination;sha_rd[1]<=sha_rd[2];sha_rd[0]<=sha_rd[1];
                     end
                 end
@@ -1084,9 +1196,11 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 assign x_wb3=0;
                 assign x_wb3_rd=0;
                 assign x_wb3_value=0;
+            assign x_poison3=0;
                 assign sha_writeback=0;
                 assign sha_wb_rd=0;
                 assign sha_result=0;
+                assign sha_poison=0;
             end
         end else begin:no_crypto
             assign x_busy=0;
@@ -1094,31 +1208,40 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             assign x_wb2=0;
             assign x_wb2_rd=0;
             assign x_wb2_value=0;
+            assign x_poison2=0;
             assign x_wb3=0;
             assign x_wb3_rd=0;
             assign x_wb3_value=0;
+            assign x_poison3=0;
             assign aes_writeback=0;
             assign aes_wb_rd=0;
             assign aes_result=0;
+            assign aes_poison=0;
             assign sha_writeback=0;
             assign sha_wb_rd=0;
             assign sha_result=0;
+            assign sha_poison=0;
         end
         integer index,slot,vector_slot,vector_write;
         always @(posedge clk)begin
             if(reset)begin
+                poison<=0;
                 for(index=0;index<32;index=index+1)v[index]<=0;
                 for(slot=0;slot<2;slot=slot+1)begin valid[slot]<=0;gather_valid[slot]<=0;end
             end else begin
-                if(sha_writeback)v[sha_wb_rd]<=sha_result;
-                if(aes_writeback)v[aes_wb_rd]<=aes_result;
+                if(sha_writeback)begin v[sha_wb_rd]<=sha_poison ? 256'b0 : sha_result;poison[sha_wb_rd]<=sha_poison;end
+                if(aes_writeback)begin v[aes_wb_rd]<=aes_poison ? 256'b0 : aes_result;poison[aes_wb_rd]<=aes_poison;end
                 for(vector_slot=0;vector_slot<2;vector_slot=vector_slot+1)
                     for(vector_write=0;vector_write<5;vector_write=vector_write+1)
-                        if(f_write_valid[vector_slot][vector_write] && f_write_vector[vector_slot][vector_write])
+                        if(f_write_valid[vector_slot][vector_write] && f_write_vector[vector_slot][vector_write])begin
                             v[f_write_register[vector_slot][vector_write*6 +:5]]<=
                                 f_write_data[vector_slot][vector_write*256 +:256];
+                            poison[f_write_register[vector_slot][vector_write*6 +:5]]<=f_write_poison[vector_slot][vector_write];
+                        end
                 for(slot=0;slot<2;slot=slot+1)begin
-                    if(valid[slot][0])v[destination[slot][0]]<=load_value[slot];
+                    if(valid[slot][0])begin
+                        v[destination[slot][0]]<=load_value[slot];poison[destination[slot][0]]<=0;
+                    end
                     if(V1_BASE)begin
                         // The first edge reads SRAM. The registered lane selectors
                         // assemble the snapshot on the following edge, then keep
@@ -1130,7 +1253,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         if(gather_valid[slot][3])gather_payload[slot][2]<=gather_value[slot];
                         gather_payload[slot][1]<=gather_payload[slot][2];
                         gather_payload[slot][0]<=gather_payload[slot][1];
-                        if(gather_valid[slot][0])v[gather_rd[slot][0]]<=gather_payload[slot][0];
+                        if(gather_valid[slot][0])begin
+                            v[gather_rd[slot][0]]<=gather_payload[slot][0];poison[gather_rd[slot][0]]<=0;
+                        end
                     end
                     valid[slot]<={issue_fire && memory_active[slot] && memory_load[slot] && vector_memory[slot],valid[slot][1]};
                     destination[slot][1]<=memory_destination[slot][4:0];
@@ -1144,20 +1269,25 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign debug_vector_value=0;
         assign gather_busy=0;
         assign gather_fault=0;
+        assign gather_overlap=0;
+        assign vector_poison=0;
         assign fp_busy=0;
         assign x_busy=0;
         assign parsing_fault=0;
         assign x_wb2=0;
         assign x_wb2_rd=0;
         assign x_wb2_value=0;
+            assign x_poison2=0;
         assign x_wb3=0;
         assign x_wb3_rd=0;
         assign x_wb3_value=0;
+                assign x_poison3=0;
         wire unused_f_payload = &{1'b0,f_word[0],f_word[1],f_desc[0],f_desc[1],f_present,f_has_extension};
         assign f_invalid=0;
         for(f=0;f<2;f=f+1)begin:no_f_slots
             assign f_write_valid[f]=0;
             assign f_write_vector[f]=0;
+            assign f_write_poison[f]=0;
             assign f_write_register[f]=0;
             assign f_write_data[f]=0;
         end

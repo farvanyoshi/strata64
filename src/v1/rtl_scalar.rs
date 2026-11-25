@@ -17,6 +17,7 @@ pub const FULL_F_PROFILE_NAME: &str = "rtl-v1-full-f-fetch";
 pub const BASE_PROFILE_NAME: &str = "rtl-v1-base-fetch";
 pub const ROTATING_PROFILE_NAME: &str = "rtl-v1-rotating-fetch";
 pub const STORE_BUFFER_PROFILE_NAME: &str = "rtl-v1-store-buffer-fetch";
+pub const POISON_PROFILE_NAME: &str = "rtl-v1-poison-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -33,6 +34,7 @@ pub enum FetchProfile {
     BaseInteger,
     Rotating,
     StoreBuffer,
+    Poison,
 }
 
 impl FetchProfile {
@@ -48,6 +50,7 @@ impl FetchProfile {
             Self::BaseInteger => BASE_PROFILE_NAME,
             Self::Rotating => ROTATING_PROFILE_NAME,
             Self::StoreBuffer => STORE_BUFFER_PROFILE_NAME,
+            Self::Poison => POISON_PROFILE_NAME,
         }
     }
 }
@@ -79,9 +82,11 @@ impl ScalarFetchImage {
                 | FetchProfile::BaseInteger
                 | FetchProfile::Rotating
                 | FetchProfile::StoreBuffer
+                | FetchProfile::Poison
         );
         let crypto = complete_x || profile == FetchProfile::Crypto;
-        let store_buffer = profile == FetchProfile::StoreBuffer;
+        let poison = profile == FetchProfile::Poison;
+        let store_buffer = poison || profile == FetchProfile::StoreBuffer;
         let rotating = store_buffer || profile == FetchProfile::Rotating;
         let base = rotating || profile == FetchProfile::BaseInteger;
         let full_f = base || profile == FetchProfile::CompleteF;
@@ -130,6 +135,7 @@ impl ScalarFetchImage {
                     LdLsh | LdLshU | LdLsb | StLsh | Vgather => base,
                     LoopSet | BrCtop => rotating,
                     StS | Scommit | Sabort => store_buffer,
+                    LdS | ChkS => poison,
                     MovSr => rotating && matches!(inst.ra, 0..=15 | 23 | 30),
                     MovRs => rotating && matches!(inst.rd, 2..=4 | 8..=15),
                     CmpEq | CmpLt | CmpLtu => {

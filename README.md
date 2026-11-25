@@ -97,7 +97,9 @@ operations that use the general-purpose registers and predicates. The
 [rotating profile](docs/v1-fetched-rotating.md) exercises loop setup, kernel
 and epilogue rotation, and delayed writes to physical registers. The
 [store-buffer profile](docs/v1-fetched-store-buffer.md) adds speculative
-stores, byte-equivalent forwarding, and fixed 16-cycle commit.
+stores, byte-equivalent forwarding, and fixed 16-cycle commit. The
+[poison profile](docs/v1-fetched-poison.md) adds speculative loads,
+recovery checks and poison on scalar and vector writebacks.
 
 ## What works
 

@@ -79,6 +79,18 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(match profile {
             FetchProfile::Scalar => &[][..],
             FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
+            FetchProfile::Poison => &[
+                "-Ptb_scalar_core.V1_VECTOR=1",
+                "-Ptb_scalar_core.V1_CRYPTO=1",
+                "-Ptb_scalar_core.V1_X=1",
+                "-Ptb_scalar_core.V1_F=1",
+                "-Ptb_scalar_core.V1_FP=1",
+                "-Ptb_scalar_core.V1_APPROX=1",
+                "-Ptb_scalar_core.V1_BASE=1",
+                "-Ptb_scalar_core.V1_ROTATE=1",
+                "-Ptb_scalar_core.V1_SSB=1",
+                "-Ptb_scalar_core.V1_POISON=1",
+            ],
             FetchProfile::StoreBuffer => &[
                 "-Ptb_scalar_core.V1_VECTOR=1",
                 "-Ptb_scalar_core.V1_CRYPTO=1",
@@ -250,6 +262,7 @@ pub fn compare(
         })
         .collect();
     let mut expected_writes = vec![];
+    let mut expected_poison = vec![];
     let mut expected_stores = vec![];
     for record in &sw.trace {
         match &record.event {
@@ -264,6 +277,17 @@ pub fn compare(
                     Bank::Rrb => 6,
                     Bank::Special => panic!("special writeback outside fetched RTL profile"),
                 };
+                if result.poisoned {
+                    assert!(matches!(
+                        result.destination.bank,
+                        Bank::Scalar | Bank::Vector
+                    ));
+                    expected_poison.push((
+                        result.ready_cycle,
+                        u128::from(kind == 4),
+                        u128::from(result.destination.index),
+                    ));
+                }
                 expected_writes.push((
                     result.ready_cycle,
                     kind,
@@ -289,6 +313,9 @@ pub fn compare(
     }
     let mut hw_issue = vec![];
     let mut hw_writes = vec![];
+    let mut hw_poison = vec![];
+    let mut scalar_poison = [false; 64];
+    let mut vector_poison = [false; 32];
     let mut hw_stores = vec![];
     let mut registers = [0u64; 64];
     let mut branches = [0u64; 8];
@@ -336,6 +363,9 @@ pub fn compare(
             Some("WB") => {
                 hw_writes.push((number(1), number(2), number(3), [number(4) as u64, 0, 0, 0]))
             }
+            Some("POISON_WB") => hw_poison.push((number(1), number(2), number(3))),
+            Some("POISON_REG") if number(1) == 0 => scalar_poison[number(2) as usize] = true,
+            Some("POISON_REG") => vector_poison[number(2) as usize] = true,
             Some("VWB") => hw_writes.push((number(1), 4, number(2), hex_vector(fields[3]))),
             Some("SSB_COUNT") => ssb_count = Some(number(1) as usize),
             Some("SSB") => ssb.push(local_bytes(
@@ -389,7 +419,7 @@ pub fn compare(
             expected_writes.len(),
         );
     }
-    if fetch == FetchProfile::StoreBuffer {
+    if matches!(fetch, FetchProfile::StoreBuffer | FetchProfile::Poison) {
         assert_eq!(hw_stores, expected_stores, "{name} store publication order");
     }
     // Disjoint stores visible at the same boundary have no architectural order.
@@ -402,7 +432,18 @@ pub fn compare(
         .suspended
         .as_ref()
         .map_or(&context.bank, |saved| &saved.bank);
+    expected_poison.sort_unstable();
+    hw_poison.sort_unstable();
+    assert_eq!(hw_poison, expected_poison, "{name} poisoned writebacks");
     assert_eq!(registers, bank.registers.scalar, "{name} registers");
+    assert_eq!(
+        scalar_poison, bank.registers.scalar_poison,
+        "{name} scalar poison"
+    );
+    assert_eq!(
+        vector_poison, bank.registers.vector_poison,
+        "{name} vector poison"
+    );
     assert_eq!(branches, bank.registers.branch, "{name} branch registers");
     assert_eq!(vectors, bank.registers.vector, "{name} vector registers");
     assert_eq!(
@@ -413,7 +454,7 @@ pub fn compare(
     assert_eq!(counter, Some(bank.registers.lc), "{name} loop counter");
     assert_eq!(epilogue, Some(bank.registers.ec), "{name} epilogue counter");
     assert_eq!(rotation, Some(bank.registers.rrb), "{name} rotation base");
-    if fetch == FetchProfile::StoreBuffer {
+    if matches!(fetch, FetchProfile::StoreBuffer | FetchProfile::Poison) {
         let entries = bank.store_epoch.as_deref().unwrap_or(&[]);
         assert_eq!(ssb_count, Some(entries.len()), "{name} store epoch depth");
         assert_eq!(ssb, entries, "{name} store epoch in issue order");
@@ -422,7 +463,10 @@ pub fn compare(
             "{name} ended before its commit drain"
         );
     }
-    if matches!(fetch, FetchProfile::Rotating | FetchProfile::StoreBuffer) {
+    if matches!(
+        fetch,
+        FetchProfile::Rotating | FetchProfile::StoreBuffer | FetchProfile::Poison
+    ) {
         assert_eq!(
             fetch_counts,
             Some(sw.snapshot.cores[0].fetch_counts),

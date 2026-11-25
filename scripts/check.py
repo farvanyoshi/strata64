@@ -58,7 +58,8 @@ completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
                  'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
-                 'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch'],
+                 'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
+                 'rtl-v1-poison-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -621,6 +622,27 @@ require(digest(ssb_path) == artifacts[str(ssb_path.relative_to(root))]
 completed['v1_fetched_store_buffer_rtl'] = {
     'tested': True, 'report_sha256': digest(ssb_path), 'entries': 16, 'commit_cycles': 16,
     'word_services_per_cycle': 1, 'forwarding': ['scalar', 'vector', 'gather'],
+}
+
+poison_path = root / 'build/v1-poison-core-synthesis-report.json'
+poison_rtl = load_json(poison_path)
+require(digest(poison_path) == artifacts[str(poison_path.relative_to(root))]
+        and poison_rtl['profile'] == 'rtl-v1-poison-fetch'
+        and poison_rtl['latches'] == poison_rtl['check_problems'] == 0
+        and poison_rtl['scalar_poison_bits'] == 64 and poison_rtl['vector_poison_bits'] == 32
+        and poison_rtl['failed_speculative_load_cycles'] == 3
+        and {'V1_POISON_ARITHMETIC scalar_outputs=10 vector_outputs=4 varints=3',
+             'V1_POISON_CHECK clean_taken_false_guard=true',
+             'V1_POISON_ROTATION delayed_physical_destinations=2',
+             'V1_POISON_FAULT both_m_slot_orders=true',
+             'test poison_flows_through_latency_paths_without_numeric_faults ... ok',
+             'test speculative_check_selects_precise_recovery_without_consuming_origin ... ok',
+             'test failed_speculative_loads_bind_poison_to_preissue_physical_destinations ... ok',
+             'test poisoned_address_fault_takes_precedence_over_later_invalid_subaccess ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 poison evidence')
+completed['v1_fetched_poison_rtl'] = {
+    'tested': True, 'report_sha256': digest(poison_path), 'scalar_poison_bits': 64,
+    'vector_poison_bits': 32, 'failed_load_latency': 3, 'poison_slot_priority_tested': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

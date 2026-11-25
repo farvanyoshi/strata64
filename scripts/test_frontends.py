@@ -155,6 +155,9 @@ for profile, flags in (
                        "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_ROTATE=1"]),
     ("--v1-store-buffer", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
                            "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_ROTATE=1", "-GV1_SSB=1"]),
+    ("--v1-poison", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
+                      "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_ROTATE=1",
+                      "-GV1_SSB=1", "-GV1_POISON=1"]),
 ):
     subprocess.run(
         ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
