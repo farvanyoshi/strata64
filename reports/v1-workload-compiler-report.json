@@ -103,6 +103,80 @@
       "input_size": 2
     }
   ],
+  "fetched_typed_vector_rtl": [
+    {
+      "cycles": 89,
+      "image": "dot-c",
+      "image_sha256": "57e9f2f658e5e238587281799e9afd3a2258490d6b4a71ecfbbd49a00882f97d",
+      "scenario": "terms-0"
+    },
+    {
+      "cycles": 143,
+      "image": "dot-c",
+      "image_sha256": "57e9f2f658e5e238587281799e9afd3a2258490d6b4a71ecfbbd49a00882f97d",
+      "scenario": "terms-8"
+    },
+    {
+      "cycles": 716,
+      "image": "dot-c",
+      "image_sha256": "57e9f2f658e5e238587281799e9afd3a2258490d6b4a71ecfbbd49a00882f97d",
+      "scenario": "terms-31"
+    },
+    {
+      "cycles": 57,
+      "image": "matmul-c",
+      "image_sha256": "f034bd4799ea86ea4f1534d6e36f3a9cd3d89cc0f6359c393d5af2e866492f8c",
+      "scenario": "rows-0-depth-3"
+    },
+    {
+      "cycles": 214,
+      "image": "matmul-c",
+      "image_sha256": "f034bd4799ea86ea4f1534d6e36f3a9cd3d89cc0f6359c393d5af2e866492f8c",
+      "scenario": "rows-1-depth-0"
+    },
+    {
+      "cycles": 1240,
+      "image": "matmul-c",
+      "image_sha256": "f034bd4799ea86ea4f1534d6e36f3a9cd3d89cc0f6359c393d5af2e866492f8c",
+      "scenario": "rows-2-depth-3"
+    },
+    {
+      "cycles": 89,
+      "image": "dot-rs",
+      "image_sha256": "4605d9667119b804eae86b341b7c14d3c2056052853a48e12830c449a1d92867",
+      "scenario": "terms-0"
+    },
+    {
+      "cycles": 151,
+      "image": "dot-rs",
+      "image_sha256": "4605d9667119b804eae86b341b7c14d3c2056052853a48e12830c449a1d92867",
+      "scenario": "terms-8"
+    },
+    {
+      "cycles": 791,
+      "image": "dot-rs",
+      "image_sha256": "4605d9667119b804eae86b341b7c14d3c2056052853a48e12830c449a1d92867",
+      "scenario": "terms-31"
+    },
+    {
+      "cycles": 57,
+      "image": "matmul-rs",
+      "image_sha256": "98845ee466fcc0f37bab4a7df2eccca4e75c18e024ca3159c8da49ca70108e0b",
+      "scenario": "rows-0-depth-3"
+    },
+    {
+      "cycles": 303,
+      "image": "matmul-rs",
+      "image_sha256": "98845ee466fcc0f37bab4a7df2eccca4e75c18e024ca3159c8da49ca70108e0b",
+      "scenario": "rows-1-depth-0"
+    },
+    {
+      "cycles": 1452,
+      "image": "matmul-rs",
+      "image_sha256": "98845ee466fcc0f37bab4a7df2eccca4e75c18e024ca3159c8da49ca70108e0b",
+      "scenario": "rows-2-depth-3"
+    }
+  ],
   "fetched_varint_rtl": [
     {
       "cycles": 50,
@@ -256,7 +330,7 @@
           "published_bytes": 400
         }
       },
-      "compile_seconds": 1.074665,
+      "compile_seconds": 1.110632,
       "diagnostic": "",
       "image_bytes": 5608,
       "image_sha256": "392869a271372c6fe0cac1f8a904c8aba8384700374298cc9aece37ba8d3a27c",
@@ -366,7 +440,7 @@
           "published_bytes": 568
         }
       },
-      "compile_seconds": 1.090415,
+      "compile_seconds": 1.107884,
       "diagnostic": "",
       "image_bytes": 5768,
       "image_sha256": "6df0df1a7c0c21845c2daca398fb4d3b3b854b096d88fcb511abca907224b4a4",
@@ -527,7 +601,7 @@
           "published_bytes": 16
         }
       },
-      "compile_seconds": 0.974007,
+      "compile_seconds": 0.977645,
       "diagnostic": "",
       "image_bytes": 5472,
       "image_sha256": "7365b3447c78e0bc3f1c25d3b2a8bbfbf9318d073e02e723825b98579b2c0c3b",
@@ -699,7 +773,7 @@
           "published_bytes": 24
         }
       },
-      "compile_seconds": 1.81311,
+      "compile_seconds": 1.866752,
       "diagnostic": "V1 counted fallback crc:bb16: requires unsigned nonwrapping unit stride",
       "image_bytes": 6016,
       "image_sha256": "d6ff9c3c418904aebb838c11f2bb43b124e62bc8553f28f44d038bcaeaecc294",
@@ -798,7 +872,7 @@
           "published_bytes": 112
         }
       },
-      "compile_seconds": 0.160184,
+      "compile_seconds": 0.165446,
       "diagnostic": "",
       "image_bytes": 5016,
       "image_sha256": "3c02496ad4cd3cf980ba65b005dabbfc4c255ce8b72e6a6ada67bd25e5dd232e",
@@ -897,7 +971,7 @@
           "published_bytes": 112
         }
       },
-      "compile_seconds": 0.204459,
+      "compile_seconds": 0.183273,
       "diagnostic": "",
       "image_bytes": 5016,
       "image_sha256": "2474e3a6c013bfb055594d3d567ee3403440bcaf04a56807a0b1e3382b2b00aa",
@@ -1040,7 +1114,7 @@
           "published_bytes": 84
         }
       },
-      "compile_seconds": 1.325953,
+      "compile_seconds": 1.341157,
       "diagnostic": "",
       "image_bytes": 5568,
       "image_sha256": "57e9f2f658e5e238587281799e9afd3a2258490d6b4a71ecfbbd49a00882f97d",
@@ -1191,7 +1265,7 @@
           "published_bytes": 84
         }
       },
-      "compile_seconds": 1.362191,
+      "compile_seconds": 1.376883,
       "diagnostic": "V1 counted fallback dot:bb7: requires unsigned nonwrapping unit stride",
       "image_bytes": 5720,
       "image_sha256": "4605d9667119b804eae86b341b7c14d3c2056052853a48e12830c449a1d92867",
@@ -1324,7 +1398,7 @@
           "published_bytes": 904
         }
       },
-      "compile_seconds": 1.922864,
+      "compile_seconds": 1.952256,
       "diagnostic": "",
       "image_bytes": 5656,
       "image_sha256": "f034bd4799ea86ea4f1534d6e36f3a9cd3d89cc0f6359c393d5af2e866492f8c",
@@ -1471,7 +1545,7 @@
           "published_bytes": 1264
         }
       },
-      "compile_seconds": 2.783506,
+      "compile_seconds": 2.732054,
       "diagnostic": "",
       "image_bytes": 5984,
       "image_sha256": "98845ee466fcc0f37bab4a7df2eccca4e75c18e024ca3159c8da49ca70108e0b",
@@ -1598,7 +1672,7 @@
           "published_bytes": 16
         }
       },
-      "compile_seconds": 0.640692,
+      "compile_seconds": 0.657585,
       "diagnostic": "",
       "image_bytes": 5144,
       "image_sha256": "418a01b844ce6429a88fea8fb76797466e12f33cdc5313728a98682c9e7d8ccd",
@@ -1725,7 +1799,7 @@
           "published_bytes": 16
         }
       },
-      "compile_seconds": 0.377163,
+      "compile_seconds": 0.400056,
       "diagnostic": "V1 counted fallback pointer_chase:bb4: requires a normalized loop with one exiting latch",
       "image_bytes": 5088,
       "image_sha256": "f3956b36ad3e896e084e6d69a4dee361e2e7b835636e175038c1a335908762e8",
@@ -1855,7 +1929,7 @@
           "published_bytes": 16
         }
       },
-      "compile_seconds": 1.758472,
+      "compile_seconds": 1.811027,
       "diagnostic": "",
       "image_bytes": 5656,
       "image_sha256": "d28d4846fcacacc8ebe99b23b5a8fdc51cd497b76b1c49aedfa412da39a2dda2",
@@ -1985,7 +2059,7 @@
           "published_bytes": 16
         }
       },
-      "compile_seconds": 1.802343,
+      "compile_seconds": 1.871709,
       "diagnostic": "V1 counted fallback varint:bb4: requires a normalized loop with one exiting latch",
       "image_bytes": 5672,
       "image_sha256": "3dbdc3e55ceccf66dda234e65250934514ad30429d7f14347925ee721e21af62",
