@@ -93,7 +93,7 @@ sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_bina
            'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv rtl/strata_ieee_pipeline.sv '
            'rtl/strata_ieee_vector.sv rtl/strata_float_convert.sv rtl/strata_bf16_dot.sv '
            'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv rtl/strata_store_buffer.sv rtl/strata_act.sv '
-           'rtl/strata_async_port.sv rtl/strata_dma_inbound.sv rtl/strata_dma_two_tags.sv rtl/strata_dma_service_split.sv')
+           'rtl/strata_async_port.sv rtl/strata_dma_inbound.sv rtl/strata_dma_two_tags.sv rtl/strata_dma_service_split.sv rtl/strata_dma_geometry.sv')
 # These configurations expose all compute ports explicitly. Keep the large
 # decoder out of the optional mutual-exclusion SAT search.
 memory_share = 'memory_share -nosat' if ieee_formats else 'memory_share'
@@ -284,7 +284,9 @@ if args.v1_dma_get:
     staging = [m for m in memories if m['name'] == 'payload' and instance_of(m['module'], 'strata_dma_inbound')]
     undo = [m for m in memories if m['name'].endswith('.before_dma')]
     slots = physical_instances('strata_dma_inbound')
+    geometry_units = physical_instances('strata_dma_geometry')
     assert slots == len(descriptor['dma_tags']) == 2
+    assert geometry_units == 1
     assert len(staging) == 1 and staging[0]['width'] == 256
     assert staging[0]['bits'] == 8 * descriptor['dma_staging_bytes']
     assert len(undo) == 4 and sum(m['bits'] for m in undo) == 8 * descriptor['dma_debug_shadow_bytes']
@@ -294,6 +296,7 @@ if args.v1_dma_get:
     assert countdown == descriptor['dma_wait_countdown_bits'] == 64
     report['mapping_limitations'].append('DMA uses two byte-masked writes and two undo reads per local bank')
     report.update(dma_slots=slots, dma_service_bytes_per_cycle=32,
+                  dma_geometry_units=geometry_units,
                   dma_staging_bits=slots * staging[0]['bits'],
                   dma_debug_shadow_bits=sum(m['bits'] for m in undo),
                   local_read_ports_with_dma=[m['read_ports'] for m in local],

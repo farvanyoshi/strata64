@@ -190,12 +190,12 @@ for profile, flags in (
          "rtl/strata_ieee_vector.sv", "rtl/strata_float_convert.sv", "rtl/strata_bf16_dot.sv",
          "rtl/strata_f32_reciprocal.sv", "rtl/strata_f32_exp2.sv", "rtl/strata_store_buffer.sv",
          "rtl/strata_act.sv", "rtl/strata_async_port.sv", "rtl/strata_dma_inbound.sv",
-         "rtl/strata_dma_two_tags.sv", "rtl/strata_dma_service_split.sv"],
+         "rtl/strata_dma_two_tags.sv", "rtl/strata_dma_service_split.sv", "rtl/strata_dma_geometry.sv"],
         cwd=root, check=True,
     )
     subprocess.run(["python3", "scripts/synthesize_core.py", profile], cwd=root, check=True)
 
-for component in ("dma_inbound", "dma_service_split"):
+for component in ("dma_inbound", "dma_service_split", "dma_geometry"):
     bench = f"build/{component}-unit.vvp"
     parameters = ["-Ptb_dma_inbound.LOCAL_BYTES=524288"] if component == "dma_inbound" else []
     subprocess.run(["iverilog", "-g2012", "-s", f"tb_{component}", "-o", bench,

@@ -170,8 +170,10 @@ adds a trusted hardware capture and compatible quiet retry and alternate restart
 The [async profile](docs/v1-fetched-async.md) adds dual tagged global
 submission, ordered DRAM and shared reads, stores and atomics, and dedicated
 wait publication in Modes F and T.
-The [inbound DMA profile](docs/v1-inbound-dma-staging.md) adds `dma.get` and
-`dma.wait` on tags `d0` and `d1`, with byte-accurate service and atomic visibility in Modes F and T.
+The [inbound DMA profile](docs/v1-inbound-dma-staging.md) adds `dma.get`,
+`dma.get2d` and `dma.wait` on tags `d0` and `d1`, with byte-accurate service
+and atomic visibility in Modes F and T. The 2D command accepts positive,
+negative and zero source strides with packed local destinations.
 [LLVM backend](docs/backend.md)
 
 Opt-in [automatic loop optimization](docs/v1-loop-optimization.md) emits
@@ -179,8 +181,8 @@ eight-lane binary32 operations and double-buffered 1D or 2D DMA for bounded
 affine matrix loops from ordinary C and Rust. The gate compares optimized,
 scalar and serial schedules in both reference engines.
 
-1. Add 2D inbound DMA. **xhigh** for signed-stride endpoint proofs and preserving the packed local layout across both tags.
-2. Extend DMA and add data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
+1. Add outbound DMA. **xhigh** for source stability, ordered service and exact accounting of externally confirmed writes on failure.
+2. Add the remaining DMA forms and data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
 3. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.
 

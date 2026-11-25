@@ -164,6 +164,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_act.sv",
             "rtl/strata_async_port.sv",
             "rtl/strata_dma_inbound.sv",
+            "rtl/strata_dma_geometry.sv",
             "rtl/strata_dma_two_tags.sv",
             "rtl/strata_dma_service_split.sv",
             "rtl/strata_scalar_core.sv",
@@ -669,6 +670,7 @@ pub fn compare_events(
                     | FetchProfile::RepairWindow
                     | FetchProfile::CheckedReturn
                     | FetchProfile::AsyncMemory
+                    | FetchProfile::InboundDma
             ) {
                 assert_eq!(
                     fault_address,

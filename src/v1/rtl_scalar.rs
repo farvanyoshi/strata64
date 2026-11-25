@@ -242,7 +242,7 @@ impl ScalarFetchImage {
                         async_memory && inst.extensions.is_empty()
                     }
                     AmoCas => async_memory && inst.extensions.len() == 1,
-                    DmaGet => {
+                    DmaGet | DmaGet2d => {
                         dma_commands += 1;
                         dma_get
                             && dma_commands == 1

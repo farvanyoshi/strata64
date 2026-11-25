@@ -61,7 +61,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     output wire [15:0] global_irreversible,
     output wire dma_request,
     output reg dma_request_tag,
-    output reg [63:0] dma_source,dma_destination,dma_bytes,
+    output reg [63:0] dma_source,dma_destination,dma_rows,dma_row_bytes,dma_stride,
+    output wire [63:0] dma_bytes,
     output wire [127:0] dma_generation,dma_request_sequence,dma_active_generation,
     input wire dma_ingress,dma_ingress_tag,dma_response,dma_response_tag,dma_response_error,
     input wire [127:0] dma_ingress_generation,dma_response_generation,
@@ -121,7 +122,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     localparam [5:0] VLD=19, VST=20, VGATHER=21;
     localparam [8:0] OP_LD_SA=22;
     localparam [8:0] OP_STG=30,OP_AMO_ADD=31,OP_AMO_CAS=32,OP_AMO_SWAP=33;
-    localparam [8:0] OP_DMA_GET=23,OP_DMA_WAIT=29;
+    localparam [8:0] OP_DMA_GET=23,OP_DMA_GET2D=24,OP_DMA_WAIT=29;
     localparam integer LOCAL_WORD_BITS=$clog2(LOCAL_BYTES/8);
     localparam [8:0] OP_CMP_NE=88, OP_CMP_LE=89, OP_CMP_GT=90, OP_CMP_GE=91,
         OP_CMP_LEU=92, OP_CMP_GTU=93, OP_CMP_GEU=94, OP_SHLI=95, OP_SHRI=96, OP_SRAI=97,
@@ -192,7 +193,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [5:0] wait_destination;
     reg [1:0] dma_prepare;
     reg dma_wait_tag;
-    wire dma_waiting,dma_wait_error,dma_wait_deadline,dma_command_ready,dma_bad_address;
+    wire dma_waiting,dma_wait_error,dma_wait_deadline,dma_command_ready,dma_bad_address,dma_bad_size;
     wire dma_wait_admissible,dma_active_wait_tag;
     wire [1:0] dma_lease_valid;
     wire [127:0] dma_lease_bases,dma_lease_sizes;
@@ -260,10 +261,19 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             else if(wait_prefetch)sequence_cursor<=sequence_cursor+128'd1;
         assign wait_sequence=sequence_cursor;
         wire unused_global_wait_sequence = &{1'b0,global_wait_sequence};
+        wire slot_bad,geometry_bad;
+        wire [63:0] slot_bad_address,geometry_bad_address;
+        assign dma_bad_address=geometry_bad || slot_bad;
+        assign dma_fault_address=geometry_bad ? geometry_bad_address : slot_bad_address;
+        strata_dma_geometry #(.LOCAL_BYTES(LOCAL_BYTES)) geometry(
+            .source(dma_source),.destination(dma_destination),.rows(dma_rows),.row_bytes(dma_row_bytes),
+            .stride(dma_stride),.total(dma_bytes),.bad_size(dma_bad_size),.bad_address(geometry_bad),
+            .fault_address(geometry_bad_address)
+        );
         strata_dma_two_tags #(.LOCAL_BYTES(LOCAL_BYTES)) transfer(
             .clk(clk),.reset(reset),.command(dma_allocate),.command_tag(dma_request_tag),.command_source(dma_source),
             .command_destination(dma_destination),.command_bytes(dma_bytes),
-            .command_ready(dma_command_ready),.command_bad_address(dma_bad_address),.bad_address(dma_fault_address),
+            .command_ready(dma_command_ready),.command_bad_address(slot_bad),.bad_address(slot_bad_address),
             .command_generation(dma_generation),.command_sequence(dma_request_sequence),
             .active_generation(dma_active_generation),.active_wait_tag(dma_active_wait_tag),
             .ingress(dma_ingress),.ingress_tag(dma_ingress_tag),.reply(dma_response),
@@ -288,6 +298,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign dma_quiet=1;assign dma_wait_admissible=0;assign dma_active_wait_tag=0;assign dma_publish=0;
         assign dma_ingress_accept=0;assign dma_response_accept=0;
         assign dma_waiting=0;assign dma_wait_error=0;assign dma_wait_deadline=0;assign dma_command_ready=0;assign dma_bad_address=0;
+        assign dma_bytes=0;assign dma_bad_size=0;
         assign dma_lease_valid=0;assign dma_fault_address=0;assign dma_lease_bases=0;assign dma_lease_sizes=0;
         assign dma_service_base=0;
         assign dma_service_valid=0;assign dma_service_address=0;assign dma_service_bytes=0;assign dma_service_data=0;
@@ -439,7 +450,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             {1'b0,memory_address[n]}<({1'b0,dma_destination}+{1'b0,dma_bytes});
         assign memory_cause[n]=ssb_busy && memory_active[n] ? 3'd7 :
             (memory_poison_fault[n] || async_poison_fault[n]) ? 3'd3 :
-            (local_data_fault[n] || (dma_prepare[n] && dma_bad_address)) ? 3'd1 :
+            (local_data_fault[n] || (dma_prepare[n] && (dma_bad_address || dma_bad_size))) ? 3'd1 :
             (epoch_resource[n] || act_exhausted[n] || async_conflict[n] ||
              (dma_prepare[n] && (!dma_command_ready || (&dma_prepare))) ||
              (memory_active[n] && ((|leased) || new_lease))) ? 3'd7 : 3'd0;
@@ -460,6 +471,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [63:0] failing_local_address=memory_cause[0]!=0 ?
         (dma_prepare[0] ? dma_fault_address : gather_fault[0] ? gather_bad_address[0] : memory_address[0]) :
         (dma_prepare[1] ? dma_fault_address : gather_fault[1] ? gather_bad_address[1] : memory_address[1]);
+    wire addressless_data=dma_bad_size && (memory_cause[0]!=0 ? dma_prepare[0] : dma_prepare[1]);
     wire issue_fault=decoded_cause!=0;
     reg [31:0] w;
     reg [30:0] e;
@@ -547,7 +559,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         write_en=0; values[0]=0;values[1]=0;destinations[0]=0;destinations[1]=0;
         async_submit=0;async_data_fault=0;async_poison_fault=0;async_tags=0;
         global_request_opcodes=0;global_request_operands=0;global_request_expected=0;
-        dma_prepare=0;dma_source=0;dma_destination=0;dma_bytes=0;dma_request_tag=0;dma_wait_tag=0;
+        dma_prepare=0;dma_source=0;dma_destination=0;dma_rows=0;dma_row_bytes=0;dma_stride=0;
+        dma_request_tag=0;dma_wait_tag=0;
         wait_operation=0;wait_fence=0;wait_tag=0;wait_destination=0;
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_unsigned=0;memory_load=0;memory_store=0;memory_active=0;product=0;
@@ -932,12 +945,17 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 memory_active[k]=predicates[physical_predicate(w[27:24],rrb[2:0])];
                 address_offset=0;
                 case(operation)
-                    OP_DMA_GET:begin
-                        if(!V1_DMA || w[27:24]!=0 || memory_exts[k]!=1 || memory_desc[k][27:1]!=0)
+                    OP_DMA_GET,OP_DMA_GET2D:begin
+                        if(!V1_DMA || w[27:24]!=0 || memory_exts[k]!=1 ||
+                           (operation==OP_DMA_GET ? memory_desc[k][27:1]!=0 :
+                            (memory_desc[k][27:15]!=0 || memory_desc[k][2:1]!=0)))
                             decode_fault=1;
                         dma_prepare[k]=V1_DMA;
                         if(V1_DMA)begin
-                            dma_source=a;dma_destination=memory_store_data[k];dma_bytes=issue_scalar[w[5:0]];
+                            dma_source=a;dma_destination=memory_store_data[k];
+                            dma_rows=operation==OP_DMA_GET ? 64'd1 : issue_scalar[w[5:0]];
+                            dma_row_bytes=operation==OP_DMA_GET ? issue_scalar[w[5:0]] : issue_scalar[memory_desc[k][8:3]];
+                            dma_stride=operation==OP_DMA_GET ? 64'b0 : issue_scalar[memory_desc[k][14:9]];
                             dma_request_tag=memory_desc[k][0];
                         end
                         memory_active[k]=0;
@@ -1376,7 +1394,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 else if(bundle_valid && !resume_hold)begin
                     if(issue_fault || bundle_fault)begin
                         fault<=1;fault_pc<=pc;fault_cycle<=cycle;fault_cause<=handler_active ? 5'd11 : bundle_fault ? 5'd2 : decoded_cause;
-                        fault_address_valid<=bundle_fault || decoded_cause==5'd1 || decoded_cause==5'd2 ||
+                        fault_address_valid<=bundle_fault || (decoded_cause==5'd1 && !addressless_data) || decoded_cause==5'd2 ||
                                              structural_fault;
                         if(bundle_fault || structural_fault)fault_address<={32'b0,pc};
                         else if(decoded_cause==5'd1)fault_address<=failing_local_address;

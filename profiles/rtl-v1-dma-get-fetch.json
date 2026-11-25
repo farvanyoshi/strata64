@@ -124,6 +124,7 @@
     "ld.lsb",
     "st.lsh",
     "dma.get",
+    "dma.get2d",
     "dma.wait"
   ],
   "issue_slots": {
@@ -249,5 +250,6 @@
     "T"
   ],
   "dma_wait_countdown_bits": 64,
+  "dma_geometry": "linear or signed-stride DRAM/shared source; packed local destination",
   "dma_commands_per_bundle": 1
 }

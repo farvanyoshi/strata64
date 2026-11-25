@@ -26,25 +26,65 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
     let profile = MachineProfile::reference();
     let inputs = work.join("build");
     fs::write(inputs.join("core.local.hex"), "2 cccccccccccccccc\n").unwrap();
-    for (first, failed, swap_accesses, budget) in [
-        (3, false, false, None),
-        (6, false, false, None),
-        (3, true, false, None),
-        (3, false, true, None),
-        (3, false, false, Some(6)),
-        (3, false, false, Some(4)),
-        (3, false, false, Some(3)),
-        (3, true, false, Some(4)),
+    for (first, failed, swap_accesses, budget, stride) in [
+        (3, false, false, None, None),
+        (6, false, false, None, None),
+        (3, true, false, None, None),
+        (3, false, true, None, None),
+        (3, false, false, Some(6), None),
+        (3, false, false, Some(4), None),
+        (3, false, false, Some(3), None),
+        (3, true, false, Some(4), None),
+        (3, false, false, None, Some(24)),
+        (3, false, false, Some(4), Some(-24)),
+        (3, false, false, None, Some(0)),
     ] {
         let memory = if swap_accesses {
             "{ld.lsb.u 8,1,0; st.lsb 0,4,0}"
         } else {
             "{ld.lsb.u 8,4,0; st.lsb 0,1,0}"
         };
+        let (prelude, get, shift, source, rows, row_bytes, last) = if let Some(stride) = stride {
+            let source = if stride < 0 { 48 } else { 0 };
+            (
+                format!(
+                    "{{movi 11,0,3; movi 12,0,22}}\n{{movi 13,0,{}; movi 14,0,{source} [0]}}",
+                    stride & 63
+                ),
+                "{dma.get2d 1,14,11 [6752]; movi 4,0,14 [1]}",
+                2,
+                source,
+                3,
+                22,
+                78,
+            )
+        } else {
+            (
+                String::new(),
+                "{dma.get 1,0,2 [0]; movi 4,0,13 [1]}",
+                0,
+                0,
+                1,
+                65,
+                77,
+            )
+        };
+        let first = first + shift;
+        let dram = if stride.is_some() {
+            (0..96).map(|n| (3 * n + 17) as u8).collect::<Vec<_>>()
+        } else {
+            [vec![0x12; 32], vec![0x34; 32], vec![0x56]].concat()
+        };
+        let mut input = vec![];
+        for row in 0..rows {
+            let base = (source as i64 + row as i64 * stride.unwrap_or(0)) as usize;
+            input.extend_from_slice(&dram[base..base + row_bytes]);
+        }
         let bytes = executable_mode(
             &format!(
-                "{{movi 1,0,13; movi 2,0,1 [1]}}
-                 {{dma.get 1,0,2 [0]; movi 4,0,13 [1]}}
+                "{prelude}
+                 {{movi 1,0,13; movi 2,0,1 [1]}}
+                 {get}
                  {{dma.wait 0,0,0}}
                  {memory}
                  {{nop.n 0,0,2}}
@@ -86,7 +126,7 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
         let mut wire = String::new();
         let complete = if failed { first + 1 } else { first + 2 };
         let service_done = complete as u128 + 2;
-        let deadline = budget.map(|w| 3 + u128::from(w));
+        let deadline = budget.map(|w| (3 + shift) as u128 + u128::from(w));
         let expected_fault = if failed {
             Some(Cause::External)
         } else if deadline.is_some_and(|d| d < service_done) {
@@ -94,17 +134,22 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
         } else {
             None
         };
-        for (n, fill) in [0x12_u8, 0x34, 0x56].into_iter().enumerate() {
+        for (n, chunk) in input.chunks(32).enumerate() {
             if failed && n > 0 {
                 break;
             }
-            let final_packet = u8::from(n == 2);
+            let final_packet = u8::from((n + 1) * 32 >= input.len());
+            let mut payload = [0; 32];
+            payload[..chunk.len()].copy_from_slice(chunk);
+            let mut hex = String::new();
+            for byte in payload.iter().rev() {
+                write!(hex, "{byte:02x}").unwrap();
+            }
             writeln!(
                 wire,
-                "{:x} 1 0 1 1 {:x} {} {final_packet} 0 1 {final_packet}",
+                "{:x} 1 0 1 1 {:x} {hex} {final_packet} 0 1 {final_packet}",
                 first + n,
                 32 * n,
-                format!("{fill:02x}").repeat(32)
             )
             .unwrap();
         }
@@ -131,7 +176,6 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
             "{}",
             trace.lines().rev().take(16).collect::<Vec<_>>().join("\n")
         );
-        let input = [vec![0x12; 32], vec![0x34; 32], vec![0x56]].concat();
         let out = differential::run(
             approval.clone(),
             vec![
@@ -143,7 +187,7 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
                 MemoryBytes {
                     space: AddressSpace::Dram,
                     base: 0,
-                    bytes: input.clone(),
+                    bytes: dram,
                 },
             ],
             vec![ExternalEvent {
@@ -176,6 +220,7 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
         let mut cycles = None;
         let mut fault = None;
         let mut requests = vec![];
+        let mut geometry = vec![];
         let mut waits = vec![];
         let mut writes = vec![];
         for line in trace.lines() {
@@ -190,6 +235,9 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
                 Some("ISSUE") => issue.push((n(1), n(2) as usize)),
                 Some("DMA_REQUEST") => {
                     requests.push((n(1), n(2), n(3), n(4), n(5), n(6), n(7), n(8), n(9)))
+                }
+                Some("DMA_GEOMETRY") => {
+                    geometry.push((n(1), n(2), n(3), f[4].parse::<i64>().unwrap()))
                 }
                 Some("DMA_SLICE") => {
                     assert_eq!(n(2) as usize, 13 + dma_bytes.len());
@@ -243,7 +291,35 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
         writes.sort_unstable();
         assert_eq!(writes, expected_writes);
         assert_eq!(cycles, Some(out.snapshot.cores[0].cycle));
-        assert_eq!(requests, [(2, 3, 0, 1, 1, 0, 13, 65, 1)]);
+        let command_cycle = (2 + shift) as u128;
+        let command_pc = expected_issue
+            .iter()
+            .find(|&&(cycle, _)| cycle == command_cycle)
+            .unwrap()
+            .1;
+        assert_eq!(
+            requests,
+            [(
+                command_cycle,
+                command_pc as u128,
+                0,
+                1,
+                1,
+                source as u128,
+                13,
+                input.len() as u128,
+                1
+            )]
+        );
+        assert_eq!(
+            geometry,
+            [(
+                command_cycle,
+                rows as u128,
+                row_bytes as u128,
+                stride.unwrap_or(0)
+            )]
+        );
         let context = &out.snapshot.contexts[0];
         let bank = context
             .suspended
@@ -295,12 +371,12 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
             );
             assert_eq!(dma_bytes, input);
             let (stored, loaded) = if swap_accesses {
-                (77, 0x12)
+                (last, input[0])
             } else {
-                (13, 0x56)
+                (13, *input.last().unwrap())
             };
             assert_eq!(memory[stored], 0);
-            assert_eq!(scalar[8], loaded);
+            assert_eq!(scalar[8], u64::from(loaded));
         }
     }
     println!(
@@ -309,27 +385,27 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
     println!(
         "V1_DMA_TIMED early_hidden=true exact_deadline=true partial_service_hidden_on_timeout=true"
     );
+    println!("V1_DMA_2D positive_negative_zero_strides=true packed_publication=true");
 }
 
 #[test]
 fn fetched_zero_dma_reserves_and_consumes_without_touching_addresses() {
     let (work, bench) = build_bench_in(FETCH, "-zero");
-    let bytes = executable(
-        "{movi 1,0,63}
-         {dma.get 1,1,0 [0]}
-         {dma.wait 0,0,0}
-         {halt 0,0,0}",
-        &MachineProfile::reference(),
-    );
-    let out = compare(
-        (&work, &bench, FETCH),
-        "zero-dma",
-        &bytes,
-        None,
-        vec![local(0, &[3, 0])],
-    );
-    assert_eq!(out.snapshot.cores[0].cycle, 5);
-    assert!(out.snapshot.contexts[0].bank.requests.is_empty());
+    for command in ["dma.get 1,1,0 [0]", "dma.get2d 1,1,1 [512]"] {
+        let bytes = executable(
+            &format!("{{movi 1,0,63}}\n{{{command}}}\n{{dma.wait 0,0,0}}\n{{halt 0,0,0}}"),
+            &MachineProfile::reference(),
+        );
+        let out = compare(
+            (&work, &bench, FETCH),
+            command,
+            &bytes,
+            None,
+            vec![local(0, &[3, 0])],
+        );
+        assert_eq!(out.snapshot.cores[0].cycle, 5);
+        assert!(out.snapshot.contexts[0].bank.requests.is_empty());
+    }
 }
 
 #[test]
@@ -338,9 +414,9 @@ fn two_inbound_tags_overlap_and_reject_out_of_order_completion() {
     let profile = MachineProfile::reference();
     let bytes = executable(
         "{movi 1,0,13; movi 2,0,1 [1]}
-         {dma.get 1,0,2 [0]; movi 3,0,0 [2]}
-         {movi 4,0,32 [1]; movi 5,0,32 [0]}
-         {dma.get 3,4,5 [1]; movi 6,0,13 [1]; movi 10,0,0 [3]}
+         {dma.get 1,0,2 [0]; movi 3,0,0 [2]; movi 7,0,2}
+         {movi 4,0,32 [1]; movi 5,0,16}
+         {dma.get2d 3,4,7 [2601]; movi 6,0,13 [1]; movi 10,0,0 [3]}
          {dma.wait 0,0,0}
          {ld.lsb.u 8,6,0; dma.get 10,4,5 [0]}
          {dma.wait 1,0,0}
@@ -489,4 +565,65 @@ fn two_inbound_tags_overlap_and_reject_out_of_order_completion() {
     println!(
         "V1_DMA_TWO_TAGS concurrent_leases=true same_cycle_reuse=true ordered_responses=true stale_rejected=true"
     );
+}
+
+#[test]
+fn fetched_2d_dma_rejects_invalid_geometry_before_reserving_a_tag() {
+    let (work, bench) = build_bench_in(FETCH, "-geometry-fault");
+    let profile = MachineProfile::reference();
+    for (name, addresses, bad_address) in [
+        (
+            "final row crosses DRAM end",
+            "{movi 1,0,13; movi 2,0,24 [16777215]}",
+            1073741784,
+        ),
+        (
+            "packed output crosses local-store end",
+            "{movi 1,0,56 [8191]; movi 2,0,3}",
+            524280,
+        ),
+    ] {
+        let bytes = executable(
+            &format!(
+                "{addresses}\n{{movi 3,0,2; movi 4,0,22}}\n{{movi 5,0,24}}\n\
+                 {{dma.get2d 1,2,3 [2592]; movi 8,0,7}}\n{{dma.wait 0,0,0}}\n{{halt 0,0,0}}"
+            ),
+            &profile,
+        );
+        let out = compare(
+            (&work, &bench, FETCH),
+            name,
+            &bytes,
+            Some(Cause::Data),
+            vec![],
+        );
+        let saved = out.snapshot.contexts[0].suspended.as_ref().unwrap();
+        assert_eq!(saved.fault.bad_address, Some(bad_address), "{name}");
+        assert!(saved.bank.requests.is_empty(), "{name}");
+        assert_eq!(saved.bank.registers.scalar[8], 0, "{name}");
+    }
+}
+
+#[test]
+fn verifier_rejects_unbounded_2d_dma_geometry_before_loading() {
+    let profile = MachineProfile::reference();
+    for (shape, obligation) in [
+        ("{movi 3,0,2; movi 4,0,8}", "DMA 2D endpoints"),
+        ("{movi 3,0,1 [8]; movi 4,0,0 [512]}", "DMA geometry"),
+    ] {
+        let bytes = executable(
+            &format!(
+                "{{movi 1,0,13; movi 2,0,3}}\n{shape}\n{{movi 5,0,40}}\n\
+                 {{dma.get2d 1,2,3 [2592]}}\n{{dma.wait 0,0,0}}\n{{halt 0,0,0}}"
+            ),
+            &profile,
+        );
+        let image = InspectedImage::parse(&bytes, &profile).unwrap();
+        let error = verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap_err();
+        assert_eq!(error.obligation, obligation);
+    }
 }

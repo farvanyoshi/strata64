@@ -67,7 +67,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     integer event_file=0,event_ready=0,event_accept=0;
     reg timed_waits=0;
     wire dma_request,dma_request_tag,dma_ingress_accept,dma_response_accept;
-    wire [63:0] dma_source,dma_destination,dma_bytes;
+    wire [63:0] dma_source,dma_destination,dma_bytes,dma_rows,dma_row_bytes,dma_stride;
     wire [127:0] dma_generation,dma_request_sequence,dma_active_generation;
     reg dma_ingress=0,dma_response=0,dma_error=0,dma_event_tag=0;
     reg [127:0] dma_event_epoch=0,dma_event_generation=0;
@@ -109,6 +109,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .external_fault_generation(external_fault_generation),
         .dma_request(dma_request),.dma_request_tag(dma_request_tag),.dma_source(dma_source),
         .dma_destination(dma_destination),.dma_bytes(dma_bytes),.dma_generation(dma_generation),
+        .dma_rows(dma_rows),.dma_row_bytes(dma_row_bytes),.dma_stride(dma_stride),
         .dma_request_sequence(dma_request_sequence),.dma_active_generation(dma_active_generation),
         .dma_ingress(dma_ingress),.dma_response(dma_response),.dma_response_error(dma_error),
         .dma_ingress_tag(dma_event_tag),.dma_response_tag(dma_event_tag),
@@ -318,6 +319,8 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             if(dut.engine.dma_allocate)
                 $display("DMA_REQUEST %0d %0d %0d %0d %0d %0d %0d %0d %0d",cycle,pc,
                     dma_request_tag,dma_generation,dma_request_sequence,dma_source,dma_destination,dma_bytes,dma_request);
+            if(dma_request)
+                $display("DMA_GEOMETRY %0d %0d %0d %0d",cycle,dma_rows,dma_row_bytes,$signed(dma_stride));
             if(dut.engine.dma_service_valid)
                 $display("DMA_SLICE %0d %0d %0d %064h %0d",cycle,
                     dut.engine.dma_service_address,dut.engine.dma_service_bytes,

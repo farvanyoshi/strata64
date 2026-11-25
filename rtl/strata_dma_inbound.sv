@@ -2,7 +2,8 @@
 // at most 32 bytes to the local publication path. The receiver must keep those
 // bytes private until publish. A failed transfer retains its write lease.
 module strata_dma_inbound #(
-    parameter integer LOCAL_BYTES=524288
+    parameter integer LOCAL_BYTES=524288,
+    parameter bit CHECK_SOURCE=1
 ) (
     input wire clk,reset,
     input wire command,
@@ -46,7 +47,7 @@ module strata_dma_inbound #(
     wire [64:0] local_end={1'b0,command_destination}+{1'b0,command_bytes};
     wire [64:0] global_end={5'b0,command_source[59:0]}+{1'b0,command_bytes};
     wire local_in_range=local_end<=65'(LOCAL_BYTES);
-    wire global_in_range=(command_source[63:60]==0 && global_end<=DRAM_BYTES) ||
+    wire global_in_range=!CHECK_SOURCE || (command_source[63:60]==0 && global_end<=DRAM_BYTES) ||
         (command_source[63:60]==1 && global_end<=SHARED_BYTES);
     assign command_bad_address=command_bytes!=0 && (!local_in_range || !global_in_range);
     assign bad_address=!global_in_range ? command_source : command_destination;

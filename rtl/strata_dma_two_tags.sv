@@ -64,7 +64,9 @@ module strata_dma_two_tags #(
         wire [64:0] destination_end={1'b0,command_destination}+{1'b0,command_bytes};
         assign lease_conflict[tag]=lease_valid[tag] && command_bytes!=0 &&
             {1'b0,command_destination} < {1'b0,base}+{1'b0,bytes} && {1'b0,base}<destination_end;
-        strata_dma_inbound #(.LOCAL_BYTES(LOCAL_BYTES)) transfer(
+        // The issue path checks the full source geometry for both linear and
+        // strided commands before dispatching to a staging slot.
+        strata_dma_inbound #(.LOCAL_BYTES(LOCAL_BYTES),.CHECK_SOURCE(0)) transfer(
             .clk(clk),.reset(reset),.command(command && command_ready && command_tag==1'(tag)),
             .command_source(command_source),.command_destination(command_destination),.command_bytes(command_bytes),
             .command_ready(slot_ready[tag]),.command_bad_address(slot_bad[tag]),

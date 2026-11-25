@@ -341,7 +341,8 @@ with tarfile.open(archive) as tar:
             for required in ['reports/'+current_checkpoint, 'reports/v1-dma-get-core-synthesis-report.json',
                              'docs/v1-inbound-dma-staging.md', 'profiles/rtl-v1-dma-get-fetch.json',
                              'rtl/strata_dma_inbound.sv', 'rtl/strata_dma_service_split.sv',
-                             'rtl/strata_dma_two_tags.sv',
+                             'rtl/strata_dma_two_tags.sv', 'rtl/strata_dma_geometry.sv',
+                             'rtl/tb_dma_geometry.sv',
                              'tests/v1_fetched_dma_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-dma-get-checkpoint.json'
