@@ -95,7 +95,9 @@ also runs the bit-exact binary32 approximation instructions. The
 all ordinary local access forms, dual gather and the remaining integer
 operations that use the general-purpose registers and predicates. The
 [rotating profile](docs/v1-fetched-rotating.md) exercises loop setup, kernel
-and epilogue rotation, and delayed writes to physical registers.
+and epilogue rotation, and delayed writes to physical registers. The
+[store-buffer profile](docs/v1-fetched-store-buffer.md) adds speculative
+stores, byte-equivalent forwarding, and fixed 16-cycle commit.
 
 ## What works
 

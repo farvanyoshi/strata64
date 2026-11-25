@@ -153,6 +153,8 @@ for profile, flags in (
                    "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1"]),
     ("--v1-rotating", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
                        "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_ROTATE=1"]),
+    ("--v1-store-buffer", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
+                           "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_ROTATE=1", "-GV1_SSB=1"]),
 ):
     subprocess.run(
         ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
@@ -162,7 +164,7 @@ for profile, flags in (
          "rtl/strata_x_integer.sv", "rtl/strata_mask_permute.sv", "rtl/strata_f_issue.sv",
          "rtl/strata_vector_integer.sv", "rtl/strata_f32_reduce.sv", "rtl/strata_ieee_pipeline.sv",
          "rtl/strata_ieee_vector.sv", "rtl/strata_float_convert.sv", "rtl/strata_bf16_dot.sv",
-         "rtl/strata_f32_reciprocal.sv", "rtl/strata_f32_exp2.sv"],
+         "rtl/strata_f32_reciprocal.sv", "rtl/strata_f32_exp2.sv", "rtl/strata_store_buffer.sv"],
         cwd=root, check=True,
     )
     subprocess.run(["python3", "scripts/synthesize_core.py", profile], cwd=root, check=True)

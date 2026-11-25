@@ -16,6 +16,7 @@ pub const IEEE_PROFILE_NAME: &str = "rtl-v1-ieee-fetch";
 pub const FULL_F_PROFILE_NAME: &str = "rtl-v1-full-f-fetch";
 pub const BASE_PROFILE_NAME: &str = "rtl-v1-base-fetch";
 pub const ROTATING_PROFILE_NAME: &str = "rtl-v1-rotating-fetch";
+pub const STORE_BUFFER_PROFILE_NAME: &str = "rtl-v1-store-buffer-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -31,6 +32,7 @@ pub enum FetchProfile {
     CompleteF,
     BaseInteger,
     Rotating,
+    StoreBuffer,
 }
 
 impl FetchProfile {
@@ -45,6 +47,7 @@ impl FetchProfile {
             Self::CompleteF => FULL_F_PROFILE_NAME,
             Self::BaseInteger => BASE_PROFILE_NAME,
             Self::Rotating => ROTATING_PROFILE_NAME,
+            Self::StoreBuffer => STORE_BUFFER_PROFILE_NAME,
         }
     }
 }
@@ -75,9 +78,11 @@ impl ScalarFetchImage {
                 | FetchProfile::CompleteF
                 | FetchProfile::BaseInteger
                 | FetchProfile::Rotating
+                | FetchProfile::StoreBuffer
         );
         let crypto = complete_x || profile == FetchProfile::Crypto;
-        let rotating = profile == FetchProfile::Rotating;
+        let store_buffer = profile == FetchProfile::StoreBuffer;
+        let rotating = store_buffer || profile == FetchProfile::Rotating;
         let base = rotating || profile == FetchProfile::BaseInteger;
         let full_f = base || profile == FetchProfile::CompleteF;
         let ieee = full_f || profile == FetchProfile::IeeeFormats;
@@ -124,6 +129,7 @@ impl ScalarFetchImage {
                     }
                     LdLsh | LdLshU | LdLsb | StLsh | Vgather => base,
                     LoopSet | BrCtop => rotating,
+                    StS | Scommit | Sabort => store_buffer,
                     MovSr => rotating && matches!(inst.ra, 0..=15 | 23 | 30),
                     MovRs => rotating && matches!(inst.rd, 2..=4 | 8..=15),
                     CmpEq | CmpLt | CmpLtu => {

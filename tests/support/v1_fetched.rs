@@ -79,6 +79,17 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(match profile {
             FetchProfile::Scalar => &[][..],
             FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
+            FetchProfile::StoreBuffer => &[
+                "-Ptb_scalar_core.V1_VECTOR=1",
+                "-Ptb_scalar_core.V1_CRYPTO=1",
+                "-Ptb_scalar_core.V1_X=1",
+                "-Ptb_scalar_core.V1_F=1",
+                "-Ptb_scalar_core.V1_FP=1",
+                "-Ptb_scalar_core.V1_APPROX=1",
+                "-Ptb_scalar_core.V1_BASE=1",
+                "-Ptb_scalar_core.V1_ROTATE=1",
+                "-Ptb_scalar_core.V1_SSB=1",
+            ],
             FetchProfile::Rotating => &[
                 "-Ptb_scalar_core.V1_VECTOR=1",
                 "-Ptb_scalar_core.V1_CRYPTO=1",
@@ -148,6 +159,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_bf16_dot.sv",
             "rtl/strata_f32_reciprocal.sv",
             "rtl/strata_f32_exp2.sv",
+            "rtl/strata_store_buffer.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -292,6 +304,8 @@ pub fn compare(
     let mut loop_enabled = false;
     let mut loop_interval = None;
     let mut loop_words = vec![];
+    let mut ssb = vec![];
+    let mut ssb_count = None;
     for line in text.lines() {
         let fields: Vec<_> = line.split_ascii_whitespace().collect();
         let number = |n: usize| fields[n].parse::<u128>().unwrap();
@@ -323,6 +337,11 @@ pub fn compare(
                 hw_writes.push((number(1), number(2), number(3), [number(4) as u64, 0, 0, 0]))
             }
             Some("VWB") => hw_writes.push((number(1), 4, number(2), hex_vector(fields[3]))),
+            Some("SSB_COUNT") => ssb_count = Some(number(1) as usize),
+            Some("SSB") => ssb.push(local_bytes(
+                number(1) as u64,
+                (number(2) as u64).to_le_bytes().to_vec(),
+            )),
             Some("STORE") => hw_stores.push((
                 number(1),
                 number(2),
@@ -370,6 +389,9 @@ pub fn compare(
             expected_writes.len(),
         );
     }
+    if fetch == FetchProfile::StoreBuffer {
+        assert_eq!(hw_stores, expected_stores, "{name} store publication order");
+    }
     // Disjoint stores visible at the same boundary have no architectural order.
     expected_stores.sort_unstable();
     hw_stores.sort_unstable();
@@ -391,7 +413,16 @@ pub fn compare(
     assert_eq!(counter, Some(bank.registers.lc), "{name} loop counter");
     assert_eq!(epilogue, Some(bank.registers.ec), "{name} epilogue counter");
     assert_eq!(rotation, Some(bank.registers.rrb), "{name} rotation base");
-    if fetch == FetchProfile::Rotating {
+    if fetch == FetchProfile::StoreBuffer {
+        let entries = bank.store_epoch.as_deref().unwrap_or(&[]);
+        assert_eq!(ssb_count, Some(entries.len()), "{name} store epoch depth");
+        assert_eq!(ssb, entries, "{name} store epoch in issue order");
+        assert!(
+            bank.commit.is_none(),
+            "{name} ended before its commit drain"
+        );
+    }
+    if matches!(fetch, FetchProfile::Rotating | FetchProfile::StoreBuffer) {
         assert_eq!(
             fetch_counts,
             Some(sw.snapshot.cores[0].fetch_counts),

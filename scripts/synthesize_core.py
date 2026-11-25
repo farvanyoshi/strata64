@@ -18,15 +18,20 @@ variants.add_argument('--v1-ieee', action='store_true', help='synthesize all IEE
 variants.add_argument('--v1-full-f', action='store_true', help='synthesize every V1 F and X opcode')
 variants.add_argument('--v1-base', action='store_true', help='synthesize scalar integer, predicates and ordinary local memory')
 variants.add_argument('--v1-rotating', action='store_true', help='synthesize physical register rotation')
+variants.add_argument('--v1-store-buffer', action='store_true', help='synthesize local store forwarding and commit')
 args = parser.parse_args()
-base = args.v1_base or args.v1_rotating
+rotating = args.v1_rotating or args.v1_store_buffer
+base = args.v1_base or rotating
 full_f = args.v1_full_f or base
 ieee_formats = args.v1_ieee or full_f
 typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_rotating:
+if args.v1_store_buffer:
+    profile, artifact, netlist = ('rtl-v1-store-buffer-fetch', 'v1-store-buffer-core',
+                                  'strata_v1_store_buffer_core')
+elif args.v1_rotating:
     profile, artifact, netlist = 'rtl-v1-rotating-fetch', 'v1-rotating-core', 'strata_v1_rotating_core'
 elif args.v1_base:
     profile, artifact, netlist = 'rtl-v1-base-fetch', 'v1-base-core', 'strata_v1_base_core'
@@ -56,7 +61,7 @@ sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_bina
            'rtl/strata_x_integer.sv rtl/strata_mask_permute.sv rtl/strata_f_issue.sv '
            'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv rtl/strata_ieee_pipeline.sv '
            'rtl/strata_ieee_vector.sv rtl/strata_float_convert.sv rtl/strata_bf16_dot.sv '
-           'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv')
+           'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv rtl/strata_store_buffer.sv')
 # These configurations expose all compute ports explicitly. Keep the large
 # decoder out of the optional mutual-exclusion SAT search.
 memory_share = 'memory_share -nosat' if ieee_formats else 'memory_share'
@@ -64,8 +69,13 @@ script=f'read_verilog -sv -Irtl {sources}; {parameter}hierarchy -check -top stra
 with (root/f'build/{artifact}-synthesis.stdout').open('w') as out:
     subprocess.run(['yosys','-Q','-T','-l',f'build/{artifact}-synthesis.log','-p',script],cwd=root,stdout=out,check=True)
 net=json.loads((root/f'build/{netlist}.json').read_text())
+def instance_of(actual, target):
+    return actual == target or (
+        actual.startswith('$paramod') and target in actual.split('\\')[1:]
+    )
+
 def physical_instances(target, module='strata_scalar_core'):
-    return sum(1 if cell['type'] == target or cell['type'].endswith("\\" + target) else
+    return sum(1 if instance_of(cell['type'], target) else
                physical_instances(target, cell['type']) if cell['type'] in net['modules'] else 0
                for cell in net['modules'][module].get('cells', {}).values())
 
@@ -144,7 +154,7 @@ if base:
     assert all(m['read_ports'] == local_read_ports + 1 for m in local), local
     report.update(gather_ports_per_bank=descriptor['gather_ports_per_bank'],
                   gather_latency=descriptor['latencies']['gather'])
-if args.v1_rotating:
+if rotating:
     issue = next(module for module in net['modules'].values()
                  if 'rrb' in module['netnames'] and 'issue_count' in module['netnames'])
     expected_widths = {'rrb': 'rotation_bits', 'ec': 'epilogue_bits'}
@@ -153,5 +163,15 @@ if args.v1_rotating:
     assert len(issue['netnames']['issue_count']['bits']) == 64
     report.update({key: descriptor[key] for key in expected_widths.values()})
     report['issue_counter_bits'] = 64
+if args.v1_store_buffer:
+    assert physical_instances('strata_store_buffer') == 1
+    epoch_storage = {m['name']: m['bits'] for m in memories if instance_of(m['module'], 'strata_store_buffer')}
+    assert epoch_storage == {'addresses': 16*16, 'data': 16*64}, epoch_storage
+    assert descriptor['store_buffer_entries'] == descriptor['latencies']['store_epoch_commit'] == 16
+    assert descriptor['commit_service_words_per_cycle'] == 1
+    report.update(store_buffer_entries=descriptor['store_buffer_entries'],
+                  store_buffer_bits=sum(epoch_storage.values()),
+                  commit_cycles=descriptor['latencies']['store_epoch_commit'],
+                  commit_service_words_per_cycle=descriptor['commit_service_words_per_cycle'])
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

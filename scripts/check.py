@@ -58,7 +58,7 @@ completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
                  'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
-                 'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch'],
+                 'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -601,6 +601,26 @@ require(digest(rotate_path) == artifacts[str(rotate_path.relative_to(root))]
 completed['v1_fetched_rotating_rtl'] = {
     'tested': True, 'report_sha256': digest(rotate_path), 'rotation_bits': 6,
     'epilogue_bits': 64, 'stage_predicates': 8, 'delayed_physical_writebacks': True,
+}
+
+ssb_path = root / 'build/v1-store-buffer-core-synthesis-report.json'
+ssb_rtl = load_json(ssb_path)
+require(digest(ssb_path) == artifacts[str(ssb_path.relative_to(root))]
+        and ssb_rtl['profile'] == 'rtl-v1-store-buffer-fetch'
+        and ssb_rtl['latches'] == ssb_rtl['check_problems'] == 0
+        and ssb_rtl['store_buffer_entries'] == ssb_rtl['commit_cycles'] == 16
+        and ssb_rtl['commit_service_words_per_cycle'] == 1
+        and {'V1_SSB_FORWARD scalar_vector_gather=true ordered_publications=3 latency=16',
+             'V1_SSB_FAULT retained_epoch=true commit_drain=true',
+             'V1_SSB_CAPACITY entries=16 empty_commit=true guarded_pair_outcomes=2',
+             'test store_buffer_forwards_scalar_vector_and_gather_snapshots ... ok',
+             'test store_buffer_reserves_sixteen_services_for_full_and_empty_commits ... ok',
+             'test store_buffer_cancels_faulted_appends_and_drains_earlier_commits ... ok',
+             'test verifier_rejects_store_epoch_resource_conflicts_before_rtl_loading ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 store-buffer evidence')
+completed['v1_fetched_store_buffer_rtl'] = {
+    'tested': True, 'report_sha256': digest(ssb_path), 'entries': 16, 'commit_cycles': 16,
+    'word_services_per_cycle': 1, 'forwarding': ['scalar', 'vector', 'gather'],
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

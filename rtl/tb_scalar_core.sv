@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
@@ -28,9 +28,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [63:0] cycle,debug_value,debug_local_value;
     wire [63:0] debug_epilogue;
     wire [5:0] debug_rotation;
+    wire debug_local_ready;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
@@ -48,7 +49,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .local_write(local_write),.local_address(local_address),.local_data(local_data),
         .running(running),.halted(halted),.fault(fault),.pc(pc),.cycle(cycle),.issue_valid(issue_valid),.pipeline_busy(pipeline_busy),
         .debug_register(debug_register),.debug_value(debug_value),
-        .debug_vector_register(debug_vector_register),.debug_vector_value(debug_vector_value),.debug_local_address(debug_local_address),.debug_local_value(debug_local_value)
+        .debug_vector_register(debug_vector_register),.debug_vector_value(debug_vector_value),.debug_local_address(debug_local_address),.debug_local_value(debug_local_value),.debug_local_ready(debug_local_ready)
     );
     generate if(V1_ENCODING)begin:trace_v1_boundaries
         integer lane,predicate;
@@ -67,7 +68,8 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                         $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.destinations[lane],dut.engine.values[lane]);
                     if(dut.engine.bwrite_en[lane])
                         $display("WB %0d 2 %0d %0d",cycle+1,dut.engine.destinations[lane][2:0],dut.engine.values[lane]);
-                    if(dut.engine.memory_active[lane] && dut.engine.memory_store[lane] && !dut.engine.vector_memory[lane])
+                    if(dut.engine.memory_active[lane] && dut.engine.memory_store[lane] &&
+                       !dut.engine.vector_memory[lane] && !dut.engine.buffered_store[lane])
                         $display("STORE %0d %0d %0d %0d",cycle+1,dut.engine.memory_address[lane],
                                  dut.engine.memory_width[lane],dut.engine.memory_store_data[lane]);
                 end
@@ -87,6 +89,19 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                 if(dut.engine.call_write)
                     $display("WB %0d 2 0 %0d",cycle+1,pc+{28'b0,dut.length});
             end
+        end
+    end endgenerate
+    generate if(V1_SSB)begin:trace_store_epoch
+        localparam integer WORD_BITS=$clog2(LOCAL_BYTES/8);
+        integer saved;
+        always @(posedge clk)if(!reset && running)begin
+            if(dut.engine.ssb_busy && debug_local_ready)$fatal(1,"partial commit was visible to debug");
+            if(dut.engine.ssb_publishing)
+                for(saved=0;saved<16;saved=saved+1)
+                    if(saved<dut.engine.ssb_count)
+                        $display("STORE %0d %0d 8 %0d",cycle+1,
+                            {dut.engine.ssb_addresses[saved*WORD_BITS +:WORD_BITS],3'b0},
+                            dut.engine.ssb_data[saved*64 +:64]);
         end
     end endgenerate
     generate if(V1_VECTOR)begin:trace_vector_boundaries
@@ -240,6 +255,13 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         $display("LC %0d",debug_counter);
         $display("EC %0d",debug_epilogue);
         $display("RRB %0d",debug_rotation);
+        if(V1_SSB)begin
+            $display("SSB_COUNT %0d",dut.engine.ssb_count);
+            for(i=0;i<16;i=i+1)
+                if(i<dut.engine.ssb_count)
+                    $display("SSB %0d %0d",
+                        {dut.engine.ssb_addresses[i*LA +:LA],3'b0},dut.engine.ssb_data[i*64 +:64]);
+        end
         $display("LOOP %0d %0d %0d %0d",loop_started,loop_interval_valid,loop_begin,loop_end);
         for(i=0;i<128;i=i+1)begin
             debug_loop_index=7'(i);#1;$display("LWORD %0d %0d %0d %0d",i,debug_loop_valid,debug_loop_pc,debug_loop_data);
