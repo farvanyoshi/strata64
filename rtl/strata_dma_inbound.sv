@@ -10,6 +10,7 @@ module strata_dma_inbound #(
     output wire command_ready,command_bad_address,
     output wire [63:0] bad_address,
     output wire [127:0] command_generation,
+    output wire [127:0] active_generation,
     input wire ingress,reply,reply_error,
     input wire [127:0] ingress_generation,reply_generation,
     input wire [63:0] ingress_offset,
@@ -44,9 +45,10 @@ module strata_dma_inbound #(
     wire global_in_range=(command_source[63:60]==0 && global_end<=DRAM_BYTES) ||
         (command_source[63:60]==1 && global_end<=SHARED_BYTES);
     assign command_bad_address=command_bytes!=0 && (!local_in_range || !global_in_range);
-    assign bad_address=!local_in_range ? command_destination : command_source;
+    assign bad_address=!global_in_range ? command_source : command_destination;
     assign command_ready=(state==FREE || publish) && !(&generation);
     assign command_generation=generation+128'd1;
+    assign active_generation=generation;
     assign allocated=state!=FREE;
     assign lease_valid=allocated && !publish && lease_bytes!=0;
 

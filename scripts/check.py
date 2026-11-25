@@ -61,7 +61,7 @@ completed = {
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
                  'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch',
-                 'rtl-v1-async-fetch'],
+                 'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -775,6 +775,21 @@ completed['v1_fetched_async_rtl'] = {
     'tested': True, 'report_sha256': digest(async_path), 'tags': 16,
     'dual_submit': True, 'same_boundary_wait_bypass': True, 'modes': ['F', 'T'],
     'ordered_stores_and_atomics': True,
+}
+
+dma_get_path = root / 'build/v1-dma-get-core-synthesis-report.json'
+dma_get_rtl = load_json(dma_get_path)
+require(digest(dma_get_path) == artifacts[str(dma_get_path.relative_to(root))]
+        and dma_get_rtl['profile'] == 'rtl-v1-dma-get-fetch'
+        and dma_get_rtl['latches'] == dma_get_rtl['check_problems'] == 0
+        and dma_get_rtl['dma_slots'] == 1 and dma_get_rtl['dma_service_bytes_per_cycle'] == 32
+        and dma_get_rtl['dma_staging_bits'] == dma_get_rtl['dma_debug_shadow_bits'] == 8*524288
+        and {'V1_DMA_GET early_and_late=true private_prefix=true final_byte_bypass=true ordered_store=true error_lease=true',
+             'test fetched_zero_dma_reserves_and_consumes_without_touching_addresses ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 inbound DMA evidence')
+completed['v1_fetched_dma_get_rtl'] = {
+    'tested': True, 'report_sha256': digest(dma_get_path), 'slot': 0,
+    'service_bytes_per_cycle': 32, 'mode': 'F', 'atomic_visibility': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

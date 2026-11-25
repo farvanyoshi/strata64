@@ -1,4 +1,4 @@
-# Inbound DMA staging component
+# Single-slot inbound DMA on fetched V1 RTL
 
 `strata_dma_inbound` holds one inbound allocation and a payload SRAM sized
 to the local store. It checks full local and global endpoints with widened
@@ -19,6 +19,15 @@ a second write. The splitter test checks every starting byte within the
 bank group and every service width through 32 bytes against an independent
 byte map.
 
+The [fetched profile](../profiles/rtl-v1-dma-get-fetch.json) connects this
+path to `dma.get` and `dma.wait` for tag `d0` in one Mode F context. It
+accepts DRAM and shared sources. The issue path checks the active lease and
+the new command's footprint before any overlapping local access. A completion
+that ties with service can supply its final ingress beat on that boundary.
+The clocked memory path uses masked service writes, an undo view for debug
+reads, and a bypass for local loads on the publication edge. An ordinary
+store issued on that edge takes precedence for the bytes it writes.
+
 The component test exercises unaligned destinations, short final beats,
 ingress tied with completion and service, stale generations, out-of-range
 endpoints, same-edge reuse, and failure retention. It can run independently
@@ -30,9 +39,13 @@ iverilog -g2012 -s tb_dma_inbound -o build/dma-inbound.vvp rtl/strata_dma_inboun
 vvp build/dma-inbound.vvp
 iverilog -g2012 -s tb_dma_service_split -o build/dma-split.vvp rtl/strata_dma_service_split.sv rtl/tb_dma_service_split.sv
 vvp build/dma-split.vvp
+cargo test --locked --test v1_fetched_dma_rtl -- --nocapture
+python3 scripts/synthesize_core.py --v1-dma-get
 ```
 
-The next integration connects `dma.get` and `dma.wait`, checks lease
-conflicts at issue, and implements committed local visibility and a
-same-boundary load path. The separate staging test establishes the
-component contract.
+The fetched tests compare early and delayed completion, a partial inbound
+error, zero-length transfers, and loads and stores at publication against
+both reference engines. The dedicated payload SRAM and undo memory each
+hold 512 KiB. Device-specific mapping must supply the two masked writes and
+undo reads per bank required by unaligned service. The next profiles add
+timed waits, multiple tags, gather, other DMA forms, and recovery capture.

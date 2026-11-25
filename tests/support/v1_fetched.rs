@@ -1,5 +1,5 @@
 #[path = "v1_differential.rs"]
-mod differential;
+pub mod differential;
 pub use differential::Outcome;
 
 use std::{
@@ -121,7 +121,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::HandlerDispatch => 13,
         FetchProfile::RepairWindow => 14,
         FetchProfile::CheckedReturn => 15,
-        FetchProfile::AsyncMemory => 7,
+        FetchProfile::AsyncMemory | FetchProfile::InboundDma => 7,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -140,6 +140,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
                 .map(|name| format!("-Ptb_scalar_core.{name}=1")),
         )
         .args((profile == FetchProfile::AsyncMemory).then_some("-Ptb_scalar_core.V1_ASYNC=1"))
+        .args((profile == FetchProfile::InboundDma).then_some("-Ptb_scalar_core.V1_DMA=1"))
         .arg("-o")
         .arg(&bench)
         .args([
@@ -162,6 +163,8 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_store_buffer.sv",
             "rtl/strata_act.sv",
             "rtl/strata_async_port.sv",
+            "rtl/strata_dma_inbound.sv",
+            "rtl/strata_dma_service_split.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])

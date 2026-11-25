@@ -40,6 +40,7 @@ handler_rtl = acceptance.get('v1_fetched_handler_rtl')
 repair_rtl = acceptance.get('v1_fetched_repair_rtl')
 eret_rtl = acceptance.get('v1_fetched_eret_rtl')
 async_rtl = acceptance.get('v1_fetched_async_rtl')
+dma_get_rtl = acceptance.get('v1_fetched_dma_get_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -64,7 +65,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-handler-core-synthesis-report.json', handler_rtl),
                        ('v1-repair-core-synthesis-report.json', repair_rtl),
                        ('v1-eret-core-synthesis-report.json', eret_rtl),
-                       ('v1-async-core-synthesis-report.json', async_rtl)]:
+                       ('v1-async-core-synthesis-report.json', async_rtl),
+                       ('v1-dma-get-core-synthesis-report.json', dma_get_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -334,6 +336,14 @@ with tarfile.open(archive) as tar:
                              'tests/v1_fetched_async_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-async-checkpoint.json'
+
+        if dma_get_rtl and dma_get_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-dma-get-core-synthesis-report.json',
+                             'docs/v1-inbound-dma-staging.md', 'profiles/rtl-v1-dma-get-fetch.json',
+                             'rtl/strata_dma_inbound.sv', 'rtl/strata_dma_service_split.sv',
+                             'tests/v1_fetched_dma_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-dma-get-checkpoint.json'
 
 
 

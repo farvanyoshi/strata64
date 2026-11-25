@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0,parameter bit V1_ACT=0,parameter bit V1_TRAP=0,parameter bit V1_HANDLER=0,parameter bit V1_REPAIR=0,parameter bit V1_ERET=0,parameter bit V1_ASYNC=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0,parameter bit V1_ACT=0,parameter bit V1_TRAP=0,parameter bit V1_HANDLER=0,parameter bit V1_REPAIR=0,parameter bit V1_ERET=0,parameter bit V1_ASYNC=0,parameter bit V1_DMA=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
@@ -66,6 +66,17 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [3:0] external_fault_tag;
     integer event_file=0,event_ready=0,event_accept=0;
     reg timed_waits=0;
+    wire dma_request,dma_ingress_accept,dma_response_accept;
+    wire [63:0] dma_source,dma_destination,dma_bytes;
+    wire [127:0] dma_generation,dma_active_generation;
+    reg dma_ingress=0,dma_response=0,dma_error=0;
+    reg [127:0] dma_event_epoch=0,dma_event_generation=0;
+    reg [63:0] dma_event_cycle=0,dma_event_offset=0;
+    reg [255:0] dma_event_data=0;
+    integer dma_file=0,dma_event=0,dma_ingress_event=0,dma_reply_event=0,
+        dma_expect_ingress=0,dma_expect_reply=0;
+    reg [63:0] probe_word,probe_expected;
+    integer probe_dma=0;
     reg [63:0] async_wait_budget=0,fence_wait_budget=0;
     reg [63:0] hidden_wait_original;
     reg debug_suspended=0;
@@ -73,7 +84,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     reg [63:0] handler_stack_floor=0,handler_stack_top=0;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .restart_write(restart_write),.restart_word_address(restart_word_address),.restart_data(restart_data),
@@ -95,6 +106,13 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .wait_publish(wait_publish),.wait_sequence(wait_sequence),.wait_result_register(wait_result_register),
         .wait_result_value(wait_result_value),.external_fault_tag(external_fault_tag),
         .external_fault_generation(external_fault_generation),
+        .dma_request(dma_request),.dma_source(dma_source),.dma_destination(dma_destination),.dma_bytes(dma_bytes),
+        .dma_generation(dma_generation),.dma_active_generation(dma_active_generation),
+        .dma_ingress(dma_ingress),.dma_response(dma_response),.dma_response_error(dma_error),
+        .dma_ingress_epoch(dma_event_epoch),.dma_ingress_generation(dma_event_generation),
+        .dma_response_epoch(dma_event_epoch),.dma_response_generation(dma_event_generation),
+        .dma_ingress_offset(dma_event_offset),.dma_ingress_data(dma_event_data),
+        .dma_ingress_accept(dma_ingress_accept),.dma_response_accept(dma_response_accept),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
         .debug_branch_register(debug_branch_register),.debug_branch_value(debug_branch_value),
         .trap_counter_write(trap_counter_repair || (trap_register_write && TRAP_COUNTER!=0)),.debug_counter(debug_counter),.debug_epilogue(debug_epilogue),.debug_rotation(debug_rotation),
@@ -292,6 +310,28 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                         dut.engine.async_memory.requests.state[tag],
                         dut.engine.async_memory.requests.data[tag],global_irreversible[tag]);
     end endgenerate
+    generate if(V1_DMA)begin:trace_dma
+        always @(posedge clk)if(!reset && running)begin
+            if(dut.engine.dma_allocate)
+                $display("DMA_REQUEST %0d %0d %0d %0d %0d %0d %0d",cycle,pc,
+                    dma_generation,dma_source,dma_destination,dma_bytes,dma_request);
+            if(dut.engine.dma_service_valid)
+                $display("DMA_SLICE %0d %0d %0d %064h %0d",cycle,
+                    dut.engine.dma_service_address,dut.engine.dma_service_bytes,
+                    dut.engine.dma_service_data,wait_publish);
+            if(wait_publish)$display("WAIT_PUBLISH %0d %0d",cycle,wait_sequence);
+        end
+    end endgenerate
+    task read_dma_event;
+        integer decoded;
+        begin
+            decoded=$fscanf(dma_file,"%h %h %h %h %h %h %h %h %h %h\n",
+                dma_event_cycle,dma_event_epoch,dma_event_generation,dma_ingress_event,
+                dma_event_offset,dma_event_data,dma_reply_event,dma_error,dma_expect_ingress,dma_expect_reply);
+            if(decoded!=10 && !$feof(dma_file))$fatal(1,"invalid DMA event file");
+            dma_event=decoded==10;
+        end
+    endtask
     task read_response;
         integer decoded;
         begin
@@ -471,6 +511,16 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                 read_response();
             end
         end
+        if(V1_DMA)begin
+            install_epoch=128'd1;
+            if($test$plusargs("dma_events"))begin
+                dma_file=$fopen("build/core.dma.hex","r");
+                if(dma_file==0)$fatal(1,"missing DMA event file");
+                read_dma_event();
+            end
+            probe_dma=$value$plusargs("dma_probe_word=%h",probe_word) &&
+                $value$plusargs("dma_probe_value=%h",probe_expected);
+        end
         local_write=0;start=1;tick;start=0;
         if(V1_ERET)$display("RTL_BOOT %0h",execution_epoch);
         done=0;
@@ -486,6 +536,16 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                 $display("FABRIC_RESPONSE %0d %0d %0d %0d",cycle,global_response_tag,
                     global_response_generation,global_response_accept);
             end
+            if(V1_DMA && dma_event && dma_event_cycle<=cycle)begin
+                if(dma_event_cycle!=cycle)$fatal(1,"missed DMA event cycle");
+                dma_ingress=1'(dma_ingress_event);dma_response=1'(dma_reply_event);#1;
+                if(dma_ingress_accept!==1'(dma_expect_ingress) || dma_response_accept!==1'(dma_expect_reply))
+                    $fatal(1,"unexpected DMA event decision at %0d",cycle);
+            end
+            if(V1_DMA && probe_dma && dut.engine.dma_waiting && !wait_publish)begin
+                debug_local_address=LA'(probe_word);#1;
+                if(debug_local_value!==probe_expected)$fatal(1,"private DMA data became visible early");
+            end
             if(issue_valid && (!V1_ENCODING || dut.engine.issue_fire || dut.wait_prefetch))
                 $display("ISSUE %0d %0d",cycle,pc);
             if(V1_ASYNC && dut.engine.async_waiting && !wait_publish)begin
@@ -499,6 +559,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             if(inject_write)begin target_write=1;target_address=0;target_data=0;code_write=1;code_address=0;code_data=0;local_write=1;local_address=0;local_data=64'hffffffffffffffff;end
             if(inject_start && i==2)start=1;
             tick;start=0;resume_grant=0;
+            if(V1_DMA && (dma_ingress || dma_response))begin
+                dma_ingress=0;dma_response=0;
+                read_dma_event();
+            end
             if(V1_ASYNC && global_response_valid)begin
                 global_response_valid=0;
                 read_response();
@@ -543,14 +607,18 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             if(event_ready)$fatal(1,"unconsumed response event");
             $fclose(event_file);
         end
-        if(V1_ASYNC && fault && fault_cause==5'd9)
+        if(V1_DMA && dma_file!=0)begin
+            if(dma_event)$fatal(1,"unconsumed DMA event");
+            $fclose(dma_file);
+        end
+        if((V1_ASYNC || V1_DMA) && fault && fault_cause==5'd9)
             $display("ASYNC_FAULT %0d %0d",external_fault_tag,external_fault_generation);
         if(V1_ASYNC)begin snapshot_async=1;#1;end
         if(expect_fault && !fault && !repair_mode)$fatal(1,"expected fault");
         $display("FAULT %0d",fault);
         if(fault)begin
             $display("FAULT_CONTEXT %0d %0d %0d %0d",fault_pc,fault_cycle,fault_ready_cycle,fault_cause);
-            if(V1_TRAP || V1_ASYNC)$display("FAULT_ADDRESS %0d %0d",fault_address_valid,fault_address);
+            if(V1_TRAP || V1_ASYNC || V1_DMA)$display("FAULT_ADDRESS %0d %0d",fault_address_valid,fault_address);
         end
         $display("CYCLES %0d",cycle);
         $display("PRED %0d",debug_predicates);

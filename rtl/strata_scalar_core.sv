@@ -20,7 +20,8 @@ module strata_scalar_core #(
     parameter bit V1_HANDLER=0,
     parameter bit V1_REPAIR=0,
     parameter bit V1_ERET=0,
-    parameter bit V1_ASYNC=0
+    parameter bit V1_ASYNC=0,
+    parameter bit V1_DMA=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -70,6 +71,14 @@ module strata_scalar_core #(
     output wire [3:0] external_fault_tag,
     output wire [127:0] external_fault_generation,
     output wire [15:0] global_irreversible,
+    output wire dma_request,
+    output wire [63:0] dma_source,dma_destination,dma_bytes,
+    output wire [127:0] dma_generation,dma_active_generation,
+    input wire dma_ingress,dma_response,dma_response_error,
+    input wire [127:0] dma_ingress_epoch,dma_ingress_generation,dma_response_epoch,dma_response_generation,
+    input wire [63:0] dma_ingress_offset,
+    input wire [255:0] dma_ingress_data,
+    output wire dma_ingress_accept,dma_response_accept,
     input wire trap_counter_write,output wire [63:0] debug_counter,debug_epilogue,
     output wire [5:0] debug_rotation,
     input wire [6:0] debug_loop_index,output wire debug_loop_valid,
@@ -95,7 +104,7 @@ module strata_scalar_core #(
     output wire debug_local_ready
 );
     generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0 ||
-                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP) || (V1_REPAIR && !V1_HANDLER) || (V1_ERET && !V1_REPAIR) || (V1_ASYNC && (!V1_BASE || V1_ROTATE)))begin:invalid_parameters
+                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP) || (V1_REPAIR && !V1_HANDLER) || (V1_ERET && !V1_REPAIR) || (V1_ASYNC && (!V1_BASE || V1_ROTATE)) || (V1_DMA && (!V1_BASE || V1_ROTATE || V1_ASYNC)))begin:invalid_parameters
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
@@ -207,7 +216,7 @@ module strata_scalar_core #(
     integer k;
     wire accepted_start=start && !running;
     wire resume_approved;
-    generate if(V1_ERET || V1_ASYNC)begin:resume_epoch
+    generate if(V1_ERET || V1_ASYNC || V1_DMA)begin:resume_epoch
         reg [127:0] current;
         always @(posedge clk)
             if(reset)current<=0;
@@ -220,7 +229,7 @@ module strata_scalar_core #(
         assign resume_approved=0;
         wire unused_grant = &{1'b0,install_epoch,resume_grant,resume_grant_epoch,resume_grant_cycle};
     end endgenerate
-    wire host_repair_allowed=!V1_ERET && !V1_ASYNC && trap_ready && fault_cause!=5'd11;
+    wire host_repair_allowed=!V1_ERET && !V1_ASYNC && !V1_DMA && trap_ready && fault_cause!=5'd11;
     wire accepted_resume=trap_resume && host_repair_allowed;
     assign trap_ready=fault && !pipeline_busy && !dispatch_handler;
     assign fault_ready_cycle=trap_ready ? cycle : 64'b0;
@@ -389,7 +398,7 @@ module strata_scalar_core #(
             if(halted || trap_ready)running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA)) engine(
         .handler_entry(handler_pc),.handler_stack_floor(trap_floor),.handler_stack_top(trap_top),
         .dispatch_handler(dispatch_handler),.dispatch_pc(dispatch_pc),.handler_active(handler_active),
         .user_program_words(user_end),.resume_approved(resume_approved),.resume_request(resume_request),
@@ -409,6 +418,13 @@ module strata_scalar_core #(
         .wait_sequence(wait_sequence),.wait_result_register(wait_result_register),.wait_result_value(wait_result_value),
         .external_fault_tag(external_fault_tag),.external_fault_generation(external_fault_generation),
         .global_irreversible(global_irreversible),
+        .dma_request(dma_request),.dma_source(dma_source),.dma_destination(dma_destination),.dma_bytes(dma_bytes),
+        .dma_generation(dma_generation),.dma_active_generation(dma_active_generation),
+        .dma_ingress(V1_DMA && !reset && !accepted_start && dma_ingress && dma_ingress_epoch==execution_epoch && execution_epoch!=0),
+        .dma_response(V1_DMA && !reset && !accepted_start && dma_response && dma_response_epoch==execution_epoch && execution_epoch!=0),
+        .dma_response_error(dma_response_error),.dma_ingress_generation(dma_ingress_generation),
+        .dma_response_generation(dma_response_generation),.dma_ingress_offset(dma_ingress_offset),
+        .dma_ingress_data(dma_ingress_data),.dma_ingress_accept(dma_ingress_accept),.dma_response_accept(dma_response_accept),
         .debug_suspended(debug_suspended),.debug_predicates(debug_predicates),
         .saved_branch_invalidate(saved_branch_invalidate),
         .restart_allowed(restart_allowed),.restart_address(restart_address),

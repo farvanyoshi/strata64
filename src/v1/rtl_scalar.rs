@@ -27,6 +27,7 @@ pub const HANDLER_PROFILE_NAME: &str = "rtl-v1-handler-fetch";
 pub const REPAIR_PROFILE_NAME: &str = "rtl-v1-repair-fetch";
 pub const ERET_PROFILE_NAME: &str = "rtl-v1-eret-fetch";
 pub const ASYNC_PROFILE_NAME: &str = "rtl-v1-async-fetch";
+pub const DMA_GET_PROFILE_NAME: &str = "rtl-v1-dma-get-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -50,6 +51,7 @@ pub enum FetchProfile {
     RepairWindow,
     CheckedReturn,
     AsyncMemory,
+    InboundDma,
 }
 
 impl FetchProfile {
@@ -72,6 +74,7 @@ impl FetchProfile {
             Self::RepairWindow => REPAIR_PROFILE_NAME,
             Self::CheckedReturn => ERET_PROFILE_NAME,
             Self::AsyncMemory => ASYNC_PROFILE_NAME,
+            Self::InboundDma => DMA_GET_PROFILE_NAME,
         }
     }
 }
@@ -114,6 +117,7 @@ impl ScalarFetchImage {
         use Opcode::*;
         let name = profile.name();
         let async_memory = profile == FetchProfile::AsyncMemory;
+        let dma_get = profile == FetchProfile::InboundDma;
         let eret = profile == FetchProfile::CheckedReturn;
         let repair = eret || profile == FetchProfile::RepairWindow;
         let dispatch = repair || profile == FetchProfile::HandlerDispatch;
@@ -122,7 +126,7 @@ impl ScalarFetchImage {
         let poison = act || profile == FetchProfile::Poison;
         let store_buffer = poison || profile == FetchProfile::StoreBuffer;
         let rotating = store_buffer || profile == FetchProfile::Rotating;
-        let base = rotating || async_memory || profile == FetchProfile::BaseInteger;
+        let base = rotating || async_memory || dma_get || profile == FetchProfile::BaseInteger;
         let full_f = base || profile == FetchProfile::CompleteF;
         let ieee = full_f || profile == FetchProfile::IeeeFormats;
         let typed = ieee || profile == FetchProfile::TypedVectors;
@@ -148,7 +152,7 @@ impl ScalarFetchImage {
                 "{name} requires reference timing and one reset context at PC 0"
             ));
         }
-        if async_memory
+        if (async_memory || dma_get)
             && image
                 .deployment()
                 .ranges()
@@ -156,7 +160,7 @@ impl ScalarFetchImage {
                 .any(|r| r.kind == RangeKind::Owned)
         {
             return Err(format!(
-                "{name} requires DRAM/shared reads and no remote-local owned ranges"
+                "{name} requires DRAM/shared service and no remote-local owned ranges"
             ));
         }
         let (user, supervisor) = match image.regions() {
@@ -224,7 +228,8 @@ impl ScalarFetchImage {
                     LdLsd | LdLsw | LdLswU | LdLsbU | StLsd | StLsw | StLsb => {
                         base || inst.extensions.is_empty() && inst.rb == 0
                     }
-                    LdLsh | LdLshU | LdLsb | StLsh | Vgather => base,
+                    LdLsh | LdLshU | LdLsb | StLsh => base,
+                    Vgather => base && !dma_get,
                     LoopSet | BrCtop => rotating,
                     StS | Scommit | Sabort => store_buffer,
                     LdS | ChkS => poison,
@@ -234,6 +239,8 @@ impl ScalarFetchImage {
                         async_memory && inst.extensions.is_empty()
                     }
                     AmoCas => async_memory && inst.extensions.len() == 1,
+                    DmaGet => dma_get && matches!(inst.descriptor, Descriptor::Dma { tag: 0, .. }),
+                    DmaWait => dma_get && inst.rd == 0,
                     Eret => eret && inst.syllable >= handler.map_or(u32::MAX, |h| h.entry) as usize,
                     MovSr => {
                         (rotating && matches!(inst.ra, 0..=15 | 23 | 30))

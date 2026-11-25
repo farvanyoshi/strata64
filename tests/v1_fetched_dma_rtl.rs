@@ -1,0 +1,283 @@
+#[path = "support/v1_fetched.rs"]
+mod fetched;
+
+use fetched::{build_bench, build_bench_in, compare, differential, executable, local};
+use std::{fmt::Write, fs, process::Command};
+use strata64::v1::{
+    deployment::ContextId,
+    diagnostic::{Cause, TagIdentity, TagKind},
+    execution::{
+        AddressSpace, EventKind, ExecutionStop, ExternalEvent, MemoryBytes, RequestKey,
+        RequestOutcome, TraceKind,
+    },
+    image::InspectedImage,
+    profile::MachineProfile,
+    rtl_scalar::{CODE_WORDS, FetchProfile, LOCAL_BYTES, ScalarFetchImage},
+    verify::{inputs::AnalysisInputs, verify_v1},
+};
+
+const FETCH: FetchProfile = FetchProfile::InboundDma;
+
+#[test]
+fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
+    let (work, bench) = build_bench(FETCH);
+    let profile = MachineProfile::reference();
+    let inputs = work.join("build");
+    fs::write(inputs.join("core.local.hex"), "2 cccccccccccccccc\n").unwrap();
+    for (first, failed, swap_accesses) in [
+        (3, false, false),
+        (6, false, false),
+        (3, true, false),
+        (3, false, true),
+    ] {
+        let memory = if swap_accesses {
+            "{ld.lsb.u 8,1,0; st.lsb 0,4,0}"
+        } else {
+            "{ld.lsb.u 8,4,0; st.lsb 0,1,0}"
+        };
+        let bytes = executable(
+            &format!(
+                "{{movi 1,0,13; movi 2,0,1 [1]}}
+                 {{dma.get 1,0,2 [0]; movi 4,0,13 [1]}}
+                 {{dma.wait 0,0,0}}
+                 {memory}
+                 {{nop.n 0,0,2}}
+                 {{halt 0,0,0}}"
+            ),
+            &profile,
+        );
+        let image = InspectedImage::parse(&bytes, &profile).unwrap();
+        let approval = verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        let program = ScalarFetchImage::from_verified_for(&approval, FETCH).unwrap();
+        let mut image_hex = String::new();
+        for word in program.words() {
+            writeln!(image_hex, "{word:08x}").unwrap();
+        }
+        fs::write(inputs.join("core.hex"), image_hex).unwrap();
+        fs::write(
+            inputs.join("core.targets.hex"),
+            "00000000\n".repeat(CODE_WORDS / 32),
+        )
+        .unwrap();
+        let mut wire = String::new();
+        let complete = if failed { first + 1 } else { first + 2 };
+        for (n, fill) in [0x12_u8, 0x34, 0x56].into_iter().enumerate() {
+            if failed && n > 0 {
+                break;
+            }
+            let final_packet = u8::from(n == 2);
+            writeln!(
+                wire,
+                "{:x} 1 1 1 {:x} {} {final_packet} 0 1 {final_packet}",
+                first + n,
+                32 * n,
+                format!("{fill:02x}").repeat(32)
+            )
+            .unwrap();
+        }
+        if failed {
+            writeln!(wire, "{complete:x} 1 1 0 0 0 1 1 0 1").unwrap();
+        }
+        fs::write(inputs.join("core.dma.hex"), wire).unwrap();
+        let mut command = Command::new("vvp");
+        command.current_dir(&work).arg(&bench).args([
+            "+native",
+            "+all_memory",
+            "+seed_memory",
+            "+dma_events",
+            "+dma_probe_word=2",
+            "+dma_probe_value=cccccccccccccccc",
+        ]);
+        if failed {
+            command.arg("+fault");
+        }
+        let rtl = command.output().unwrap();
+        let trace = String::from_utf8(rtl.stdout).unwrap();
+        assert!(
+            rtl.status.success(),
+            "{}",
+            trace.lines().rev().take(16).collect::<Vec<_>>().join("\n")
+        );
+        let input = [vec![0x12; 32], vec![0x34; 32], vec![0x56]].concat();
+        let out = differential::run(
+            approval.clone(),
+            vec![
+                MemoryBytes {
+                    space: AddressSpace::Local(0),
+                    base: 16,
+                    bytes: vec![0xcc; 8],
+                },
+                MemoryBytes {
+                    space: AddressSpace::Dram,
+                    base: 0,
+                    bytes: input.clone(),
+                },
+            ],
+            vec![ExternalEvent {
+                cycle: complete as u128,
+                kind: EventKind::Response {
+                    request: RequestKey {
+                        context: ContextId { core: 0, thread: 0 },
+                        tag: TagIdentity {
+                            bank: TagKind::Dma,
+                            index: 0,
+                            generation: 1,
+                        },
+                        sequence: 1,
+                    },
+                    outcome: if failed {
+                        RequestOutcome::Error { confirmed: 0 }
+                    } else {
+                        RequestOutcome::Success(vec![])
+                    },
+                },
+            }],
+            100,
+            |_, _, _| {},
+        );
+        let mut memory = vec![0u8; LOCAL_BYTES as usize];
+        let mut scalar = [0u64; 64];
+        let mut issue = vec![];
+        let mut dma_bytes = vec![];
+        let mut publish_cycle = None;
+        let mut cycles = None;
+        let mut fault = None;
+        let mut requests = vec![];
+        let mut waits = vec![];
+        let mut writes = vec![];
+        for line in trace.lines() {
+            let f: Vec<_> = line.split_ascii_whitespace().collect();
+            let n = |i: usize| f[i].parse::<u128>().unwrap();
+            match f.first().copied() {
+                Some("MEM") => {
+                    let start = n(1) as usize * 8;
+                    memory[start..start + 8].copy_from_slice(&(n(2) as u64).to_le_bytes());
+                }
+                Some("REG") => scalar[n(1) as usize] = n(2) as u64,
+                Some("ISSUE") => issue.push((n(1), n(2) as usize)),
+                Some("DMA_REQUEST") => requests.push((n(1), n(2), n(3), n(4), n(5), n(6), n(7))),
+                Some("DMA_SLICE") => {
+                    assert_eq!(n(2) as usize, 13 + dma_bytes.len());
+                    for i in 0..n(3) as usize {
+                        dma_bytes
+                            .push(u8::from_str_radix(&f[4][62 - 2 * i..64 - 2 * i], 16).unwrap());
+                    }
+                    if n(5) != 0 {
+                        publish_cycle = Some(n(1));
+                    }
+                }
+                Some("WAIT_PUBLISH") => waits.push((n(1), n(2))),
+                Some("WB") => writes.push((n(1), n(2), n(3), n(4))),
+                Some("FAULT_CONTEXT") => fault = Some((n(1) as usize, n(2), n(3), n(4))),
+                Some("CYCLES") => cycles = Some(n(1)),
+                _ => {}
+            }
+        }
+        let expected_issue: Vec<_> = out
+            .trace
+            .iter()
+            .filter_map(|r| match r.event {
+                TraceKind::Issue { pc } => Some((r.cycle, pc)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(issue, expected_issue);
+        let expected_waits: Vec<_> = out
+            .trace
+            .iter()
+            .filter_map(|r| match r.event {
+                TraceKind::WaitPublication { sequence } => Some((r.cycle, sequence)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(waits, expected_waits);
+        let mut expected_writes: Vec<_> = out
+            .trace
+            .iter()
+            .filter_map(|r| match &r.event {
+                TraceKind::Writeback(w) => Some((
+                    r.cycle,
+                    0,
+                    u128::from(w.destination.index),
+                    u128::from(w.value[0]),
+                )),
+                _ => None,
+            })
+            .collect();
+        expected_writes.sort_unstable();
+        writes.sort_unstable();
+        assert_eq!(writes, expected_writes);
+        assert_eq!(cycles, Some(out.snapshot.cores[0].cycle));
+        assert_eq!(requests, [(2, 3, 1, 0, 13, 65, 1)]);
+        let context = &out.snapshot.contexts[0];
+        let bank = context
+            .suspended
+            .as_ref()
+            .map_or(&context.bank, |s| &s.bank);
+        assert_eq!(scalar, bank.registers.scalar);
+        let ram = out
+            .snapshot
+            .memory
+            .iter()
+            .find(|m| m.space == AddressSpace::Local(0))
+            .unwrap();
+        assert_eq!(memory, ram.bytes);
+        if failed {
+            assert!(matches!(out.stop, ExecutionStop::Architectural(_)));
+            let saved = context.suspended.as_ref().unwrap();
+            let record = &saved.fault;
+            assert_eq!(
+                fault,
+                Some((
+                    record.pc,
+                    record.detected_cycle,
+                    record.ready_cycle,
+                    Cause::External as u128
+                ))
+            );
+            assert!(dma_bytes.is_empty());
+            assert_eq!(&memory[16..24], &[0xcc; 8]);
+            assert_eq!(bank.requests.len(), 1);
+        } else {
+            assert_eq!(out.stop, ExecutionStop::Halted);
+            assert_eq!(fault, None);
+            assert_eq!(publish_cycle, Some(complete as u128 + 2));
+            assert_eq!(dma_bytes, input);
+            let (stored, loaded) = if swap_accesses {
+                (77, 0x12)
+            } else {
+                (13, 0x56)
+            };
+            assert_eq!(memory[stored], 0);
+            assert_eq!(scalar[8], loaded);
+        }
+    }
+    println!(
+        "V1_DMA_GET early_and_late=true private_prefix=true final_byte_bypass=true ordered_store=true error_lease=true"
+    );
+}
+
+#[test]
+fn fetched_zero_dma_reserves_and_consumes_without_touching_addresses() {
+    let (work, bench) = build_bench_in(FETCH, "-zero");
+    let bytes = executable(
+        "{movi 1,0,63}
+         {dma.get 1,1,0 [0]}
+         {dma.wait 0,0,0}
+         {halt 0,0,0}",
+        &MachineProfile::reference(),
+    );
+    let out = compare(
+        (&work, &bench, FETCH),
+        "zero-dma",
+        &bytes,
+        None,
+        vec![local(0, &[3, 0])],
+    );
+    assert_eq!(out.snapshot.cores[0].cycle, 5);
+    assert!(out.snapshot.contexts[0].bank.requests.is_empty());
+}
