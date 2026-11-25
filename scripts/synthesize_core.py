@@ -11,20 +11,24 @@ parser = argparse.ArgumentParser(description=__doc__)
 variants = parser.add_mutually_exclusive_group()
 variants.add_argument('--v1', action='store_true', help='synthesize the fetched V1 scalar profile')
 variants.add_argument('--v1-vector', action='store_true', help='synthesize fetched V1 vector and binary32 RTL')
+variants.add_argument('--v1-crypto', action='store_true', help='synthesize fetched V1 CRC32C and AES RTL')
 args = parser.parse_args()
-profile, artifact = (
-    ('rtl-v1-vector-fetch', 'v1-vector-core') if args.v1_vector else
-    ('rtl-v1-scalar-fetch', 'v1-core') if args.v1 else ('rtl-scalar-core', 'core')
-)
-netlist = ('strata_v1_vector_core' if args.v1_vector else
-           'strata_v1_scalar_core' if args.v1 else 'strata_scalar_core')
-descriptor = json.loads((root / f'profiles/{profile}.json').read_text())
-parameter = ''
-if args.v1_vector:
-    parameter = 'chparam -set V1_ENCODING 1 -set V1_VECTOR 1 strata_scalar_core; '
+vector = args.v1_vector or args.v1_crypto
+if args.v1_crypto:
+    profile, artifact, netlist = 'rtl-v1-crypto-fetch', 'v1-crypto-core', 'strata_v1_crypto_core'
+elif args.v1_vector:
+    profile, artifact, netlist = 'rtl-v1-vector-fetch', 'v1-vector-core', 'strata_v1_vector_core'
 elif args.v1:
-    parameter = 'chparam -set V1_ENCODING 1 strata_scalar_core; '
-script=f'read_verilog -sv -Irtl rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_binary32.sv; {parameter}hierarchy -check -top strata_scalar_core; proc; opt; memory_dff; memory_share; memory_collect; opt; check -assert; stat; write_json build/{netlist}.json'
+    profile, artifact, netlist = 'rtl-v1-scalar-fetch', 'v1-core', 'strata_v1_scalar_core'
+else:
+    profile, artifact, netlist = 'rtl-scalar-core', 'core', 'strata_scalar_core'
+descriptor = json.loads((root / f'profiles/{profile}.json').read_text())
+parameters = descriptor.get('encoding_parameter', {})
+settings = ' '.join(f'-set {name} {value}' for name, value in parameters.items())
+parameter = f'chparam {settings} strata_scalar_core; ' if settings else ''
+sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_binary32.sv '
+           'rtl/strata_crc32c.sv rtl/strata_aes_round.sv')
+script=f'read_verilog -sv -Irtl {sources}; {parameter}hierarchy -check -top strata_scalar_core; proc; opt; memory_dff; memory_share; memory_collect; opt; check -assert; stat; write_json build/{netlist}.json'
 with (root/f'build/{artifact}-synthesis.stdout').open('w') as out:
     subprocess.run(['yosys','-Q','-T','-l',f'build/{artifact}-synthesis.log','-p',script],cwd=root,stdout=out,check=True)
 net=json.loads((root/f'build/{netlist}.json').read_text())
@@ -43,7 +47,7 @@ assert len(code)==16 and sum(m['bits'] for m in code)==131072*8
 assert all(m['synchronous_read_ports']==2 for m in code)
 assert len(local)==descriptor.get('local_store_banks', 1),local
 assert all(m['bits']==524288*8//len(local) and m['synchronous_read_ports']==2 for m in local),local
-if args.v1_vector:
+if vector:
     vectors=[m for m in memories if m['name']=='vector_extension.v']
     assert len(vectors)==1 and vectors[0]['bits']==32*256,vectors
     fp_instances=cells['strata_binary32']
@@ -57,9 +61,16 @@ assert len(loop_memories)==32 and sum(m['bits'] for m in loop_memories)==8192,lo
 assert descriptor['instruction_banks']==len(code) and descriptor['instruction_read_ports_per_bank']==2
 assert descriptor['prepared_target_entries']==8 and descriptor['preparation_target_max_syllables']==12 and descriptor['loop_counter_bits']==64 and descriptor['loop_buffer_syllables']==128 and descriptor['loop_buffer_banks']==16
 report={'preparation_tag_bits':256,'preparation_age_bits':24,'preparation_length_bits':32,'preparation_valid_bits':16,'next_bundle_handoff_bits':421,'loop_payload_bits':4096,'loop_tag_bits':4096,'loop_valid_bits':128,'counter_bits':64,'preparation_payload_bits':8*12*32,'preparation_slots':8,'instruction_read_ports_per_bank':2,'native_return_bitmap_bits':32768,'branch_register_bits':512,'tool':subprocess.check_output(['yosys','-V'],text=True).strip(),'profile':profile,'stage':'coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts','cells_by_type':dict(sorted(cells.items())),'memories':memories,'latches':0,'check_problems':0,'fpga_part':None,'clock_frequency_hz':None,'board_tested':False,'mapping_limitations':['register file and branch-register bank require multiport mapping','return bitmap has an asynchronous lookup requiring device-specific mapping','local SRAM has two synchronous compute read ports and an asynchronous debug read port','host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here','multipliers and register bypass must meet device timing']}
-if args.v1_vector:
+if vector:
     report.update(vector_register_bits=vectors[0]['bits'], binary32_lanes=fp_instances,
                   binary32_arithmetic_latency=descriptor['latencies']['binary32_arithmetic'],
                   local_store_banks=len(local), local_read_ports_per_bank=2)
+assert cells['strata_crc32c'] == int(args.v1_crypto), cells
+assert cells['strata_aes_round'] == descriptor.get('aes_blocks', 0), cells
+if args.v1_crypto:
+    report.update(crc32c_units=cells['strata_crc32c'], aes_blocks=cells['strata_aes_round'],
+                  crc32c_input_bytes=descriptor['crc_input_bytes'],
+                  crc32c_latency=descriptor['latencies']['crc32c'],
+                  aes_round_latency=descriptor['latencies']['aes_round'])
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with two synchronous reads each, zero latches")

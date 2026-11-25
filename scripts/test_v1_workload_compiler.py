@@ -16,6 +16,27 @@ KERNELS = ("dot", "matmul", "varint", "crc", "aes", "dma_copy", "pointer_chase")
 SOURCES = ROOT / "examples/v1-workloads"
 
 
+def fetched_crypto(directory, images):
+    run = call(
+        "cargo", "test", "--offline", "--test", "v1_fetched_rtl", "--",
+        "--ignored", "--nocapture", "fetched_crypto_matches_compiled_c_and_rust_workloads",
+        env={**os.environ, "STRATA_V1_WORKLOAD_DIR": str(directory)},
+    )
+    rows = []
+    for line in run.stdout.splitlines():
+        if line.startswith("V1_CRYPTO_WORKLOAD "):
+            _, image, size, cycles = line.split()
+            rows.append({"image": image, "input_size": int(size.removeprefix("n=")),
+                         "cycles": int(cycles.removeprefix("cycles=")),
+                         "image_sha256": images[image]["image_sha256"]})
+    assert run.stdout.count("test fetched_crypto_matches_compiled_c_and_rust_workloads ... ok") == 1
+    assert len(rows) == 16 and {(row["image"], row["input_size"]) for row in rows} == {
+        (f"{kernel}-{lang}", size) for lang in ("c", "rs")
+        for kernel, sizes in (("crc", (0, 7, 8, 9, 15)), ("aes", (0, 1, 2))) for size in sizes
+    }
+    return rows
+
+
 def main():
     images = {}
     with tempfile.TemporaryDirectory(dir=BUILD) as temporary:
@@ -59,6 +80,8 @@ def main():
         assert len(samples) == 54 and all(image["cases"] for image in images.values())
         assert sum(case["fault"] == "Varint" for case in samples) == 2
 
+        fetched_crypto_rows = fetched_crypto(directory, images)
+
         invalid = directory / "invalid.ll"
         output_path = directory / "retained.elf"
         output_path.write_bytes(b"keep prior output")
@@ -95,6 +118,7 @@ def main():
 
     report = {
         "verified_images": images,
+        "fetched_crypto_rtl": fetched_crypto_rows,
         "scenarios": len(samples),
         "engines": ["functional", "cycle"],
         "allocator": "global",
@@ -105,6 +129,7 @@ def main():
     }
     atomic_json(BUILD / "v1-workload-compiler-report.json", report)
     print(f"V1 workload compiler: {len(images)} C/Rust images, {len(samples)} scenarios in both engines")
+    print(f"V1 fetched crypto RTL: {len(fetched_crypto_rows)} compiled scenarios")
 
 
 if __name__ == "__main__":

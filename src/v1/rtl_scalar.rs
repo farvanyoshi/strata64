@@ -9,6 +9,7 @@ use crate::Result;
 
 pub const PROFILE_NAME: &str = "rtl-v1-scalar-fetch";
 pub const VECTOR_PROFILE_NAME: &str = "rtl-v1-vector-fetch";
+pub const CRYPTO_PROFILE_NAME: &str = "rtl-v1-crypto-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -17,6 +18,7 @@ pub const LOCAL_BYTES: u64 = 524288;
 pub enum FetchProfile {
     Scalar,
     Binary32,
+    Crypto,
 }
 
 impl FetchProfile {
@@ -24,6 +26,7 @@ impl FetchProfile {
         match self {
             Self::Scalar => PROFILE_NAME,
             Self::Binary32 => VECTOR_PROFILE_NAME,
+            Self::Crypto => CRYPTO_PROFILE_NAME,
         }
     }
 }
@@ -45,7 +48,8 @@ impl ScalarFetchImage {
     pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
         use Opcode::*;
         let name = profile.name();
-        let vector = profile == FetchProfile::Binary32;
+        let vector = profile != FetchProfile::Scalar;
+        let crypto = profile == FetchProfile::Crypto;
 
         let [entry] = approval.images() else {
             return Err(format!("{name} requires exactly one shared image"));
@@ -105,6 +109,7 @@ impl ScalarFetchImage {
                                 }
                             )
                     }
+                    Crc32c | Aesenc | Aesenclast | Aesdec | Aesdeclast => crypto,
                     _ => false,
                 };
                 if !supported {
@@ -117,7 +122,7 @@ impl ScalarFetchImage {
             }
             if slots
                 .iter()
-                .zip([2, 2, u8::from(vector), 0, 1])
+                .zip([2, 2, u8::from(vector), u8::from(crypto), 1])
                 .any(|(&actual, cap)| actual > cap)
             {
                 return Err(format!("{name} slot capacity at PC {}", bundle.pc));

@@ -46,7 +46,8 @@ as the [V1 scalar profile](v1-fetched-scalar.md). A trusted test host can
 seed aligned chunks of local memory for the same scenario used by both
 software engines. Installed-epoch replacement, hardware handlers,
 speculative/poison-producing instructions, DMA, the data cache and other
-F and X operations are outside this profile.
+F and X operations are outside this profile. See the optional
+[crypto profile](v1-fetched-crypto.md) for CRC32C and AES.
 
 The differential tests compare issue cycles and PCs, physical scalar and
 vector writebacks, store publications, all registers and local memory,

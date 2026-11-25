@@ -1,6 +1,6 @@
 # STRATA-64 experimental implementation
 
-Version 0.12 provides a working scalar software platform and fetched scalar and binary32/vector RTL profiles. **The complete ISA implementation, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
+Version 0.12 provides a working scalar software platform and fetched scalar, binary32/vector, and CRC32C/AES RTL profiles. **The complete ISA implementation, production LLVM backend, runtime, multicore platform and FPGA integration remain unfinished.** See [STATUS.md](STATUS.md) for the full feature matrix.
 
 ## Complete architecture baseline
 
@@ -82,7 +82,9 @@ The opt-in [loop optimization modes](docs/v1-loop-optimization.md) add
 automatic binary32 vectorization and double-buffered inbound DMA tiling
 for bounded scalar loops. The [fetched V1 vector profile](docs/v1-fetched-vector.md)
 executes aligned vector memory and scalar/eight-lane binary32 arithmetic,
-with timing and state compared against both reference engines.
+with timing and state compared against both reference engines. The
+[fetched V1 crypto profile](docs/v1-fetched-crypto.md) adds CRC32C and both
+directions of AES rounds.
 
 ## What works
 

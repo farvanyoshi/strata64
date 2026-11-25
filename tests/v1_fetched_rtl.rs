@@ -53,8 +53,14 @@ fn hex(words: &[u32]) -> String {
 }
 
 fn build_bench(profile: FetchProfile) -> (PathBuf, PathBuf) {
+    build_bench_in(profile, "")
+}
+
+fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let work = root.join("build").join(profile.name());
+    let work = root
+        .join("build")
+        .join(format!("{}{suffix}", profile.name()));
     let inputs = work.join("build");
     fs::create_dir_all(&inputs).unwrap();
     let bench = work.join("core.vvp");
@@ -69,16 +75,21 @@ fn build_bench(profile: FetchProfile) -> (PathBuf, PathBuf) {
             "-Ptb_scalar_core.LOCAL_BYTES=524288",
             "-Ptb_scalar_core.V1_ENCODING=1",
         ])
-        .args(if profile == FetchProfile::Binary32 {
-            &["-Ptb_scalar_core.V1_VECTOR=1"][..]
-        } else {
-            &[]
+        .args(match profile {
+            FetchProfile::Scalar => &[][..],
+            FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
+            FetchProfile::Crypto => &[
+                "-Ptb_scalar_core.V1_VECTOR=1",
+                "-Ptb_scalar_core.V1_CRYPTO=1",
+            ],
         })
         .arg("-o")
         .arg(&bench)
         .args([
             "rtl/strata_scalar_issue.sv",
             "rtl/strata_binary32.sv",
+            "rtl/strata_crc32c.sv",
+            "rtl/strata_aes_round.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -766,4 +777,410 @@ fn binary32_pipeline_matches_independent_ieee_arithmetic() {
     assert!(result.status.success(), "{stdout}");
     assert!(stdout.contains(&format!("CHECKED {count}")), "{stdout}");
     println!("V1_BINARY32_RTL {count} comparisons");
+}
+
+#[path = "support/v1_crypto_answers.rs"]
+mod crypto_answers;
+
+fn local_bytes(base: u64, bytes: Vec<u8>) -> MemoryBytes {
+    MemoryBytes {
+        space: AddressSpace::Local(0),
+        base,
+        bytes,
+    }
+}
+
+fn aes_field_mul(a: u8, b: u8) -> u8 {
+    let mut polynomial = (0..8)
+        .filter(|i| (b >> i) & 1 != 0)
+        .fold(0u16, |sum, i| sum ^ (u16::from(a) << i));
+    for i in (8..15).rev() {
+        if (polynomial >> i) & 1 != 0 {
+            polynomial ^= 0x11b << (i - 8);
+        }
+    }
+    polynomial as u8
+}
+
+fn aes_mix_reference(state: &[u8], inverse: bool) -> Vec<u8> {
+    let coefficients = if inverse {
+        [14, 11, 13, 9]
+    } else {
+        [2, 3, 1, 1]
+    };
+    let (columns, remainder) = state.as_chunks::<4>();
+    assert!(remainder.is_empty());
+    columns
+        .iter()
+        .flat_map(|column| {
+            (0..4).map(move |row| {
+                coefficients
+                    .iter()
+                    .enumerate()
+                    .fold(0, |acc, (i, &coefficient)| {
+                        acc ^ aes_field_mul(coefficient, column[(row + i) % 4])
+                    })
+            })
+        })
+        .collect()
+}
+
+fn aes_round_reference(state: &[u8], key: &[u8], inverse: bool, last: bool) -> Vec<u8> {
+    // Compute the substitution algebraically without using the RTL lookup
+    // table or inverse-affine factorization.
+    let mut sbox = [0; 256];
+    let mut inverse_sbox = [0; 256];
+    for value in 0..=u8::MAX {
+        let mut reciprocal = 1;
+        for _ in 0..254 {
+            reciprocal = aes_field_mul(reciprocal, value);
+        }
+        let substituted = reciprocal
+            ^ reciprocal.rotate_left(1)
+            ^ reciprocal.rotate_left(2)
+            ^ reciprocal.rotate_left(3)
+            ^ reciprocal.rotate_left(4)
+            ^ 0x63;
+        sbox[value as usize] = substituted;
+        inverse_sbox[substituted as usize] = value;
+    }
+    let table = if inverse { &inverse_sbox } else { &sbox };
+    let mut shifted = Vec::with_capacity(32);
+    let (blocks, remainder) = state.as_chunks::<16>();
+    assert!(remainder.is_empty());
+    for block in blocks {
+        for i in 0..16 {
+            let row = i % 4;
+            let column = i / 4;
+            let column = if inverse {
+                (column + 4 - row) % 4
+            } else {
+                (column + row) % 4
+            };
+            shifted.push(table[block[4 * column + row] as usize]);
+        }
+    }
+    let mixed = if last {
+        shifted
+    } else {
+        aes_mix_reference(&shifted, inverse)
+    };
+    mixed.iter().zip(key).map(|(a, b)| a ^ b).collect()
+}
+
+#[test]
+fn fetched_crypto_pipeline_matches_polynomial_and_round_oracles() {
+    let (work, bench) = build_bench(FetchProfile::Crypto);
+    let fetch = (&*work, &*bench, FetchProfile::Crypto);
+    let profile = MachineProfile::reference();
+    let mut code = String::from(
+        "{movi 4,0,0 [2]; movi 5,0,8 [2]}\n\
+         {ld.lsd 2,4,0; ld.lsd 3,5,0; cmp.eq 2,0,0}\n\
+         {vld 1,0,0; vld 2,0,0 [0,32]}\n\
+         {(p3) crc32c 13,0,0}\n\
+         {vadd 3,0,0 [1]}\n\
+         {vld 26,0,0; vld 27,0,0 [0,32]; movi 10,0,17; movi 11,0,18; vbcast 21,0,0 [1]; aesenc 6,1,2; nop.n 0,0,1}\n\
+         {crc32c 12,2,3}\n\
+         {aesenclast 7,1,2}\n\
+         {aesdec 8,1,2}\n\
+         {aesdeclast 9,1,2}\n\
+         {(p3) aesenc 14,1,2}\n\
+         {nop.n 0,0,1}\n\
+         {crc32c 0,2,3}\n\
+         {br.call @store}\n\
+         {halt 0,0,0}\nstore:\n",
+    );
+    // Check simultaneous AES/M writeback and a post-increment immediately
+    // consumed by the next M operation. Store the first four results.
+    code.push_str("{movi 6,0,0 [8]}\n");
+    let mut seed = 0xc3a5_f96du32;
+    let mut random = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as u8
+    };
+    let mut initial = vec![0u8; 7680];
+    let mut expected = vec![];
+    for group in 0..16 {
+        let base = if group == 0 {
+            0
+        } else {
+            4096 + (group - 1) * 64
+        };
+        if group != 0 {
+            writeln!(
+                code,
+                "{{vld 1,0,0 [0,{base}]; vld 2,0,0 [0,{}]}}",
+                base + 32,
+            )
+            .unwrap();
+            code.push_str("{nop.n 0,0,2}\n{aesenc 6,1,2}\n{aesenclast 7,1,2}\n{aesdec 8,1,2}\n{aesdeclast 9,1,2}\n{nop.n 0,0,2}\n");
+        }
+        for i in 0..32 {
+            initial[base + i] = if i < 16 {
+                (16 * group + i) as u8
+            } else {
+                random()
+            };
+            initial[base + 32 + i] = random();
+        }
+        for (mode, rd) in (6..=9).enumerate() {
+            expected.extend(aes_round_reference(
+                &initial[base..base + 32],
+                &initial[base + 32..base + 64],
+                mode >= 2,
+                mode % 2 == 1,
+            ));
+            writeln!(code, "{{vst {rd},6,1}}").unwrap();
+        }
+    }
+    // Exercise every linear input bit of the CRC mapping, including its seed.
+    for bit in 0..96 {
+        let (seed, data) = if bit < 32 {
+            (1u32 << bit, 0)
+        } else {
+            (0, 1u64 << (bit - 32))
+        };
+        let input = 6144 + bit * 16;
+        initial[input..input + 8].copy_from_slice(&u64::from(seed).to_le_bytes());
+        initial[input + 8..input + 16].copy_from_slice(&data.to_le_bytes());
+        writeln!(
+            code,
+            "{{movi 4,0,0 [{}]; movi 5,0,8 [{}]}}",
+            input / 64,
+            input / 64
+        )
+        .unwrap();
+        // The low six bits of the two load addresses vary within the line.
+        writeln!(
+            code,
+            "{{addi 4,4,{} [0]; addi 5,5,{} [0]}}",
+            input % 64,
+            input % 64
+        )
+        .unwrap();
+        code.push_str("{ld.lsd 2,4,0; ld.lsd 3,5,0}\n{nop.n 0,0,2}\n{crc32c 15,2,3}\n{nop.n 0,0,1}\n{st.lsd 15,6,0; addi 6,6,8}\n");
+        expected.extend(
+            u64::from(crypto_answers::crc32c_update(seed, &data.to_le_bytes())).to_le_bytes(),
+        );
+    }
+    code.push_str("{br.ret 0,0,0}");
+    let state = 0xdead_beef_1234_5678u64;
+    let data = 0xf01e_23d4_5b6c_79a8u64;
+    initial[128..136].copy_from_slice(&state.to_le_bytes());
+    initial[136..144].copy_from_slice(&data.to_le_bytes());
+    let run = compare(
+        fetch,
+        "mixed X/F/M pipeline",
+        &executable(&code, &profile),
+        None,
+        vec![local_bytes(0, initial)],
+    );
+    let bank = &run.snapshot.contexts[0].bank.registers;
+    assert_eq!(
+        bank.scalar[12],
+        u64::from(crypto_answers::crc32c_update(
+            state as u32,
+            &data.to_le_bytes()
+        ))
+    );
+    assert_eq!(bank.scalar[13], 0);
+    assert_eq!(bank.vector[14], [0; 4]);
+    let local = run
+        .snapshot
+        .memory
+        .iter()
+        .find(|m| m.space == AddressSpace::Local(0))
+        .unwrap();
+    assert_eq!(&local.bytes[512..512 + expected.len()], expected.as_slice());
+    let readiness = |bank, index| {
+        run.trace
+            .iter()
+            .find_map(|r| match &r.event {
+                TraceKind::Writeback(result)
+                    if result.destination.bank == bank && result.destination.index == index =>
+                {
+                    Some(result.ready_cycle)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    // Four older vector writes and one CRC publish at cycle nine. The two M
+    // lanes and X yield three of those vector writes, and F yields the fourth.
+    for rd in [3, 6, 26, 27] {
+        assert_eq!(readiness(Bank::Vector, rd), 9);
+    }
+    assert_eq!(readiness(Bank::Scalar, 12), 9);
+    println!("V1_CRYPTO_RTL rounds=64 crc_basis=96");
+}
+
+#[test]
+fn fetched_crypto_runs_standard_round_trips_and_precise_faults() {
+    // Keep separate scratch directories because these full-capacity tests
+    // can run concurrently under the ordinary Rust test runner.
+    let (work, bench) = build_bench_in(FetchProfile::Crypto, "-faults");
+    let fetch = (&*work, &*bench, FetchProfile::Crypto);
+    let profile = MachineProfile::reference();
+    let (plain, cipher, keys) = crypto_answers::aes_known_answer();
+    let xor = |data: &[u8], key: &[u8]| data.iter().zip(key).map(|(a, b)| a ^ b).collect();
+    let mut code = String::from("{vld 0,0,0; vld 1,0,0 [0,32]}\n{nop.n 0,0,2}\n");
+    for step in 1..=10 {
+        let (enc, dec) = if step == 10 {
+            ("aesenclast", "aesdeclast")
+        } else {
+            ("aesenc", "aesdec")
+        };
+        let key = (step - 1) * 64 + 128;
+        writeln!(code, "{{vld 2,0,0 [0,{key}]; vld 3,0,0 [0,{}]}}", key + 32).unwrap();
+        writeln!(code, "{{nop.n 0,0,2}}\n{{{enc} 0,0,2}}\n{{{dec} 1,1,3}}").unwrap();
+    }
+    code.push_str("{nop.n 0,0,2}\n{vst 0,0,0 [0,1024]; vst 1,0,0 [0,1056]}\n{halt 0,0,0}");
+    let mut round_keys = vec![];
+    for step in 1..=10 {
+        round_keys.extend(&keys[32 * step..32 * (step + 1)]);
+        let reverse = 10 - step;
+        let key = &keys[32 * reverse..32 * (reverse + 1)];
+        if step == 10 {
+            round_keys.extend(key);
+        } else {
+            round_keys.extend(aes_mix_reference(key, true));
+        }
+    }
+    let run = compare(
+        fetch,
+        "AES-128 two-block known answer and inverse cipher",
+        &executable(&code, &profile),
+        None,
+        vec![
+            local_bytes(0, xor(&plain, &keys[..32])),
+            local_bytes(32, xor(&cipher, &keys[320..])),
+            local_bytes(128, round_keys),
+        ],
+    );
+    let local = run
+        .snapshot
+        .memory
+        .iter()
+        .find(|m| m.space == AddressSpace::Local(0))
+        .unwrap();
+    assert_eq!(&local.bytes[1024..1056], cipher);
+    assert_eq!(&local.bytes[1056..1088], plain);
+
+    for op in ["crc32c", "aesdeclast"] {
+        let src = format!(
+            "{{movi 4,0,1}}\n{{aesenc 1,0,0}}\n{{crc32c 7,4,4}}\n\
+             {{vld 5,4,0; addi 8,0,1; {op} 2,0,0}}\n\
+             {{nop.n 0,0,2}}\n{{halt 0,0,0}}"
+        );
+        let run = compare(
+            fetch,
+            "cancel X and drain older results",
+            &executable(&src, &profile),
+            Some(Cause::Data),
+            vec![],
+        );
+        let saved = run.snapshot.contexts[0].suspended.as_ref().unwrap();
+        let registers = &saved.bank.registers;
+        assert_eq!(registers.vector[1], [0x6363_6363_6363_6363; 4]);
+        assert_eq!(
+            registers.scalar[7],
+            u64::from(crypto_answers::crc32c_update(1, &1u64.to_le_bytes()))
+        );
+        assert_eq!(registers.vector[2], [0; 4]);
+        assert_eq!(registers.scalar[2], 0);
+        assert_eq!(registers.scalar[8], 0);
+        assert_eq!(saved.fault.detected_cycle, 4);
+        assert_eq!(saved.fault.ready_cycle, 5);
+    }
+
+    let approve = |source| {
+        let bytes = executable(source, &profile);
+        let image = InspectedImage::parse(&bytes, &profile).unwrap();
+        verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap()
+    };
+    let approval = approve("{aesenc 1,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}");
+    for profile in [FetchProfile::Scalar, FetchProfile::Binary32] {
+        assert!(
+            matches!(ScalarFetchImage::from_verified_for(&approval, profile),
+            Err(message) if message.contains("cannot issue aesenc"))
+        );
+    }
+    let approval = approve("{sha256r 1,0,0}\n{nop.n 0,0,8}\n{halt 0,0,0}");
+    assert!(
+        matches!(ScalarFetchImage::from_verified_for(&approval, FetchProfile::Crypto),
+        Err(message) if message.contains("cannot issue sha256r"))
+    );
+}
+
+#[test]
+#[ignore = "scripts/test_v1_workload_compiler.py supplies verified workload images"]
+fn fetched_crypto_matches_compiled_c_and_rust_workloads() {
+    let fixtures = PathBuf::from(std::env::var_os("STRATA_V1_WORKLOAD_DIR").unwrap());
+    let (work, bench) = build_bench_in(FetchProfile::Crypto, "-compiled");
+    let fetch = (&*work, &*bench, FetchProfile::Crypto);
+    let crc_input = b"123456789abcdef!";
+    let (plain, cipher, keys) = crypto_answers::aes_known_answer();
+    for lang in ["c", "rs"] {
+        let label = format!("crc-{lang}");
+        let image = fs::read(fixtures.join(format!("{label}.elf"))).unwrap();
+        for bytes in [0, 7, 8, 9, 15] {
+            let run = compare(
+                fetch,
+                &label,
+                &image,
+                None,
+                vec![
+                    local(0x7000, &[bytes as u32, 0]),
+                    local_bytes(0x7100, crc_input.to_vec()),
+                ],
+            );
+            assert_eq!(
+                run.snapshot.contexts[0].bank.registers.scalar[8],
+                u64::from(crypto_answers::crc32c_expected(&crc_input[..bytes])),
+            );
+            println!(
+                "V1_CRYPTO_WORKLOAD {label} n={bytes} cycles={}",
+                run.snapshot.cores[0].cycle
+            );
+        }
+        let label = format!("aes-{lang}");
+        let image = fs::read(fixtures.join(format!("{label}.elf"))).unwrap();
+        for blocks in [0, 1, 2] {
+            let run = compare(
+                fetch,
+                &label,
+                &image,
+                None,
+                vec![
+                    local(0x7200, &[blocks as u32, 0]),
+                    local_bytes(0x7300, plain.clone()),
+                    local_bytes(0x7500, keys.clone()),
+                    local_bytes(0x7800, vec![0xa5; 40]),
+                ],
+            );
+            let size = blocks * 16;
+            assert_eq!(
+                run.snapshot.contexts[0].bank.registers.scalar[8],
+                blocks as u64
+            );
+            let local = run
+                .snapshot
+                .memory
+                .iter()
+                .find(|m| m.space == AddressSpace::Local(0))
+                .unwrap();
+            assert_eq!(&local.bytes[0x7800..0x7800 + size], &cipher[..size]);
+            assert_eq!(&local.bytes[0x7800 + size..0x7828], &vec![0xa5; 40 - size]);
+            println!(
+                "V1_CRYPTO_WORKLOAD {label} n={blocks} cycles={}",
+                run.snapshot.cores[0].cycle
+            );
+        }
+    }
 }

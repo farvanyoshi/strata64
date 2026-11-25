@@ -56,7 +56,7 @@ report=runner.run()
 assert source_identity()==source_hashes, 'analysis source changed during acceptance'
 completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
-                 'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch'],
+                 'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -408,6 +408,36 @@ completed['v1_fetched_vector_rtl'] = {
     'compiled_runs': [{'kernel': kernel, 'length': int(n), 'cycles': int(cycles)}
                       for kernel, n, cycles in runs],
     'native_frontend_runs': loops['fetched_vector_rtl'] if native_frontends else [],
+}
+
+crypto_path = root / 'build/v1-crypto-core-synthesis-report.json'
+crypto = load_json(crypto_path)
+crypto_workloads = workload_compiler['fetched_crypto_rtl']
+require(digest(crypto_path) == artifacts[str(crypto_path.relative_to(root))]
+        and crypto['profile'] == 'rtl-v1-crypto-fetch'
+        and crypto['latches'] == crypto['check_problems'] == 0
+        and crypto['local_store_banks'] == 4
+        and crypto['instruction_read_ports_per_bank'] == crypto['local_read_ports_per_bank'] == 2
+        and crypto['crc32c_units'] == 1 and crypto['crc32c_input_bytes'] == 8
+        and crypto['crc32c_latency'] == 2 and crypto['aes_round_latency'] == 3
+        and crypto['aes_blocks'] == 2 and crypto['binary32_lanes'] == 8
+        and 'test fetched_crypto_pipeline_matches_polynomial_and_round_oracles ... ok'
+        in rust_log.splitlines()
+        and 'test fetched_crypto_runs_standard_round_trips_and_precise_faults ... ok'
+        in rust_log.splitlines()
+        and 'V1_CRYPTO_RTL rounds=64 crc_basis=96' in rust_log.splitlines()
+        and len(crypto_workloads) == 16
+        and {(row['image'], row['input_size']) for row in crypto_workloads} == {
+            (f'{kernel}-{lang}', size) for lang in ('c', 'rs')
+            for kernel, sizes in (('crc', (0, 7, 8, 9, 15)), ('aes', (0, 1, 2))) for size in sizes
+        }
+        and all(row['cycles'] > 0
+                and row['image_sha256'] == artifacts[f"build/v1-compiled-workloads/{row['image']}.elf"]
+                for row in crypto_workloads), 'missing fetched V1 crypto RTL evidence')
+completed['v1_fetched_crypto_rtl'] = {
+    'tested': True, 'report_sha256': digest(crypto_path),
+    'crc_basis_cases': 96, 'aes_round_cases': 64,
+    'compiled_runs': crypto_workloads,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

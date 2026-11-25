@@ -10,7 +10,7 @@
 | Verifier | Complete static V1 verifier with independent checking, joint multi-image analysis and immutable public approval. The V1 engines enforce the runtime checks and concrete resume contracts. | Integrate verifier-approved loading and runtime checks as hardware coverage grows. |
 | Compiler | Verified STRATA04 C and Rust `no_std` compilation through LLVM MachineInstr and MC, with opt-in native Clang and rustc targets. Scalar and eight-lane binary32 lowering, native calls, checked frames, prepared transfers, counted loops and opt-in affine DMA tiling. | V1 stack arguments, wider call and runtime support, rotating allocation, broader vectorization, larger tiled kernels, PGO and global memory planning. |
 | Runtime | One-time globals, isolated checked call stack, native returns and continuation dispatcher, per-loop counter slots, bounded local arena/memory helpers, compiler-emitted scalar div/rem and host trap service | Wider arithmetic helpers, general linkage/standard libraries, instruction-level traps/mailboxes, shared allocation and native Rust runtime libraries |
-| RTL | [Fetched V1 vector profile](docs/v1-fetched-vector.md) with aligned vector memory and binary32 F issue, [fetched V1 scalar profile](docs/v1-fetched-scalar.md) and legacy 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, remaining F and X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
+| RTL | [Fetched V1 crypto profile](docs/v1-fetched-crypto.md) with CRC32C and dual-block AES, [fetched V1 vector profile](docs/v1-fetched-vector.md) with aligned vector memory and binary32 F issue, [fetched V1 scalar profile](docs/v1-fetched-scalar.md) and legacy 2M/2I/1B single-context core, dual-read synchronous instruction banks, eight target buffers, a 128-syllable tagged loop buffer, branch/LC state, two synchronous local load ports, byte stores, multiply-low/high pipelines, predicates/branches/nops, precise fault cancellation, repair/retry and prior-operation drain; previous integer issue engine retained | Full 8-issue mix, remaining F and X units, ACT/SSB/async/DMA/data-cache hardware, AXI, ISA-dispatched traps/interrupts, four contexts and two cores |
 | FPGA delivery | Full-capacity coarse core synthesis with SRAM/operator counts, synchronous-read/latch/structural checks; earlier engine generic-cell synthesis | FPGA register-file/SRAM port mapping, device selection, technology mapping, clock constraints, place/route, timing closure, board execution |
 | Benchmarks | Scalar kernels on fetched RTL. C and Rust V1 dot product, explicit and automatically tiled matrix multiply, LEB128, CRC/AES, DMA and pointer chasing in both reference engines. | Larger workloads, FPGA throughput and power measurements. |
 
@@ -137,10 +137,12 @@ independent expected results, fault cases and live-request replay.
 The MachineInstr and MC paths share the verified V1 object linker, with
 byte parity against the diagnostic assembly path. The default V1 machine
 backend also lowers the binary32 dot and explicitly double-buffered DMA
-matrix workloads. The fetched V1 scalar and vector profiles accept
+matrix workloads. The fetched V1 scalar, vector and crypto profiles accept
 verified V1 syllables and have separate differential and coarse synthesis
 evidence. The vector profile covers binary32 add/subtract/multiply/FMA and
 aligned local vector memory, including the compiler's binary32 vector paths.
+The crypto profile executes compiled C and Rust CRC and AES workloads and
+checks X-class writeback alongside M and F results.
 [LLVM backend](docs/backend.md)
 
 Opt-in [automatic loop optimization](docs/v1-loop-optimization.md) emits
@@ -148,7 +150,7 @@ eight-lane binary32 operations and double-buffered 1D or 2D DMA for bounded
 affine matrix loops from ordinary C and Rust. The gate compares optimized,
 scalar and serial schedules in both reference engines.
 
-1. Add the first X-class units to the fetched V1 core, starting with CRC32C and AES, and check their writeback timing alongside F and M. **xhigh** for bit-exact results and independent execution and timing evidence.
+1. Add the next X-class operations to the fetched V1 core, starting with SHA-256 and varint. **xhigh** for implicit SHA operands, exact latency and varint fault cancellation.
 2. Add the remaining F and X operations, speculation, async/DMA and data-cache hardware, then timed four-context and multicore integration. **xhigh** for shared-resource scheduling and precise faults.
 3. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.

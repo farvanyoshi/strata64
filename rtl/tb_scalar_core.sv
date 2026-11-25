@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
@@ -28,7 +28,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [63:0] cycle,debug_value,debug_local_value;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
@@ -114,6 +114,15 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                 if(dut.engine.fp_opcode==dut.engine.VEXT && dut.engine.fp_rd!=0)
                     $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.fp_rd,dut.engine.fp_extract_value);
             end
+        end
+    end endgenerate
+    generate if(V1_CRYPTO)begin:trace_crypto_boundaries
+        always @(posedge clk) if(!reset && running)begin
+            if(dut.engine.crc_writeback)
+                $display("WB %0d 0 %0d %0d",cycle+1,dut.engine.crc_wb_rd,dut.engine.crc_result);
+            if(dut.engine.vector_extension.aes_writeback)
+                $display("VWB %0d %0d %064h",cycle+1,
+                    dut.engine.vector_extension.aes_wb_rd,dut.engine.vector_extension.aes_result);
         end
     end endgenerate
     task tick;begin #5;clk=1;#5;clk=0;end endtask
