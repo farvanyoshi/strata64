@@ -12,7 +12,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     input wire [4:0] vector_destination_index,
     output wire [5:0] accumulator,
     output reg invalid,
-    output wire busy,
+    output wire busy,scalar_issue,
     output wire [4:0] write_valid,write_vector,write_poison,
     output wire [29:0] write_register,
     output wire [1279:0] write_data
@@ -107,6 +107,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMAT
     end
 
     wire fire=present && guard && launch_bundle && (!scalar_destination || rd!=0);
+    assign scalar_issue=fire && scalar_destination;
     wire float_launch=fire && fp_arithmetic && binary32_type;
     wire [1:0] float_op=op==VFMA ? 2'd3 : op[1:0];
     wire [255:0] float_result;

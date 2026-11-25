@@ -20,8 +20,10 @@ variants.add_argument('--v1-base', action='store_true', help='synthesize scalar 
 variants.add_argument('--v1-rotating', action='store_true', help='synthesize physical register rotation')
 variants.add_argument('--v1-store-buffer', action='store_true', help='synthesize local store forwarding and commit')
 variants.add_argument('--v1-poison', action='store_true', help='synthesize bounds speculation and poison sidebands')
+variants.add_argument('--v1-act', action='store_true', help='synthesize the alias-capture table')
 args = parser.parse_args()
-store_buffer = args.v1_store_buffer or args.v1_poison
+poison = args.v1_poison or args.v1_act
+store_buffer = args.v1_store_buffer or poison
 rotating = args.v1_rotating or store_buffer
 base = args.v1_base or rotating
 full_f = args.v1_full_f or base
@@ -30,7 +32,9 @@ typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_poison:
+if args.v1_act:
+    profile, artifact, netlist = 'rtl-v1-act-fetch', 'v1-act-core', 'strata_v1_act_core'
+elif args.v1_poison:
     profile, artifact, netlist = 'rtl-v1-poison-fetch', 'v1-poison-core', 'strata_v1_poison_core'
 elif args.v1_store_buffer:
     profile, artifact, netlist = ('rtl-v1-store-buffer-fetch', 'v1-store-buffer-core',
@@ -65,7 +69,7 @@ sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_bina
            'rtl/strata_x_integer.sv rtl/strata_mask_permute.sv rtl/strata_f_issue.sv '
            'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv rtl/strata_ieee_pipeline.sv '
            'rtl/strata_ieee_vector.sv rtl/strata_float_convert.sv rtl/strata_bf16_dot.sv '
-           'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv rtl/strata_store_buffer.sv')
+           'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv rtl/strata_store_buffer.sv rtl/strata_act.sv')
 # These configurations expose all compute ports explicitly. Keep the large
 # decoder out of the optional mutual-exclusion SAT search.
 memory_share = 'memory_share -nosat' if ieee_formats else 'memory_share'
@@ -177,11 +181,19 @@ if store_buffer:
                   store_buffer_bits=sum(epoch_storage.values()),
                   commit_cycles=descriptor['latencies']['store_epoch_commit'],
                   commit_service_words_per_cycle=descriptor['commit_service_words_per_cycle'])
-if args.v1_poison:
+if poison:
     for signal, key in (('scalar_poison', 'scalar_poison_bits'),
                         ('vector_extension.poison', 'vector_poison_bits')):
         assert len(issue['netnames'][signal]['bits']) == descriptor[key]
         report[key] = descriptor[key]
     report['failed_speculative_load_cycles'] = descriptor['latencies']['failed_speculative_load']
+if args.v1_act:
+    assert physical_instances('strata_act') == 1
+    act = next(body for name, body in net['modules'].items() if instance_of(name, 'strata_act'))
+    assert len(act['netnames']['occupied']['bits']) == len(act['netnames']['valid']['bits']) == 32
+    assert len(act['netnames']['generation']['bits']) == descriptor['act_generation_bits'] == 128
+    assert descriptor['act_entries'] == 32 and descriptor['latencies']['act_checked_load'] == 3
+    report.update(act_entries=descriptor['act_entries'], act_generation_bits=descriptor['act_generation_bits'],
+                  checked_load_cycles=descriptor['latencies']['act_checked_load'])
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

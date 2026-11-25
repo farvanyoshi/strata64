@@ -99,7 +99,9 @@ and epilogue rotation, and delayed writes to physical registers. The
 [store-buffer profile](docs/v1-fetched-store-buffer.md) adds speculative
 stores, byte-equivalent forwarding, and fixed 16-cycle commit. The
 [poison profile](docs/v1-fetched-poison.md) adds speculative loads,
-recovery checks and poison on scalar and vector writebacks.
+recovery checks and poison on scalar and vector writebacks. The
+[alias-capture profile](docs/v1-fetched-act.md) adds alias checks, checked
+reloads, and a 32-entry physical alias-capture table.
 
 ## What works
 

@@ -10,7 +10,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     parameter bit V1_BASE=0,
     parameter bit V1_ROTATE=0,
     parameter bit V1_SSB=0,
-    parameter bit V1_POISON=0
+    parameter bit V1_POISON=0,
+    parameter bit V1_ACT=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire bundle_valid,
@@ -61,6 +62,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     `include "isa_constants.svh"
     localparam [8:0] OP_LD_LSH=15, OP_LD_LSH_U=16, OP_V1_LD_LSW_U=17, OP_LD_LSB=18, OP_ST_LSH=47;
     localparam [5:0] VLD=19, VST=20, VGATHER=21;
+    localparam [8:0] OP_LD_SA=22;
     localparam integer LOCAL_WORD_BITS=$clog2(LOCAL_BYTES/8);
     localparam [8:0] OP_CMP_NE=88, OP_CMP_LE=89, OP_CMP_GT=90, OP_CMP_GE=91,
         OP_CMP_LEU=92, OP_CMP_GTU=93, OP_CMP_GEU=94, OP_SHLI=95, OP_SHRI=96, OP_SRAI=97,
@@ -82,12 +84,23 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [5:0] x_wb3_value;
     wire issue_fire;
     wire fp_busy;
-    wire [1:0] f_invalid;
+    wire [1:0] f_invalid, f_scalar_issue;
+    wire [5:0] f_scalar_destination [0:1];
+    wire x_scalar_issue;
+    wire [5:0] x_scalar_destination;
     wire [4:0] f_write_valid [0:1], f_write_vector [0:1], f_write_poison [0:1];
     wire [29:0] f_write_register [0:1];
     wire [1279:0] f_write_data [0:1];
     reg [1:0] vector_memory, memory_gather, memory_post_write;
     reg [1:0] buffered_store, epoch_control, commit_control;
+    reg [1:0] act_load, act_check;
+    wire [1:0] act_record, act_retained, act_exhausted;
+    reg [1:0] load_retained, retained_poison;
+    reg [63:0] retained_data [0:1];
+    wire [63:0] act_valid;
+    wire [64*LOCAL_WORD_BITS-1:0] act_addresses;
+    wire [127:0] act_generation;
+    reg [63:0] act_remove;
     wire ssb_busy, ssb_publishing, commit_write;
     wire [4:0] ssb_count;
     wire [16*LOCAL_WORD_BITS-1:0] ssb_addresses;
@@ -203,7 +216,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     for(genvar n=0;n<2;n=n+1)begin:issue_memory_causes
         assign memory_cause[n]=ssb_busy && memory_active[n] ? 3'd7 :
             memory_poison_fault[n] ? 3'd3 : local_data_fault[n] ? 3'd1 :
-            epoch_resource[n] ? 3'd7 : 3'd0;
+            (epoch_resource[n] || act_exhausted[n]) ? 3'd7 : 3'd0;
     end
     // Structural faults precede the M, I, F, X and B issue checks.
     wire [2:0] decoded_cause=structural_fault ? 3'd6 :
@@ -281,6 +294,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_unsigned=0;memory_load=0;memory_store=0;memory_active=0;product=0;
         buffered_store=0;epoch_control=0;commit_control=0;resource_fault=0;
+        act_load=0;act_check=0;
         memory_poison_fault=0;memory_data_fault=0;suppressed_load=0;memory_overlap=0;
         integer_poison_fault=0;control_poison_fault=0;lane_poison=0;predicate_force_clear=0;
         vector_memory=0;memory_gather=0;memory_post_write=0;address_offset=0;post_delta=0;has_post=0;
@@ -329,7 +343,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         1:immediate={{30{packed_immediate[33]}},packed_immediate[33:0]};
                         default:immediate={{2{packed_immediate[61]}},packed_immediate};
                     endcase
-                    if(({w[30:28],w[23:18]}==OP_BGET || {w[30:28],w[23:18]}==OP_BSET || {w[30:28],w[23:18]}==OP_BR_CALL || {w[30:28],w[23:18]}==OP_BR_RET || {w[30:28],w[23:18]}==OP_BR_REG || {w[30:28],w[23:18]}==OP_LC_GET || {w[30:28],w[23:18]}==OP_LC_SET || {w[30:28],w[23:18]}==OP_BR_CLOOP || {w[30:28],w[23:18]}==OP_BR_CTOP || {w[30:28],w[23:18]}==OP_CHK_S) && n_ext!=0)decode_fault=1;
+                    if(({w[30:28],w[23:18]}==OP_BGET || {w[30:28],w[23:18]}==OP_BSET || {w[30:28],w[23:18]}==OP_BR_CALL || {w[30:28],w[23:18]}==OP_BR_RET || {w[30:28],w[23:18]}==OP_BR_REG || {w[30:28],w[23:18]}==OP_LC_GET || {w[30:28],w[23:18]}==OP_LC_SET || {w[30:28],w[23:18]}==OP_BR_CLOOP || {w[30:28],w[23:18]}==OP_BR_CTOP || {w[30:28],w[23:18]}==OP_CHK_S || {w[30:28],w[23:18]}==OP_CHK_A) && n_ext!=0)decode_fault=1;
                     if({w[30:28],w[23:18]}==OP_BPREP && n_ext>1)decode_fault=1;
                     if(w[30:28]==0)begin
                         if(memory_lanes>=2)decode_fault=1;
@@ -602,8 +616,11 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         memory_gather[k]=1;
                         memory_destination[k]={1'b0,physical_vector(rd[4:0],rrb[3:0])};
                     end
-                    OP_LD_LSD,OP_LD_S:begin
+                    OP_LD_LSD,OP_LD_S,OP_LD_A,OP_LD_C,OP_LD_SA:begin
                         if(operation==OP_LD_S && !V1_POISON)decode_fault=1;
+                        act_load[k]=operation==OP_LD_A || operation==OP_LD_C || operation==OP_LD_SA;
+                        act_check[k]=operation==OP_LD_C;
+                        if(act_load[k] && !V1_ACT)decode_fault=1;
                         memory_load[k]=1;memory_width[k]=8;
                     end
                     OP_LD_LSH,OP_LD_LSH_U:begin
@@ -657,7 +674,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         if(memory_exts[k]==2)
                             address_offset={{36{memory_displacement[k][27]}},memory_displacement[k]};
                     end
-                    if(has_post && (buffered_store[k] || operation==OP_LD_S || (memory_load[k] && !vector_memory[k] && rd==ra)))
+                    if(has_post && (buffered_store[k] || operation==OP_LD_S || act_load[k] || (memory_load[k] && !vector_memory[k] && rd==ra)))
                         decode_fault=1;
                     memory_post_write[k]=memory_active[k] && has_post && ra!=0;
                     memory_post_rd[k]=scalar_a_index;
@@ -675,7 +692,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                        ((address_offset[63] ? memory_address[k]>a : memory_address[k]<a) ||
                        memory_address[k]>64'(LOCAL_BYTES)-64'(memory_width[k]) ||
                        (memory_address[k] & (64'(memory_width[k])-1))!=0))begin
-                        if(operation==OP_LD_S)suppressed_load[k]=1;
+                        if(operation==OP_LD_S || operation==OP_LD_SA)suppressed_load[k]=1;
                         else memory_data_fault[k]=1;
                     end
                 end
@@ -749,9 +766,11 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         next_pc=transfer_address[31:0];duration=prepared_ready?1:3;
                     end
                 end
-                OP_CHK_S:begin
-                    if(!V1_POISON)decode_fault=1;
-                    if(active && scalar_poison[physical_scalar(w[17:12],rrb[4:0])])begin
+                OP_CHK_S,OP_CHK_A:begin
+                    if(operation==OP_CHK_S ? !V1_POISON : !V1_ACT)decode_fault=1;
+                    scalar_a_index=physical_scalar(w[17:12],rrb[4:0]);
+                    if(active && (scalar_poison[scalar_a_index] ||
+                       (operation==OP_CHK_A && !act_valid[scalar_a_index])))begin
                         next_pc=pc+{28'b0,bundle_length}+{{20{w[11]}},w[11:0]};
                         duration=3;
                         if(next_pc>=program_words)fetch_fault=1;
@@ -769,6 +788,56 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     end
     assign issue_fire=issue_ready && bundle_valid && !issue_fault && !bundle_fault;
     assign debug_local_ready=!ssb_busy;
+
+    for(genvar n=0;n<2;n=n+1)begin:act_lookup
+        wire [5:0] destination=memory_destination[n];
+        wire [LOCAL_WORD_BITS-1:0] address=memory_address[n][LOCAL_WORD_BITS+2:3];
+        assign act_retained[n]=V1_ACT && act_check[n] && act_valid[destination] &&
+            act_addresses[destination*LOCAL_WORD_BITS +:LOCAL_WORD_BITS]==address;
+        assign act_record[n]=V1_ACT && act_load[n] && memory_active[n] && destination!=0 &&
+            !memory_data_fault[n] && !memory_poison_fault[n] && !suppressed_load[n] && !act_retained[n];
+    end
+    assign act_exhausted[0]=act_record[0] && (&act_generation);
+    assign act_exhausted[1]=act_record[1] &&
+        ((&act_generation) || (act_record[0] && (&act_generation[127:1])));
+
+    always @* begin
+        act_remove=0;
+        if(V1_ACT)begin
+            if(fault && !pipeline_busy && trap_register_write && trap_register!=0)
+                act_remove[trap_register]=1;
+            if(issue_fire)begin
+                for(integer n=0;n<2;n=n+1)begin
+                    if(write_en[n])act_remove[destinations[n]]=1;
+                    if(memory_active[n] && memory_load[n] && !vector_memory[n] &&
+                       memory_destination[n]!=0 && !act_retained[n])
+                        act_remove[memory_destination[n]]=1;
+                    if(memory_post_write[n])act_remove[memory_post_rd[n]]=1;
+                    if(f_scalar_issue[n])act_remove[f_scalar_destination[n]]=1;
+                end
+                if(x_scalar_issue)act_remove[x_scalar_destination]=1;
+            end
+        end
+    end
+
+    generate if(V1_ACT)begin:alias_capture
+        wire [2*LOCAL_WORD_BITS-1:0] local_addresses={
+            memory_address[1][LOCAL_WORD_BITS+2:3],memory_address[0][LOCAL_WORD_BITS+2:3]};
+        strata_act #(.WORD_BITS(LOCAL_WORD_BITS)) table_state(
+            .clk(clk),.reset(reset),.remove(act_remove),.install(act_record & {2{issue_fire}}),
+            .install_registers({memory_destination[1],memory_destination[0]}),
+            .install_addresses(local_addresses),
+            .store(memory_store & memory_active & {2{issue_fire}}),
+            .store_addresses(local_addresses),.store_vector(vector_memory),
+            .commit_publication(ssb_publishing),.commit_count(ssb_count),
+            .commit_addresses(ssb_addresses),.generation(act_generation),
+            .register_valid(act_valid),.register_addresses(act_addresses));
+    end else begin:no_alias_capture
+        assign act_generation=0;
+        assign act_valid=0;
+        assign act_addresses=0;
+    end endgenerate
+    wire unused_act_remove = &{1'b0,act_remove};
 
     // An aligned eight-byte speculative store can cover only one local word.
     // Selecting its newest writer therefore implements byte precedence for
@@ -844,8 +913,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 if(low_valid[i][0] && low_rd[i][0]!=0)begin r[low_rd[i][0]]<=low_data[i][0];scalar_poison[low_rd[i][0]]<=low_poison[i][0];end
                 if(high_valid[i][0] && high_rd[i][0]!=0)begin r[high_rd[i][0]]<=high_data[i][0];scalar_poison[high_rd[i][0]]<=high_poison[i][0];end
                 load_valid[i]<={1'b0,load_valid[i][1]};low_valid[i]<={1'b0,low_valid[i][1]};high_valid[i]<={1'b0,high_valid[i][2:1]};
-                load_data[i]<=load_suppressed[i] ? 64'b0 : load_converted[i];
-                load_poison_writeback[i]<=load_suppressed[i];
+                load_data[i]<=load_suppressed[i] ? 64'b0 :
+                    load_retained[i] ? retained_data[i] : load_converted[i];
+                load_poison_writeback[i]<=load_suppressed[i] || (load_retained[i] && retained_poison[i]);
                 load_rd[i][0]<=load_rd[i][1];
                 low_poison[i][0]<=low_poison[i][1];
                 high_poison[i][1:0]<=high_poison[i][2:1];
@@ -900,6 +970,11 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     for(m=0;m<2;m=m+1)begin:scalar_load_metadata
         always @(posedge clk) if(!reset && issue_fire && memory_active[m] && memory_load[m] && !vector_memory[m]) begin
             load_unsigned[m]<=memory_unsigned[m];load_suppressed[m]<=suppressed_load[m];
+            load_retained[m]<=act_retained[m];
+            if(act_retained[m])begin
+                retained_data[m]<=r[memory_destination[m]];
+                retained_poison[m]<=scalar_poison[memory_destination[m]];
+            end
             load_width[m]<=memory_width[m];load_offset[m]<=memory_address[m][2:0];
             load_rd[m][1]<=memory_destination[m];
         end
@@ -939,7 +1014,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 wire [ROW_BITS-1:0] row=ROW_BITS'(memory_address[m]>>5);
                 wire selected=vector_memory[m] || memory_address[m][4:3]==2'(bank);
                 always @(posedge clk) if(!reset && issue_fire && memory_active[m] && selected)begin
-                    if(memory_load[m] && !suppressed_load[m])data<=words[row];
+                    if(memory_load[m] && !suppressed_load[m] && !act_retained[m])data<=words[row];
                     if(memory_store[m] && !buffered_store[m])
                         for(byte_lane=0;byte_lane<8;byte_lane=byte_lane+1)
                             if(vector_memory[m])
@@ -949,7 +1024,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                                 words[row][byte_lane*8 +:8]<=memory_store_data[m][(byte_lane-int'(memory_address[m][2:0]))*8 +:8];
                 end
                 always @(posedge clk)
-                    if(!reset && issue_fire && memory_active[m] && selected && memory_load[m] && !suppressed_load[m])
+                    if(!reset && issue_fire && memory_active[m] && selected && memory_load[m] &&
+                       !suppressed_load[m] && !act_retained[m])
                         forwarded<=epoch_word({row,2'(bank)},ssb_count,ssb_addresses,ssb_data);
                 assign vector_raw[m][bank*64 +:64]=V1_SSB && forwarded[64] ? forwarded[63:0] : data;
                 if(V1_BASE)begin:gather_ports
@@ -1033,6 +1109,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 wire [5:0] f_rd=f_word[f][17:12];
                 wire [5:0] scalar_destination=physical_scalar(f_rd,rrb[4:0]);
                 wire [4:0] vector_destination=physical_vector(f_rd[4:0],rrb[3:0]);
+                assign f_scalar_destination[f]=scalar_destination;
                 wire [63:0] scalar_a=f_ra==0 ? 64'b0 : r[physical_scalar(f_ra,rrb[4:0])];
                 wire [63:0] scalar_b=f_rb==0 ? 64'b0 : r[physical_scalar(f_rb,rrb[4:0])];
                 wire [63:0] scalar_c=acc==0 ? 64'b0 : r[physical_scalar(acc,rrb[4:0])];
@@ -1049,7 +1126,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     .vector_b_poison(poison[physical_vector(f_rb[4:0],rrb[3:0])]),
                     .vector_c_poison(poison[physical_vector(acc[4:0],rrb[3:0])]),
                     .scalar_destination_index(scalar_destination),.vector_destination_index(vector_destination),
-                    .accumulator(acc),.invalid(f_invalid[f]),.busy(f_busy[f]),
+                    .accumulator(acc),.invalid(f_invalid[f]),.busy(f_busy[f]),.scalar_issue(f_scalar_issue[f]),
                     .write_valid(f_write_valid[f]),.write_vector(f_write_vector[f]),.write_poison(f_write_poison[f]),
                     .write_register(f_write_register[f]),.write_data(f_write_data[f]));
             end else begin:disabled
@@ -1059,6 +1136,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 assign f_write_valid[f]=0;
                 assign f_write_vector[f]=0;
             assign f_write_poison[f]=0;
+                assign f_scalar_destination[f]=0;
+                assign f_scalar_issue[f]=0;
                 assign f_write_register[f]=0;
                 assign f_write_data[f]=0;
             end
@@ -1073,6 +1152,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             wire [5:0] rd_x=x_word[17:12], ra_x=x_word[11:6], rb_x=x_word[5:0];
             wire [5:0] scalar_destination=physical_scalar(rd_x,rrb[4:0]);
             wire [4:0] vector_destination=physical_vector(rd_x[4:0],rrb[3:0]);
+            assign x_scalar_issue=x_launch && rd_x!=0 && (op_x<=VARINT_E || op_x==VMATCHLEN);
+            assign x_scalar_destination=scalar_destination;
             wire is_crc=op_x==CRC32C;
             wire crc_launch=x_launch && is_crc && rd_x!=0;
             wire aes_launch=x_launch && op_x>=AESENC && op_x<=AESDECLAST;
@@ -1204,6 +1285,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             end
         end else begin:no_crypto
             assign x_busy=0;
+            assign x_scalar_issue=0;
+            assign x_scalar_destination=0;
             assign parsing_fault=0;
             assign x_wb2=0;
             assign x_wb2_rd=0;
@@ -1273,6 +1356,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign vector_poison=0;
         assign fp_busy=0;
         assign x_busy=0;
+            assign x_scalar_issue=0;
+            assign x_scalar_destination=0;
         assign parsing_fault=0;
         assign x_wb2=0;
         assign x_wb2_rd=0;
@@ -1288,6 +1373,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             assign f_write_valid[f]=0;
             assign f_write_vector[f]=0;
             assign f_write_poison[f]=0;
+                assign f_scalar_destination[f]=0;
+                assign f_scalar_issue[f]=0;
             assign f_write_register[f]=0;
             assign f_write_data[f]=0;
         end

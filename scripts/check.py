@@ -59,7 +59,7 @@ completed = {
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
                  'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
-                 'rtl-v1-poison-fetch'],
+                 'rtl-v1-poison-fetch', 'rtl-v1-act-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -643,6 +643,27 @@ require(digest(poison_path) == artifacts[str(poison_path.relative_to(root))]
 completed['v1_fetched_poison_rtl'] = {
     'tested': True, 'report_sha256': digest(poison_path), 'scalar_poison_bits': 64,
     'vector_poison_bits': 32, 'failed_load_latency': 3, 'poison_slot_priority_tested': True,
+}
+
+act_path = root / 'build/v1-act-core-synthesis-report.json'
+act_rtl = load_json(act_path)
+require(digest(act_path) == artifacts[str(act_path.relative_to(root))]
+        and act_rtl['profile'] == 'rtl-v1-act-fetch'
+        and act_rtl['latches'] == act_rtl['check_problems'] == 0
+        and act_rtl['act_entries'] == 32 and act_rtl['act_generation_bits'] == 128
+        and act_rtl['checked_load_cycles'] == 3
+        and {'V1_ACT_RELOAD retained=true partial_overlap=true changed_address=true',
+             'V1_ACT_CAPACITY records=32 evictions=2 two_slots=true',
+             'V1_ACT_EPOCH buffered_invalidation=true abort_retained=true commit_invalidation=true',
+             'V1_ACT_PHYSICAL rotates=true f_x_removal=true cancelled_write_preserves=true',
+             'test alias_capture_matches_address_and_reloads_on_partial_overlap ... ok',
+             'test alias_capture_evicts_oldest_in_m_slot_order_and_replaces_the_same_owner ... ok',
+             'test alias_capture_observes_store_append_abort_and_commit_boundaries ... ok',
+             'test alias_capture_removes_only_physical_writers_from_accepted_bundles ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 alias-capture evidence')
+completed['v1_fetched_act_rtl'] = {
+    'tested': True, 'report_sha256': digest(act_path), 'records': 32, 'generation_bits': 128,
+    'checked_load_cycles': 3, 'partial_overlap_and_commit': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

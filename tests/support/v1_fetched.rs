@@ -12,7 +12,7 @@ use strata64::v1::{
     Bank, assembly,
     deployment::{Deployment, ProofInputs},
     diagnostic::Cause,
-    execution::{AddressSpace, ExecutionStop, MemoryBytes, TraceKind},
+    execution::{ActState, AddressSpace, ExecutionStop, MemoryBytes, TraceKind},
     image::InspectedImage,
     image_writer::{ImageSegment, ImageSpec, SegmentContents},
     profile::MachineProfile,
@@ -79,6 +79,19 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(match profile {
             FetchProfile::Scalar => &[][..],
             FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
+            FetchProfile::AliasCapture => &[
+                "-Ptb_scalar_core.V1_VECTOR=1",
+                "-Ptb_scalar_core.V1_CRYPTO=1",
+                "-Ptb_scalar_core.V1_X=1",
+                "-Ptb_scalar_core.V1_F=1",
+                "-Ptb_scalar_core.V1_FP=1",
+                "-Ptb_scalar_core.V1_APPROX=1",
+                "-Ptb_scalar_core.V1_BASE=1",
+                "-Ptb_scalar_core.V1_ROTATE=1",
+                "-Ptb_scalar_core.V1_SSB=1",
+                "-Ptb_scalar_core.V1_POISON=1",
+                "-Ptb_scalar_core.V1_ACT=1",
+            ],
             FetchProfile::Poison => &[
                 "-Ptb_scalar_core.V1_VECTOR=1",
                 "-Ptb_scalar_core.V1_CRYPTO=1",
@@ -172,6 +185,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_f32_reciprocal.sv",
             "rtl/strata_f32_exp2.sv",
             "rtl/strata_store_buffer.sv",
+            "rtl/strata_act.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -333,6 +347,7 @@ pub fn compare(
     let mut loop_words = vec![];
     let mut ssb = vec![];
     let mut ssb_count = None;
+    let mut act = vec![];
     for line in text.lines() {
         let fields: Vec<_> = line.split_ascii_whitespace().collect();
         let number = |n: usize| fields[n].parse::<u128>().unwrap();
@@ -367,6 +382,13 @@ pub fn compare(
             Some("POISON_REG") if number(1) == 0 => scalar_poison[number(2) as usize] = true,
             Some("POISON_REG") => vector_poison[number(2) as usize] = true,
             Some("VWB") => hw_writes.push((number(1), 4, number(2), hex_vector(fields[3]))),
+            Some("ACT") => act.push(ActState {
+                scalar: number(1) as u8,
+                generation: number(2),
+                base: number(3) as u64,
+                width: 8,
+                valid: number(4) != 0,
+            }),
             Some("SSB_COUNT") => ssb_count = Some(number(1) as usize),
             Some("SSB") => ssb.push(local_bytes(
                 number(1) as u64,
@@ -419,7 +441,10 @@ pub fn compare(
             expected_writes.len(),
         );
     }
-    if matches!(fetch, FetchProfile::StoreBuffer | FetchProfile::Poison) {
+    if matches!(
+        fetch,
+        FetchProfile::StoreBuffer | FetchProfile::Poison | FetchProfile::AliasCapture
+    ) {
         assert_eq!(hw_stores, expected_stores, "{name} store publication order");
     }
     // Disjoint stores visible at the same boundary have no architectural order.
@@ -454,7 +479,10 @@ pub fn compare(
     assert_eq!(counter, Some(bank.registers.lc), "{name} loop counter");
     assert_eq!(epilogue, Some(bank.registers.ec), "{name} epilogue counter");
     assert_eq!(rotation, Some(bank.registers.rrb), "{name} rotation base");
-    if matches!(fetch, FetchProfile::StoreBuffer | FetchProfile::Poison) {
+    if matches!(
+        fetch,
+        FetchProfile::StoreBuffer | FetchProfile::Poison | FetchProfile::AliasCapture
+    ) {
         let entries = bank.store_epoch.as_deref().unwrap_or(&[]);
         assert_eq!(ssb_count, Some(entries.len()), "{name} store epoch depth");
         assert_eq!(ssb, entries, "{name} store epoch in issue order");
@@ -465,7 +493,10 @@ pub fn compare(
     }
     if matches!(
         fetch,
-        FetchProfile::Rotating | FetchProfile::StoreBuffer | FetchProfile::Poison
+        FetchProfile::Rotating
+            | FetchProfile::StoreBuffer
+            | FetchProfile::Poison
+            | FetchProfile::AliasCapture
     ) {
         assert_eq!(
             fetch_counts,
@@ -476,6 +507,8 @@ pub fn compare(
         assert_eq!(loop_interval, bank.loop_interval, "{name} loop interval");
         assert_eq!(loop_words, bank.loop_words, "{name} loop buffer");
     }
+    act.sort_by_key(|a| a.generation);
+    assert_eq!(act, bank.act, "{name} alias capture records");
     let local = sw
         .snapshot
         .memory
