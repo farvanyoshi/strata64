@@ -1,5 +1,5 @@
 {
-  "acceptance_checkpoint_sha256": "2a7d94f335f0893a4e84348040f337dfa2b2de0c9003d8ced013574389cc17fa",
+  "acceptance_checkpoint_sha256": "63b8de4030dc63e001bfb6d8f67b9643e315a1c237860e1909b92df130ce022f",
   "cycle_approximation_sweep": {
     "mpfr_delegations": 11266,
     "numeric_comparisons": 4833279996,
