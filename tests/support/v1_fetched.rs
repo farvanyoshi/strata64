@@ -66,7 +66,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
     fs::create_dir_all(&inputs).unwrap();
     let bench = work.join("core.vvp");
     // Each analyzed hardware profile inherits the preceding feature set.
-    const FEATURES: [&str; 13] = [
+    const FEATURES: [&str; 14] = [
         "V1_VECTOR",
         "V1_CRYPTO",
         "V1_X",
@@ -80,6 +80,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         "V1_ACT",
         "V1_TRAP",
         "V1_HANDLER",
+        "V1_REPAIR",
     ];
     let active_features = match profile {
         FetchProfile::Scalar => 0,
@@ -96,6 +97,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::AliasCapture => 11,
         FetchProfile::TrapRecord => 12,
         FetchProfile::HandlerDispatch => 13,
+        FetchProfile::RepairWindow => 14,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -180,7 +182,10 @@ pub fn compare(
         hex(payload.return_permissions()),
     )
     .unwrap();
-    if fetch == FetchProfile::HandlerDispatch {
+    if matches!(
+        fetch,
+        FetchProfile::HandlerDispatch | FetchProfile::RepairWindow
+    ) {
         let text = payload.handler().map_or_else(
             || "0 0 0 0\n".into(),
             |h| {
@@ -191,6 +196,14 @@ pub fn compare(
             },
         );
         fs::write(inputs.join("core.handler.hex"), text).unwrap();
+    }
+    if fetch == FetchProfile::RepairWindow {
+        assert_eq!(payload.restart_permissions().len(), CODE_WORDS / 32);
+        fs::write(
+            inputs.join("core.restart.hex"),
+            hex(payload.restart_permissions()),
+        )
+        .unwrap();
     }
     let mut hw = Command::new("vvp");
     hw.current_dir(work)
@@ -443,7 +456,9 @@ pub fn compare(
             assert_eq!(ready, saved.ready_cycle);
             if matches!(
                 fetch,
-                FetchProfile::TrapRecord | FetchProfile::HandlerDispatch
+                FetchProfile::TrapRecord
+                    | FetchProfile::HandlerDispatch
+                    | FetchProfile::RepairWindow
             ) {
                 assert_eq!(
                     fault_address,
@@ -478,6 +493,7 @@ pub fn compare(
             | FetchProfile::AliasCapture
             | FetchProfile::TrapRecord
             | FetchProfile::HandlerDispatch
+            | FetchProfile::RepairWindow
     ) {
         assert_eq!(hw_stores, expected_stores, "{name} store publication order");
     }
@@ -547,6 +563,7 @@ pub fn compare(
             | FetchProfile::AliasCapture
             | FetchProfile::TrapRecord
             | FetchProfile::HandlerDispatch
+            | FetchProfile::RepairWindow
     ) {
         let entries = user_bank.store_epoch.as_deref().unwrap_or(&[]);
         assert_eq!(ssb_count, Some(entries.len()), "{name} store epoch depth");
@@ -564,6 +581,7 @@ pub fn compare(
             | FetchProfile::AliasCapture
             | FetchProfile::TrapRecord
             | FetchProfile::HandlerDispatch
+            | FetchProfile::RepairWindow
     ) {
         assert_eq!(
             fetch_counts,
@@ -581,7 +599,10 @@ pub fn compare(
         assert_eq!(loop_words, user_bank.loop_words, "{name} loop buffer");
     }
     act.sort_by_key(|a| a.generation);
-    if fetch == FetchProfile::HandlerDispatch {
+    if matches!(
+        fetch,
+        FetchProfile::HandlerDispatch | FetchProfile::RepairWindow
+    ) {
         assert_eq!(
             preparations.iter().flatten().count(),
             user_bank.preparations.len(),

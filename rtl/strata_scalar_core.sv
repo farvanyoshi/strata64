@@ -17,7 +17,8 @@ module strata_scalar_core #(
     parameter bit V1_POISON=0,
     parameter bit V1_ACT=0,
     parameter bit V1_TRAP=0,
-    parameter bit V1_HANDLER=0
+    parameter bit V1_HANDLER=0,
+    parameter bit V1_REPAIR=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -36,6 +37,8 @@ module strata_scalar_core #(
     output wire [63:0] fault_address,fault_ready_cycle,
     input wire code_write,input wire [$clog2(CODE_WORDS)-1:0] code_address,input wire [31:0] code_data,
     input wire target_write,input wire [$clog2(CODE_WORDS)-1:0] target_address,input wire [31:0] target_data,
+    input wire restart_write,input wire [$clog2(CODE_WORDS)-1:0] restart_word_address,
+    input wire [31:0] restart_data,
     input wire trap_counter_write,output wire [63:0] debug_counter,debug_epilogue,
     output wire [5:0] debug_rotation,
     input wire [6:0] debug_loop_index,output wire debug_loop_valid,
@@ -61,7 +64,7 @@ module strata_scalar_core #(
     output wire debug_local_ready
 );
     generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0 ||
-                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP))begin:invalid_parameters
+                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP) || (V1_REPAIR && !V1_HANDLER))begin:invalid_parameters
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
@@ -139,6 +142,7 @@ module strata_scalar_core #(
     reg [31:0] handler_pc, user_end;
     reg [63:0] trap_floor,trap_top;
     wire dispatch_handler;
+    wire [7:0] saved_branch_invalidate;
     wire [31:0] dispatch_pc;
     wire [31:0] fetch_limit=V1_HANDLER && !handler_active && handler_pc!=0 ? user_end : code_limit;
     wire [31:0] fetch_start=handler_active ? handler_pc : 32'b0;
@@ -151,6 +155,21 @@ module strata_scalar_core #(
     always @(posedge clk)begin
         if(!reset && !running && !fault && !start && target_write && 32'(target_address)<CODE_WORDS/32)return_targets[TA'(target_address)]<=target_data;
     end
+    wire [63:0] restart_address;
+    wire restart_allowed;
+    generate if(V1_REPAIR)begin:restart_geometry
+        reg [31:0] bundle_starts [0:CODE_WORDS/32-1];
+        wire [TA-1:0] lookup_word=TA'(restart_address>>5);
+        assign restart_allowed=restart_address<{32'b0,code_limit} && restart_address<64'(CODE_WORDS) &&
+            bundle_starts[lookup_word][restart_address[4:0]];
+        always @(posedge clk)
+            if(!reset && !running && !fault && !start && restart_write &&
+               32'(restart_word_address)<CODE_WORDS/32)
+                bundle_starts[TA'(restart_word_address)]<=restart_data;
+    end else begin:no_restart_geometry
+        assign restart_allowed=0;
+        wire unused_restart = &{1'b0,restart_write,restart_word_address,restart_data,restart_address};
+    end endgenerate
     wire engine_ready;
     reg [383:0] bundle;
     reg fetch_fault;
@@ -277,7 +296,8 @@ module strata_scalar_core #(
                     handoff_bundle<=target_bundle[selected_preparation];handoff_length<=target_length[selected_preparation];
                 end
                 for(state_index=0;state_index<8;state_index=state_index+1)begin
-                    if(!handler_active && branch_invalidate[state_index])begin preparation_valid[state_index]<=0;buffer_valid[state_index]<=0;end
+                    if((!handler_active && branch_invalidate[state_index]) || saved_branch_invalidate[state_index])begin
+                        preparation_valid[state_index]<=0;buffer_valid[state_index]<=0;end
                 end
             end
             if(trap_branch_write && host_repair_allowed)begin preparation_valid[trap_branch_register]<=0;buffer_valid[trap_branch_register]<=0;end
@@ -305,10 +325,12 @@ module strata_scalar_core #(
             if(halted || trap_ready)running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR)) engine(
         .handler_entry(handler_pc),.handler_stack_floor(trap_floor),.handler_stack_top(trap_top),
         .dispatch_handler(dispatch_handler),.dispatch_pc(dispatch_pc),.handler_active(handler_active),
         .debug_suspended(debug_suspended),.debug_predicates(debug_predicates),
+        .saved_branch_invalidate(saved_branch_invalidate),
+        .restart_allowed(restart_allowed),.restart_address(restart_address),
         .saved_fault_pc(saved_fault_pc),.saved_fault_cause(saved_fault_cause),
         .saved_fault_address_valid(saved_fault_address_valid),.saved_fault_address(saved_fault_address),
         .saved_fault_cycle(saved_fault_cycle),.saved_ready_cycle(saved_ready_cycle),

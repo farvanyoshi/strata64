@@ -13,7 +13,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     parameter bit V1_POISON=0,
     parameter bit V1_ACT=0,
     parameter bit V1_TRAP=0,
-    parameter bit V1_HANDLER=0
+    parameter bit V1_HANDLER=0,
+    parameter bit V1_REPAIR=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire [31:0] handler_entry,
@@ -26,6 +27,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     output reg [31:0] saved_fault_pc,
     output reg [4:0] saved_fault_cause,
     output reg saved_fault_address_valid,
+    output wire [7:0] saved_branch_invalidate,
+    input wire restart_allowed,
+    output wire [63:0] restart_address,
     output reg [63:0] saved_fault_address,saved_fault_cycle,saved_ready_cycle,
     input wire bundle_valid,
     input wire bundle_fault,
@@ -145,6 +149,29 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire read_suspended=V1_HANDLER && handler_active && debug_suspended;
     reg [31:0] tvec,tvec_value;
     reg tvec_write;
+    reg [9:0] repair_selector;
+    reg repair_selected;
+    reg select_write,window_data_write,window_poison_write,epc_write,status_write;
+    reg [31:0] saved_epc;
+    reg [1:0] saved_tstatus;
+    reg [63:0] window_value;
+    wire [1:0] saved_bank=repair_selector[7:6];
+    wire [5:0] saved_index=repair_selector[5:0];
+    wire [63:0] saved_vector_word;
+    wire saved_vector_taint;
+    wire repair_issue=V1_REPAIR && issue_fire && (window_data_write || window_poison_write);
+
+    function automatic valid_selector(input [63:0] bits);
+        case(bits[7:6])
+            0:valid_selector=bits[63:8]==0;
+            1:valid_selector=bits[63:10]==0 && !bits[5];
+            2:valid_selector=bits[63:8]==0 && bits[5:4]==0;
+            default:valid_selector=bits[63:8]==0 && bits[5:0]<=10;
+        endcase
+    endfunction
+
+    assign saved_branch_invalidate=repair_issue && window_data_write && saved_bank==3 &&
+        saved_index<8 ? (8'b1<<saved_index[2:0]) : 8'b0;
     reg [63:0] scalar_poison;
     wire [31:0] vector_poison;
     wire debug_vector_poison_select;
@@ -226,7 +253,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [63:0] duration;
     reg stop_halt, decode_fault, fetch_fault, resource_fault, control_poison_fault, explicit_trap;
     reg [63:0] fetch_bad_address;
-    reg [1:0] illegal_csr;
+    reg [1:0] illegal_csr,privileged_csr;
     wire structural_fault=decode_fault || (|f_invalid);
     wire [1:0] active_ordinary_store=memory_active & memory_store & ~buffered_store;
     wire [1:0] epoch_resource;
@@ -246,10 +273,16 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             memory_poison_fault[n] ? 3'd3 : local_data_fault[n] ? 3'd1 :
             (epoch_resource[n] || act_exhausted[n]) ? 3'd7 : 3'd0;
     end
+    wire [4:0] integer_cause [0:1];
+    for(genvar n=0;n<2;n=n+1)begin:issue_integer_causes
+        assign integer_cause[n]=integer_poison_fault[n] ? 5'd3 :
+            privileged_csr[n] ? 5'd8 : illegal_csr[n] ? 5'd6 : 5'd0;
+    end
     // Structural faults precede the M, I, F, X and B issue checks.
     wire [4:0] decoded_cause=structural_fault ? 5'd6 :
         memory_cause[0]!=0 ? {2'b0,memory_cause[0]} : memory_cause[1]!=0 ? {2'b0,memory_cause[1]} :
-        (|integer_poison_fault) ? 5'd3 : (|illegal_csr) ? 5'd6 : parsing_fault ? 5'd4 :
+        integer_cause[0]!=0 ? integer_cause[0] : integer_cause[1]!=0 ? integer_cause[1] :
+        parsing_fault ? 5'd4 :
         control_poison_fault ? 5'd3 : resource_fault ? 5'd7 : fetch_fault ? 5'd2 :
         explicit_trap ? 5'd10 : 5'd0;
     wire [63:0] failing_local_address=memory_cause[0]!=0 ?
@@ -300,6 +333,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     assign debug_counter=read_suspended ? suspended_lc : lc;
     assign debug_epilogue=read_suspended ? suspended_ec : ec;
     assign debug_rotation=read_suspended ? suspended_rrb : rrb;
+    // mov.rs EPC is standalone. Use its encoded source independently of
+    // decode's permission result so the bitmap lookup has no feedback path.
+    wire [5:0] restart_source=physical_scalar(bundle_words[11:6],rrb[4:0]);
+    assign restart_address=V1_REPAIR && restart_source!=0 ? r[restart_source] : 64'b0;
     assign debug_predicates=read_suspended ? suspended_predicates : predicates;
     assign dispatch_handler=V1_HANDLER && fault && !pipeline_busy && !handler_active && tvec!=0;
     assign dispatch_pc=tvec;
@@ -332,6 +369,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         memory_unsigned=0;memory_load=0;memory_store=0;memory_active=0;product=0;
         buffered_store=0;epoch_control=0;commit_control=0;resource_fault=0;
         act_load=0;act_check=0;tvec_write=0;tvec_value=tvec;
+        select_write=0;epc_write=0;status_write=0;window_data_write=0;window_poison_write=0;window_value=0;privileged_csr=0;
         memory_poison_fault=0;memory_data_fault=0;suppressed_load=0;memory_overlap=0;
         integer_poison_fault=0;control_poison_fault=0;lane_poison=0;predicate_force_clear=0;
         vector_memory=0;memory_gather=0;memory_post_write=0;address_offset=0;post_delta=0;has_post=0;
@@ -512,16 +550,41 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                                 if(!V1_HANDLER)decode_fault=1;
                                 case(ra)
                                     16:value={32'b0,tvec};
-                                    17:value={32'b0,saved_fault_pc};
+                                    17:value={32'b0,saved_epc};
                                     18:value={59'b0,saved_fault_cause};
                                     19:value=saved_fault_address_valid ? saved_fault_address : 64'b0;
                                     20:value=saved_fault_cycle;
                                     21:value=saved_ready_cycle;
-                                    default:value=handler_active ? 64'd1 : 64'd0;
+                                    default:value={62'b0,saved_tstatus};
                                 endcase
                             end
                             23:value=1; // This profile enters with reset privilege.
                             30:value=V1_PROFILE_ID;
+                            32,33,34:begin
+                                if(!V1_REPAIR)decode_fault=1;
+                                if(active)begin
+                                    if(!handler_active)privileged_csr[k]=1;
+                                    else if(ra==32)value={54'b0,repair_selector};
+                                    else if(!repair_selected || (ra==34 && saved_bank>1))illegal_csr[k]=1;
+                                    else if(ra==34)value={63'b0,saved_bank==0 ?
+                                        suspended_scalar_poison[saved_index] : saved_vector_taint};
+                                    else begin
+                                        case(saved_bank)
+                                            0:value=suspended_scalar[saved_index];
+                                            1:value=saved_vector_word;
+                                            2:value={63'b0,suspended_predicates[saved_index[3:0]]};
+                                            default:begin
+                                                case(saved_index)
+                                                    8:value=suspended_lc;
+                                                    9:value=suspended_ec;
+                                                    10:value={58'b0,suspended_rrb};
+                                                    default:value=suspended_branch[saved_index[2:0]];
+                                                endcase
+                                            end
+                                        endcase
+                                    end
+                                end
+                            end
                             default:decode_fault=1;
                         endcase
                     end
@@ -543,6 +606,32 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                                     fetch_fault=1;fetch_bad_address=a;
                                 end
                                 tvec_write=1;tvec_value=a[31:0];
+                            end
+                            17,22:begin
+                                if(!V1_REPAIR)decode_fault=1;
+                                if(!handler_active)privileged_csr[k]=1;
+                                else if(rd==17)begin
+                                    if(!restart_allowed)begin fetch_fault=1;fetch_bad_address=a;end
+                                    epc_write=1;
+                                end else begin
+                                    if(a>3)illegal_csr[k]=1;
+                                    status_write=1;
+                                end
+                                window_value=a;
+                            end
+                            32,33,34:begin
+                                if(!V1_REPAIR)decode_fault=1;
+                                if(!handler_active)privileged_csr[k]=1;
+                                else if(rd==32)begin
+                                    if(!valid_selector(a))illegal_csr[k]=1;
+                                    select_write=1;
+                                end else if(!repair_selected ||
+                                            (rd==34 && (saved_bank>1 || a>1)) ||
+                                            (rd==33 && ((saved_bank==2 && a>1) ||
+                                                        (saved_bank==3 && saved_index==10 && a>=64))))
+                                    illegal_csr[k]=1;
+                                else begin window_data_write=rd==33;window_poison_write=rd==34;end
+                                window_value=a;
                             end
                             default:decode_fault=1;
                         endcase
@@ -878,6 +967,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             end
         if(V1_ACT && issue_fire && !handler_active && x_scalar_issue)
             act_remove[x_scalar_destination]=1;
+        if(repair_issue && saved_bank==0 && saved_index!=0)
+            act_remove[saved_index]=1;
     end
 
     generate if(V1_ACT)begin:alias_capture
@@ -945,7 +1036,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         if(reset)begin
             pc<=0;cycle<=V1_ENCODING && startup_boundary?64'd1:64'd0;lc<=0;ec<=0;rrb<=0;issue_count<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
             middle_valid<=0;scalar_poison<=0;fault_address<=0;fault_address_valid<=0;
-            handler_active<=0;tvec<=0;
+            handler_active<=0;tvec<=0;repair_selector<=0;repair_selected<=0;
+            saved_epc<=0;saved_tstatus<=0;
             saved_fault_pc<=0;saved_fault_cause<=0;saved_fault_address_valid<=0;
             saved_fault_address<=0;saved_fault_cycle<=0;saved_ready_cycle<=0;
             for(i=0;i<64;i=i+1)r[i]<=0;
@@ -966,9 +1058,11 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             suspended_lc<=lc;suspended_ec<=ec;suspended_rrb<=rrb;
             lc<=0;ec<=0;rrb<=0;
             saved_fault_pc<=fault_pc;saved_fault_cause<=fault_cause;
+            saved_epc<=fault_pc;saved_tstatus<=1;
             saved_fault_address_valid<=fault_address_valid;saved_fault_address<=fault_address;
             saved_fault_cycle<=fault_cycle;saved_ready_cycle<=cycle;
             handler_active<=1;pc<=dispatch_pc;cycle<=cycle+1;fault<=0;
+            repair_selector<=0;repair_selected<=0;
         end else begin
             if(fault && !pipeline_busy && fault_cause!=5'd11)begin
                 if(trap_register_write && trap_register!=0)begin
@@ -1043,6 +1137,30 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         if(V1_ROTATE && rotation_write)rrb<=rotation_value;
                         if(V1_ROTATE)issue_count<=issue_count+1;
                         if(V1_HANDLER && tvec_write)tvec<=tvec_value;
+                        if(V1_REPAIR && epc_write)saved_epc<=window_value[31:0];
+                        if(V1_REPAIR && status_write)saved_tstatus<=window_value[1:0];
+                        if(V1_REPAIR && select_write)begin
+                            repair_selector<=window_value[9:0];
+                            repair_selected<=1;
+                        end
+                        if(repair_issue)begin
+                            case(saved_bank)
+                                0:if(saved_index!=0)begin
+                                    if(window_data_write)suspended_scalar[saved_index]<=window_value;
+                                    suspended_scalar_poison[saved_index]<=window_poison_write && window_value[0];
+                                end
+                                2:if(saved_index!=0)suspended_predicates[saved_index[3:0]]<=window_value[0];
+                                3:begin
+                                    case(saved_index)
+                                        8:suspended_lc<=window_value;
+                                        9:suspended_ec<=window_value;
+                                        10:suspended_rrb<=window_value[5:0];
+                                        default:suspended_branch[saved_index[2:0]]<=window_value;
+                                    endcase
+                                end
+                                default:begin end // Vector chunks use the vector bank's write process.
+                            endcase
+                        end
                         if(preparation_request)breg[preparation_register]<=preparation_address;
                         if(call_write)breg[0]<={32'b0,pc}+{60'b0,bundle_length};
                         for(i=1;i<16;i=i+1)
@@ -1077,6 +1195,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         // Every bank serves both M lanes in parallel; no bank conflict stalls.
         reg [255:0] v [0:31], suspended_vector [0:31];
         reg [31:0] suspended_vector_poison;
+        wire [1:0] saved_chunk=repair_selector[9:8];
+        assign saved_vector_word=suspended_vector[saved_index[4:0]][saved_chunk*64 +:64];
+        assign saved_vector_taint=suspended_vector_poison[saved_index[4:0]];
         wire [64:0] gather_address [0:1][0:7];
         wire [63:0] gather_raw [0:3][0:1][0:7];
         wire [255:0] gather_value [0:1];
@@ -1420,6 +1541,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 end
                 suspended_vector_poison<=poison;poison<=0;
             end else begin
+                if(repair_issue && saved_bank==1)begin
+                    if(window_data_write)suspended_vector[saved_index[4:0]][saved_chunk*64 +:64]<=window_value;
+                    suspended_vector_poison[saved_index[4:0]]<=window_poison_write && window_value[0];
+                end
                 if(sha_writeback)begin v[sha_wb_rd]<=sha_poison ? 256'b0 : sha_result;poison[sha_wb_rd]<=sha_poison;end
                 if(aes_writeback)begin v[aes_wb_rd]<=aes_poison ? 256'b0 : aes_result;poison[aes_wb_rd]<=aes_poison;end
                 for(vector_slot=0;vector_slot<2;vector_slot=vector_slot+1)
@@ -1465,6 +1590,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign gather_overlap=0;
         assign vector_poison=0;
         assign debug_vector_poison_select=0;
+        assign saved_vector_word=0;
+        assign saved_vector_taint=0;
         assign fp_busy=0;
         assign x_busy=0;
             assign x_scalar_issue=0;

@@ -21,6 +21,7 @@ pub const POISON_PROFILE_NAME: &str = "rtl-v1-poison-fetch";
 pub const ACT_PROFILE_NAME: &str = "rtl-v1-act-fetch";
 pub const TRAP_RECORD_PROFILE_NAME: &str = "rtl-v1-trap-record-fetch";
 pub const HANDLER_PROFILE_NAME: &str = "rtl-v1-handler-fetch";
+pub const REPAIR_PROFILE_NAME: &str = "rtl-v1-repair-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -41,6 +42,7 @@ pub enum FetchProfile {
     AliasCapture,
     TrapRecord,
     HandlerDispatch,
+    RepairWindow,
 }
 
 impl FetchProfile {
@@ -60,6 +62,7 @@ impl FetchProfile {
             Self::AliasCapture => ACT_PROFILE_NAME,
             Self::TrapRecord => TRAP_RECORD_PROFILE_NAME,
             Self::HandlerDispatch => HANDLER_PROFILE_NAME,
+            Self::RepairWindow => REPAIR_PROFILE_NAME,
         }
     }
 }
@@ -78,6 +81,7 @@ pub struct HandlerFetchLayout {
 pub struct ScalarFetchImage {
     words: Vec<u32>,
     return_permissions: Vec<u32>,
+    restart_permissions: Vec<u32>,
     image_identity: [u8; 32],
     profile: FetchProfile,
     handler: Option<HandlerFetchLayout>,
@@ -91,7 +95,8 @@ impl ScalarFetchImage {
     pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
         use Opcode::*;
         let name = profile.name();
-        let dispatch = profile == FetchProfile::HandlerDispatch;
+        let repair = profile == FetchProfile::RepairWindow;
+        let dispatch = repair || profile == FetchProfile::HandlerDispatch;
         let trap_record = dispatch || profile == FetchProfile::TrapRecord;
         let act = trap_record || profile == FetchProfile::AliasCapture;
         let poison = act || profile == FetchProfile::Poison;
@@ -189,10 +194,12 @@ impl ScalarFetchImage {
                     MovSr => {
                         (rotating && matches!(inst.ra, 0..=15 | 23 | 30))
                             || (dispatch && matches!(inst.ra, 16..=22))
+                            || (repair && matches!(inst.ra, 32..=34))
                     }
                     MovRs => {
                         (rotating && matches!(inst.rd, 2..=4 | 8..=15))
                             || (dispatch && inst.rd == 16)
+                            || (repair && matches!(inst.rd, 17 | 22 | 32..=34))
                     }
                     CmpEq | CmpLt | CmpLtu => {
                         (2..=14).contains(&inst.rd)
@@ -275,9 +282,20 @@ impl ScalarFetchImage {
                     .map(u32::from_le_bytes),
             );
         }
+        let mut restart_permissions = if repair {
+            vec![0; CODE_WORDS / 32]
+        } else {
+            vec![]
+        };
+        if repair {
+            for &pc in image.structure().bundles().keys() {
+                restart_permissions[pc / 32] |= 1 << (pc % 32);
+            }
+        }
         Ok(Self {
             words,
             return_permissions: image.structure().control().return_bitmap(CODE_WORDS)?,
+            restart_permissions,
             image_identity: image.digest(),
             profile,
             handler,
@@ -298,6 +316,10 @@ impl ScalarFetchImage {
     pub fn return_permissions(&self) -> &[u32] {
         &self.return_permissions
     }
+    pub fn restart_permissions(&self) -> &[u32] {
+        &self.restart_permissions
+    }
+
     pub fn image_identity(&self) -> [u8; 32] {
         self.image_identity
     }

@@ -105,7 +105,9 @@ reloads, and a 32-entry physical alias-capture table. The
 [trap-record profile](docs/v1-fetched-trap-record.md) adds explicit traps
 and saved fault addresses with a disabled trap vector for host service. The
 [handler profile](docs/v1-fetched-handler.md) runs a verified supervisor
-handler with a separate register bank and preserved user state.
+handler with a separate register bank and preserved user state. The
+[repair profile](docs/v1-fetched-repair.md) adds physical saved-register
+repairs and checks the proposed restart PC against decoded bundle starts.
 
 ## What works
 

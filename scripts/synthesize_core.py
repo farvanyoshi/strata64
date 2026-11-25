@@ -23,8 +23,10 @@ variants.add_argument('--v1-poison', action='store_true', help='synthesize bound
 variants.add_argument('--v1-act', action='store_true', help='synthesize the alias-capture table')
 variants.add_argument('--v1-trap-record', action='store_true', help='synthesize explicit traps with host service')
 variants.add_argument('--v1-handler', action='store_true', help='synthesize verified supervisor dispatch and shadow banks')
+variants.add_argument('--v1-repair', action='store_true', help='synthesize the checked physical repair window')
 args = parser.parse_args()
-trap_profile = args.v1_trap_record or args.v1_handler
+handler_profile = args.v1_handler or args.v1_repair
+trap_profile = args.v1_trap_record or handler_profile
 act_profile = args.v1_act or trap_profile
 poison = args.v1_poison or act_profile
 store_buffer = args.v1_store_buffer or poison
@@ -36,7 +38,9 @@ typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_handler:
+if args.v1_repair:
+    profile, artifact, netlist = 'rtl-v1-repair-fetch', 'v1-repair-core', 'strata_v1_repair_core'
+elif args.v1_handler:
     profile, artifact, netlist = 'rtl-v1-handler-fetch', 'v1-handler-core', 'strata_v1_handler_core'
 elif args.v1_trap_record:
     profile, artifact, netlist = ('rtl-v1-trap-record-fetch', 'v1-trap-record-core',
@@ -208,7 +212,7 @@ if trap_profile:
     assert len(issue['ports']['fault_cause']['bits']) == descriptor['fault_cause_bits'] == 5
     assert len(issue['ports']['fault_address']['bits']) == 64
     report.update(fault_cause_bits=5, fault_address_bits=64, trap_vector=descriptor['trap_vector'])
-if args.v1_handler:
+if handler_profile:
     shadow_layout = {
         'suspended_scalar': 64*64,
         'vector_extension.suspended_vector': 32*256,
@@ -228,5 +232,11 @@ if args.v1_handler:
     assert len(issue['ports']['saved_fault_cause']['bits']) == 5
     report.update(shadow_register_storage_bits=shadow_bits,
                   shadow_register_payload_bits=descriptor['shadow_register_payload_bits'], trap_entry_fetch_cycles=1)
+if args.v1_repair:
+    restart = [m for m in memories if m['name'] == 'restart_geometry.bundle_starts']
+    assert len(restart) == 1 and restart[0]['bits'] == 8*descriptor['restart_boundary_bitmap_bytes']
+    assert restart[0]['synchronous_read_ports'] == 0 and restart[0]['read_ports'] == 1
+    assert len(issue['netnames']['repair_selector']['bits']) == 10
+    report.update(restart_boundary_bitmap_bits=restart[0]['bits'], repair_selector_bits=10)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

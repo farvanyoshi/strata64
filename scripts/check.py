@@ -60,7 +60,7 @@ completed = {
                  'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
-                 'rtl-v1-handler-fetch'],
+                 'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -709,6 +709,24 @@ completed['v1_fetched_handler_rtl'] = {
     'shadow_register_storage_bits': handler_rtl['shadow_register_storage_bits'],
     'trap_entry_fetch_cycles': 1,
     'double_fault_original_state_retained': True,
+}
+
+repair_path = root / 'build/v1-repair-core-synthesis-report.json'
+repair_rtl = load_json(repair_path)
+require(digest(repair_path) == artifacts[str(repair_path.relative_to(root))]
+        and repair_rtl['profile'] == 'rtl-v1-repair-fetch'
+        and repair_rtl['latches'] == repair_rtl['check_problems'] == 0
+        and repair_rtl['repair_selector_bits'] == 10
+        and repair_rtl['restart_boundary_bitmap_bits'] == 32768
+        and {'V1_REPAIR_BANKS scalar_vector_predicate_control=true act_and_preparation_invalidated=true',
+             'V1_REPAIR_RESTART canonical_bundle_bitmap=true extension_rejected=true',
+             'V1_REPAIR_FAULT invalid_writes=4 saved_state_retained=true',
+             'test supervisor_window_repairs_physical_saved_registers_and_retires_old_identities ... ok',
+             'test supervisor_window_faults_do_not_change_the_saved_bank ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 repair-window evidence')
+completed['v1_fetched_repair_rtl'] = {
+    'tested': True, 'report_sha256': digest(repair_path), 'selector_bits': 10,
+    'restart_boundary_bitmap_bits': 32768, 'checked_eret': False,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT
