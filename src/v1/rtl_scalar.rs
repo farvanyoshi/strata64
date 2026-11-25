@@ -93,6 +93,7 @@ pub struct HandlerFetchLayout {
 pub struct AsyncWaitTiming {
     pub timed: bool,
     pub read_cycles: u64,
+    pub dma_cycles: u64,
     pub fence_cycles: u64,
 }
 
@@ -139,7 +140,7 @@ impl ScalarFetchImage {
         };
         let image = entry.image();
         if approval.profile().hash() != MachineProfile::reference().hash()
-            || image.deployment().mode() > u8::from(async_memory)
+            || image.deployment().mode() > u8::from(async_memory || dma_get)
             || image.deployment().entries()
                 != [Entry {
                     context: ContextId { core: 0, thread: 0 },
@@ -180,11 +181,12 @@ impl ScalarFetchImage {
             return Err(format!("{name} user code region does not fit"));
         }
         let user_words = (user.bytes.len() / 4) as u32;
-        let async_timing = async_memory.then(|| {
-            let [read_cycles, _, _, fence_cycles] = image.deployment().waits();
+        let async_timing = (async_memory || dma_get).then(|| {
+            let [read_cycles, dma_cycles, _, fence_cycles] = image.deployment().waits();
             AsyncWaitTiming {
                 timed: image.deployment().mode() == 1,
                 read_cycles,
+                dma_cycles,
                 fence_cycles,
             }
         });

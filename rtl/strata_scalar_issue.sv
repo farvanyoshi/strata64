@@ -51,7 +51,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     input wire [63:0] global_response_value,
     output wire global_response_accept,
     input wire wait_timed,
-    input wire [63:0] async_wait_cycles,fence_wait_cycles,
+    input wire [63:0] async_wait_cycles,dma_wait_cycles,fence_wait_cycles,
     output wire wait_prefetch,wait_publish,
     output wire [127:0] wait_sequence,
     output wire [5:0] wait_result_register,
@@ -190,7 +190,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [3:0] wait_tag;
     reg [5:0] wait_destination;
     reg [1:0] dma_prepare;
-    wire dma_waiting,dma_wait_error,dma_command_ready,dma_bad_address,dma_lease;
+    wire dma_waiting,dma_wait_error,dma_wait_deadline,dma_command_ready,dma_bad_address,dma_lease;
     wire [63:0] dma_fault_address,dma_lease_base,dma_lease_bytes,dma_service_address;
     wire dma_service_valid;
     wire [5:0] dma_service_bytes;
@@ -199,7 +199,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [63:0] dma_write_mask;
     wire [1:0] async_conflict;
     wire wait_admissible,async_waiting,wait_success,wait_failure,wait_deadline;
-    wire wait_fault=wait_failure || wait_deadline || dma_wait_error;
+    wire deadline_fault=wait_deadline || dma_wait_deadline;
+    wire wait_fault=wait_failure || deadline_fault || dma_wait_error;
     wire waiting=async_waiting || dma_waiting;
     wire [127:0] global_wait_sequence,global_failed_generation;
     assign external_fault_generation=V1_DMA ? dma_active_generation : global_failed_generation;
@@ -235,7 +236,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign async_conflict=0;
         assign global_request_generations=0;assign global_request_sequences=0;
         assign global_response_accept=0;
-        assign wait_admissible=V1_DMA && dma_allocated && !dma_publish;
+        assign wait_admissible=V1_DMA && dma_allocated && !dma_publish && (!wait_timed || dma_wait_cycles!=0);
         assign async_waiting=0;assign wait_success=0;assign wait_failure=0;assign wait_deadline=0;
         assign wait_result_register=0;assign wait_result_value=0;assign global_wait_sequence=0;
         assign external_fault_tag=0;assign global_failed_generation=0;
@@ -262,7 +263,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             .ingress_offset(dma_ingress_offset),.ingress_data(dma_ingress_data),
             .ingress_accept(dma_ingress_accept),.reply_accept(dma_response_accept),
             .allocated(dma_allocated),.lease_valid(dma_lease),.lease_base(dma_lease_base),.lease_bytes(dma_lease_bytes),
-            .wait_start(wait_prefetch),.waiting(dma_waiting),.wait_error(dma_wait_error),.publish(dma_publish),
+            .wait_start(wait_prefetch),.wait_timed(wait_timed),.wait_budget(dma_wait_cycles),
+            .wait_advance(!fault && !halted),.waiting(dma_waiting),
+            .wait_error(dma_wait_error),.wait_deadline(dma_wait_deadline),.publish(dma_publish),
             .service_valid(dma_service_valid),.service_address(dma_service_address),
             .service_bytes(dma_service_bytes),.service_data(dma_service_data)
         );
@@ -273,13 +276,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     end else begin:no_dma
         assign dma_generation=0;assign dma_active_generation=0;assign dma_allocated=0;assign dma_publish=0;
         assign dma_ingress_accept=0;assign dma_response_accept=0;
-        assign dma_waiting=0;assign dma_wait_error=0;assign dma_command_ready=0;assign dma_bad_address=0;
+        assign dma_waiting=0;assign dma_wait_error=0;assign dma_wait_deadline=0;assign dma_command_ready=0;assign dma_bad_address=0;
         assign dma_lease=0;assign dma_fault_address=0;assign dma_lease_base=0;assign dma_lease_bytes=0;
         assign dma_service_valid=0;assign dma_service_address=0;assign dma_service_bytes=0;assign dma_service_data=0;
         assign dma_write_address=0;assign dma_write_data=0;assign dma_write_mask=0;
         assign wait_sequence=global_wait_sequence;
         wire unused_dma = &{1'b0,dma_ingress,dma_response,dma_response_error,dma_ingress_generation,
-            dma_response_generation,dma_ingress_offset,dma_ingress_data};
+            dma_response_generation,dma_ingress_offset,dma_ingress_data,dma_wait_cycles};
     end endgenerate
     reg [63:0] suspended_scalar [0:63];
     reg [63:0] suspended_scalar_poison;
@@ -1346,7 +1349,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             if(!halted && !fault)begin
                 if(waiting && wait_fault)begin
                     fault<=1;fault_pc<=waiting_pc;fault_cycle<=cycle;
-                    fault_cause<=wait_deadline ? 5'd5 : 5'd9;
+                    fault_cause<=deadline_fault ? 5'd5 : 5'd9;
                     fault_address_valid<=0;fault_address<=0;
                     if(pipeline_busy)cycle<=cycle+1;
                 end else if(waiting && !wait_publish)cycle<=cycle+1;

@@ -244,13 +244,16 @@ pub fn compare_events(
         fs::write(
             inputs.join("core.wait.hex"),
             format!(
-                "{:x} {:x} {:x}\n",
+                "{:x} {:x} {:x} {:x}\n",
                 u8::from(wait.timed),
                 wait.read_cycles,
+                wait.dma_cycles,
                 wait.fence_cycles
             ),
         )
         .unwrap();
+    }
+    if fetch == FetchProfile::AsyncMemory {
         let mut fabric = String::new();
         for bytes in initial_memory
             .iter()

@@ -171,7 +171,7 @@ The [async profile](docs/v1-fetched-async.md) adds dual tagged global
 submission, ordered DRAM and shared reads, stores and atomics, and dedicated
 wait publication in Modes F and T.
 The [inbound DMA profile](docs/v1-inbound-dma-staging.md) adds `dma.get` and
-`dma.wait` on tag `d0`, with byte-accurate service and atomic Mode F visibility.
+`dma.wait` on tag `d0`, with byte-accurate service and atomic visibility in Modes F and T.
 [LLVM backend](docs/backend.md)
 
 Opt-in [automatic loop optimization](docs/v1-loop-optimization.md) emits
@@ -179,7 +179,7 @@ eight-lane binary32 operations and double-buffered 1D or 2D DMA for bounded
 affine matrix loops from ordinary C and Rust. The gate compares optimized,
 scalar and serial schedules in both reference engines.
 
-1. Add timed inbound DMA and multiple tags. **xhigh** for deadline and service ties, retained leases, and preserving ingress and memory visibility across publications.
+1. Add concurrent inbound DMA tags. **xhigh** for per-tag generations, shared service arbitration and preservation of disjoint leases across overlapping transfers.
 2. Extend DMA and add data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
 3. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.

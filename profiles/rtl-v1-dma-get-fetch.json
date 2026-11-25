@@ -208,7 +208,7 @@
     "V1_BASE": 1,
     "V1_DMA": 1
   },
-  "loading": "verified single Mode F reset context without remote-local owned ranges",
+  "loading": "verified single Mode F or T reset context without remote-local ownership ranges",
   "local_store_banks": 4,
   "local_read_ports_per_bank": 2,
   "vector_registers": 32,
@@ -242,5 +242,10 @@
   "dma_tags": [
     0
   ],
-  "dma_service_write_ports_per_bank": 2
+  "dma_service_write_ports_per_bank": 2,
+  "supported_modes": [
+    "F",
+    "T"
+  ],
+  "dma_wait_countdown_bits": 64
 }

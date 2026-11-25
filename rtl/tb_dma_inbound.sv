@@ -1,10 +1,12 @@
 module tb_dma_inbound #(parameter integer LOCAL_BYTES=128);
     reg clk=0,reset=1,command=0,ingress=0,reply=0,reply_error=0,wait_start=0;
+    reg wait_timed=0,wait_advance=1;
+    reg [63:0] wait_budget=1;
     reg [63:0] command_source=0,command_destination=0,command_bytes=0,ingress_offset=0;
     reg [127:0] ingress_generation=0,reply_generation=0;
     reg [255:0] ingress_data=0;
     wire command_ready,command_bad_address,ingress_accept,reply_accept;
-    wire allocated,lease_valid,waiting,wait_error,publish,service_valid;
+    wire allocated,lease_valid,waiting,wait_error,wait_deadline,publish,service_valid;
     wire [127:0] command_generation,active_generation;
     wire [63:0] bad_address,lease_base,lease_bytes,service_address;
     wire [5:0] service_bytes;
@@ -74,7 +76,7 @@ module tb_dma_inbound #(parameter integer LOCAL_BYTES=128);
         tick;command=0;wait_start=1;reply_generation=3;reply=1;reply_error=1;#1;
         if(!reply_accept || wait_error)$fatal(1,"terminal error boundary incorrect");
         tick;wait_start=0;reply=0;#1;
-        if(!wait_error || !lease_valid || command_ready || publish || service_valid)
+        if(!wait_error || wait_deadline || !lease_valid || command_ready || publish || service_valid)
             $fatal(1,"failed inbound request lost its lease or became visible");
 
         reset=1;tick;reset=0;
@@ -82,7 +84,7 @@ module tb_dma_inbound #(parameter integer LOCAL_BYTES=128);
         tick;command=0;
         for(integer offset=0;offset<LOCAL_BYTES;offset=offset+32)
             beat(64'(offset),8'(offset/32));
-        reply=1;reply_generation=1;wait_start=1;
+        reply=1;reply_error=0;reply_generation=1;wait_start=1;
         tick;reply=0;wait_start=0;#1;
         for(integer offset=0;offset<LOCAL_BYTES;offset=offset+32)begin
             check_service(64'(offset),32,8'(offset/32));

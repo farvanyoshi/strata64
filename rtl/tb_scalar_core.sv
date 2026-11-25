@@ -77,7 +77,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         dma_expect_ingress=0,dma_expect_reply=0;
     reg [63:0] probe_word,probe_expected;
     integer probe_dma=0;
-    reg [63:0] async_wait_budget=0,fence_wait_budget=0;
+    reg [63:0] async_wait_budget=0,dma_wait_budget=0,fence_wait_budget=0;
     reg [63:0] hidden_wait_original;
     reg debug_suspended=0;
     reg [31:0] handler_entry=0,handler_user_words=0;
@@ -102,7 +102,8 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .global_response_epoch(global_response_epoch),.global_response_error(global_response_error),
         .global_response_value(global_response_value),.global_response_accept(global_response_accept),
         .global_response_written(global_response_written),.global_irreversible(global_irreversible),
-        .timed_waits(timed_waits),.async_wait_budget(async_wait_budget),.fence_wait_budget(fence_wait_budget),
+        .timed_waits(timed_waits),.async_wait_budget(async_wait_budget),.dma_wait_budget(dma_wait_budget),
+        .fence_wait_budget(fence_wait_budget),
         .wait_publish(wait_publish),.wait_sequence(wait_sequence),.wait_result_register(wait_result_register),
         .wait_result_value(wait_result_value),.external_fault_tag(external_fault_tag),
         .external_fault_generation(external_fault_generation),
@@ -496,15 +497,17 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             $fclose(fd);
             if(rc!=4)$fatal(1,"incomplete handler geometry");
         end
-        if(V1_ASYNC)begin
+        if(V1_ASYNC || V1_DMA)begin
             install_epoch=128'd1;
-            load_fabric();
             fd=$fopen("build/core.wait.hex","r");
             if(fd==0)$fatal(1,"missing verified wait configuration");
-            rc=$fscanf(fd,"%h %h %h",timed_waits,async_wait_budget,fence_wait_budget);
+            rc=$fscanf(fd,"%h %h %h %h",timed_waits,async_wait_budget,dma_wait_budget,fence_wait_budget);
             $fclose(fd);
-            if(rc!=3 || async_wait_budget==0 || fence_wait_budget==0)
+            if(rc!=4 || async_wait_budget==0 || dma_wait_budget==0 || fence_wait_budget==0)
                 $fatal(1,"invalid verified wait configuration");
+        end
+        if(V1_ASYNC)begin
+            load_fabric();
             if($test$plusargs("async_events"))begin
                 event_file=$fopen("build/core.responses.hex","r");
                 if(event_file==0)$fatal(1,"missing asynchronous response stream");

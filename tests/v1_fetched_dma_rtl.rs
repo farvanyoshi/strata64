@@ -1,7 +1,9 @@
 #[path = "support/v1_fetched.rs"]
 mod fetched;
 
-use fetched::{build_bench, build_bench_in, compare, differential, executable, local};
+use fetched::{
+    build_bench, build_bench_in, compare, differential, executable, executable_mode, local,
+};
 use std::{fmt::Write, fs, process::Command};
 use strata64::v1::{
     deployment::ContextId,
@@ -24,18 +26,22 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
     let profile = MachineProfile::reference();
     let inputs = work.join("build");
     fs::write(inputs.join("core.local.hex"), "2 cccccccccccccccc\n").unwrap();
-    for (first, failed, swap_accesses) in [
-        (3, false, false),
-        (6, false, false),
-        (3, true, false),
-        (3, false, true),
+    for (first, failed, swap_accesses, budget) in [
+        (3, false, false, None),
+        (6, false, false, None),
+        (3, true, false, None),
+        (3, false, true, None),
+        (3, false, false, Some(6)),
+        (3, false, false, Some(4)),
+        (3, false, false, Some(3)),
+        (3, true, false, Some(4)),
     ] {
         let memory = if swap_accesses {
             "{ld.lsb.u 8,1,0; st.lsb 0,4,0}"
         } else {
             "{ld.lsb.u 8,4,0; st.lsb 0,1,0}"
         };
-        let bytes = executable(
+        let bytes = executable_mode(
             &format!(
                 "{{movi 1,0,13; movi 2,0,1 [1]}}
                  {{dma.get 1,0,2 [0]; movi 4,0,13 [1]}}
@@ -45,6 +51,8 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
                  {{halt 0,0,0}}"
             ),
             &profile,
+            u8::from(budget.is_some()),
+            [64, budget.unwrap_or(64), 64, 64],
         );
         let image = InspectedImage::parse(&bytes, &profile).unwrap();
         let approval = verify_v1(
@@ -53,6 +61,18 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
         )
         .unwrap();
         let program = ScalarFetchImage::from_verified_for(&approval, FETCH).unwrap();
+        let timing = program.async_timing().unwrap();
+        fs::write(
+            inputs.join("core.wait.hex"),
+            format!(
+                "{:x} {:x} {:x} {:x}\n",
+                u8::from(timing.timed),
+                timing.read_cycles,
+                timing.dma_cycles,
+                timing.fence_cycles
+            ),
+        )
+        .unwrap();
         let mut image_hex = String::new();
         for word in program.words() {
             writeln!(image_hex, "{word:08x}").unwrap();
@@ -65,6 +85,15 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
         .unwrap();
         let mut wire = String::new();
         let complete = if failed { first + 1 } else { first + 2 };
+        let service_done = complete as u128 + 2;
+        let deadline = budget.map(|w| 3 + u128::from(w));
+        let expected_fault = if failed {
+            Some(Cause::External)
+        } else if deadline.is_some_and(|d| d < service_done) {
+            Some(Cause::Deadline)
+        } else {
+            None
+        };
         for (n, fill) in [0x12_u8, 0x34, 0x56].into_iter().enumerate() {
             if failed && n > 0 {
                 break;
@@ -92,7 +121,7 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
             "+dma_probe_word=2",
             "+dma_probe_value=cccccccccccccccc",
         ]);
-        if failed {
+        if expected_fault.is_some() {
             command.arg("+fault");
         }
         let rtl = command.output().unwrap();
@@ -226,7 +255,7 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
             .find(|m| m.space == AddressSpace::Local(0))
             .unwrap();
         assert_eq!(memory, ram.bytes);
-        if failed {
+        if let Some(cause) = expected_fault {
             assert!(matches!(out.stop, ExecutionStop::Architectural(_)));
             let saved = context.suspended.as_ref().unwrap();
             let record = &saved.fault;
@@ -236,16 +265,32 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
                     record.pc,
                     record.detected_cycle,
                     record.ready_cycle,
-                    Cause::External as u128
+                    cause as u128
                 ))
             );
-            assert!(dma_bytes.is_empty());
+            assert_eq!(record.cause, cause);
+            assert_eq!(publish_cycle, None);
+            assert!(waits.is_empty());
+            if cause == Cause::Deadline {
+                assert_eq!(dma_bytes, input[..64]);
+            } else {
+                assert!(dma_bytes.is_empty());
+            }
+            if let Some(deadline) = deadline {
+                assert_eq!(record.detected_cycle, deadline);
+                assert_eq!(saved.wait.as_ref().unwrap().deadline, Some(deadline));
+            }
             assert_eq!(&memory[16..24], &[0xcc; 8]);
             assert_eq!(bank.requests.len(), 1);
         } else {
             assert_eq!(out.stop, ExecutionStop::Halted);
             assert_eq!(fault, None);
-            assert_eq!(publish_cycle, Some(complete as u128 + 2));
+            let publication = deadline.unwrap_or(service_done);
+            assert_eq!(waits, [(publication, 1)]);
+            assert_eq!(
+                publish_cycle,
+                (publication == service_done).then_some(publication)
+            );
             assert_eq!(dma_bytes, input);
             let (stored, loaded) = if swap_accesses {
                 (77, 0x12)
@@ -258,6 +303,9 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
     }
     println!(
         "V1_DMA_GET early_and_late=true private_prefix=true final_byte_bypass=true ordered_store=true error_lease=true"
+    );
+    println!(
+        "V1_DMA_TIMED early_hidden=true exact_deadline=true partial_service_hidden_on_timeout=true"
     );
 }
 

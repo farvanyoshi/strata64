@@ -20,13 +20,19 @@ bank group and every service width through 32 bytes against an independent
 byte map.
 
 The [fetched profile](../profiles/rtl-v1-dma-get-fetch.json) connects this
-path to `dma.get` and `dma.wait` for tag `d0` in one Mode F context. It
+path to `dma.get` and `dma.wait` for tag `d0` in one Mode F or T context. It
 accepts DRAM and shared sources. The issue path checks the active lease and
 the new command's footprint before any overlapping local access. A completion
 that ties with service can supply its final ingress beat on that boundary.
 The clocked memory path uses masked service writes, an undo view for debug
 reads, and a bypass for local loads on the publication edge. An ordinary
 store issued on that edge takes precedence for the bytes it writes.
+
+In Mode T the wait captures the configured DMA budget at issue. Service
+can finish before the deadline, with the data remaining private until the
+deadline's publication boundary. Service on that boundary counts toward
+completion. A deadline miss halts with the original lease and the committed
+memory view intact, even if part of the payload reached the physical SRAM.
 
 The component test exercises unaligned destinations, short final beats,
 ingress tied with completion and service, stale generations, out-of-range
@@ -45,7 +51,9 @@ python3 scripts/synthesize_core.py --v1-dma-get
 
 The fetched tests compare early and delayed completion, a partial inbound
 error, zero-length transfers, and loads and stores at publication against
-both reference engines. The dedicated payload SRAM and undo memory each
+both reference engines. Timed cases cover early service, completion on the
+deadline, a timeout after partial service, and an error arriving before its
+publication boundary. The dedicated payload SRAM and undo memory each
 hold 512 KiB. Device-specific mapping must supply the two masked writes and
 undo reads per bank required by unaligned service. The next profiles add
-timed waits, multiple tags, gather, other DMA forms, and recovery capture.
+multiple tags, gather, other DMA forms, and recovery capture.

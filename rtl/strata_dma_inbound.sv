@@ -19,8 +19,10 @@ module strata_dma_inbound #(
     output wire allocated,lease_valid,
     output reg [63:0] lease_base,lease_bytes,
     input wire wait_start,
+    input wire wait_timed,wait_advance,
+    input wire [63:0] wait_budget,
     output reg waiting,
-    output wire wait_error,publish,
+    output wire wait_error,wait_deadline,publish,
     output wire service_valid,
     output wire [63:0] service_address,
     output wire [5:0] service_bytes,
@@ -36,6 +38,8 @@ module strata_dma_inbound #(
     reg [1:0] state;
     reg [127:0] generation;
     reg [63:0] received,served;
+    reg timed,wait_failed;
+    reg [63:0] deadline_remaining;
     reg [255:0] payload[0:ROWS-1];
     reg [255:0] next_payload;
 
@@ -63,20 +67,23 @@ module strata_dma_inbound #(
 
     wire success=state==READY || (reply_accept && !reply_error);
     wire [63:0] output_left=lease_bytes-served;
-    wire [63:0] next_served=served+64'd32;
-    assign wait_error=waiting && (state==ERROR || (reply_accept && reply_error));
-    assign service_valid=waiting && success && output_left!=0;
+    wire wait_due=waiting && !wait_failed && (!timed || deadline_remaining==0);
+    assign wait_error=wait_due && (state==ERROR || (reply_accept && reply_error));
+    assign service_valid=waiting && !wait_failed && success && output_left!=0;
     assign service_address=lease_base+served;
     assign service_bytes=service_valid ? (output_left>32 ? 6'd32 : output_left[5:0]) : 6'b0;
+    wire [63:0] next_served=served+64'(service_bytes);
     // A final ingress packet and response can tie with the initial service.
     assign service_data=service_valid && ingress_accept && ingress_offset==served ?
         ingress_data : next_payload;
-    assign publish=waiting && success && output_left<=64'd32;
+    assign publish=wait_due && success && output_left<=64'd32;
+    assign wait_deadline=wait_due && timed && !publish && !wait_error;
 
     always @(posedge clk)begin
         if(reset)begin
             state<=FREE;generation<=0;lease_base<=0;lease_bytes<=0;
             waiting<=0;received<=0;served<=0;next_payload<=0;
+            timed<=0;wait_failed<=0;deadline_remaining<=0;
         end else begin
             if(ingress_accept)begin
                 payload[ROW_WIDTH'(received>>5)]<=ingress_data;
@@ -86,12 +93,17 @@ module strata_dma_inbound #(
             if(reply_accept)state<=reply_error ? ERROR : READY;
             if(wait_start && allocated && !waiting)begin
                 waiting<=1;served<=0;
-            end
+                timed<=wait_timed;deadline_remaining<=wait_timed ? wait_budget-64'd1 : 64'b0;
+                wait_failed<=0;
+            end else if(waiting && timed && wait_advance && deadline_remaining!=0)
+                deadline_remaining<=deadline_remaining-64'd1;
             if(service_valid && !publish)begin
                 served<=next_served;
-                next_payload<=ingress_accept && ingress_offset==next_served ?
-                    ingress_data : payload[ROW_WIDTH'(next_served>>5)];
+                if(output_left>32)
+                    next_payload<=ingress_accept && ingress_offset==next_served ?
+                        ingress_data : payload[ROW_WIDTH'(next_served>>5)];
             end
+            if(wait_error || wait_deadline)wait_failed<=1;
             if(publish)begin
                 state<=FREE;waiting<=0;
             end

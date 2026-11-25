@@ -287,9 +287,13 @@ if args.v1_dma_get:
     assert staging[0]['bits'] == 8 * descriptor['dma_staging_bytes']
     assert len(undo) == 4 and sum(m['bits'] for m in undo) == 8 * descriptor['dma_debug_shadow_bytes']
     assert descriptor['dma_service_bytes_per_cycle'] == 32
+    dma_port = next(body for name, body in net['modules'].items() if instance_of(name, 'strata_dma_inbound'))
+    countdown = len(dma_port['netnames']['deadline_remaining']['bits'])
+    assert countdown == descriptor['dma_wait_countdown_bits'] == 64
     report['mapping_limitations'].append('DMA uses two byte-masked writes and two undo reads per local bank')
     report.update(dma_slots=1, dma_service_bytes_per_cycle=32, dma_staging_bits=staging[0]['bits'],
                   dma_debug_shadow_bits=sum(m['bits'] for m in undo),
-                  local_read_ports_with_dma=[m['read_ports'] for m in local])
+                  local_read_ports_with_dma=[m['read_ports'] for m in local],
+                  dma_wait_countdown_bits=countdown)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")
