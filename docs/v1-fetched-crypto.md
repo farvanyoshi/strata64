@@ -38,8 +38,8 @@ The trusted host obtains code and return permissions via
 The projection requires an already verified reference image and checks
 the single-context hardware limits, including one X slot and this
 instruction subset. The existing scalar and vector projections reject X
-instructions. Hardware SHA-256, varint and other X operations require
-further profiles. The cycle schedule fixes instruction latency. Physical
+instructions. [The full X profile](v1-fetched-x.md) adds SHA-256, varint and the other
+X operations. The cycle schedule fixes instruction latency. Physical
 side-channel properties require separate measurements.
 
 ## Validation

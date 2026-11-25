@@ -2,7 +2,8 @@
 // The host loads only executable bytes verified for the selected feature profile.
 module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit V1_ENCODING=0,
     parameter bit V1_VECTOR=0,
-    parameter bit V1_CRYPTO=0
+    parameter bit V1_CRYPTO=0,
+    parameter bit V1_X=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire bundle_valid,
@@ -52,13 +53,18 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     localparam [5:0] VLD = 19, VST = 20;
     localparam [5:0] FADD = 0, FSUB = 1, FMUL = 2, FMA = 3,
                      VADD = 4, VSUB = 5, VMUL = 6, VBCAST = 12, VEXT = 13, VFMA = 16;
-    localparam [5:0] CRC32C=0, AESENC=8, AESENCLAST=9, AESDEC=10, AESDECLAST=11;
+    `include "v1_leb128.svh"
+    localparam [8:0] OP_VARINT_LEN={3'd1,6'd50}, OP_VARINT_ELEN={3'd1,6'd51};
+    localparam [5:0] CRC32C=0, HMIX=1, CLMUL=2, CLMULH=3, PEXT=4, PDEP=5,
+                     VARINT_D=6, VARINT_E=7, AESENC=8, AESENCLAST=9, AESDEC=10,
+                     AESDECLAST=11, SHA256R=12, SHA256MSG=13, VMATCHLEN=14;
     reg [27:0] x_word;
     wire unused_x_word = &{1'b0,x_word};
     reg x_present;
-    wire x_busy, crc_writeback;
-    wire [5:0] crc_wb_rd;
-    wire [31:0] crc_result;
+    wire x_busy, parsing_fault, x_wb2, x_wb3;
+    wire [5:0] x_wb2_rd, x_wb3_rd;
+    wire [63:0] x_wb2_value;
+    wire [5:0] x_wb3_value;
     wire issue_fire;
     wire fp_busy;
     wire [255:0] vector_a;
@@ -110,6 +116,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign load_converted[convert]=load_width[convert]==1?{56'b0,load_shifted[convert][7:0]}:
             load_width[convert]==4?{{32{load_shifted[convert][31] && !load_unsigned_word[convert]}},load_shifted[convert][31:0]}:load_shifted[convert];
     end endgenerate
+    reg [1:0] middle_valid;
+    reg [5:0] middle_rd [0:1];
+    reg [63:0] middle_data [0:1];
     reg [1:0] low_valid [0:1];
     reg [5:0] low_rd [0:1][0:1];
     reg [63:0] low_data [0:1][0:1];
@@ -119,6 +128,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [15:0] predicates;
     reg [63:0] bubble_count;
     reg [31:0] lane_word [0:1];
+    integer lane_extensions [0:1];
     reg [63:0] lane_immediate [0:1];
     reg [31:0] branch_word;
     reg [63:0] branch_immediate;
@@ -129,8 +139,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [15:0] next_predicates;
     reg [31:0] next_pc;
     reg [63:0] duration;
-    reg stop_halt, decode_fault;
-    reg [2:0] decoded_cause;
+    reg stop_halt, decode_fault, data_fault, fetch_fault;
+    wire issue_fault=decode_fault || data_fault || parsing_fault || fetch_fault;
+    wire [2:0] decoded_cause=decode_fault ? 3'd6 : data_fault ? 3'd1 : parsing_fault ? 3'd4 : 3'd2;
     reg [31:0] w;
     reg [30:0] e;
     reg [63:0] a,b,value,immediate;
@@ -174,11 +185,11 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     assign accepted_issue=issue_fire;
     assign accepted_halt=issue_fire && stop_halt;
     assign cycle_advance=!halted && ((!fault && (bubble_count!=0 ||
-        (bundle_valid && ((!decode_fault && !bundle_fault) || pipeline_busy)))) || (fault && pipeline_busy));
+        (bundle_valid && ((!issue_fault && !bundle_fault) || pipeline_busy)))) || (fault && pipeline_busy));
     assign preview_pc=next_pc;
     assign return_address=breg[0];
     assign debug_branch_value=breg[debug_branch_register];
-    assign pipeline_busy=x_busy || fp_busy || (|load_valid[0]) || (|load_valid[1]) || (|low_valid[0]) || (|low_valid[1]) || (|high_valid[0]) || (|high_valid[1]);
+    assign pipeline_busy=x_busy || fp_busy || (|middle_valid) || (|load_valid[0]) || (|load_valid[1]) || (|low_valid[0]) || (|low_valid[1]) || (|high_valid[0]) || (|high_valid[1]);
     assign issue_ready=!halted && !fault && bubble_count==0;
     assign debug_value=debug_register==0 ? 64'b0 : r[debug_register];
     always @* begin
@@ -197,9 +208,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             memory_post_value[k]=0;memory_post_rd[k]=0;
         end
         lane_word[0]=0;lane_word[1]=0;lane_immediate[0]=0;lane_immediate[1]=0;
+        lane_extensions[0]=0;lane_extensions[1]=0;
         branch_word=0;branch_immediate=0;branch_valid=0;
         next_pc=pc+{28'b0,bundle_length};next_predicates=predicates;
-        duration=1;stop_halt=0;decode_fault=0;decoded_cause=6;
+        duration=1;stop_halt=0;decode_fault=0;data_fault=0;fetch_fault=0;
         w=0;e=0;a=0;b=0;value=0;immediate=0;packed_immediate=0;
         operation=0;rd=0;ra=0;rb=0;active=0;cond=0;seen_stop=0;
         lane=0;n_ext=0;bit_index=0;
@@ -241,7 +253,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                         memory_lanes=memory_lanes+1;
                     end else if(w[30:28]==1)begin
                         if(lane>=2)decode_fault=1;
-                        else begin lane_word[lane]=w;lane_immediate[lane]=immediate;end
+                        else begin
+                            lane_word[lane]=w;lane_immediate[lane]=immediate;lane_extensions[lane]=n_ext;
+                        end
                         lane=lane+1;
                     end else if(V1_VECTOR && w[30:28]==2)begin
                         if(fp_present || n_ext>1)decode_fault=1;
@@ -276,6 +290,15 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     OP_ADDI:value=a+immediate;
                     OP_MOV:value=a;
                     OP_MOVI:value=immediate;
+                    OP_VARINT_LEN:begin
+                        if(!V1_X || lane_extensions[k]!=0)decode_fault=1;
+                        value=64'(leb128_decode({b[15:0],a})>>64);
+                        latency[k]=2;
+                    end
+                    OP_VARINT_ELEN:begin
+                        if(!V1_X || lane_extensions[k]!=0 || rb!=0)decode_fault=1;
+                        value=64'(leb128_encoded_length(a));
+                    end
                     OP_LC_GET:begin if(ra!=0 || rb!=0)decode_fault=1;value=lc;end
                     OP_BGET:begin
                         if(ra>7 || rb!=0)decode_fault=1;
@@ -316,6 +339,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         if(x_present)begin
             case(x_word[23:18])
                 CRC32C:begin end
+                HMIX,CLMUL,CLMULH,PEXT,PDEP,VARINT_D:
+                    if(!V1_X)decode_fault=1;
+                VARINT_E:if(!V1_X || x_word[5:0]!=0)decode_fault=1;
+                SHA256R:if(!V1_X || x_word[17] || x_word[11] || x_word[5:0]!=0)decode_fault=1;
+                SHA256MSG:if(!V1_X || x_word[17] || x_word[11] || x_word[5])decode_fault=1;
+                VMATCHLEN:if(!V1_X || x_word[11] || x_word[5])decode_fault=1;
                 AESENC,AESENCLAST,AESDEC,AESDECLAST:
                     if(x_word[17] || x_word[11] || x_word[5])decode_fault=1;
                 default:decode_fault=1;
@@ -389,13 +418,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     if((address_offset[63] ? memory_address[k]>a : memory_address[k]<a) ||
                        memory_address[k]>64'(LOCAL_BYTES)-64'(memory_width[k]) ||
                        (memory_address[k] & (64'(memory_width[k])-1))!=0)
-                        begin decode_fault=1;decoded_cause=1;end
+                        data_fault=1;
                 end
             end
         end
         if(memory_lanes==2 && (&memory_active) && (|memory_store))begin
             if(memory_address[0]<memory_address[1]+64'(memory_width[1]) &&
-               memory_address[1]<memory_address[0]+64'(memory_width[0]))begin decode_fault=1;decoded_cause=1;end
+               memory_address[1]<memory_address[0]+64'(memory_width[0]))data_fault=1;
         end
         if(branch_valid)begin
             w=branch_word;operation={w[30:28],w[23:18]};active=predicates[w[27:24]];
@@ -404,12 +433,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 OP_BR_CALL:begin
                     if(w[27:24]!=0 || bundle_length!=1 || pipeline_busy)decode_fault=1;
                     next_pc=pc+{28'b0,bundle_length}+{{14{w[17]}},w[17:0]};duration=prepared_ready?1:3;
-                    if(next_pc>=program_words)begin decode_fault=1;decoded_cause=2;end
+                    if(next_pc>=program_words)fetch_fault=1;
                     call_write=1;branch_invalidate[0]=1;
                 end
                 OP_BR_RET:begin
                     if(w[27:24]!=0 || w[17:0]!=0 || bundle_length!=1 || pipeline_busy)decode_fault=1;
-                    if(!return_allowed)begin decode_fault=1;decoded_cause=2;end
+                    if(!return_allowed)fetch_fault=1;
                     next_pc=breg[0][31:0];duration=prepared_ready?1:3;
                 end
                 OP_LC_SET:begin
@@ -421,19 +450,17 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     if(lc!=0)begin
                         next_pc=pc+{28'b0,bundle_length}+{{14{w[17]}},w[17:0]};
                         counter_write=1;counter_value=lc-1;
-                        if(next_pc>pc || next_pc>=program_words)begin decode_fault=1;decoded_cause=2;end
+                        if(next_pc>pc || next_pc>=program_words)fetch_fault=1;
                     end
                 end
                 OP_BPREP:begin
                     if(w[27:24]!=0 || w[17:15]!=0)decode_fault=1;
-                    if(preparation_address>={32'b0,program_words})begin decode_fault=1;decoded_cause=2;end
+                    if(preparation_address>={32'b0,program_words})fetch_fault=1;
                 end
                 OP_BR_REG:begin
                     if(w[17:15]!=0 || w[11:0]!=0)decode_fault=1;
                     if(active)begin
-                        if(!prepared_token || transfer_address>={32'b0,program_words})begin
-                            if(!decode_fault)decoded_cause=2;decode_fault=1;
-                        end
+                        if(!prepared_token || transfer_address>={32'b0,program_words})fetch_fault=1;
                         next_pc=transfer_address[31:0];duration=prepared_ready?1:3;
                     end
                 end
@@ -443,11 +470,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             endcase
         end
     end
-    assign issue_fire=issue_ready && bundle_valid && !decode_fault && !bundle_fault;
+    assign issue_fire=issue_ready && bundle_valid && !issue_fault && !bundle_fault;
     integer i,stage;
     always @(posedge clk)begin
         if(reset)begin
             pc<=0;cycle<=V1_ENCODING && startup_boundary?64'd1:64'd0;lc<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
+            middle_valid<=0;
             for(i=0;i<64;i=i+1)r[i]<=0;
             for(i=0;i<8;i=i+1)breg[i]<=0;
             for(i=0;i<2;i=i+1)begin load_valid[i]<=0;low_valid[i]<=0;high_valid[i]<=0;end
@@ -459,10 +487,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 if(trap_resume)begin fault<=0;bubble_count<=0;end
             end
             // Older writebacks drain before host handler servicing.
-            if(crc_writeback)r[crc_wb_rd]<={32'b0,crc_result};
+            if(x_wb2)r[x_wb2_rd]<=x_wb2_value;
+            if(x_wb3)r[x_wb3_rd]<={58'b0,x_wb3_value};
+            middle_valid<=0;
             if(fp_writeback && !fp_wb_vector && fp_wb_rd!=0)
                 r[fp_wb_rd]<={32'b0,fp_scalar_result};
             for(i=0;i<2;i=i+1)begin
+                if(middle_valid[i])r[middle_rd[i]]<=middle_data[i];
                 if(load_valid[i][0] && load_rd[i][0]!=0)r[load_rd[i][0]]<=load_data[i];
                 if(low_valid[i][0] && low_rd[i][0]!=0)r[low_rd[i][0]]<=low_data[i][0];
                 if(high_valid[i][0] && high_rd[i][0]!=0)r[high_rd[i][0]]<=high_data[i][0];
@@ -474,7 +505,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             if(!halted && !fault)begin
                 if(bubble_count!=0)begin bubble_count<=bubble_count-1;cycle<=cycle+1;end
                 else if(bundle_valid)begin
-                    if(decode_fault || bundle_fault)begin
+                    if(issue_fault || bundle_fault)begin
                         fault<=1;fault_pc<=pc;fault_cycle<=cycle;fault_cause<=bundle_fault?3'd2:decoded_cause;
                         if(pipeline_busy)cycle<=cycle+1;
                     end
@@ -486,6 +517,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                             if(bwrite_en[i])breg[destinations[i][2:0]]<=values[i];
                             if(write_en[i])begin
                                 case(latency[i])
+                                    2:begin middle_valid[i]<=1;middle_rd[i]<=destinations[i];middle_data[i]<=values[i];end
                                     3:begin low_valid[i][1]<=1;low_rd[i][1]<=destinations[i];low_data[i][1]<=values[i];end
                                     4:begin high_valid[i][2]<=1;high_rd[i][2]<=destinations[i];high_data[i][2]<=values[i];end
                                     default:r[destinations[i]]<=values[i];
@@ -584,60 +616,141 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             strata_binary32 lane(.clk(clk),.enable(launch && (fp_lane==0 || fp_vector)),.op(fp_op),
                 .a(a_lane),.b(b_lane),.c(c_lane),.result(fp_result[fp_lane*32 +:32]));
         end
-        wire aes_writeback;
-        wire [4:0] aes_wb_rd;
-        wire [255:0] aes_result;
+        wire aes_writeback, sha_writeback;
+        wire [4:0] aes_wb_rd, sha_wb_rd;
+        wire [255:0] aes_result, sha_result;
         if(V1_CRYPTO)begin:crypto_extension
-            wire x_launch=issue_fire && x_present && predicates[x_word[27:24]];
+            wire x_active=x_present && predicates[x_word[27:24]];
+            wire x_launch=issue_fire && x_active;
+            wire [5:0] op_x=x_word[23:18];
             wire [5:0] rd_x=x_word[17:12], ra_x=x_word[11:6], rb_x=x_word[5:0];
-            wire is_crc=x_word[23:18]==CRC32C;
+            wire is_crc=op_x==CRC32C;
             wire crc_launch=x_launch && is_crc && rd_x!=0;
-            wire aes_launch=x_launch && !is_crc;
-            reg crc_valid;
-            reg [5:0] crc_rd;
+            wire aes_launch=x_launch && op_x>=AESENC && op_x<=AESDECLAST;
             reg [1:0] aes_valid;
             reg [4:0] aes_rd [0:1];
 
-            wire [31:0] crc_state=ra_x!=0 ? r[ra_x][31:0] : 32'b0;
-            wire [63:0] crc_data=rb_x!=0 ? r[rb_x] : 64'b0;
-            strata_crc32c crc(.clk(clk),.enable(crc_launch),.state(crc_state),
-                .data(crc_data),.result(crc_result));
+            wire [63:0] x_scalar_a=ra_x!=0 ? r[ra_x] : 64'b0;
+            wire [63:0] x_scalar_b=rb_x!=0 ? r[rb_x] : 64'b0;
+            wire [31:0] crc_result;
+            strata_crc32c crc(.clk(clk),.enable(crc_launch),.state(x_scalar_a[31:0]),
+                .data(x_scalar_b),.result(crc_result));
 
-            wire [255:0] aes_state=v[ra_x[4:0]], aes_key=v[rb_x[4:0]];
+            wire [255:0] x_vector_a=v[ra_x[4:0]], x_vector_b=v[rb_x[4:0]];
             for(genvar block=0;block<2;block=block+1)begin:halves
                 strata_aes_round round(.clk(clk),.enable(aes_launch),
-                    .inverse(x_word[19]),.last(x_word[18]),
-                    .state(aes_state[block*128 +:128]),.key(aes_key[block*128 +:128]),
+                    .inverse(op_x[1]),.last(op_x[0]),
+                    .state(x_vector_a[block*128 +:128]),.key(x_vector_b[block*128 +:128]),
                     .result(aes_result[block*128 +:128]));
             end
-
-            assign x_busy=crc_valid || (|aes_valid);
-            assign crc_writeback=crc_valid;
-            assign crc_wb_rd=crc_rd;
             assign aes_writeback=aes_valid[0];
             assign aes_wb_rd=aes_rd[0];
-            // Keep independent writeback paths. An AES result and the
-            // immediately following CRC can both become visible together.
             always @(posedge clk)begin
-                if(reset)begin
-                    crc_valid<=0;
-                    aes_valid<=0;
-                end else begin
-                    crc_valid<=crc_launch;
-                    crc_rd<=rd_x;
+                if(reset)aes_valid<=0;
+                else begin
                     aes_valid<={aes_launch,aes_valid[1]};
                     aes_rd[1]<=rd_x[4:0];
                     aes_rd[0]<=aes_rd[1];
                 end
             end
+
+            // The latency-two scalar pipe shares a destination slot across
+            // CRC, bit operations, and varints. The latency-three and -four
+            // pipes publish independently, including at a common boundary.
+            wire fast_launch, extended_busy;
+            wire [63:0] integer_result;
+            reg fast_valid, selected_crc;
+            reg [5:0] fast_rd;
+            reg [63:0] fast_value;
+            assign x_busy=fast_valid || (|aes_valid) || extended_busy;
+            assign x_wb2=fast_valid;
+            assign x_wb2_rd=fast_rd;
+            assign x_wb2_value=selected_crc ? {32'b0,crc_result} : fast_value;
+            always @(posedge clk)begin
+                if(reset)fast_valid<=0;
+                else begin
+                    fast_valid<=fast_launch;
+                    if(fast_launch)begin
+                        fast_rd<=rd_x;
+                        selected_crc<=is_crc;
+                        fast_value<=integer_result;
+                    end
+                end
+            end
+
+            if(V1_X)begin:extended_x
+                wire [67:0] decoded=leb128_decode({x_scalar_b[15:0],x_scalar_a});
+                wire [3:0] encoded_length=leb128_encoded_length(x_scalar_a);
+                wire [63:0] bit_result;
+                strata_x_integer bits(.op(op_x[2:0]),.a(x_scalar_a),.b(x_scalar_b),.result(bit_result));
+                assign integer_result=op_x==VARINT_D ? decoded[63:0] :
+                    op_x==VARINT_E ? leb128_encode(x_scalar_a[55:0],encoded_length) : bit_result;
+                assign parsing_fault=x_active && ((op_x==VARINT_D && decoded[67:64]==0) ||
+                                                   (op_x==VARINT_E && encoded_length==0));
+                assign fast_launch=x_launch && op_x<=VARINT_E && rd_x!=0;
+
+                reg [5:0] match_length;
+                integer byte_index;
+                always @* begin
+                    match_length=32;
+                    for(byte_index=31;byte_index>=0;byte_index=byte_index-1)
+                        if(x_vector_a[8*byte_index +:8]!=x_vector_b[8*byte_index +:8])
+                            match_length=6'(byte_index);
+                end
+                reg [1:0] match_valid;
+                reg [5:0] match_rd [0:1], match_data [0:1];
+                assign x_wb3=match_valid[0];
+                assign x_wb3_rd=match_rd[0];
+                assign x_wb3_value=match_data[0];
+
+                wire sha_launch=x_launch && (op_x==SHA256R || op_x==SHA256MSG);
+                wire sha_schedule=op_x==SHA256MSG;
+                strata_sha256 sha(.clk(clk),.enable(sha_launch),.schedule(sha_schedule),
+                    .left(sha_schedule ? x_vector_a : v[rd_x[4:0]]),
+                    .right(sha_schedule ? x_vector_b : x_vector_a),.result(sha_result));
+                reg [2:0] sha_valid;
+                reg [4:0] sha_rd [0:2];
+                assign sha_writeback=sha_valid[0];
+                assign sha_wb_rd=sha_rd[0];
+                assign extended_busy=(|match_valid) || (|sha_valid);
+                always @(posedge clk)begin
+                    if(reset)begin match_valid<=0;sha_valid<=0;end
+                    else begin
+                        match_valid<={x_launch && op_x==VMATCHLEN && rd_x!=0,match_valid[1]};
+                        match_rd[1]<=rd_x;match_rd[0]<=match_rd[1];
+                        match_data[1]<=match_length;match_data[0]<=match_data[1];
+                        sha_valid<={sha_launch,sha_valid[2:1]};
+                        sha_rd[2]<=rd_x[4:0];sha_rd[1]<=sha_rd[2];sha_rd[0]<=sha_rd[1];
+                    end
+                end
+            end else begin:crc_and_aes_only
+                wire unused_scalar_high = &{1'b0,x_scalar_a[63:32]};
+                assign fast_launch=crc_launch;
+                assign integer_result=0;
+                assign parsing_fault=0;
+                assign extended_busy=0;
+                assign x_wb3=0;
+                assign x_wb3_rd=0;
+                assign x_wb3_value=0;
+                assign sha_writeback=0;
+                assign sha_wb_rd=0;
+                assign sha_result=0;
+            end
         end else begin:no_crypto
             assign x_busy=0;
-            assign crc_writeback=0;
-            assign crc_wb_rd=0;
-            assign crc_result=0;
+            assign parsing_fault=0;
+            assign x_wb2=0;
+            assign x_wb2_rd=0;
+            assign x_wb2_value=0;
+            assign x_wb3=0;
+            assign x_wb3_rd=0;
+            assign x_wb3_value=0;
             assign aes_writeback=0;
             assign aes_wb_rd=0;
             assign aes_result=0;
+            assign sha_writeback=0;
+            assign sha_wb_rd=0;
+            assign sha_result=0;
         end
         integer index,slot;
         always @(posedge clk)begin
@@ -649,6 +762,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 fp_valid<={launch,fp_valid[2:1]};
                 fp_vector_destination<={fp_vector,fp_vector_destination[2:1]};
                 fp_dest[0]<=fp_dest[1];fp_dest[1]<=fp_dest[2];fp_dest[2]<=fp_rd;
+                if(sha_writeback)v[sha_wb_rd]<=sha_result;
                 if(aes_writeback)v[aes_wb_rd]<=aes_result;
                 if(fp_writeback && fp_wb_vector)v[fp_wb_rd[4:0]]<=fp_result;
                 if(issue_fire && fp_active && fp_opcode==VBCAST)v[fp_rd[4:0]]<={8{fp_scalar_a}};
@@ -666,9 +780,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign debug_vector_value=0;
         assign fp_busy=0;
         assign x_busy=0;
-        assign crc_writeback=0;
-        assign crc_wb_rd=0;
-        assign crc_result=0;
+        assign parsing_fault=0;
+        assign x_wb2=0;
+        assign x_wb2_rd=0;
+        assign x_wb2_value=0;
+        assign x_wb3=0;
+        assign x_wb3_rd=0;
+        assign x_wb3_value=0;
         assign fp_writeback=0;
         assign fp_wb_vector=0;
         assign fp_wb_rd=0;

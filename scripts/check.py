@@ -56,7 +56,7 @@ report=runner.run()
 assert source_identity()==source_hashes, 'analysis source changed during acceptance'
 completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
-                 'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch'],
+                 'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -438,6 +438,36 @@ completed['v1_fetched_crypto_rtl'] = {
     'tested': True, 'report_sha256': digest(crypto_path),
     'crc_basis_cases': 96, 'aes_round_cases': 64,
     'compiled_runs': crypto_workloads,
+}
+
+x_path = root / 'build/v1-x-core-synthesis-report.json'
+x_report = load_json(x_path)
+x_workloads = workload_compiler['fetched_varint_rtl']
+require(digest(x_path) == artifacts[str(x_path.relative_to(root))]
+        and x_report['profile'] == 'rtl-v1-x-fetch'
+        and x_report['latches'] == x_report['check_problems'] == 0
+        and x_report['instruction_read_ports_per_bank'] == x_report['local_read_ports_per_bank'] == 2
+        and x_report['sha_units'] == x_report['integer_x_units'] == x_report['bit_permutation_units'] == 1
+        and x_report['sha_latency'] == 4 and x_report['vmatchlen_latency'] == 3
+        and {'V1_X_SHA256 schedule_words=48 compression_rounds=64',
+             'V1_X_BITS inputs=33 byte_prefixes=33',
+             'V1_X_VARINT valid_inputs=12 fault_cases=4',
+             'test fetched_x_sha256_matches_the_abc_digest_and_schedule ... ok',
+             'test fetched_x_bits_and_byte_match_use_independent_oracles ... ok',
+             'test fetched_x_varint_handles_boundaries_and_fault_priority ... ok'}
+        <= set(rust_log.splitlines())
+        and len(x_workloads) == 8
+        and {(row['image'], row['scenario']) for row in x_workloads} == {
+            (f'varint-{lang}', scenario) for lang in ('c', 'rs')
+            for scenario in ('empty', 'mixed', 'truncated', 'overflow')
+        }
+        and all(row['cycles'] > 0
+                and row['image_sha256'] == artifacts[f"build/v1-compiled-workloads/{row['image']}.elf"]
+                for row in x_workloads), 'missing complete X RTL evidence')
+completed['v1_fetched_x_rtl'] = {
+    'tested': True, 'report_sha256': digest(x_path), 'class_opcodes': 15,
+    'sha_schedule_words': 48, 'sha_rounds': 64, 'bit_operation_cases': 33,
+    'varint_boundary_cases': 12, 'varint_fault_cases': 4, 'compiled_runs': x_workloads,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

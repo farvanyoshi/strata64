@@ -12,9 +12,13 @@ variants = parser.add_mutually_exclusive_group()
 variants.add_argument('--v1', action='store_true', help='synthesize the fetched V1 scalar profile')
 variants.add_argument('--v1-vector', action='store_true', help='synthesize fetched V1 vector and binary32 RTL')
 variants.add_argument('--v1-crypto', action='store_true', help='synthesize fetched V1 CRC32C and AES RTL')
+variants.add_argument('--v1-x', action='store_true', help='synthesize the full fetched V1 X class')
 args = parser.parse_args()
-vector = args.v1_vector or args.v1_crypto
-if args.v1_crypto:
+crypto = args.v1_crypto or args.v1_x
+vector = crypto or args.v1_vector
+if args.v1_x:
+    profile, artifact, netlist = 'rtl-v1-x-fetch', 'v1-x-core', 'strata_v1_x_core'
+elif args.v1_crypto:
     profile, artifact, netlist = 'rtl-v1-crypto-fetch', 'v1-crypto-core', 'strata_v1_crypto_core'
 elif args.v1_vector:
     profile, artifact, netlist = 'rtl-v1-vector-fetch', 'v1-vector-core', 'strata_v1_vector_core'
@@ -27,7 +31,8 @@ parameters = descriptor.get('encoding_parameter', {})
 settings = ' '.join(f'-set {name} {value}' for name, value in parameters.items())
 parameter = f'chparam {settings} strata_scalar_core; ' if settings else ''
 sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_binary32.sv '
-           'rtl/strata_crc32c.sv rtl/strata_aes_round.sv')
+           'rtl/strata_crc32c.sv rtl/strata_aes_round.sv rtl/strata_sha256.sv '
+           'rtl/strata_x_integer.sv rtl/strata_mask_permute.sv')
 script=f'read_verilog -sv -Irtl {sources}; {parameter}hierarchy -check -top strata_scalar_core; proc; opt; memory_dff; memory_share; memory_collect; opt; check -assert; stat; write_json build/{netlist}.json'
 with (root/f'build/{artifact}-synthesis.stdout').open('w') as out:
     subprocess.run(['yosys','-Q','-T','-l',f'build/{artifact}-synthesis.log','-p',script],cwd=root,stdout=out,check=True)
@@ -65,12 +70,19 @@ if vector:
     report.update(vector_register_bits=vectors[0]['bits'], binary32_lanes=fp_instances,
                   binary32_arithmetic_latency=descriptor['latencies']['binary32_arithmetic'],
                   local_store_banks=len(local), local_read_ports_per_bank=2)
-assert cells['strata_crc32c'] == int(args.v1_crypto), cells
+assert cells['strata_crc32c'] == int(crypto), cells
 assert cells['strata_aes_round'] == descriptor.get('aes_blocks', 0), cells
-if args.v1_crypto:
+if crypto:
     report.update(crc32c_units=cells['strata_crc32c'], aes_blocks=cells['strata_aes_round'],
                   crc32c_input_bytes=descriptor['crc_input_bytes'],
                   crc32c_latency=descriptor['latencies']['crc32c'],
                   aes_round_latency=descriptor['latencies']['aes_round'])
+assert cells['strata_sha256'] == int(args.v1_x), cells
+assert cells['strata_x_integer'] == cells['strata_mask_permute'] == int(args.v1_x), cells
+if args.v1_x:
+    report.update(sha_units=cells['strata_sha256'], integer_x_units=cells['strata_x_integer'],
+                  bit_permutation_units=cells['strata_mask_permute'],
+                  sha_latency=descriptor['latencies']['sha256'],
+                  vmatchlen_latency=descriptor['latencies']['vmatchlen'])
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with two synchronous reads each, zero latches")

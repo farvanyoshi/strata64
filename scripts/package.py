@@ -26,6 +26,7 @@ loop_optimization = acceptance.get('v1_loop_optimization')
 affine_dma = acceptance.get('v1_affine_dma')
 vector_rtl = acceptance.get('v1_fetched_vector_rtl')
 crypto_rtl = acceptance.get('v1_fetched_crypto_rtl')
+x_rtl = acceptance.get('v1_fetched_x_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -36,7 +37,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-loop-opt-report.json', loop_optimization),
                        ('v1-affine-dma-report.json', affine_dma),
                        ('v1-vector-core-synthesis-report.json', vector_rtl),
-                       ('v1-crypto-core-synthesis-report.json', crypto_rtl)]:
+                       ('v1-crypto-core-synthesis-report.json', crypto_rtl),
+                       ('v1-x-core-synthesis-report.json', x_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -195,6 +197,14 @@ with tarfile.open(archive) as tar:
                              'rtl/strata_crc32c.sv', 'rtl/strata_aes_round.sv']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-crypto-checkpoint.json'
+
+        if x_rtl and x_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-x-core-synthesis-report.json',
+                             'docs/v1-fetched-x.md', 'profiles/rtl-v1-x-fetch.json',
+                             'rtl/strata_sha256.sv', 'rtl/strata_mask_permute.sv',
+                             'rtl/strata_x_integer.sv', 'rtl/v1_leb128.svh', 'tests/v1_fetched_x_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-x-checkpoint.json'
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])

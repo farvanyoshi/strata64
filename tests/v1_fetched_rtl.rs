@@ -1,6 +1,7 @@
-#[path = "support/v1_differential.rs"]
-mod differential;
+#[path = "support/v1_fetched.rs"]
+mod fetched;
 
+use fetched::{build_bench, build_bench_in, compare, executable, local, local_bytes};
 use std::{
     fmt::Write,
     fs,
@@ -8,100 +9,14 @@ use std::{
     process::Command,
 };
 use strata64::v1::{
-    Bank, Opcode, assembly,
-    deployment::{Deployment, ProofInputs},
+    Bank, Opcode,
     diagnostic::Cause,
-    execution::{AddressSpace, ExecutionStop, MemoryBytes, TraceKind},
+    execution::{AddressSpace, TraceKind},
     image::InspectedImage,
-    image_writer::{ImageSegment, ImageSpec, SegmentContents},
     profile::MachineProfile,
-    rtl_scalar::{CODE_WORDS, FetchProfile, LOCAL_BYTES, ScalarFetchImage},
+    rtl_scalar::{FetchProfile, ScalarFetchImage},
     verify::{inputs::AnalysisInputs, verify_v1},
 };
-
-fn executable(source: &str, profile: &MachineProfile) -> Vec<u8> {
-    let deployment = Deployment::parse(
-        br#"{"contexts":[{"core":0,"entry":0,"thread":0}],"mode":0,"ranges":[{"base":65536,"bytes":32768,"core":0,"kind":"stack","thread":0},{"base":0,"bytes":65536,"core":0,"kind":"arena","thread":0},{"base":520192,"bytes":4096,"core":0,"kind":"trap","thread":0}],"wait_budgets":[64,64,64,64]}"#,
-        profile,
-    )
-    .unwrap();
-    ImageSpec {
-        entry: 0,
-        core: None,
-        segments: &[ImageSegment {
-            id: 0,
-            base: 0,
-            supervisor: false,
-            contents: SegmentContents::Code(
-                assembly::assemble(source, profile.bundle_limits()).unwrap(),
-            ),
-        }],
-        handlers: &[],
-        overlays: &[],
-        deployment: &deployment,
-        proofs: &ProofInputs::parse(b"[]", profile).unwrap(),
-    }
-    .emit(profile)
-    .unwrap()
-}
-
-fn hex(words: &[u32]) -> String {
-    words.iter().fold(String::new(), |mut text, word| {
-        writeln!(text, "{word:08x}").unwrap();
-        text
-    })
-}
-
-fn build_bench(profile: FetchProfile) -> (PathBuf, PathBuf) {
-    build_bench_in(profile, "")
-}
-
-fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf) {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let work = root
-        .join("build")
-        .join(format!("{}{suffix}", profile.name()));
-    let inputs = work.join("build");
-    fs::create_dir_all(&inputs).unwrap();
-    let bench = work.join("core.vvp");
-    let output = Command::new("iverilog")
-        .current_dir(root)
-        .args([
-            "-g2012",
-            "-Irtl",
-            "-s",
-            "tb_scalar_core",
-            "-Ptb_scalar_core.CODE_WORDS=32768",
-            "-Ptb_scalar_core.LOCAL_BYTES=524288",
-            "-Ptb_scalar_core.V1_ENCODING=1",
-        ])
-        .args(match profile {
-            FetchProfile::Scalar => &[][..],
-            FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
-            FetchProfile::Crypto => &[
-                "-Ptb_scalar_core.V1_VECTOR=1",
-                "-Ptb_scalar_core.V1_CRYPTO=1",
-            ],
-        })
-        .arg("-o")
-        .arg(&bench)
-        .args([
-            "rtl/strata_scalar_issue.sv",
-            "rtl/strata_binary32.sv",
-            "rtl/strata_crc32c.sv",
-            "rtl/strata_aes_round.sv",
-            "rtl/strata_scalar_core.sv",
-            "rtl/tb_scalar_core.sv",
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    (work, bench)
-}
 
 #[test]
 fn fetched_scalar_hardware_runs_verified_v1_bytes_and_faults() {
@@ -211,219 +126,6 @@ define i64 @callee(ptr %p) {
             expected_fault,
             vec![],
         );
-    }
-}
-
-fn hex_vector(field: &str) -> [u64; 4] {
-    assert_eq!(field.len(), 64);
-    std::array::from_fn(|lane| {
-        u64::from_str_radix(&field[48 - lane * 16..64 - lane * 16], 16).unwrap()
-    })
-}
-
-fn compare(
-    (work, bench, fetch): (&Path, &Path, FetchProfile),
-    name: &str,
-    bytes: &[u8],
-    expected_fault: Option<Cause>,
-    initial_memory: Vec<MemoryBytes>,
-) -> differential::Outcome {
-    let profile = MachineProfile::reference();
-    let inputs = work.join("build");
-    let image = InspectedImage::parse(bytes, &profile).unwrap();
-    let approval = verify_v1(
-        &AnalysisInputs::new(&image, &profile).unwrap(),
-        &Default::default(),
-    )
-    .unwrap();
-    let payload = ScalarFetchImage::from_verified_for(&approval, fetch)
-        .unwrap_or_else(|error| panic!("{name}: {error}"));
-    assert_eq!(payload.profile(), fetch);
-    assert_eq!(payload.image_identity(), image.digest());
-    assert_eq!(payload.return_permissions().len(), CODE_WORDS / 32);
-    fs::write(inputs.join("core.hex"), hex(payload.words())).unwrap();
-    fs::write(
-        inputs.join("core.targets.hex"),
-        hex(payload.return_permissions()),
-    )
-    .unwrap();
-    let mut hw = Command::new("vvp");
-    hw.current_dir(work)
-        .arg(bench)
-        .args(["+native", "+all_memory"]);
-    if expected_fault.is_some() {
-        hw.arg("+fault");
-    }
-    if !initial_memory.is_empty() {
-        let mut local = String::new();
-        for bytes in &initial_memory {
-            assert_eq!(bytes.space, AddressSpace::Local(0));
-            assert_eq!(bytes.base % 8, 0);
-            assert_eq!(bytes.bytes.len() % 8, 0);
-            for (i, word) in bytes.bytes.as_chunks::<8>().0.iter().enumerate() {
-                writeln!(
-                    local,
-                    "{:x} {:016x}",
-                    bytes.base / 8 + i as u64,
-                    u64::from_le_bytes(*word)
-                )
-                .unwrap();
-            }
-        }
-        fs::write(inputs.join("core.local.hex"), local).unwrap();
-        hw.arg("+seed_memory");
-    }
-    let output = hw.output().unwrap();
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(
-        output.status.success(),
-        "{name}: {}",
-        text.lines().rev().take(6).collect::<Vec<_>>().join("\n")
-    );
-
-    let sw = differential::run(approval, initial_memory, vec![], 5000, |_, _, _| {});
-    let expected_issue: Vec<_> = sw
-        .trace
-        .iter()
-        .filter_map(|r| match r.event {
-            TraceKind::Issue { pc } => Some((r.cycle, pc)),
-            _ => None,
-        })
-        .collect();
-    let mut expected_writes = vec![];
-    let mut expected_stores = vec![];
-    for record in &sw.trace {
-        match &record.event {
-            TraceKind::Writeback(result) => {
-                let kind = match result.destination.bank {
-                    Bank::Scalar => 0,
-                    Bank::Predicate => 1,
-                    Bank::Branch => 2,
-                    Bank::Lc => 3,
-                    Bank::Vector => 4,
-                    other => panic!("unsupported RTL trace bank {other:?}"),
-                };
-                expected_writes.push((
-                    result.ready_cycle,
-                    kind,
-                    u128::from(result.destination.index),
-                    result.value,
-                ));
-            }
-            TraceKind::Publication(data) => {
-                assert_eq!(data.space, AddressSpace::Local(0));
-                let mut word = [0; 32];
-                word[..data.bytes.len()].copy_from_slice(&data.bytes);
-                expected_stores.push((
-                    record.cycle,
-                    u128::from(data.base),
-                    data.bytes.len() as u128,
-                    std::array::from_fn(|i| {
-                        u64::from_le_bytes(word[i * 8..i * 8 + 8].try_into().unwrap())
-                    }),
-                ));
-            }
-            _ => {}
-        }
-    }
-    let mut hw_issue = vec![];
-    let mut hw_writes = vec![];
-    let mut hw_stores = vec![];
-    let mut registers = [0u64; 64];
-    let mut branches = [0u64; 8];
-    let mut vectors = [[0u64; 4]; 32];
-    let mut counter = None;
-    let mut predicates = 1;
-    let mut memory = vec![0u8; LOCAL_BYTES as usize];
-    let mut fault = None;
-    let mut cycles = None;
-    for line in text.lines() {
-        let fields: Vec<_> = line.split_ascii_whitespace().collect();
-        let number = |n: usize| fields[n].parse::<u128>().unwrap();
-        match fields.first().copied() {
-            Some("ISSUE") => hw_issue.push((number(1), number(2) as usize)),
-            Some("REG") => registers[number(1) as usize] = number(2) as u64,
-            Some("BREG") => branches[number(1) as usize] = number(2) as u64,
-            Some("VREG") => vectors[number(1) as usize] = hex_vector(fields[2]),
-            Some("LC") => counter = Some(number(1) as u64),
-            Some("MEM") => {
-                let offset = number(1) as usize * 8;
-                memory[offset..offset + 8].copy_from_slice(&(number(2) as u64).to_le_bytes());
-            }
-            Some("PRED") => predicates = number(1) as u16,
-            Some("CYCLES") => cycles = Some(number(1)),
-            Some("WB") => {
-                hw_writes.push((number(1), number(2), number(3), [number(4) as u64, 0, 0, 0]))
-            }
-            Some("VWB") => hw_writes.push((number(1), 4, number(2), hex_vector(fields[3]))),
-            Some("STORE") => hw_stores.push((
-                number(1),
-                number(2),
-                number(3),
-                [
-                    number(4) as u64 & (u64::MAX >> (64 - number(3) * 8)),
-                    0,
-                    0,
-                    0,
-                ],
-            )),
-            Some("VSTORE") => hw_stores.push((number(1), number(2), 32, hex_vector(fields[3]))),
-            Some("FAULT_CONTEXT") => fault = Some((number(1), number(2), number(3), number(4))),
-            _ => {}
-        }
-    }
-    match (&sw.stop, expected_fault) {
-        (ExecutionStop::Halted, None) => assert_eq!(fault, None),
-        (ExecutionStop::Architectural(saved), Some(cause)) => {
-            assert_eq!(saved.cause, cause);
-            let (pc, issued, ready, code) = fault.unwrap();
-            assert_eq!(
-                (pc, issued, code),
-                (saved.pc as u128, saved.detected_cycle, cause as u128)
-            );
-            assert_eq!(Some(ready), cycles);
-            assert_eq!(ready, saved.ready_cycle);
-        }
-        other => panic!("{name}: {other:?}"),
-    }
-    assert_eq!(hw_issue, expected_issue, "{name} issue order");
-    expected_writes.sort_unstable();
-    hw_writes.sort_unstable();
-    assert_eq!(hw_writes, expected_writes, "{name} writebacks");
-    // Disjoint stores visible at the same boundary have no architectural order.
-    expected_stores.sort_unstable();
-    hw_stores.sort_unstable();
-    assert_eq!(hw_stores, expected_stores, "{name} store publications");
-    assert_eq!(cycles, Some(sw.snapshot.cores[0].cycle), "{name} cycles");
-    let context = &sw.snapshot.contexts[0];
-    let bank = context
-        .suspended
-        .as_ref()
-        .map_or(&context.bank, |saved| &saved.bank);
-    assert_eq!(registers, bank.registers.scalar, "{name} registers");
-    assert_eq!(branches, bank.registers.branch, "{name} branch registers");
-    assert_eq!(vectors, bank.registers.vector, "{name} vector registers");
-    assert_eq!(
-        std::array::from_fn(|i| predicates & (1 << i) != 0),
-        bank.registers.predicate,
-        "{name} predicates"
-    );
-    assert_eq!(counter, Some(bank.registers.lc), "{name} loop counter");
-    let local = sw
-        .snapshot
-        .memory
-        .iter()
-        .find(|m| m.space == AddressSpace::Local(0))
-        .unwrap();
-    assert_eq!(memory, local.bytes, "{name} local memory");
-    sw
-}
-
-fn local(base: u64, words: &[u32]) -> MemoryBytes {
-    MemoryBytes {
-        space: AddressSpace::Local(0),
-        base,
-        bytes: words.iter().flat_map(|word| word.to_le_bytes()).collect(),
     }
 }
 
@@ -781,14 +483,6 @@ fn binary32_pipeline_matches_independent_ieee_arithmetic() {
 
 #[path = "support/v1_crypto_answers.rs"]
 mod crypto_answers;
-
-fn local_bytes(base: u64, bytes: Vec<u8>) -> MemoryBytes {
-    MemoryBytes {
-        space: AddressSpace::Local(0),
-        base,
-        bytes,
-    }
-}
 
 fn aes_field_mul(a: u8, b: u8) -> u8 {
     let mut polynomial = (0..8)

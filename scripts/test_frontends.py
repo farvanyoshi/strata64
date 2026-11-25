@@ -145,12 +145,14 @@ for profile, flags in (
     ("--v1", []),
     ("--v1-vector", ["-GV1_VECTOR=1"]),
     ("--v1-crypto", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1"]),
+    ("--v1-x", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1"]),
 ):
     subprocess.run(
         ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
          "--top-module", "strata_scalar_core", "-GV1_ENCODING=1", *flags,
          "rtl/strata_scalar_core.sv", "rtl/strata_scalar_issue.sv", "rtl/strata_binary32.sv",
-         "rtl/strata_crc32c.sv", "rtl/strata_aes_round.sv"],
+         "rtl/strata_crc32c.sv", "rtl/strata_aes_round.sv", "rtl/strata_sha256.sv",
+         "rtl/strata_x_integer.sv", "rtl/strata_mask_permute.sv"],
         cwd=root, check=True,
     )
     subprocess.run(["python3", "scripts/synthesize_core.py", profile], cwd=root, check=True)

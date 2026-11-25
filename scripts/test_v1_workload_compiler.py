@@ -37,6 +37,27 @@ def fetched_crypto(directory, images):
     return rows
 
 
+def fetched_varint(directory, images):
+    run = call(
+        "cargo", "test", "--offline", "--test", "v1_fetched_x_rtl", "--",
+        "--ignored", "--nocapture", "fetched_x_runs_compiled_c_and_rust_varint",
+        env={**os.environ, "STRATA_V1_WORKLOAD_DIR": str(directory)},
+    )
+    rows = []
+    for line in run.stdout.splitlines():
+        if line.startswith("V1_X_WORKLOAD "):
+            _, image, scenario, cycles = line.split()
+            rows.append({"image": image, "scenario": scenario,
+                         "cycles": int(cycles.removeprefix("cycles=")),
+                         "image_sha256": images[image]["image_sha256"]})
+    assert run.stdout.count("test fetched_x_runs_compiled_c_and_rust_varint ... ok") == 1
+    assert len(rows) == 8 and {(row["image"], row["scenario"]) for row in rows} == {
+        (f"varint-{lang}", scenario) for lang in ("c", "rs")
+        for scenario in ("empty", "mixed", "truncated", "overflow")
+    }
+    return rows
+
+
 def main():
     images = {}
     with tempfile.TemporaryDirectory(dir=BUILD) as temporary:
@@ -81,6 +102,7 @@ def main():
         assert sum(case["fault"] == "Varint" for case in samples) == 2
 
         fetched_crypto_rows = fetched_crypto(directory, images)
+        fetched_varint_rows = fetched_varint(directory, images)
 
         invalid = directory / "invalid.ll"
         output_path = directory / "retained.elf"
@@ -119,6 +141,7 @@ def main():
     report = {
         "verified_images": images,
         "fetched_crypto_rtl": fetched_crypto_rows,
+        "fetched_varint_rtl": fetched_varint_rows,
         "scenarios": len(samples),
         "engines": ["functional", "cycle"],
         "allocator": "global",
@@ -130,6 +153,7 @@ def main():
     atomic_json(BUILD / "v1-workload-compiler-report.json", report)
     print(f"V1 workload compiler: {len(images)} C/Rust images, {len(samples)} scenarios in both engines")
     print(f"V1 fetched crypto RTL: {len(fetched_crypto_rows)} compiled scenarios")
+    print(f"V1 fetched X RTL: {len(fetched_varint_rows)} compiled varint scenarios")
 
 
 if __name__ == "__main__":
