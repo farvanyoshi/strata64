@@ -14,6 +14,7 @@ pub const X_PROFILE_NAME: &str = "rtl-v1-x-fetch";
 pub const TYPED_VECTOR_PROFILE_NAME: &str = "rtl-v1-typed-vector-fetch";
 pub const IEEE_PROFILE_NAME: &str = "rtl-v1-ieee-fetch";
 pub const FULL_F_PROFILE_NAME: &str = "rtl-v1-full-f-fetch";
+pub const BASE_PROFILE_NAME: &str = "rtl-v1-base-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -27,6 +28,7 @@ pub enum FetchProfile {
     TypedVectors,
     IeeeFormats,
     CompleteF,
+    BaseInteger,
 }
 
 impl FetchProfile {
@@ -39,6 +41,7 @@ impl FetchProfile {
             Self::TypedVectors => TYPED_VECTOR_PROFILE_NAME,
             Self::IeeeFormats => IEEE_PROFILE_NAME,
             Self::CompleteF => FULL_F_PROFILE_NAME,
+            Self::BaseInteger => BASE_PROFILE_NAME,
         }
     }
 }
@@ -67,9 +70,11 @@ impl ScalarFetchImage {
                 | FetchProfile::TypedVectors
                 | FetchProfile::IeeeFormats
                 | FetchProfile::CompleteF
+                | FetchProfile::BaseInteger
         );
         let crypto = complete_x || profile == FetchProfile::Crypto;
-        let full_f = profile == FetchProfile::CompleteF;
+        let base = profile == FetchProfile::BaseInteger;
+        let full_f = base || profile == FetchProfile::CompleteF;
         let ieee = full_f || profile == FetchProfile::IeeeFormats;
         let typed = ieee || profile == FetchProfile::TypedVectors;
 
@@ -110,13 +115,17 @@ impl ScalarFetchImage {
                 slots[inst.opcode.spec().class as usize] += 1;
                 let supported = match inst.opcode {
                     LdLsd | LdLsw | LdLswU | LdLsbU | StLsd | StLsw | StLsb => {
-                        inst.extensions.is_empty() && inst.rb == 0
+                        base || inst.extensions.is_empty() && inst.rb == 0
                     }
+                    LdLsh | LdLshU | LdLsb | StLsh | Vgather => base,
                     CmpEq | CmpLt | CmpLtu => {
                         (2..=14).contains(&inst.rd)
                             && inst.rd.is_multiple_of(2)
-                            && inst.extensions.is_empty()
+                            && (base || inst.extensions.is_empty())
                     }
+                    CmpNe | CmpLe | CmpGt | CmpGe | CmpLeu | CmpGtu | CmpGeu | Shli | Shri
+                    | Srai | Roti | Rot | Andn | Min | Max | Minu | Maxu | Extr | Dep | Sel
+                    | Tbit | Pand | Por | Pnot => base,
                     Add | Sub | And | Or | Xor | Shl | Shr | Sra | Addi | Mov | Movi | Mul
                     | Mulhu | Mulhs | Popc | Clz | Ctz | Bswap | Bget | Bset | LcGet | LcSet
                     | Br | NopN | Halt | BrCall | BrRet | Bprep | BrReg | BrCloop => true,

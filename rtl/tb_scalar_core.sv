@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
@@ -28,7 +28,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [63:0] cycle,debug_value,debug_local_value;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
@@ -49,9 +49,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .debug_vector_register(debug_vector_register),.debug_vector_value(debug_vector_value),.debug_local_address(debug_local_address),.debug_local_value(debug_local_value)
     );
     generate if(V1_ENCODING)begin:trace_v1_boundaries
-        integer lane;
-        reg [31:0] w;
-        reg [8:0] op;
+        integer lane,predicate;
         always @(posedge clk)if(!reset && running)begin
             for(lane=0;lane<2;lane=lane+1)begin
                 if(dut.engine.middle_valid[lane])
@@ -70,15 +68,12 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                     if(dut.engine.memory_active[lane] && dut.engine.memory_store[lane] && !dut.engine.vector_memory[lane])
                         $display("STORE %0d %0d %0d %0d",cycle+1,dut.engine.memory_address[lane],
                                  dut.engine.memory_width[lane],dut.engine.memory_store_data[lane]);
-                    w=dut.engine.lane_word[lane];op={w[30:28],w[23:18]};
-                    if(lane<dut.engine.lane && dut.engine.predicates[w[27:24]] &&
-                       (op==dut.engine.OP_CMP_EQ || op==dut.engine.OP_CMP_LT || op==dut.engine.OP_CMP_LTU))begin
-                        $display("WB %0d 1 %0d %0d",cycle+1,w[15:12],dut.engine.next_predicates[w[15:12]]);
-                        $display("WB %0d 1 %0d %0d",cycle+1,w[15:12]+4'd1,dut.engine.next_predicates[w[15:12]+4'd1]);
-                    end
                 end
             end
             if(dut.engine.issue_fire)begin
+                for(predicate=1;predicate<16;predicate=predicate+1)
+                    if(dut.engine.predicate_write_mask[predicate])
+                        $display("WB %0d 1 %0d %0d",cycle+1,predicate,dut.engine.next_predicates[predicate]);
                 if(dut.engine.counter_write)
                     $display("WB %0d 3 0 %0d",cycle+1,dut.engine.counter_value);
                 if(dut.engine.preparation_request)
@@ -92,6 +87,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         integer slot,port;
         always @(posedge clk) if(!reset && running)begin
             for(slot=0;slot<2;slot=slot+1)begin
+                if(V1_BASE && dut.engine.vector_extension.gather_valid[slot][0])
+                    $display("VWB %0d %0d %064h",cycle+1,
+                        dut.engine.vector_extension.gather_rd[slot][0],
+                        dut.engine.vector_extension.gather_payload[slot][0]);
                 if(dut.engine.vector_extension.valid[slot][0])
                     $display("VWB %0d %0d %064h",cycle+1,
                         dut.engine.vector_extension.destination[slot][0],

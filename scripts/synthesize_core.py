@@ -16,13 +16,17 @@ variants.add_argument('--v1-x', action='store_true', help='synthesize the full f
 variants.add_argument('--v1-typed-vectors', action='store_true', help='synthesize two typed-vector F slots')
 variants.add_argument('--v1-ieee', action='store_true', help='synthesize all IEEE arithmetic formats')
 variants.add_argument('--v1-full-f', action='store_true', help='synthesize every V1 F and X opcode')
+variants.add_argument('--v1-base', action='store_true', help='synthesize scalar integer, predicates and ordinary local memory')
 args = parser.parse_args()
-ieee_formats = args.v1_ieee or args.v1_full_f
+full_f = args.v1_full_f or args.v1_base
+ieee_formats = args.v1_ieee or full_f
 typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_full_f:
+if args.v1_base:
+    profile, artifact, netlist = 'rtl-v1-base-fetch', 'v1-base-core', 'strata_v1_base_core'
+elif args.v1_full_f:
     profile, artifact, netlist = 'rtl-v1-full-f-fetch', 'v1-full-f-core', 'strata_v1_full_f_core'
 elif args.v1_ieee:
     profile, artifact, netlist = 'rtl-v1-ieee-fetch', 'v1-ieee-core', 'strata_v1_ieee_core'
@@ -75,7 +79,9 @@ local=[m for m in memories if m['name']=='scalar_local.local_words'
 assert len(code)==16 and sum(m['bits'] for m in code)==131072*8
 assert all(m['synchronous_read_ports']==2 for m in code)
 assert len(local)==descriptor.get('local_store_banks', 1),local
-assert all(m['bits']==524288*8//len(local) and m['synchronous_read_ports']==2 for m in local),local
+local_read_ports = descriptor.get('local_read_ports_per_bank', 2)
+assert all(m['bits']==524288*8//len(local) and m['synchronous_read_ports']==local_read_ports
+           for m in local),local
 if vector:
     vectors=[m for m in memories if m['name']=='vector_extension.v']
     assert len(vectors)==1 and vectors[0]['bits']==32*256,vectors
@@ -89,11 +95,11 @@ loop_memories=[m for m in memories if '.loop_words' in m['name'] or '.loop_tags'
 assert len(loop_memories)==32 and sum(m['bits'] for m in loop_memories)==8192,loop_memories
 assert descriptor['instruction_banks']==len(code) and descriptor['instruction_read_ports_per_bank']==2
 assert descriptor['prepared_target_entries']==8 and descriptor['preparation_target_max_syllables']==12 and descriptor['loop_counter_bits']==64 and descriptor['loop_buffer_syllables']==128 and descriptor['loop_buffer_banks']==16
-report={'preparation_tag_bits':256,'preparation_age_bits':24,'preparation_length_bits':32,'preparation_valid_bits':16,'next_bundle_handoff_bits':421,'loop_payload_bits':4096,'loop_tag_bits':4096,'loop_valid_bits':128,'counter_bits':64,'preparation_payload_bits':8*12*32,'preparation_slots':8,'instruction_read_ports_per_bank':2,'native_return_bitmap_bits':32768,'branch_register_bits':512,'tool':subprocess.check_output(['yosys','-V'],text=True).strip(),'profile':profile,'stage':'coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts','cells_by_type':dict(sorted(cells.items())),'memories':memories,'latches':0,'check_problems':0,'fpga_part':None,'clock_frequency_hz':None,'board_tested':False,'mapping_limitations':['register file and branch-register bank require multiport mapping','return bitmap has an asynchronous lookup requiring device-specific mapping','local SRAM has two synchronous compute read ports and an asynchronous debug read port','host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here','multipliers and register bypass must meet device timing']}
+report={'preparation_tag_bits':256,'preparation_age_bits':24,'preparation_length_bits':32,'preparation_valid_bits':16,'next_bundle_handoff_bits':421,'loop_payload_bits':4096,'loop_tag_bits':4096,'loop_valid_bits':128,'counter_bits':64,'preparation_payload_bits':8*12*32,'preparation_slots':8,'instruction_read_ports_per_bank':2,'native_return_bitmap_bits':32768,'branch_register_bits':512,'tool':subprocess.check_output(['yosys','-V'],text=True).strip(),'profile':profile,'stage':'coarse synthesis with word-level operators and SRAM macros; not comparable to mapped or generic gate counts','cells_by_type':dict(sorted(cells.items())),'memories':memories,'latches':0,'check_problems':0,'fpga_part':None,'clock_frequency_hz':None,'board_tested':False,'mapping_limitations':['register file and branch-register bank require multiport mapping','return bitmap has an asynchronous lookup requiring device-specific mapping',f'local SRAM has {local_read_ports} synchronous compute read ports per bank and an asynchronous debug read port','host/local byte write ports require target-specific mapping or port arbitration; no such arbitration is claimed here','multipliers and register bypass must meet device timing']}
 if vector:
     report.update(vector_register_bits=vectors[0]['bits'], binary32_lanes=fp_instances,
                   binary32_arithmetic_latency=descriptor['latencies']['binary32_arithmetic'],
-                  local_store_banks=len(local), local_read_ports_per_bank=2)
+                  local_store_banks=len(local), local_read_ports_per_bank=local_read_ports)
 assert cells['strata_crc32c'] == int(crypto), cells
 assert cells['strata_aes_round'] == descriptor.get('aes_blocks', 0), cells
 if crypto:
@@ -122,11 +128,17 @@ if ieee_formats:
     assert conversions==descriptor['issue_slots']['F']==2 and bf16_dot==16
     report.update(non_f32_arithmetic_lanes=ieee_lanes, conversion_units=conversions,
                   bf16_dot_lanes=bf16_dot)
-if args.v1_full_f:
+if full_f:
     reciprocal=physical_instances('strata_f32_reciprocal')
     exp2=physical_instances('strata_f32_exp2')
     assert reciprocal==exp2==descriptor['approximation_lanes']==16
     report.update(reciprocal_lanes=reciprocal, exp2_lanes=exp2,
                   approximation_latency=descriptor['latencies']['binary32_approximation'])
+if args.v1_base:
+    assert descriptor['gather_ports_per_bank'] == 16
+    assert local_read_ports == 2 + descriptor['gather_ports_per_bank']
+    assert all(m['read_ports'] == local_read_ports + 1 for m in local), local
+    report.update(gather_ports_per_bank=descriptor['gather_ports_per_bank'],
+                  gather_latency=descriptor['latencies']['gather'])
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with two synchronous reads each, zero latches")

@@ -57,7 +57,7 @@ assert source_identity()==source_hashes, 'analysis source changed during accepta
 completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
-                 'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch'],
+                 'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch', 'rtl-v1-base-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -547,6 +547,38 @@ completed['v1_fetched_full_f_rtl'] = {
     'exp2_domain_report_sha256': digest(exp2_path),
     'exp2_nontrivial_inputs': exp2['nontrivial_inputs'], 'exp2_mpfr_witnesses': 7431,
     'reciprocal_and_root_inputs_each': 10250, 'approximation_latency': 6,
+}
+
+base_path = root / 'build/v1-base-core-synthesis-report.json'
+base_rtl = load_json(base_path)
+base_profile = load_json(root / 'profiles/rtl-v1-base-fetch.json')
+opcodes = load_json(root / 'isa/v1/isa.json')['instructions']
+operations = set(base_profile['instructions'])
+ordinary_local = {op['name'] for op in opcodes if op['format'] in {'mem', 'vmem', 'gather'}
+                  and not op['name'] in {'ld.s', 'ld.a', 'ld.c', 'ld.sa', 'st.s'}}
+integer_ops = {op['name'] for op in opcodes if op['cls'] == 1
+               and op['name'] not in {'mov.sr', 'mov.rs'}}
+require(digest(base_path) == artifacts[str(base_path.relative_to(root))]
+        and base_rtl['profile'] == base_profile['profile']
+        and base_rtl['latches'] == base_rtl['check_problems'] == 0
+        and base_rtl['gather_ports_per_bank'] == 16
+        and base_rtl['local_read_ports_per_bank'] == 18
+        and base_rtl['gather_latency'] == 5
+        and len(ordinary_local) == base_profile['normal_local_operations'] == 14
+        and len(integer_ops) == base_profile['integer_opcodes'] == 50
+        and ordinary_local | integer_ops <= operations
+        and {'V1_BASE_INTEGER class_opcodes=50 compare_modes=4',
+             'V1_BASE_MEMORY widths=4 unextended_post=true signed_descriptors=true faults=1',
+             'V1_BASE_GATHER simultaneous_writebacks=4 gather_slots=2 lanes=8 faults=2',
+             'test fetched_extended_integer_and_predicates_read_the_preissue_bank ... ok',
+             'test fetched_local_scalar_addresses_split_post_and_load_writeback ... ok',
+             'test fetched_dual_gather_has_no_bank_stalls_and_drains_before_fault_service ... ok',
+             'test base_serializer_refuses_reserved_integer_and_address_operands ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 integer and local memory evidence')
+completed['v1_fetched_base_rtl'] = {
+    'tested': True, 'report_sha256': digest(base_path), 'integer_opcodes': 50,
+    'ordinary_local_opcodes': 14, 'local_read_ports_per_bank': 18,
+    'gather_latency': 5, 'gather_offsets_per_slot': 8, 'simultaneous_memory_writebacks': 4,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

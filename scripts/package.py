@@ -30,6 +30,7 @@ x_rtl = acceptance.get('v1_fetched_x_rtl')
 typed_rtl = acceptance.get('v1_fetched_typed_vector_rtl')
 ieee_rtl = acceptance.get('v1_fetched_ieee_rtl')
 full_f_rtl = acceptance.get('v1_fetched_full_f_rtl')
+base_rtl = acceptance.get('v1_fetched_base_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -44,7 +45,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-x-core-synthesis-report.json', x_rtl),
                        ('v1-typed-vector-core-synthesis-report.json', typed_rtl),
                        ('v1-ieee-core-synthesis-report.json', ieee_rtl),
-                       ('v1-full-f-core-synthesis-report.json', full_f_rtl)]:
+                       ('v1-full-f-core-synthesis-report.json', full_f_rtl),
+                       ('v1-base-core-synthesis-report.json', base_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -243,6 +245,14 @@ with tarfile.open(archive) as tar:
                              'scripts/tools/rtl_exp2_audit.cpp', 'tests/v1_fetched_approximation_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-full-f-checkpoint.json'
+
+        if base_rtl and base_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-base-core-synthesis-report.json',
+                             'docs/v1-fetched-base.md', 'profiles/rtl-v1-base-fetch.json',
+                             'tests/v1_fetched_base_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-base-checkpoint.json'
+
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])
