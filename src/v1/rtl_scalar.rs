@@ -7,6 +7,9 @@ use super::{
 };
 use crate::Result;
 
+mod resume;
+pub use resume::run_checked_vvp;
+
 pub const PROFILE_NAME: &str = "rtl-v1-scalar-fetch";
 pub const VECTOR_PROFILE_NAME: &str = "rtl-v1-vector-fetch";
 pub const CRYPTO_PROFILE_NAME: &str = "rtl-v1-crypto-fetch";
@@ -22,6 +25,7 @@ pub const ACT_PROFILE_NAME: &str = "rtl-v1-act-fetch";
 pub const TRAP_RECORD_PROFILE_NAME: &str = "rtl-v1-trap-record-fetch";
 pub const HANDLER_PROFILE_NAME: &str = "rtl-v1-handler-fetch";
 pub const REPAIR_PROFILE_NAME: &str = "rtl-v1-repair-fetch";
+pub const ERET_PROFILE_NAME: &str = "rtl-v1-eret-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -43,6 +47,7 @@ pub enum FetchProfile {
     TrapRecord,
     HandlerDispatch,
     RepairWindow,
+    CheckedReturn,
 }
 
 impl FetchProfile {
@@ -63,6 +68,7 @@ impl FetchProfile {
             Self::TrapRecord => TRAP_RECORD_PROFILE_NAME,
             Self::HandlerDispatch => HANDLER_PROFILE_NAME,
             Self::RepairWindow => REPAIR_PROFILE_NAME,
+            Self::CheckedReturn => ERET_PROFILE_NAME,
         }
     }
 }
@@ -95,7 +101,8 @@ impl ScalarFetchImage {
     pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
         use Opcode::*;
         let name = profile.name();
-        let repair = profile == FetchProfile::RepairWindow;
+        let eret = profile == FetchProfile::CheckedReturn;
+        let repair = eret || profile == FetchProfile::RepairWindow;
         let dispatch = repair || profile == FetchProfile::HandlerDispatch;
         let trap_record = dispatch || profile == FetchProfile::TrapRecord;
         let act = trap_record || profile == FetchProfile::AliasCapture;
@@ -191,6 +198,7 @@ impl ScalarFetchImage {
                     LdS | ChkS => poison,
                     LdA | LdSa | LdC | ChkA => act,
                     Trap => trap_record,
+                    Eret => eret && inst.syllable >= handler.map_or(u32::MAX, |h| h.entry) as usize,
                     MovSr => {
                         (rotating && matches!(inst.ra, 0..=15 | 23 | 30))
                             || (dispatch && matches!(inst.ra, 16..=22))
@@ -245,7 +253,7 @@ impl ScalarFetchImage {
                     | VarintElen | Sha256r | Sha256msg | Vmatchlen => complete_x,
                     _ => false,
                 };
-                if !supported {
+                if !supported || eret && !resume::supported(inst) {
                     return Err(format!(
                         "{name} cannot issue {} at syllable {}",
                         inst.opcode.spec().name,

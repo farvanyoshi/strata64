@@ -16,7 +16,7 @@ use strata64::v1::{
     image::InspectedImage,
     image_writer::{ImageSegment, ImageSpec, SegmentContents},
     profile::MachineProfile,
-    rtl_scalar::{CODE_WORDS, FetchProfile, LOCAL_BYTES, ScalarFetchImage},
+    rtl_scalar::{CODE_WORDS, FetchProfile, LOCAL_BYTES, ScalarFetchImage, run_checked_vvp},
     verify::{inputs::AnalysisInputs, resume::ResumeRegisters, verify_v1},
 };
 
@@ -66,7 +66,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
     fs::create_dir_all(&inputs).unwrap();
     let bench = work.join("core.vvp");
     // Each analyzed hardware profile inherits the preceding feature set.
-    const FEATURES: [&str; 14] = [
+    const FEATURES: [&str; 15] = [
         "V1_VECTOR",
         "V1_CRYPTO",
         "V1_X",
@@ -81,6 +81,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         "V1_TRAP",
         "V1_HANDLER",
         "V1_REPAIR",
+        "V1_ERET",
     ];
     let active_features = match profile {
         FetchProfile::Scalar => 0,
@@ -98,6 +99,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::TrapRecord => 12,
         FetchProfile::HandlerDispatch => 13,
         FetchProfile::RepairWindow => 14,
+        FetchProfile::CheckedReturn => 15,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -231,13 +233,19 @@ pub fn compare(
         fs::write(inputs.join("core.local.hex"), local).unwrap();
         hw.arg("+seed_memory");
     }
-    let output = hw.output().unwrap();
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(
-        output.status.success(),
-        "{name}: {}",
-        text.lines().rev().take(6).collect::<Vec<_>>().join("\n")
-    );
+    let text = if fetch == FetchProfile::CheckedReturn {
+        hw.arg("+stale_resume");
+        run_checked_vvp(&approval, &mut hw).unwrap_or_else(|error| panic!("{name}: {error}"))
+    } else {
+        let output = hw.output().unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            output.status.success(),
+            "{name}: {}",
+            text.lines().rev().take(6).collect::<Vec<_>>().join("\n")
+        );
+        text
+    };
 
     let sw = differential::run(approval, initial_memory, vec![], 5000, |_, _, _| {});
     let expected_issue: Vec<_> = sw
@@ -322,7 +330,7 @@ pub fn compare(
     let mut ssb = vec![];
     let mut ssb_count = None;
     let mut act = vec![];
-    let mut dispatch = None;
+    let mut dispatch = vec![];
     let mut persisted_fault = None;
     let mut preparations = [None; 8];
     let mut preparation_words = [[0_u32; 12]; 8];
@@ -402,16 +410,14 @@ pub fn compare(
             Some("PWORD") => {
                 preparation_words[number(1) as usize][number(2) as usize] = number(3) as u32
             }
-            Some("DISPATCH") => {
-                dispatch = Some((
-                    number(1) as usize,
-                    number(2) as usize,
-                    number(3),
-                    number(4),
-                    number(5),
-                    (number(6) != 0).then(|| number(7) as u64),
-                ))
-            }
+            Some("DISPATCH") => dispatch.push((
+                number(1) as usize,
+                number(2) as usize,
+                number(3),
+                number(4),
+                number(5),
+                (number(6) != 0).then(|| number(7) as u64),
+            )),
             Some("USER_FAULT") => {
                 persisted_fault = Some((
                     number(1) as usize,
@@ -459,6 +465,7 @@ pub fn compare(
                 FetchProfile::TrapRecord
                     | FetchProfile::HandlerDispatch
                     | FetchProfile::RepairWindow
+                    | FetchProfile::CheckedReturn
             ) {
                 assert_eq!(
                     fault_address,
@@ -494,6 +501,7 @@ pub fn compare(
             | FetchProfile::TrapRecord
             | FetchProfile::HandlerDispatch
             | FetchProfile::RepairWindow
+            | FetchProfile::CheckedReturn
     ) {
         assert_eq!(hw_stores, expected_stores, "{name} store publication order");
     }
@@ -507,8 +515,9 @@ pub fn compare(
         .suspended
         .as_ref()
         .map_or(&context.bank, |saved| &saved.bank);
-    let bank = if let Some((target, pc, issued, ready, cause, address)) = dispatch {
-        let saved = context.suspended.as_ref().unwrap();
+    let bank = if let Some((target, pc, issued, ready, cause, address)) = dispatch.last().copied()
+        && let Some(saved) = &context.suspended
+    {
         let fault = &saved.fault;
         assert_eq!(
             (pc, issued, ready, cause, address),
@@ -534,6 +543,53 @@ pub fn compare(
     } else {
         user_bank
     };
+    if fetch == FetchProfile::CheckedReturn {
+        let returned: Vec<_> = text
+            .lines()
+            .filter(|l| l.starts_with("CHECKED_RESUME "))
+            .collect();
+        assert_eq!(
+            text.lines()
+                .filter(|l| l.starts_with("STALE_RESUME_HELD "))
+                .count(),
+            returned.len(),
+            "{name} stale-grant checks"
+        );
+        for line in returned {
+            let fields: Vec<_> = line.split_ascii_whitespace().collect();
+            let cycle = fields[1].parse::<u128>().unwrap();
+            let eret = fields[2].parse::<usize>().unwrap();
+            let epc = fields[3].parse::<usize>().unwrap();
+            assert!(
+                hw_issue.contains(&(cycle, eret)),
+                "{name} verified eret issue"
+            );
+            assert!(
+                hw_issue.contains(&(cycle + 1, epc)),
+                "{name} one-cycle return fetch"
+            );
+        }
+        for &(target, pc, issued, ready, cause, address) in &dispatch {
+            assert!(
+                sw.trace.iter().any(|record| match &record.event {
+                    TraceKind::Fault(f) =>
+                        (
+                            f.pc,
+                            f.detected_cycle,
+                            f.ready_cycle,
+                            f.cause as u128,
+                            f.bad_address
+                        ) == (pc, issued, ready, cause, address),
+                    _ => false,
+                }),
+                "{name} original drain record"
+            );
+            assert!(
+                hw_issue.contains(&(ready + 1, target)),
+                "{name} handler entry"
+            );
+        }
+    }
     expected_poison.sort_unstable();
     hw_poison.sort_unstable();
     assert_eq!(hw_poison, expected_poison, "{name} poisoned writebacks");
@@ -564,6 +620,7 @@ pub fn compare(
             | FetchProfile::TrapRecord
             | FetchProfile::HandlerDispatch
             | FetchProfile::RepairWindow
+            | FetchProfile::CheckedReturn
     ) {
         let entries = user_bank.store_epoch.as_deref().unwrap_or(&[]);
         assert_eq!(ssb_count, Some(entries.len()), "{name} store epoch depth");
@@ -582,6 +639,7 @@ pub fn compare(
             | FetchProfile::TrapRecord
             | FetchProfile::HandlerDispatch
             | FetchProfile::RepairWindow
+            | FetchProfile::CheckedReturn
     ) {
         assert_eq!(
             fetch_counts,
@@ -601,7 +659,7 @@ pub fn compare(
     act.sort_by_key(|a| a.generation);
     if matches!(
         fetch,
-        FetchProfile::HandlerDispatch | FetchProfile::RepairWindow
+        FetchProfile::HandlerDispatch | FetchProfile::RepairWindow | FetchProfile::CheckedReturn
     ) {
         assert_eq!(
             preparations.iter().flatten().count(),

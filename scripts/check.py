@@ -60,7 +60,7 @@ completed = {
                  'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
-                 'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch'],
+                 'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -727,6 +727,27 @@ require(digest(repair_path) == artifacts[str(repair_path.relative_to(root))]
 completed['v1_fetched_repair_rtl'] = {
     'tested': True, 'report_sha256': digest(repair_path), 'selector_bits': 10,
     'restart_boundary_bitmap_bits': 32768, 'checked_eret': False,
+}
+
+eret_path = root / 'build/v1-eret-core-synthesis-report.json'
+eret_rtl = load_json(eret_path)
+require(digest(eret_path) == artifacts[str(eret_path.relative_to(root))]
+        and eret_rtl['profile'] == 'rtl-v1-eret-fetch'
+        and eret_rtl['latches'] == eret_rtl['check_problems'] == 0
+        and eret_rtl['resume_epoch_bits'] == 128
+        and eret_rtl['resume_boundary_cycle_bits'] == 64
+        and eret_rtl['eret_fetch_cycles'] == 1
+        and {'V1_ERET_RETRY repaired_register=true original_bundle_reissued=true drained_scalar_vector=true physical_trap_stack=true',
+             'V1_ERET_ALTERNATE disjoint_handler_bank=true fetch_cycles=1 stale_grants_held=true',
+             'V1_ERET_DENIED mismatched_capture=true cycle_and_pc_held=true',
+             'test verified_return_retries_a_cancelled_bundle_after_register_repair ... ok',
+             'test verified_quiet_alternate_restores_user_bank_and_fetches_after_one_cycle ... ok',
+             'test verifier_denies_a_mismatched_live_return_capture ... ok',
+             'test checked_return_projection_rejects_missing_provenance_capture ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 checked return evidence')
+completed['v1_fetched_eret_rtl'] = {
+    'tested': True, 'report_sha256': digest(eret_path), 'resume_epoch_bits': 128,
+    'eret_fetch_cycles': 1, 'retry_and_quiet_alternate': True, 'live_resource_resume': False,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

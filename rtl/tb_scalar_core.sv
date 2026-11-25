@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0,parameter bit V1_ACT=0,parameter bit V1_TRAP=0,parameter bit V1_HANDLER=0,parameter bit V1_REPAIR=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0,parameter bit V1_ACT=0,parameter bit V1_TRAP=0,parameter bit V1_HANDLER=0,parameter bit V1_REPAIR=0,parameter bit V1_ERET=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
@@ -38,15 +38,29 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     reg restart_write=0;
     reg [CA-1:0] restart_word_address=0;
     reg [31:0] restart_data=0;
+    localparam integer HOST_INPUT=32'h80000000;
+    reg [127:0] install_epoch=0,resume_grant_epoch=0;
+    reg resume_grant=0;
+    reg [63:0] resume_grant_cycle=0;
+    wire [127:0] execution_epoch;
+    wire resume_request;
+    wire [31:0] resume_epc,resume_tvec;
+    wire [1:0] resume_tstatus;
+    wire [10:0] resume_selector;
     reg debug_suspended=0;
     reg [31:0] handler_entry=0,handler_user_words=0;
     reg [63:0] handler_stack_floor=0,handler_stack_top=0;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .restart_write(restart_write),.restart_word_address(restart_word_address),.restart_data(restart_data),
+        .install_epoch(install_epoch),.resume_grant(resume_grant),
+        .resume_grant_epoch(resume_grant_epoch),.resume_grant_cycle(resume_grant_cycle),
+        .execution_epoch(execution_epoch),.resume_request(resume_request),
+        .resume_epc(resume_epc),.resume_tvec(resume_tvec),.resume_tstatus(resume_tstatus),
+        .resume_selector(resume_selector),
         .trap_branch_write(trap_register_write && TRAP_BRANCH!=0),.trap_branch_register(3'(TRAP_REGISTER)),
         .debug_branch_register(debug_branch_register),.debug_branch_value(debug_branch_value),
         .trap_counter_write(trap_counter_repair || (trap_register_write && TRAP_COUNTER!=0)),.debug_counter(debug_counter),.debug_epilogue(debug_epilogue),.debug_rotation(debug_rotation),
@@ -219,11 +233,112 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
     end endgenerate
     task tick;begin #5;clk=1;#5;clk=0;end endtask
+    reg [LOCAL_BYTES/8-1:0] captured_local_words;
+    generate if(V1_ERET)begin:track_resume_words
+        // The verifier can retain aligned eight-byte stores as local word facts.
+        // Remember their addresses and read the current physical bytes on capture,
+        // including any subsequent narrower or vector writes.
+        always @(posedge clk)
+            if(reset || (start && !running))captured_local_words<=0;
+            else if(dut.engine.issue_fire)
+                for(integer lane=0;lane<2;lane=lane+1)
+                    if(dut.engine.memory_active[lane] && dut.engine.memory_store[lane] &&
+                       !dut.engine.vector_memory[lane] && dut.engine.memory_width[lane]==8)
+                        captured_local_words[LA'(dut.engine.memory_address[lane]>>3)]<=1'b1;
+    end endgenerate
+    task automatic capture_resume(input anchor);
+        integer bank,index;
+        begin
+            $display("RTL_RESUME %0d %0h %0h %0h %0h %0h %0h %0h %0h %0h %0h %0h %0h",
+                anchor,execution_epoch,cycle,pc,saved_fault_pc,saved_fault_cycle,
+                saved_ready_cycle,saved_fault_cause,resume_epc,resume_tvec,resume_tstatus,
+                resume_selector,!pipeline_busy && dut.engine.ssb_count==0 &&
+                dut.engine.act_valid==0 && dut.preparation_valid==0);
+            // Captures are clock-free, with the physical debug mapping selected.
+            for(bank=0;bank<2;bank=bank+1)begin
+                debug_suspended=1'(bank);#1;
+                $display("BANK %0h %0h %0h %0h",debug_predicates,debug_counter,debug_epilogue,debug_rotation);
+                for(index=0;index<64;index=index+1)begin
+                    debug_register=6'(index);#1;
+                    $display("SCALAR %0h %0h",
+                        !anchor && bank==0 && index==4 && $test$plusargs("mutate_resume_capture")
+                            ? debug_value^64'd1 : debug_value,debug_scalar_poison);
+                end
+                for(index=0;index<32;index=index+1)begin
+                    debug_vector_register=5'(index);#1;
+                    $display("VECTOR %016h %016h %016h %016h %0h",
+                        debug_vector_value[63:0],debug_vector_value[127:64],
+                        debug_vector_value[191:128],debug_vector_value[255:192],debug_vector_poison);
+                end
+                for(index=0;index<8;index=index+1)begin
+                    debug_branch_register=3'(index);#1;
+                    $display("BRANCH %0h",debug_branch_value);
+                end
+            end
+            debug_suspended=0;
+            $display("LOCAL_WORDS %0h",$countones(captured_local_words));
+            for(index=0;index<LOCAL_BYTES/8;index=index+1)
+                if(captured_local_words[index])begin
+                    debug_local_address=LA'(index);#1;
+                    $display("LOCAL_WORD %0h %0h",index*8,debug_local_value);
+                end
+            $fflush();
+        end
+    endtask
+    task automatic checked_return;
+        reg [63:0] held_cycle,held_fetches,authorized_cycle;
+        reg [31:0] held_pc;
+        reg [127:0] authorized_epoch;
+        integer fields;
+        begin
+            held_cycle=cycle;held_pc=pc;held_fetches=primary_fetches;
+            if(resume_request && dut.engine.issue_fire)$fatal(1,"return issued before approval");
+            capture_resume(0);
+            fields=$fscanf(HOST_INPUT,"%h %h",authorized_epoch,authorized_cycle);
+            if(fields!=2 || authorized_epoch==0)begin
+                tick;tick;
+                if(!resume_request || cycle!=held_cycle || pc!=held_pc || !handler_active ||
+                   primary_fetches!=held_fetches)
+                    $fatal(1,"denied return mutated the boundary");
+                $display("RESUME_DENIED %0d %0d",cycle,pc);
+                $finish;
+            end
+            if($test$plusargs("stale_resume"))begin
+                resume_grant=1;resume_grant_epoch=authorized_epoch^128'd1;
+                resume_grant_cycle=authorized_cycle;tick;
+                if(!resume_request || cycle!=held_cycle || pc!=held_pc || primary_fetches!=held_fetches)
+                    $fatal(1,"stale epoch advanced return");
+                resume_grant_epoch=authorized_epoch;resume_grant_cycle=authorized_cycle-1;tick;
+                if(!resume_request || cycle!=held_cycle || pc!=held_pc || primary_fetches!=held_fetches)
+                    $fatal(1,"stale cycle advanced return");
+                $display("STALE_RESUME_HELD %0d %0d",cycle,pc);
+            end
+            resume_grant_epoch=authorized_epoch;resume_grant_cycle=authorized_cycle;resume_grant=1;
+            #1;if(!dut.engine.issue_fire)$fatal(1,"checked return did not issue");
+        end
+    endtask
     initial begin
         expect_fault=$test$plusargs("fault");repair=$test$plusargs("repair");repair_mode=repair;
         inject_write=$test$plusargs("write_while_running");
         inject_start=$test$plusargs("start_while_running");restart_once=$test$plusargs("restart_once");
         tick;reset=0;
+        if(V1_ERET)begin
+            rc=$fscanf(HOST_INPUT,"%h %h %h %h %h %h",
+                install_epoch,program_words,handler_entry,handler_user_words,handler_stack_floor,handler_stack_top);
+            if(rc!=6 || install_epoch==0 || program_words==0 || program_words>CODE_WORDS)
+                $fatal(1,"invalid checked return image header");
+            for(n=0;n<program_words;n=n+1)begin
+                if($fscanf(HOST_INPUT,"%h",code_data)!=1)$fatal(1,"incomplete checked code");
+                code_write=1;code_address=CA'(n);tick;
+            end
+            code_write=0;
+            for(n=0;n<CODE_WORDS/32;n=n+1)begin
+                if($fscanf(HOST_INPUT,"%h %h",target_data,restart_data)!=2)
+                    $fatal(1,"incomplete checked permission maps");
+                target_write=1;restart_write=1;target_address=CA'(n);restart_word_address=CA'(n);tick;
+            end
+            target_write=0;restart_write=0;
+        end else begin
         fd=$fopen("build/core.hex","r");if(fd==0)$fatal(1,"missing image");
         n=0;
         while(!$feof(fd))begin
@@ -245,6 +360,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             $fclose(fd);target_write=0;
             if(n!=CODE_WORDS/32)$fatal(1,"incomplete target bitmap");
         end
+        end
         for(i=0;i<($test$plusargs("all_memory")?LOCAL_BYTES/8:128);i=i+1)begin local_write=1;local_address=LA'(i);local_data=0;tick;end
         if($test$plusargs("seed_memory"))begin
             fd=$fopen("build/core.local.hex","r");if(fd==0)$fatal(1,"missing initial memory");
@@ -255,7 +371,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             end
             $fclose(fd);
         end
-        if(V1_REPAIR)begin
+        if(V1_REPAIR && !V1_ERET)begin
             fd=$fopen("build/core.restart.hex","r");if(fd==0)$fatal(1,"missing restart geometry");
             n=0;
             while(!$feof(fd))begin
@@ -265,21 +381,24 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             $fclose(fd);restart_write=0;
             if(n!=CODE_WORDS/32)$fatal(1,"incomplete restart geometry");
         end
-        if(V1_HANDLER)begin
+        if(V1_HANDLER && !V1_ERET)begin
             fd=$fopen("build/core.handler.hex","r");if(fd==0)$fatal(1,"missing handler geometry");
             rc=$fscanf(fd,"%h %h %h %h\n",handler_entry,handler_user_words,handler_stack_floor,handler_stack_top);
             $fclose(fd);
             if(rc!=4)$fatal(1,"incomplete handler geometry");
         end
         local_write=0;start=1;tick;start=0;
+        if(V1_ERET)$display("RTL_BOOT %0h",execution_epoch);
         done=0;
         for(i=0;i<100000 && !done;i=i+1)begin
             #1;
+            if(V1_ERET && handler_active && cycle==saved_ready_cycle+1)capture_resume(1);
+            if(V1_ERET && resume_request)checked_return();
             if(issue_valid && (!V1_ENCODING || dut.engine.issue_fire))$display("ISSUE %0d %0d",cycle,pc);
             // Host attempts during execution must not modify either SRAM.
             if(inject_write)begin target_write=1;target_address=0;target_data=0;code_write=1;code_address=0;code_data=0;local_write=1;local_address=0;local_data=64'hffffffffffffffff;end
             if(inject_start && i==2)start=1;
-            tick;start=0;
+            tick;start=0;resume_grant=0;
             if(trap_ready && repair)begin
                 $display("TRAP %0d %0d %0d",fault_pc,fault_cycle,cycle);
                 $display("CAUSE %0d",fault_cause);

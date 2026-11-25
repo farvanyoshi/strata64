@@ -14,7 +14,8 @@ starts. The stopped-state host loads it with code and the return map.
 An EPC write checks the bitmap and code bounds before changing the proposed
 restart PC. TSTATUS accepts its two defined bits. The original fault PC,
 cause and readiness record remain independent of the edited candidate
-state. Checked `eret` and return to user execution remain separate work.
+state. The [checked-return profile](v1-fetched-eret.md) adds verified
+quiet returns for a restricted subset.
 
 ## Reproducing the evidence
 

@@ -24,8 +24,10 @@ variants.add_argument('--v1-act', action='store_true', help='synthesize the alia
 variants.add_argument('--v1-trap-record', action='store_true', help='synthesize explicit traps with host service')
 variants.add_argument('--v1-handler', action='store_true', help='synthesize verified supervisor dispatch and shadow banks')
 variants.add_argument('--v1-repair', action='store_true', help='synthesize the checked physical repair window')
+variants.add_argument('--v1-eret', action='store_true', help='synthesize the epoch-bound quiet return interface')
 args = parser.parse_args()
-handler_profile = args.v1_handler or args.v1_repair
+repair_profile = args.v1_repair or args.v1_eret
+handler_profile = args.v1_handler or repair_profile
 trap_profile = args.v1_trap_record or handler_profile
 act_profile = args.v1_act or trap_profile
 poison = args.v1_poison or act_profile
@@ -38,7 +40,9 @@ typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_repair:
+if args.v1_eret:
+    profile, artifact, netlist = 'rtl-v1-eret-fetch', 'v1-eret-core', 'strata_v1_eret_core'
+elif args.v1_repair:
     profile, artifact, netlist = 'rtl-v1-repair-fetch', 'v1-repair-core', 'strata_v1_repair_core'
 elif args.v1_handler:
     profile, artifact, netlist = 'rtl-v1-handler-fetch', 'v1-handler-core', 'strata_v1_handler_core'
@@ -232,11 +236,19 @@ if handler_profile:
     assert len(issue['ports']['saved_fault_cause']['bits']) == 5
     report.update(shadow_register_storage_bits=shadow_bits,
                   shadow_register_payload_bits=descriptor['shadow_register_payload_bits'], trap_entry_fetch_cycles=1)
-if args.v1_repair:
+if repair_profile:
     restart = [m for m in memories if m['name'] == 'restart_geometry.bundle_starts']
     assert len(restart) == 1 and restart[0]['bits'] == 8*descriptor['restart_boundary_bitmap_bytes']
     assert restart[0]['synchronous_read_ports'] == 0 and restart[0]['read_ports'] == 1
     assert len(issue['netnames']['repair_selector']['bits']) == 10
     report.update(restart_boundary_bitmap_bits=restart[0]['bits'], repair_selector_bits=10)
+if args.v1_eret:
+    ports = net['modules']['strata_scalar_core']['ports']
+    epoch_bits = len(ports['execution_epoch']['bits'])
+    assert epoch_bits == len(ports['resume_grant_epoch']['bits']) == descriptor['resume_epoch_bits']
+    assert len(ports['resume_grant_cycle']['bits']) == descriptor['resume_cycle_bits'] == 64
+    assert ports['execution_epoch']['bits'] == net['modules']['strata_scalar_core']['netnames']['resume_epoch.current']['bits']
+    assert descriptor['latencies']['eret_fetch'] == 1
+    report.update(resume_epoch_bits=epoch_bits, resume_boundary_cycle_bits=64, eret_fetch_cycles=1)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

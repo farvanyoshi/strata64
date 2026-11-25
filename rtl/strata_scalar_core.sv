@@ -18,7 +18,8 @@ module strata_scalar_core #(
     parameter bit V1_ACT=0,
     parameter bit V1_TRAP=0,
     parameter bit V1_HANDLER=0,
-    parameter bit V1_REPAIR=0
+    parameter bit V1_REPAIR=0,
+    parameter bit V1_ERET=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -39,6 +40,15 @@ module strata_scalar_core #(
     input wire target_write,input wire [$clog2(CODE_WORDS)-1:0] target_address,input wire [31:0] target_data,
     input wire restart_write,input wire [$clog2(CODE_WORDS)-1:0] restart_word_address,
     input wire [31:0] restart_data,
+    input wire [127:0] install_epoch,
+    input wire resume_grant,
+    input wire [127:0] resume_grant_epoch,
+    input wire [63:0] resume_grant_cycle,
+    output wire [127:0] execution_epoch,
+    output wire resume_request,
+    output wire [31:0] resume_epc,resume_tvec,
+    output wire [1:0] resume_tstatus,
+    output wire [10:0] resume_selector,
     input wire trap_counter_write,output wire [63:0] debug_counter,debug_epilogue,
     output wire [5:0] debug_rotation,
     input wire [6:0] debug_loop_index,output wire debug_loop_valid,
@@ -64,7 +74,7 @@ module strata_scalar_core #(
     output wire debug_local_ready
 );
     generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0 ||
-                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP) || (V1_REPAIR && !V1_HANDLER))begin:invalid_parameters
+                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP) || (V1_REPAIR && !V1_HANDLER) || (V1_ERET && !V1_REPAIR))begin:invalid_parameters
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
@@ -175,7 +185,21 @@ module strata_scalar_core #(
     reg fetch_fault;
     integer k;
     wire accepted_start=start && !running;
-    wire host_repair_allowed=trap_ready && fault_cause!=5'd11;
+    wire resume_approved;
+    generate if(V1_ERET)begin:resume_epoch
+        reg [127:0] current;
+        always @(posedge clk)
+            if(reset)current<=0;
+            else if(accepted_start)current<=install_epoch;
+        assign execution_epoch=current;
+        assign resume_approved=resume_grant && current!=0 &&
+            resume_grant_epoch==current && resume_grant_cycle==cycle;
+    end else begin:no_resume_epoch
+        assign execution_epoch=0;
+        assign resume_approved=0;
+        wire unused_grant = &{1'b0,install_epoch,resume_grant,resume_grant_epoch,resume_grant_cycle};
+    end endgenerate
+    wire host_repair_allowed=!V1_ERET && trap_ready && fault_cause!=5'd11;
     wire accepted_resume=trap_resume && host_repair_allowed;
     assign trap_ready=fault && !pipeline_busy && !dispatch_handler;
     assign fault_ready_cycle=trap_ready ? cycle : 64'b0;
@@ -325,9 +349,11 @@ module strata_scalar_core #(
             if(halted || trap_ready)running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET)) engine(
         .handler_entry(handler_pc),.handler_stack_floor(trap_floor),.handler_stack_top(trap_top),
         .dispatch_handler(dispatch_handler),.dispatch_pc(dispatch_pc),.handler_active(handler_active),
+        .user_program_words(user_end),.resume_approved(resume_approved),.resume_request(resume_request),
+        .resume_epc(resume_epc),.resume_tvec(resume_tvec),.resume_tstatus(resume_tstatus),.resume_selector(resume_selector),
         .debug_suspended(debug_suspended),.debug_predicates(debug_predicates),
         .saved_branch_invalidate(saved_branch_invalidate),
         .restart_allowed(restart_allowed),.restart_address(restart_address),

@@ -461,3 +461,138 @@ fn supervisor_window_faults_do_not_change_the_saved_bank() {
     println!("V1_REPAIR_RESTART canonical_bundle_bitmap=true extension_rejected=true");
     println!("V1_REPAIR_FAULT invalid_writes=4 saved_state_retained=true");
 }
+
+#[test]
+fn verified_return_retries_a_cancelled_bundle_after_register_repair() {
+    let fetch = FetchProfile::CheckedReturn;
+    let (work, bench) = build_bench_in(fetch, "-retry");
+    let profile = MachineProfile::reference();
+    let user = format!(
+        "{BOOT}
+        {{movi 3,0,1; bset 3,2,0}}
+        {{mul 12,2,2; vbcast 2,2,0 [3]}}
+        {{ld.lsd 8,3,0; movi 13,0,5}}
+        {{nop.n 0,0,2}}
+        {{halt 0,0,0}}"
+    );
+    let service = "
+        {movi 1,0,3; movi 2,0,23}
+        {st.lsd 2,4,0}
+        {mov.rs 32,1,0}
+        {mov.rs 33,0,0}
+        {eret 0,0,0}
+    ";
+    let bytes = handler_image(&user, service, &profile);
+    let outcome = compare(
+        (&work, &bench, fetch),
+        "checked-eret-retry",
+        &bytes,
+        None,
+        vec![local(0, &[37, 0])],
+    );
+    let context = &outcome.snapshot.contexts[0];
+    let regs = &context.bank.registers;
+    assert!(context.suspended.is_none());
+    assert_eq!(
+        (
+            regs.scalar[3],
+            regs.scalar[8],
+            regs.scalar[12],
+            regs.scalar[13]
+        ),
+        (0, 37, 49, 5)
+    );
+    assert_eq!(regs.branch[3], 7);
+    assert_eq!(regs.vector[2], [(7 << 32) | 7; 4]);
+    let local = outcome
+        .snapshot
+        .memory
+        .iter()
+        .find(|m| m.space == AddressSpace::Local(0))
+        .unwrap();
+    assert_eq!(&local.bytes[520192..520200], &23u64.to_le_bytes());
+    println!(
+        "V1_ERET_RETRY repaired_register=true original_bundle_reissued=true drained_scalar_vector=true physical_trap_stack=true"
+    );
+}
+
+#[test]
+fn verified_quiet_alternate_restores_user_bank_and_fetches_after_one_cycle() {
+    let fetch = FetchProfile::CheckedReturn;
+    let (work, bench) = build_bench_in(fetch, "-alternate");
+    let profile = MachineProfile::reference();
+    let user = format!("{BOOT}{{trap 0,0,0}}\n{{movi 8,0,23}}\n{{halt 0,0,0}}");
+    let bytes = handler_image(
+        &user,
+        "{movi 2,0,5}\n{mov.rs 17,2,0}\n{movi 2,0,2}\n{mov.rs 22,2,0}\n{mov.rs 16,0,0}\n{eret 0,0,0}",
+        &profile,
+    );
+    let outcome = compare(
+        (&work, &bench, fetch),
+        "checked-eret-alternate",
+        &bytes,
+        None,
+        vec![],
+    );
+    let context = &outcome.snapshot.contexts[0];
+    assert!(context.suspended.is_none());
+    assert_eq!(
+        (
+            context.bank.registers.scalar[2],
+            context.bank.registers.scalar[8]
+        ),
+        (7, 23)
+    );
+    println!("V1_ERET_ALTERNATE disjoint_handler_bank=true fetch_cycles=1 stale_grants_held=true");
+}
+
+#[test]
+fn verifier_denies_a_mismatched_live_return_capture() {
+    use strata64::v1::rtl_scalar::run_checked_vvp;
+
+    let fetch = FetchProfile::CheckedReturn;
+    let (work, bench) = build_bench_in(fetch, "-reject");
+    let profile = MachineProfile::reference();
+    let user = format!("{BOOT}{{trap 0,0,0}}\n{{halt 0,0,0}}");
+    let bytes = handler_image(
+        &user,
+        "{movi 2,0,5}\n{mov.rs 17,2,0}\n{movi 2,0,2}\n{mov.rs 22,2,0}\n{eret 0,0,0}",
+        &profile,
+    );
+    let image = InspectedImage::parse(&bytes, &profile).unwrap();
+    let approval = verify_v1(
+        &AnalysisInputs::new(&image, &profile).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    let error = run_checked_vvp(
+        &approval,
+        Command::new("vvp")
+            .current_dir(work)
+            .arg(bench)
+            .arg("+mutate_resume_capture"),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("RESUME_DENIED") && error.contains("register ranges"),
+        "{error}"
+    );
+    println!("V1_ERET_DENIED mismatched_capture=true cycle_and_pc_held=true");
+}
+
+#[test]
+fn checked_return_projection_rejects_missing_provenance_capture() {
+    let profile = MachineProfile::reference();
+    let bytes = executable("{ld.a 12,0,0}\n{nop.n 0,0,2}\n{halt 0,0,0}", &profile);
+    let image = InspectedImage::parse(&bytes, &profile).unwrap();
+    let approval = verify_v1(
+        &AnalysisInputs::new(&image, &profile).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(ScalarFetchImage::from_verified_for(&approval, FetchProfile::RepairWindow).is_ok());
+    let err = ScalarFetchImage::from_verified_for(&approval, FetchProfile::CheckedReturn)
+        .err()
+        .unwrap();
+    assert!(err.contains("cannot issue ld.a"), "{err}");
+}

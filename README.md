@@ -108,6 +108,9 @@ and saved fault addresses with a disabled trap vector for host service. The
 handler with a separate register bank and preserved user state. The
 [repair profile](docs/v1-fetched-repair.md) adds physical saved-register
 repairs and checks the proposed restart PC against decoded bundle starts.
+The [checked-return profile](docs/v1-fetched-eret.md) uses live hardware
+registers and local SRAM readback to authorize quiet supervisor retries and
+alternate restarts.
 
 ## What works
 
