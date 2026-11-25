@@ -47,11 +47,14 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [31:0] resume_epc,resume_tvec;
     wire [1:0] resume_tstatus;
     wire [10:0] resume_selector;
-    wire [1:0] global_read_valid;
-    wire [7:0] global_read_tags;
-    wire [127:0] global_read_addresses;
-    wire [255:0] global_read_generations,global_read_sequences;
-    reg global_response_valid=0,global_response_error=0;
+    wire [1:0] global_request_valid;
+    wire [7:0] global_request_tags;
+    wire [127:0] global_request_addresses;
+    wire [255:0] global_request_generations,global_request_sequences;
+    reg global_response_valid=0,global_response_error=0,global_response_written=0;
+    wire [11:0] global_request_opcodes;
+    wire [127:0] global_request_operands,global_request_expected;
+    wire [15:0] global_irreversible;
     reg [3:0] global_response_tag=0;
     reg [127:0] global_response_epoch=0,global_response_generation=0;
     reg [63:0] global_response_value=0,response_cycle=0;
@@ -79,12 +82,15 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .execution_epoch(execution_epoch),.resume_request(resume_request),
         .resume_epc(resume_epc),.resume_tvec(resume_tvec),.resume_tstatus(resume_tstatus),
         .resume_selector(resume_selector),
-        .global_read_valid(global_read_valid),.global_read_tags(global_read_tags),
-        .global_read_addresses(global_read_addresses),.global_read_generations(global_read_generations),
-        .global_read_sequences(global_read_sequences),.global_response_valid(global_response_valid),
+        .global_request_valid(global_request_valid),.global_request_tags(global_request_tags),
+        .global_request_addresses(global_request_addresses),.global_request_generations(global_request_generations),
+        .global_request_opcodes(global_request_opcodes),.global_request_operands(global_request_operands),
+        .global_request_expected(global_request_expected),
+        .global_request_sequences(global_request_sequences),.global_response_valid(global_response_valid),
         .global_response_tag(global_response_tag),.global_response_generation(global_response_generation),
         .global_response_epoch(global_response_epoch),.global_response_error(global_response_error),
         .global_response_value(global_response_value),.global_response_accept(global_response_accept),
+        .global_response_written(global_response_written),.global_irreversible(global_irreversible),
         .timed_waits(timed_waits),.async_wait_budget(async_wait_budget),.fence_wait_budget(fence_wait_budget),
         .wait_publish(wait_publish),.wait_sequence(wait_sequence),.wait_result_register(wait_result_register),
         .wait_result_value(wait_result_value),.external_fault_tag(external_fault_tag),
@@ -260,14 +266,17 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                         dut.engine.alias_capture.table_state.valid[a]);
         end
     end endgenerate
+    `include "tb_async_fabric.svh"
     reg snapshot_async=0;
     generate if(V1_ASYNC)begin:trace_async
         always @(posedge clk)if(!reset && running)begin
             for(integer lane=0;lane<2;lane=lane+1)
-                if(global_read_valid[lane])
-                    $display("READ_REQUEST %0d %0d %0d %0d %0d %0d",cycle,pc,
-                        global_read_tags[lane*4 +:4],global_read_generations[lane*128 +:128],
-                        global_read_sequences[lane*128 +:128],global_read_addresses[lane*64 +:64]);
+                if(global_request_valid[lane])
+                    $display("FABRIC_REQUEST %0d %0d %0d %0d %0d %0d %0d %0d %0d",cycle,pc,
+                        global_request_tags[lane*4 +:4],global_request_generations[lane*128 +:128],
+                        global_request_sequences[lane*128 +:128],global_request_addresses[lane*64 +:64],
+                        global_request_opcodes[lane*6 +:6],global_request_operands[lane*64 +:64],
+                        global_request_expected[lane*64 +:64]);
             if(wait_publish)begin
                 $display("WAIT_PUBLISH %0d %0d",cycle,wait_sequence);
                 if(wait_result_register!=0)
@@ -276,12 +285,12 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
         always @(posedge snapshot_async)
             for(integer tag=0;tag<16;tag=tag+1)
-                if(dut.engine.async_reads.requests.state[tag]!=0)
-                    $display("READ_TAG %0d %0d %0d %0d %0d",tag,
-                        dut.engine.async_reads.requests.generation[tag],
-                        dut.engine.async_reads.requests.order[tag],
-                        dut.engine.async_reads.requests.state[tag],
-                        dut.engine.async_reads.requests.data[tag]);
+                if(dut.engine.async_memory.requests.state[tag]!=0)
+                    $display("FABRIC_TAG %0d %0d %0d %0d %0d %0d",tag,
+                        dut.engine.async_memory.requests.generation[tag],
+                        dut.engine.async_memory.requests.order[tag],
+                        dut.engine.async_memory.requests.state[tag],
+                        dut.engine.async_memory.requests.data[tag],global_irreversible[tag]);
     end endgenerate
     task read_response;
         integer decoded;
@@ -449,6 +458,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
         if(V1_ASYNC)begin
             install_epoch=128'd1;
+            load_fabric();
             fd=$fopen("build/core.wait.hex","r");
             if(fd==0)$fatal(1,"missing verified wait configuration");
             rc=$fscanf(fd,"%h %h %h",timed_waits,async_wait_budget,fence_wait_budget);
@@ -470,9 +480,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             if(V1_ERET && resume_request)checked_return();
             if(V1_ASYNC && event_ready && response_cycle<=cycle)begin
                 if(response_cycle!=cycle)$fatal(1,"missed global response cycle");
+                prepare_fabric_response();
                 global_response_valid=1;#1;
                 if(global_response_accept!=1'(event_accept))$fatal(1,"unexpected response decision at %0d",cycle);
-                $display("READ_RESPONSE %0d %0d %0d %0d",cycle,global_response_tag,
+                $display("FABRIC_RESPONSE %0d %0d %0d %0d",cycle,global_response_tag,
                     global_response_generation,global_response_accept);
             end
             if(issue_valid && (!V1_ENCODING || dut.engine.issue_fire || dut.wait_prefetch))

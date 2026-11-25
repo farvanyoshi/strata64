@@ -112,7 +112,8 @@ The [checked-return profile](docs/v1-fetched-eret.md) uses live hardware
 registers and local SRAM readback to authorize quiet supervisor retries and
 alternate restarts.
 The [async profile](docs/v1-fetched-async.md) adds tagged DRAM and shared
-reads, consuming waits, and fences with Mode F publication and Mode T deadlines.
+reads, stores and atomics, consuming waits, and fences with Mode F publication
+and Mode T deadlines.
 
 ## What works
 

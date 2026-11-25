@@ -330,7 +330,8 @@ with tarfile.open(archive) as tar:
         if async_rtl and async_rtl['tested']:
             for required in ['reports/'+current_checkpoint, 'reports/v1-async-core-synthesis-report.json',
                              'docs/v1-fetched-async.md', 'profiles/rtl-v1-async-fetch.json',
-                             'rtl/strata_async_read.sv', 'tests/v1_fetched_async_rtl.rs']:
+                             'rtl/strata_async_port.sv', 'rtl/tb_async_fabric.svh',
+                             'tests/v1_fetched_async_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-async-checkpoint.json'
 

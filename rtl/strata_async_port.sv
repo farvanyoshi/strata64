@@ -1,13 +1,14 @@
-// Single-context global read port. External responses are offered at the
+// Single-context global-memory port. External responses are offered at the
 // beginning of a core boundary. The oldest pending allocation accepts one
 // response per boundary; completed tags remain allocated until consumed.
-module strata_async_read (
+module strata_async_port (
     input wire clk,reset,
     input wire [1:0] submit, input wire [7:0] submit_tags,
+    input wire [11:0] submit_opcodes,
     input wire issue,
     output wire [1:0] allocation_conflict,
     output wire [255:0] submit_generations,submit_sequences,
-    input wire response_valid,response_error,
+    input wire response_valid,response_error,response_written,
     input wire [3:0] response_tag,
     input wire [127:0] response_generation,
     input wire [63:0] response_value,
@@ -25,12 +26,15 @@ module strata_async_read (
     output reg [127:0] wait_sequence,
     output reg [3:0] failed_tag,
     output wire [127:0] failed_generation,
+    output reg [15:0] irreversible,
     output wire quiet
 );
     localparam [1:0] FREE=0,PENDING=1,SUCCESS=2,ERROR=3;
+    localparam [5:0] LOAD=12,STORE=30,CAS=32;
     reg [1:0] state[0:15];
     reg [127:0] generation[0:15],order[0:15];
     reg [63:0] data[0:15];
+    reg [5:0] opcode[0:15];
     reg [127:0] sequence_cursor;
     reg [3:0] active_tag;
     reg active_fence;
@@ -48,8 +52,12 @@ module strata_async_read (
             end
         end
     end
+    wire [5:0] head_opcode=opcode[head_tag];
+    wire write_shape=response_error || head_opcode==LOAD ? !response_written :
+        head_opcode==CAS || response_written;
     assign response_accept=response_valid && head_valid && response_tag==head_tag &&
-        response_generation==generation[head_tag];
+        response_generation==generation[head_tag] && write_shape;
+    wire [63:0] response_result=head_opcode==STORE ? 64'b0 : response_value;
 
     wire [1:0] visible[0:15];
     wire [15:0] occupied;
@@ -83,7 +91,7 @@ module strata_async_read (
     assign wait_success=due && all_ready && !has_error;
     assign wait_deadline=due && timed && !all_ready && !has_error;
     assign result_value=active_fence ? 64'b0 :
-        response_accept && response_tag==active_tag ? response_value : data[active_tag];
+        response_accept && response_tag==active_tag ? response_result : data[active_tag];
     assign failed_generation=generation[failed_tag];
 
     for(genvar lane=0;lane<2;lane=lane+1)begin:allocation
@@ -99,18 +107,23 @@ module strata_async_read (
         if(reset)begin
             waiting<=0;active_tag<=0;active_fence<=0;result_destination<=0;
             timed<=0;remaining<=0;
+            irreversible<=0;
             sequence_cursor<=0;wait_sequence<=0;
             for(integer slot=0;slot<16;slot=slot+1)begin
-                state[slot]<=FREE;generation[slot]<=0;order[slot]<=0;data[slot]<=0;
+                state[slot]<=FREE;generation[slot]<=0;order[slot]<=0;data[slot]<=0;opcode[slot]<=0;
             end
         end else begin
             if(response_accept)begin
                 state[response_tag]<=response_error ? ERROR : SUCCESS;
-                data[response_tag]<=response_error ? 64'b0 : response_value;
+                data[response_tag]<=response_error ? 64'b0 : response_result;
+                irreversible[response_tag]<=response_written;
             end
             if(wait_success)begin
                 waiting<=0;
-                if(consume)state[active_tag]<=FREE;
+                if(consume)begin
+                    state[active_tag]<=FREE;
+                    irreversible[active_tag]<=0;
+                end
             end
             if(wait_start)begin
                 waiting<=1;active_tag<=wait_tag;active_fence<=wait_fence;
@@ -125,6 +138,8 @@ module strata_async_read (
                         generation[submit_tags[lane*4 +:4]]<=submit_generations[lane*128 +:128];
                         order[submit_tags[lane*4 +:4]]<=submit_sequences[lane*128 +:128];
                         data[submit_tags[lane*4 +:4]]<=0;
+                        opcode[submit_tags[lane*4 +:4]]<=submit_opcodes[lane*6 +:6];
+                        irreversible[submit_tags[lane*4 +:4]]<=0;
                         sequence_cursor<=submit_sequences[lane*128 +:128];
                     end
                 end

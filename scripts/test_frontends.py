@@ -187,7 +187,7 @@ for profile, flags in (
          "rtl/strata_vector_integer.sv", "rtl/strata_f32_reduce.sv", "rtl/strata_ieee_pipeline.sv",
          "rtl/strata_ieee_vector.sv", "rtl/strata_float_convert.sv", "rtl/strata_bf16_dot.sv",
          "rtl/strata_f32_reciprocal.sv", "rtl/strata_f32_exp2.sv", "rtl/strata_store_buffer.sv",
-         "rtl/strata_act.sv", "rtl/strata_async_read.sv"],
+         "rtl/strata_act.sv", "rtl/strata_async_port.sv"],
         cwd=root, check=True,
     )
     subprocess.run(["python3", "scripts/synthesize_core.py", profile], cwd=root, check=True)

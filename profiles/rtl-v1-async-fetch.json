@@ -126,7 +126,11 @@
     "vgather",
     "ldg.async",
     "ldg.wait",
-    "fence"
+    "fence",
+    "stg",
+    "amo.add",
+    "amo.cas",
+    "amo.swap"
   ],
   "issue_slots": {
     "M": 2,
@@ -169,8 +173,8 @@
     "binary32_approximation": 6,
     "gather": 5,
     "scalar_base_update": 1,
-    "global_read_issue": 1,
-    "wait_minimum": 1
+    "wait_minimum": 1,
+    "global_request_issue": 1
   },
   "taken_branch_bubbles": 2,
   "faults": "whole-bundle cancellation, fixed-effect drain, and retained failed async tags",
@@ -241,7 +245,6 @@
   "gather_offsets_per_slot": 8,
   "async_tags": 16,
   "async_generation_bits": 128,
-  "global_read_ports": 2,
   "global_response_ports": 1,
   "fabric_epoch_bits": 128,
   "global_address_regions": [
@@ -252,5 +255,7 @@
     "F",
     "T"
   ],
-  "wait_countdown_bits": 64
+  "wait_countdown_bits": 64,
+  "global_request_ports": 2,
+  "async_irreversible_bits": 16
 }

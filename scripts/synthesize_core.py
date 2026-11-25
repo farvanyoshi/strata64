@@ -25,7 +25,7 @@ variants.add_argument('--v1-trap-record', action='store_true', help='synthesize 
 variants.add_argument('--v1-handler', action='store_true', help='synthesize verified supervisor dispatch and shadow banks')
 variants.add_argument('--v1-repair', action='store_true', help='synthesize the checked physical repair window')
 variants.add_argument('--v1-eret', action='store_true', help='synthesize the epoch-bound quiet return interface')
-variants.add_argument('--v1-async', action='store_true', help='synthesize the single-context global read and wait profile')
+variants.add_argument('--v1-async', action='store_true', help='synthesize the single-context global memory and wait profile')
 args = parser.parse_args()
 repair_profile = args.v1_repair or args.v1_eret
 handler_profile = args.v1_handler or repair_profile
@@ -90,7 +90,7 @@ sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_bina
            'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv rtl/strata_ieee_pipeline.sv '
            'rtl/strata_ieee_vector.sv rtl/strata_float_convert.sv rtl/strata_bf16_dot.sv '
            'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv rtl/strata_store_buffer.sv rtl/strata_act.sv '
-           'rtl/strata_async_read.sv')
+           'rtl/strata_async_port.sv')
 # These configurations expose all compute ports explicitly. Keep the large
 # decoder out of the optional mutual-exclusion SAT search.
 memory_share = 'memory_share -nosat' if ieee_formats else 'memory_share'
@@ -256,23 +256,26 @@ if args.v1_eret:
     report.update(resume_epoch_bits=epoch_bits, resume_boundary_cycle_bits=64, eret_fetch_cycles=1)
 if args.v1_async:
     name, read_port = next((name, body) for name, body in net['modules'].items()
-                           if instance_of(name, 'strata_async_read'))
+                           if instance_of(name, 'strata_async_port'))
     bits = {}
-    for array, width in [('state', 2), ('generation', 128), ('order', 128), ('data', 64)]:
+    for array, width in [('state', 2), ('generation', 128), ('order', 128), ('data', 64), ('opcode', 6)]:
         bits[array] = sum(m['bits'] for m in memories if m['module'] == name and m['name'] == array)
         if not bits[array]:
             bits[array] = sum(len(value['bits']) for signal, value in read_port['netnames'].items()
                               if signal.startswith(array + '['))
         assert bits[array] == descriptor['async_tags'] * width, bits
     ports = net['modules']['strata_scalar_core']['ports']
-    assert len(ports['global_read_valid']['bits']) == descriptor['global_read_ports'] == 2
+    assert len(ports['global_request_valid']['bits']) == descriptor['global_request_ports'] == 2
     assert len(ports['global_response_valid']['bits']) == descriptor['global_response_ports'] == 1
     assert len(ports['execution_epoch']['bits']) == descriptor['fabric_epoch_bits'] == 128
     countdown = len(read_port['netnames']['remaining']['bits'])
     assert countdown == descriptor['wait_countdown_bits'] == 64
+    irreversible = len(ports['global_irreversible']['bits'])
+    assert irreversible == descriptor['async_irreversible_bits'] == 16
+    assert len(read_port['ports']['irreversible']['bits']) == irreversible
     report.update(async_tags=descriptor['async_tags'], generation_bits=descriptor['async_generation_bits'],
                   global_request_ports=2, global_response_ports=1,
-                  async_storage_bits=sum(bits.values()), wait_result_ports=1, fabric_epoch_bits=128,
-                  wait_countdown_bits=countdown)
+                  async_storage_bits=sum(bits.values())+irreversible, wait_result_ports=1, fabric_epoch_bits=128,
+                  wait_countdown_bits=countdown, irreversible_result_bits=irreversible)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

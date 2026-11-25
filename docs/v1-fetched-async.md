@@ -1,16 +1,21 @@
-# Tagged global reads on fetched V1 RTL
+# Tagged global memory on fetched V1 RTL
 
 The [async profile](../profiles/rtl-v1-async-fetch.json) extends ordinary
-eight-slot execution with `ldg.async`, `ldg.wait` and `fence` for one context
+eight-slot execution with `ldg.async`, `stg`, `amo.add`, `amo.swap`, `amo.cas`,
+`ldg.wait` and `fence` for one context
 in Mode F or T. It supports the reference DRAM and shared scratchpad address
 geometry. The loader requires a verified image whose deployment has no
 remote-local owned ranges.
 
-Both M slots can submit reads on the same edge. Each command exposes its
-address, tag, fresh 128-bit generation and per-context sequence. The fabric
+Both M slots can submit commands on the same edge. Each exposes its
+opcode, address, operands, tag, fresh 128-bit generation and per-context
+sequence. The fabric
 returns at most one response per boundary. The core accepts the oldest
 pending tag and checks the generation and execution epoch. Rejected
-responses leave pending and completed allocations intact.
+responses leave pending and completed allocations intact. The fabric
+linearizes a store or atomic operation at the accepted response boundary.
+Stores return zero, atomics return the old word, and CAS writes only on a
+match. The core retains an irreversible-effect bit for each completed tag.
 
 A consuming wait publishes its result through a dedicated scalar bypass when
 its response is visible at the current boundary. A response available at
@@ -32,8 +37,8 @@ An invalid global address cancels the entire bundle before any request
 leaves the core. An external failure stops at the wait's saved PC, retains
 the failed tag and drains older fixed effects before reporting the ready
 cycle. The loaded epoch binds the fabric response interface. The trusted
-transport supplies memory service and a fresh epoch on launch. Global
-writes and atomics, DMA, AXI, remote-local service, and recovery with
+transport supplies memory service and a fresh epoch on launch.
+DMA, AXI, remote-local service, and recovery with
 live fabric state are subsequent hardware work.
 
 ## Reproducing the evidence
@@ -53,3 +58,6 @@ Three Mode T schedules produce identical architectural traces after excluding
 the arrival events. The fault cases distinguish a missed deadline from an
 early terminal error. The synthesis report measures the 64-bit countdown
 and separates the tag-table storage from the core memories.
+The test fabric and both software engines agree on ordered store and atomic
+publications, CAS success and failure, and a fence fault after an earlier
+irreversible store.

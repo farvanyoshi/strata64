@@ -38,11 +38,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     output wire [31:0] resume_epc,resume_tvec,
     output wire [1:0] resume_tstatus,
     output wire [10:0] resume_selector,
-    output wire [1:0] global_read_valid,
-    output wire [7:0] global_read_tags,
-    output wire [127:0] global_read_addresses,
-    output wire [255:0] global_read_generations,global_read_sequences,
-    input wire global_response_valid,global_response_error,
+    output wire [1:0] global_request_valid,
+    output wire [7:0] global_request_tags,
+    output wire [127:0] global_request_addresses,
+    output reg [11:0] global_request_opcodes,
+    output reg [127:0] global_request_operands,global_request_expected,
+    output wire [255:0] global_request_generations,global_request_sequences,
+    input wire global_response_valid,global_response_error,global_response_written,
     input wire [3:0] global_response_tag,
     input wire [127:0] global_response_generation,
     input wire [63:0] global_response_value,
@@ -55,6 +57,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     output wire [63:0] wait_result_value,
     output wire [3:0] external_fault_tag,
     output wire [127:0] external_fault_generation,
+    output wire [15:0] global_irreversible,
     output reg [63:0] saved_fault_address,saved_fault_cycle,saved_ready_cycle,
     input wire bundle_valid,
     input wire bundle_fault,
@@ -107,6 +110,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     localparam [8:0] OP_LD_LSH=15, OP_LD_LSH_U=16, OP_V1_LD_LSW_U=17, OP_LD_LSB=18, OP_ST_LSH=47;
     localparam [5:0] VLD=19, VST=20, VGATHER=21;
     localparam [8:0] OP_LD_SA=22;
+    localparam [8:0] OP_STG=30,OP_AMO_ADD=31,OP_AMO_CAS=32,OP_AMO_SWAP=33;
     localparam integer LOCAL_WORD_BITS=$clog2(LOCAL_BYTES/8);
     localparam [8:0] OP_CMP_NE=88, OP_CMP_LE=89, OP_CMP_GT=90, OP_CMP_GE=91,
         OP_CMP_LEU=92, OP_CMP_GTU=93, OP_CMP_GEU=94, OP_SHLI=95, OP_SHRI=96, OP_SRAI=97,
@@ -168,7 +172,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [63:0] r [0:63];
     wire [63:0] issue_scalar [0:63];
     reg [31:0] instruction_pc,waiting_pc;
-    reg [1:0] async_load,async_data_fault,async_poison_fault;
+    reg [1:0] async_submit,async_data_fault,async_poison_fault;
     reg [7:0] async_tags;
     reg wait_operation,wait_fence;
     reg [3:0] wait_tag;
@@ -182,15 +186,17 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign issue_scalar[scalar]=scalar!=0 && wait_publish && wait_result_register==6'(scalar) ?
             wait_result_value : r[scalar];
     end
-    assign global_read_valid=async_load & {2{issue_fire}};
-    assign global_read_tags=async_tags;
-    generate if(V1_ASYNC)begin:async_reads
-        strata_async_read requests(
-            .clk(clk),.reset(reset),.submit(async_load),.submit_tags(async_tags),.issue(issue_fire),
-            .allocation_conflict(async_conflict),.submit_generations(global_read_generations),
-            .submit_sequences(global_read_sequences),.response_valid(global_response_valid),
+    assign global_request_valid=async_submit & {2{issue_fire}};
+    assign global_request_tags=async_tags;
+    generate if(V1_ASYNC)begin:async_memory
+        strata_async_port requests(
+            .clk(clk),.reset(reset),.submit(async_submit),.submit_tags(async_tags),.issue(issue_fire),
+            .submit_opcodes(global_request_opcodes),
+            .allocation_conflict(async_conflict),.submit_generations(global_request_generations),
+            .submit_sequences(global_request_sequences),.response_valid(global_response_valid),
             .response_tag(global_response_tag),.response_generation(global_response_generation),
-            .response_error(global_response_error),.response_value(global_response_value),
+            .response_error(global_response_error),.response_written(global_response_written),
+            .response_value(global_response_value),
             .response_accept(global_response_accept),.wait_start(wait_prefetch),.wait_fence(wait_fence),
             .wait_timed(wait_timed),.wait_budget(wait_fence ? fence_wait_cycles : async_wait_cycles),
             .wait_advance(!fault && !halted),
@@ -198,18 +204,19 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             .waiting(async_waiting),.wait_success(wait_success),.wait_failure(wait_failure),.wait_deadline(wait_deadline),
             .result_destination(wait_result_register),.result_value(wait_result_value),
             .wait_sequence(wait_sequence),.failed_tag(external_fault_tag),
-            .failed_generation(external_fault_generation),.quiet(async_quiet)
+            .failed_generation(external_fault_generation),.irreversible(global_irreversible),.quiet(async_quiet)
         );
-    end else begin:no_async_reads
+    end else begin:no_async_memory
         assign async_conflict=0;
-        assign global_read_generations=0;assign global_read_sequences=0;
+        assign global_request_generations=0;assign global_request_sequences=0;
         assign global_response_accept=0;
         assign wait_admissible=0;assign async_waiting=0;assign wait_success=0;assign wait_failure=0;assign wait_deadline=0;
         assign wait_result_register=0;assign wait_result_value=0;assign wait_sequence=0;
         assign external_fault_tag=0;assign external_fault_generation=0;
+        assign global_irreversible=0;
         assign async_quiet=1;
         wire unused_async = &{1'b0,global_response_valid,global_response_tag,global_response_generation,
-            global_response_error,global_response_value,wait_fence,wait_tag,wait_destination,
+            global_response_error,global_response_written,global_response_value,wait_fence,wait_tag,wait_destination,
             wait_timed,async_wait_cycles,fence_wait_cycles};
     end endgenerate
     reg [63:0] suspended_scalar [0:63];
@@ -269,7 +276,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [31:0] memory_word [0:1];
     integer memory_lanes;
     reg [63:0] memory_address [0:1];
-    assign global_read_addresses=V1_ASYNC ? {memory_address[1],memory_address[0]} : 128'b0;
+    assign global_request_addresses=V1_ASYNC ? {memory_address[1],memory_address[0]} : 128'b0;
     reg [63:0] memory_store_data [0:1];
     reg [5:0] memory_width [0:1];
     reg [5:0] memory_destination [0:1];
@@ -448,7 +455,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         bwrite_en=0;call_write=0;branch_invalidate=0;counter_write=0;counter_value=lc;
         epilogue_write=0;epilogue_value=ec;rotation_write=0;rotation_value=rrb;special_lc_write=0;
         write_en=0; values[0]=0;values[1]=0;destinations[0]=0;destinations[1]=0;
-        async_load=0;async_data_fault=0;async_poison_fault=0;async_tags=0;
+        async_submit=0;async_data_fault=0;async_poison_fault=0;async_tags=0;
+        global_request_opcodes=0;global_request_operands=0;global_request_expected=0;
         wait_operation=0;wait_fence=0;wait_tag=0;wait_destination=0;
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_unsigned=0;memory_load=0;memory_store=0;memory_active=0;product=0;
@@ -833,12 +841,24 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 memory_active[k]=predicates[physical_predicate(w[27:24],rrb[2:0])];
                 address_offset=0;
                 case(operation)
-                    OP_LDG_ASYNC:begin
-                        if(!V1_ASYNC || rd>15 || w[27:24]!=0 || w[5:0]!=0 || memory_exts[k]!=0)
+                    OP_LDG_ASYNC,OP_STG,OP_AMO_ADD,OP_AMO_SWAP,OP_AMO_CAS:begin
+                        if(!V1_ASYNC || rd>15 || w[27:24]!=0 ||
+                           (operation==OP_LDG_ASYNC && w[5:0]!=0) ||
+                           (operation==OP_AMO_CAS ?
+                            (memory_exts[k]!=1 || memory_desc[k][27:6]!=0) : memory_exts[k]!=0))
                             decode_fault=1;
-                        async_load[k]=V1_ASYNC;
+                        async_submit[k]=V1_ASYNC;
                         async_tags[k*4 +:4]=rd[3:0];
-                        async_poison_fault[k]=V1_ASYNC && V1_POISON && scalar_poison[scalar_a_index];
+                        if(V1_ASYNC)begin
+                            global_request_opcodes[k*6 +:6]=operation[5:0];
+                            if(operation!=OP_LDG_ASYNC)
+                                global_request_operands[k*64 +:64]=issue_scalar[w[5:0]];
+                            if(operation==OP_AMO_CAS)
+                                global_request_expected[k*64 +:64]=issue_scalar[memory_desc[k][5:0]];
+                        end
+                        async_poison_fault[k]=V1_ASYNC && V1_POISON && (scalar_poison[scalar_a_index] ||
+                            (operation!=OP_LDG_ASYNC && scalar_poison[w[5:0]]) ||
+                            (operation==OP_AMO_CAS && scalar_poison[memory_desc[k][5:0]]));
                         // The projection uses the reference DRAM and shared
                         // geometry and admits no remote-local owned ranges.
                         async_data_fault[k]=V1_ASYNC && (a[2:0]!=0 ||
@@ -907,7 +927,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     OP_ST_LSB:begin memory_store[k]=1;memory_width[k]=1;end
                     default:decode_fault=1;
                 endcase
-                if(!async_load[k] && !wait_operation &&
+                if(!async_submit[k] && !wait_operation &&
                    !memory_gather[k] && !epoch_control[k] && (vector_memory[k] || V1_BASE))begin
                     if(memory_exts[k]==0)begin
                         has_post=w[5:0]!=0;
@@ -932,7 +952,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     memory_post_write[k]=memory_active[k] && has_post && ra!=0;
                     memory_post_rd[k]=scalar_a_index;
                     memory_post_value[k]=a+post_delta;
-                end else if(V1_ENCODING && !memory_gather[k] && !epoch_control[k] && (memory_exts[k]!=0 || w[5:0]!=0))
+                end else if(V1_ENCODING && !async_submit[k] && !wait_operation &&
+                            !memory_gather[k] && !epoch_control[k] && (memory_exts[k]!=0 || w[5:0]!=0))
                     decode_fault=1;
                 memory_address[k]=a+address_offset;
                 if(memory_active[k] && !epoch_control[k])begin

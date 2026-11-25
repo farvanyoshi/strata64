@@ -49,7 +49,7 @@ pub enum FetchProfile {
     HandlerDispatch,
     RepairWindow,
     CheckedReturn,
-    AsyncReads,
+    AsyncMemory,
 }
 
 impl FetchProfile {
@@ -71,7 +71,7 @@ impl FetchProfile {
             Self::HandlerDispatch => HANDLER_PROFILE_NAME,
             Self::RepairWindow => REPAIR_PROFILE_NAME,
             Self::CheckedReturn => ERET_PROFILE_NAME,
-            Self::AsyncReads => ASYNC_PROFILE_NAME,
+            Self::AsyncMemory => ASYNC_PROFILE_NAME,
         }
     }
 }
@@ -113,7 +113,7 @@ impl ScalarFetchImage {
     pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
         use Opcode::*;
         let name = profile.name();
-        let async_reads = profile == FetchProfile::AsyncReads;
+        let async_memory = profile == FetchProfile::AsyncMemory;
         let eret = profile == FetchProfile::CheckedReturn;
         let repair = eret || profile == FetchProfile::RepairWindow;
         let dispatch = repair || profile == FetchProfile::HandlerDispatch;
@@ -122,7 +122,7 @@ impl ScalarFetchImage {
         let poison = act || profile == FetchProfile::Poison;
         let store_buffer = poison || profile == FetchProfile::StoreBuffer;
         let rotating = store_buffer || profile == FetchProfile::Rotating;
-        let base = rotating || async_reads || profile == FetchProfile::BaseInteger;
+        let base = rotating || async_memory || profile == FetchProfile::BaseInteger;
         let full_f = base || profile == FetchProfile::CompleteF;
         let ieee = full_f || profile == FetchProfile::IeeeFormats;
         let typed = ieee || profile == FetchProfile::TypedVectors;
@@ -135,7 +135,7 @@ impl ScalarFetchImage {
         };
         let image = entry.image();
         if approval.profile().hash() != MachineProfile::reference().hash()
-            || image.deployment().mode() > u8::from(async_reads)
+            || image.deployment().mode() > u8::from(async_memory)
             || image.deployment().entries()
                 != [Entry {
                     context: ContextId { core: 0, thread: 0 },
@@ -148,7 +148,7 @@ impl ScalarFetchImage {
                 "{name} requires reference timing and one reset context at PC 0"
             ));
         }
-        if async_reads
+        if async_memory
             && image
                 .deployment()
                 .ranges()
@@ -176,7 +176,7 @@ impl ScalarFetchImage {
             return Err(format!("{name} user code region does not fit"));
         }
         let user_words = (user.bytes.len() / 4) as u32;
-        let async_timing = async_reads.then(|| {
+        let async_timing = async_memory.then(|| {
             let [read_cycles, _, _, fence_cycles] = image.deployment().waits();
             AsyncWaitTiming {
                 timed: image.deployment().mode() == 1,
@@ -230,7 +230,10 @@ impl ScalarFetchImage {
                     LdS | ChkS => poison,
                     LdA | LdSa | LdC | ChkA => act,
                     Trap => trap_record,
-                    LdgAsync | LdgWait | Fence => async_reads && inst.extensions.is_empty(),
+                    LdgAsync | LdgWait | Fence | Stg | AmoAdd | AmoSwap => {
+                        async_memory && inst.extensions.is_empty()
+                    }
+                    AmoCas => async_memory && inst.extensions.len() == 1,
                     Eret => eret && inst.syllable >= handler.map_or(u32::MAX, |h| h.entry) as usize,
                     MovSr => {
                         (rotating && matches!(inst.ra, 0..=15 | 23 | 30))

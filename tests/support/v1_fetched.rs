@@ -66,6 +66,14 @@ fn hex(words: &[u32]) -> String {
     })
 }
 
+fn fabric_base(space: AddressSpace) -> u64 {
+    match space {
+        AddressSpace::Dram => 0,
+        AddressSpace::Shared => 1 << 60,
+        _ => panic!("outside fetched fabric profile: {space:?}"),
+    }
+}
+
 pub fn build_bench(profile: FetchProfile) -> (PathBuf, PathBuf) {
     build_bench_in(profile, "")
 }
@@ -113,7 +121,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::HandlerDispatch => 13,
         FetchProfile::RepairWindow => 14,
         FetchProfile::CheckedReturn => 15,
-        FetchProfile::AsyncReads => 7,
+        FetchProfile::AsyncMemory => 7,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -131,7 +139,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
                 .iter()
                 .map(|name| format!("-Ptb_scalar_core.{name}=1")),
         )
-        .args((profile == FetchProfile::AsyncReads).then_some("-Ptb_scalar_core.V1_ASYNC=1"))
+        .args((profile == FetchProfile::AsyncMemory).then_some("-Ptb_scalar_core.V1_ASYNC=1"))
         .arg("-o")
         .arg(&bench)
         .args([
@@ -153,7 +161,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_f32_exp2.sv",
             "rtl/strata_store_buffer.sv",
             "rtl/strata_act.sv",
-            "rtl/strata_async_read.sv",
+            "rtl/strata_async_port.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -240,6 +248,26 @@ pub fn compare_events(
             ),
         )
         .unwrap();
+        let mut fabric = String::new();
+        for bytes in initial_memory
+            .iter()
+            .filter(|m| m.space != AddressSpace::Local(0))
+        {
+            let base = fabric_base(bytes.space) + bytes.base;
+            assert_eq!(base % 8, 0);
+            let (words, tail) = bytes.bytes.as_chunks::<8>();
+            assert!(tail.is_empty());
+            for (n, word) in words.iter().enumerate() {
+                writeln!(
+                    fabric,
+                    "{:x} {:x}",
+                    base + 8 * n as u64,
+                    u64::from_le_bytes(*word)
+                )
+                .unwrap();
+            }
+        }
+        fs::write(inputs.join("core.fabric.hex"), fabric).unwrap();
     }
     if matches!(
         fetch,
@@ -273,7 +301,7 @@ pub fn compare_events(
     }
     let mut events = vec![];
     if !responses.is_empty() {
-        assert_eq!(fetch, FetchProfile::AsyncReads);
+        assert_eq!(fetch, FetchProfile::AsyncMemory);
         let mut wire = String::new();
         for r in responses {
             writeln!(
@@ -316,7 +344,7 @@ pub fn compare_events(
     if !initial_memory.is_empty() {
         let mut local = String::new();
         for bytes in &initial_memory {
-            if fetch == FetchProfile::AsyncReads && bytes.space != AddressSpace::Local(0) {
+            if fetch == FetchProfile::AsyncMemory && bytes.space != AddressSpace::Local(0) {
                 continue;
             }
             assert_eq!(bytes.space, AddressSpace::Local(0));
@@ -351,7 +379,7 @@ pub fn compare_events(
 
     let mut reference_reads = BTreeMap::new();
     let sw = differential::run(approval, initial_memory, events, 5000, |_, _, snapshot| {
-        if fetch == FetchProfile::AsyncReads {
+        if fetch == FetchProfile::AsyncMemory {
             let ctx = &snapshot.contexts[0];
             let bank = ctx.suspended.as_ref().map_or(&ctx.bank, |s| &s.bank);
             for r in &bank.requests {
@@ -364,6 +392,9 @@ pub fn compare_events(
                         r.key.tag.generation,
                         r.key.sequence,
                         u128::from(r.captured[0]),
+                        u128::from(r.opcode.spec().code),
+                        u128::from(r.captured.get(1).copied().unwrap_or(0)),
+                        u128::from(r.captured.get(2).copied().unwrap_or(0)),
                     ),
                 );
             }
@@ -380,6 +411,7 @@ pub fn compare_events(
     let mut expected_writes = vec![];
     let mut expected_poison = vec![];
     let mut expected_stores = vec![];
+    let mut expected_global_stores = vec![];
     for record in &sw.trace {
         match &record.event {
             TraceKind::Writeback(result) => {
@@ -412,6 +444,17 @@ pub fn compare_events(
                 ));
             }
             TraceKind::Publication(data) => {
+                if data.space != AddressSpace::Local(0) {
+                    assert_eq!(fetch, FetchProfile::AsyncMemory);
+                    expected_global_stores.push((
+                        record.cycle,
+                        u128::from(fabric_base(data.space) + data.base),
+                        u128::from(u64::from_le_bytes(
+                            data.bytes.as_slice().try_into().unwrap(),
+                        )),
+                    ));
+                    continue;
+                }
                 assert_eq!(data.space, AddressSpace::Local(0));
                 let mut word = [0; 32];
                 word[..data.bytes.len()].copy_from_slice(&data.bytes);
@@ -431,6 +474,7 @@ pub fn compare_events(
     let mut hw_writes = vec![];
     let mut hw_poison = vec![];
     let mut hw_reads = vec![];
+    let mut hw_global_stores = vec![];
     let mut hw_waits = vec![];
     let mut hw_responses = vec![];
     let mut live_reads = vec![];
@@ -476,7 +520,21 @@ pub fn compare_events(
         let number = |n: usize| fields[n].parse::<u128>().unwrap();
         match fields.first().copied() {
             Some("ISSUE") => hw_issue.push((number(1), number(2) as usize)),
-            Some("READ_REQUEST") => hw_reads.push((
+            Some("FABRIC_REQUEST") => hw_reads.push((
+                number(1),
+                number(2),
+                number(3),
+                number(4),
+                number(5),
+                number(6),
+                number(7),
+                number(8),
+                number(9),
+            )),
+            Some("FABRIC_RESPONSE") => {
+                hw_responses.push((number(1), number(2), number(3), number(4)))
+            }
+            Some("FABRIC_TAG") => live_reads.push((
                 number(1),
                 number(2),
                 number(3),
@@ -484,12 +542,7 @@ pub fn compare_events(
                 number(5),
                 number(6),
             )),
-            Some("READ_RESPONSE") => {
-                hw_responses.push((number(1), number(2), number(3), number(4)))
-            }
-            Some("READ_TAG") => {
-                live_reads.push((number(1), number(2), number(3), number(4), number(5)))
-            }
+            Some("GLOBAL_STORE") => hw_global_stores.push((number(1), number(2), number(3))),
             Some("WAIT_PUBLISH") => hw_waits.push((number(1), number(2))),
             Some("ASYNC_FAULT") => external_fault = Some((number(1), number(2))),
             Some("REG") => registers[number(1) as usize] = number(2) as u64,
@@ -608,7 +661,7 @@ pub fn compare_events(
                     | FetchProfile::HandlerDispatch
                     | FetchProfile::RepairWindow
                     | FetchProfile::CheckedReturn
-                    | FetchProfile::AsyncReads
+                    | FetchProfile::AsyncMemory
             ) {
                 assert_eq!(
                     fault_address,
@@ -620,7 +673,11 @@ pub fn compare_events(
         other => panic!("{name}: {other:?}"),
     }
     assert_eq!(hw_issue, expected_issue, "{name} issue order");
-    if fetch == FetchProfile::AsyncReads {
+    if fetch == FetchProfile::AsyncMemory {
+        assert_eq!(
+            hw_global_stores, expected_global_stores,
+            "{name} global store publication"
+        );
         assert_eq!(
             hw_reads,
             reference_reads.into_values().collect::<Vec<_>>(),
@@ -681,6 +738,7 @@ pub fn compare_events(
                     r.key.sequence,
                     status,
                     value,
+                    u128::from(r.progress.irreversible),
                 )
             })
             .collect();
@@ -850,7 +908,7 @@ pub fn compare_events(
             | FetchProfile::HandlerDispatch
             | FetchProfile::RepairWindow
             | FetchProfile::CheckedReturn
-            | FetchProfile::AsyncReads
+            | FetchProfile::AsyncMemory
     ) {
         assert_eq!(
             fetch_counts,

@@ -12,7 +12,7 @@ use strata64::v1::{
     rtl_scalar::FetchProfile,
 };
 
-const FETCH: FetchProfile = FetchProfile::AsyncReads;
+const FETCH: FetchProfile = FetchProfile::AsyncMemory;
 
 fn response(cycle: u128, tag: u8, generation: u128, sequence: u128, value: u64) -> ReadResponse {
     ReadResponse {
@@ -318,4 +318,101 @@ fn timed_wait_distinguishes_missing_response_from_an_early_terminal_error() {
         assert_eq!(saved.wait.as_ref().unwrap().deadline, Some(7));
     }
     println!("V1_ASYNC_TIMED_FAULT deadline_cycle=7 retained_pending_and_terminal_tags=true");
+}
+
+#[test]
+fn global_stores_and_rmw_share_the_ordered_port_and_return_old_words() {
+    let (work, bench) = build_bench_in(FETCH, "-rmw");
+    let profile = MachineProfile::reference();
+    let bytes = executable(
+        "{movi 2,0,40 [0]; movi 3,0,1}
+         {sub 1,0,3; movi 4,0,9}
+         {stg 0,0,2; amo.add 1,0,1}
+         {amo.swap 2,0,4; amo.cas 3,0,2 [4]}
+         {amo.cas 4,0,4 [4]}
+         {fence 0,0,0}
+         {ldg.wait 8,0,0}
+         {ldg.wait 9,1,0}
+         {ldg.wait 10,2,0}
+         {ldg.wait 11,3,0}
+         {ldg.wait 12,4,0}
+         {ldg.async 0,0,0}
+         {ldg.wait 13,0,0}
+         {halt 0,0,0}",
+        &profile,
+    );
+    let events = [
+        response(4, 0, 1, 1, 0),  // store 40
+        response(5, 1, 1, 2, 40), // add -1
+        response(6, 2, 1, 3, 39), // swap in 9
+        response(7, 3, 1, 4, 9),  // matching CAS writes 40
+        response(8, 4, 1, 5, 40), // nonmatching CAS
+        response(15, 0, 2, 6, 40),
+    ];
+    let out = compare_events(
+        (&work, &bench, FETCH),
+        "ordered-global-rmw",
+        &bytes,
+        None,
+        vec![global(AddressSpace::Dram, &[17])],
+        &events,
+    );
+    let bank = &out.snapshot.contexts[0].bank;
+    assert_eq!(&bank.registers.scalar[8..14], &[0, 40, 39, 9, 40, 40]);
+    let writes: Vec<_> = out
+        .trace
+        .iter()
+        .filter_map(|r| match &r.event {
+            TraceKind::Publication(bytes) if bytes.space == AddressSpace::Dram => Some((
+                r.cycle,
+                u64::from_le_bytes(bytes.bytes.as_slice().try_into().unwrap()),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(writes, [(4, 40), (5, 39), (6, 9), (7, 40)]);
+    println!(
+        "V1_ASYNC_ATOMICS store=true add=true swap=true cas_match_and_miss=true ordered_publications=4"
+    );
+}
+
+#[test]
+fn global_fence_failure_retains_the_prior_irreversible_write() {
+    let (work, bench) = build_bench_in(FETCH, "-write-failure");
+    let profile = MachineProfile::reference();
+    let bytes = executable(
+        "{movi 3,0,17; movi 8,0,23}
+         {stg 0,0,3; amo.swap 1,0,8}
+         {fence 0,0,0}
+         {ldg.wait 12,0,0}
+         {ldg.wait 13,1,0}
+         {halt 0,0,0}",
+        &profile,
+    );
+    let out = compare_events(
+        (&work, &bench, FETCH),
+        "fence-write-error",
+        &bytes,
+        Some(Cause::External),
+        vec![global(AddressSpace::Dram, &[5])],
+        &[
+            response(3, 0, 1, 1, 0),
+            ReadResponse {
+                error: true,
+                ..response(4, 1, 1, 2, 0)
+            },
+        ],
+    );
+    let saved = out.snapshot.contexts[0].suspended.as_ref().unwrap();
+    assert_eq!(saved.fault.detected_cycle, 4);
+    assert!(saved.bank.requests[0].progress.irreversible);
+    assert!(!saved.bank.requests[1].progress.irreversible);
+    let dram = out
+        .snapshot
+        .memory
+        .iter()
+        .find(|r| r.space == AddressSpace::Dram && r.base == 0)
+        .unwrap();
+    assert_eq!(&dram.bytes[..8], &17_u64.to_le_bytes());
+    println!("V1_ASYNC_WRITE_ERROR completed_store_preserved=true failed_atomic_unpublished=true");
 }
