@@ -1,6 +1,8 @@
-// Fetched-core execution stage: two local-memory lanes and two integer lanes.
-// External loader must verify against the rtl-scalar-core feature profile.
-module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit V1_ENCODING=0) (
+// Fetched-core execution stage: two M slots, two I slots and optional V1 F slot.
+// The host loads only executable bytes verified for the selected feature profile.
+module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit V1_ENCODING=0,
+    parameter bit V1_VECTOR=0
+) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire bundle_valid,
     input wire bundle_fault,
@@ -40,23 +42,45 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     output reg [63:0] cycle,
     output reg halted, output reg fault,
     input wire [5:0] debug_register,
-    output wire [63:0] debug_value
+    output wire [63:0] debug_value,
+    input wire [4:0] debug_vector_register,
+    output wire [255:0] debug_vector_value
 );
     `include "isa_constants.svh"
     localparam [8:0] OP_V1_LD_LSW_U = {3'd0, 6'd17};
+    localparam [5:0] VLD = 19, VST = 20;
+    localparam [5:0] FADD = 0, FSUB = 1, FMUL = 2, FMA = 3,
+                     VADD = 4, VSUB = 5, VMUL = 6, VBCAST = 12, VEXT = 13, VFMA = 16;
     wire issue_fire;
+    wire fp_busy;
+    wire [255:0] vector_a;
+    reg [1:0] vector_memory, memory_post_write;
+    reg [63:0] memory_post_value [0:1];
+    reg [5:0] memory_post_rd [0:1];
+    reg [27:0] memory_desc [0:1], memory_displacement [0:1];
+    integer memory_exts [0:1];
+    reg [63:0] address_offset, post_delta;
+    reg [27:0] fp_word;
+    reg [27:0] fp_desc;
+    reg fp_present, fp_active, fp_vector, fp_arithmetic;
+    reg [5:0] fp_rd, fp_ra, fp_rb, fp_acc, fp_opcode;
+    reg [2:0] fp_extract_lane;
+    wire [31:0] fp_extract_value = vector_a[fp_extract_lane*32 +:32];
+    wire [31:0] fp_scalar_result;
+    wire fp_writeback,fp_wb_vector;
+    wire [5:0] fp_wb_rd;
+    wire [63:0] memory_raw [0:1];
     reg [63:0] r [0:63];
     reg [63:0] breg [0:7];
     reg [63:0] lc,counter_value;
     reg counter_write;
     reg [1:0] bwrite_en;
     reg call_write;
-    reg [63:0] local_words [0:LOCAL_BYTES/8-1];
     reg [31:0] memory_word [0:1];
     integer memory_lanes;
     reg [63:0] memory_address [0:1];
     reg [63:0] memory_store_data [0:1];
-    reg [3:0] memory_width [0:1];
+    reg [5:0] memory_width [0:1];
     reg [5:0] memory_destination [0:1];
     reg [1:0] memory_load, memory_store, memory_active, memory_unsigned_word;
     reg [1:0] load_unsigned_word;
@@ -68,7 +92,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [5:0] load_rd [0:1][0:1];
     reg [63:0] load_data [0:1];
     reg [63:0] load_raw [0:1];
-    reg [3:0] load_width [0:1];
+    reg [5:0] load_width [0:1];
     reg [2:0] load_offset [0:1];
     wire [63:0] load_shifted [0:1];
     wire [63:0] load_converted [0:1];
@@ -146,8 +170,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     assign preview_pc=next_pc;
     assign return_address=breg[0];
     assign debug_branch_value=breg[debug_branch_register];
-    assign debug_local_value=local_words[debug_local_address];
-    assign pipeline_busy=(|load_valid[0]) || (|load_valid[1]) || (|low_valid[0]) || (|low_valid[1]) || (|high_valid[0]) || (|high_valid[1]);
+    assign pipeline_busy=fp_busy || (|load_valid[0]) || (|load_valid[1]) || (|low_valid[0]) || (|low_valid[1]) || (|high_valid[0]) || (|high_valid[1]);
     assign issue_ready=!halted && !fault && bubble_count==0;
     assign debug_value=debug_register==0 ? 64'b0 : r[debug_register];
     always @* begin
@@ -155,9 +178,14 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         write_en=0; values[0]=0;values[1]=0;destinations[0]=0;destinations[1]=0;
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_unsigned_word=0;memory_load=0;memory_store=0;memory_active=0;product=0;
+        vector_memory=0;memory_post_write=0;address_offset=0;post_delta=0;
+        fp_word=0;fp_desc=0;fp_present=0;fp_active=0;fp_vector=0;fp_arithmetic=0;
+        fp_rd=0;fp_ra=0;fp_rb=0;fp_acc=0;fp_opcode=0;fp_extract_lane=0;
         for(k=0;k<2;k=k+1)begin
             memory_address[k]=0;memory_store_data[k]=0;
             memory_width[k]=0;memory_destination[k]=0;latency[k]=1;
+            memory_desc[k]=0;memory_displacement[k]=0;memory_exts[k]=0;
+            memory_post_value[k]=0;memory_post_rd[k]=0;
         end
         lane_word[0]=0;lane_word[1]=0;lane_immediate[0]=0;lane_immediate[1]=0;
         branch_word=0;branch_immediate=0;branch_valid=0;
@@ -195,12 +223,22 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     if({w[30:28],w[23:18]}==OP_BPREP && n_ext>1)decode_fault=1;
                     if(w[30:28]==0)begin
                         if(memory_lanes>=2)decode_fault=1;
-                        else memory_word[memory_lanes]=w;
+                        else begin
+                            memory_word[memory_lanes]=w;
+                            memory_exts[memory_lanes]=n_ext;
+                            memory_desc[memory_lanes]=packed_immediate[33:6];
+                            memory_displacement[memory_lanes]=packed_immediate[61:34];
+                        end
                         memory_lanes=memory_lanes+1;
                     end else if(w[30:28]==1)begin
                         if(lane>=2)decode_fault=1;
                         else begin lane_word[lane]=w;lane_immediate[lane]=immediate;end
                         lane=lane+1;
+                    end else if(V1_VECTOR && w[30:28]==2)begin
+                        if(fp_present || n_ext>1)decode_fault=1;
+                        fp_word=w[27:0];fp_desc=n_ext==0 ? 28'd1 : packed_immediate[33:6];
+                        fp_present=1;
+                        if(n_ext==0 && w[23:18]!=VFMA)decode_fault=1;
                     end else if(w[30:28]==4)begin
                         if(branch_valid)decode_fault=1;
                         branch_word=w;branch_immediate=immediate;branch_valid=1;
@@ -263,13 +301,57 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 write_en[k]=active && rd!=0 && operation!=OP_CMP_EQ && operation!=OP_CMP_LT && operation!=OP_CMP_LTU && operation!=OP_BSET;
             end
         end
+        if(fp_present)begin
+            fp_opcode=fp_word[23:18];fp_rd=fp_word[17:12];fp_ra=fp_word[11:6];fp_rb=fp_word[5:0];
+            fp_active=predicates[fp_word[27:24]];
+            fp_acc=fp_desc[20] ? fp_desc[15:10] : fp_rd;
+            fp_extract_lane=fp_desc[6:4];
+            fp_vector=fp_opcode==VADD || fp_opcode==VSUB || fp_opcode==VMUL || fp_opcode==VFMA || fp_opcode==VBCAST;
+            fp_arithmetic=fp_opcode!=VBCAST && fp_opcode!=VEXT;
+            if(fp_desc[3:0]!=1)decode_fault=1;
+            case(fp_opcode)
+                FADD,FSUB,FMUL,VADD,VSUB,VMUL:begin
+                    if(fp_desc[27:4]!=0)decode_fault=1;
+                end
+                FMA,VFMA:begin
+                    if((fp_desc & ~28'h010fc0f)!=0 || (!fp_desc[20] && fp_desc[15:10]!=0))decode_fault=1;
+                end
+                VBCAST:if(fp_desc[27:4]!=0 || fp_rb!=0)decode_fault=1;
+                VEXT:if(fp_desc[27:7]!=0 || fp_rb!=0 || fp_ra>31)decode_fault=1;
+                default:decode_fault=1;
+            endcase
+            if(fp_vector && (fp_rd>31 || (fp_arithmetic && (fp_ra>31 || fp_rb>31 || fp_acc>31))))
+                decode_fault=1;
+        end
         for(k=0;k<2;k=k+1)begin
             if(k<memory_lanes)begin
                 w=memory_word[k];operation={w[30:28],w[23:18]};
                 rd=w[17:12];ra=w[11:6];memory_destination[k]=rd;
                 a=ra==0?64'b0:r[ra];memory_address[k]=a;
                 memory_store_data[k]=rd==0?64'b0:r[rd];memory_active[k]=predicates[w[27:24]];
+                address_offset=0;
                 case(operation)
+                    {3'd0,VLD},{3'd0,VST}:begin
+                        if(!V1_VECTOR || rd>31)decode_fault=1;
+                        vector_memory[k]=1;
+                        memory_load[k]=operation[5:0]==VLD;
+                        memory_store[k]=operation[5:0]==VST;
+                        memory_width[k]=32;
+                        if(memory_exts[k]==0)begin
+                            memory_post_write[k]=memory_active[k] && w[5:0]!=0 && ra!=0;
+                            post_delta={{53{w[5]}},w[5:0],5'b0};
+                        end else begin
+                            if(w[5:0]!=0 || memory_desc[k][27:17]!=0 ||
+                               (memory_desc[k][16] && memory_exts[k]==2) ||
+                               (!memory_desc[k][16] && memory_desc[k][15:0]!=0))decode_fault=1;
+                            memory_post_write[k]=memory_active[k] && memory_desc[k][16] && ra!=0;
+                            post_delta={{48{memory_desc[k][15]}},memory_desc[k][15:0]};
+                            if(memory_exts[k]==2)
+                                address_offset={{36{memory_displacement[k][27]}},memory_displacement[k]};
+                        end
+                        memory_post_rd[k]=ra;
+                        memory_post_value[k]=a+post_delta;
+                    end
                     OP_LD_LSD:begin memory_load[k]=1;memory_width[k]=8;end
                     OP_LD_LSW:begin memory_load[k]=1;memory_width[k]=4;end
                     OP_V1_LD_LSW_U:begin
@@ -282,14 +364,18 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     OP_ST_LSB:begin memory_store[k]=1;memory_width[k]=1;end
                     default:decode_fault=1;
                 endcase
+                memory_address[k]=a+address_offset;
                 if(memory_active[k])begin
-                    if(a>=64'(LOCAL_BYTES) || (a & ({60'b0,memory_width[k]}-1))!=0)begin decode_fault=1;decoded_cause=1;end
+                    if((address_offset[63] ? memory_address[k]>a : memory_address[k]<a) ||
+                       memory_address[k]>64'(LOCAL_BYTES)-64'(memory_width[k]) ||
+                       (memory_address[k] & (64'(memory_width[k])-1))!=0)
+                        begin decode_fault=1;decoded_cause=1;end
                 end
             end
         end
         if(memory_lanes==2 && (&memory_active) && (|memory_store))begin
-            if(memory_address[0]<memory_address[1]+{60'b0,memory_width[1]} &&
-               memory_address[1]<memory_address[0]+{60'b0,memory_width[0]})begin decode_fault=1;decoded_cause=1;end
+            if(memory_address[0]<memory_address[1]+64'(memory_width[1]) &&
+               memory_address[1]<memory_address[0]+64'(memory_width[0]))begin decode_fault=1;decoded_cause=1;end
         end
         if(branch_valid)begin
             w=branch_word;operation={w[30:28],w[23:18]};active=predicates[w[27:24]];
@@ -352,7 +438,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 if(trap_branch_write)breg[trap_branch_register]<=trap_value;
                 if(trap_resume)begin fault<=0;bubble_count<=0;end
             end
-            // Older writeback drains before host handler servicing.
+            // Older writebacks drain before host handler servicing.
+            if(fp_writeback && !fp_wb_vector && fp_wb_rd!=0)
+                r[fp_wb_rd]<={32'b0,fp_scalar_result};
             for(i=0;i<2;i=i+1)begin
                 if(load_valid[i][0] && load_rd[i][0]!=0)r[load_rd[i][0]]<=load_data[i];
                 if(low_valid[i][0] && low_rd[i][0]!=0)r[low_rd[i][0]]<=low_data[i][0];
@@ -371,7 +459,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                     end
                     else begin
                         for(i=0;i<2;i=i+1)begin
-                            if(memory_active[i] && memory_load[i])load_valid[i][1]<=1;
+                            if(memory_active[i] && memory_load[i] && !vector_memory[i] &&
+                               (!V1_ENCODING || memory_destination[i]!=0))load_valid[i][1]<=1;
+                            if(memory_post_write[i])r[memory_post_rd[i]]<=memory_post_value[i];
                             if(bwrite_en[i])breg[destinations[i][2:0]]<=values[i];
                             if(write_en[i])begin
                                 case(latency[i])
@@ -381,6 +471,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                                 endcase
                             end
                         end
+                        if(fp_active && fp_opcode==VEXT && fp_rd!=0)
+                            r[fp_rd]<={32'b0,fp_extract_value};
                         if(counter_write)lc<=counter_value;
                         if(preparation_request)breg[preparation_register]<=preparation_address;
                         if(call_write)breg[0]<={32'b0,pc}+{60'b0,bundle_length};
@@ -391,28 +483,136 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             end else if(fault && pipeline_busy)cycle<=cycle+1;
         end
     end
-    // A separate clocked memory process preserves synchronous read inference.
-    // Byte enables permit non-overlapping stores to the same 64-bit word.
-    integer m,byte_lane;
-    always @(posedge clk)begin
-        if(host_local_write && !reset)local_words[host_local_address]<=host_local_data;
-        if(!reset && issue_fire)begin
-            for(m=0;m<2;m=m+1)begin
-                if(memory_active[m] && memory_load[m])begin
-                    load_raw[m]<=local_words[memory_address[m][$clog2(LOCAL_BYTES)-1:3]];
-                    load_unsigned_word[m]<=memory_unsigned_word[m];
-                    load_width[m]<=memory_width[m];load_offset[m]<=memory_address[m][2:0];
-                    load_rd[m][1]<=memory_destination[m];
+    // Register SRAM output metadata independently of the physical RAM banks.
+    genvar m,bank,fp_lane;
+    for(m=0;m<2;m=m+1)begin:scalar_load_metadata
+        always @(posedge clk) if(!reset && issue_fire && memory_active[m] && memory_load[m] && !vector_memory[m]) begin
+            load_unsigned_word[m]<=memory_unsigned_word[m];
+            load_width[m]<=memory_width[m];load_offset[m]<=memory_address[m][2:0];
+            load_rd[m][1]<=memory_destination[m];
+        end
+    end
+    assign load_raw[0]=memory_raw[0];
+    assign load_raw[1]=memory_raw[1];
+
+    generate if(V1_VECTOR)begin:vector_extension
+        localparam integer ROW_BITS=$clog2(LOCAL_BYTES)-5;
+        // A vector line occupies the same row across all four 64-bit banks.
+        // Every bank serves both M lanes in parallel; no bank conflict stalls.
+        wire [63:0] debug_bank [0:3];
+        wire [255:0] vector_raw [0:1], vector_store_data [0:1];
+        for(bank=0;bank<4;bank=bank+1)begin:banks
+            reg [63:0] words [0:LOCAL_BYTES/32-1];
+            assign debug_bank[bank]=words[debug_local_address[$clog2(LOCAL_BYTES/8)-1:2]];
+            always @(posedge clk) if(host_local_write && !reset && host_local_address[1:0]==2'(bank))
+                words[host_local_address[$clog2(LOCAL_BYTES/8)-1:2]]<=host_local_data;
+            for(m=0;m<2;m=m+1)begin:compute
+                reg [63:0] data;
+                integer byte_lane;
+                wire [ROW_BITS-1:0] row=ROW_BITS'(memory_address[m]>>5);
+                wire selected=vector_memory[m] || memory_address[m][4:3]==2'(bank);
+                always @(posedge clk) if(!reset && issue_fire && memory_active[m] && selected)begin
+                    if(memory_load[m])data<=words[row];
+                    if(memory_store[m])
+                        for(byte_lane=0;byte_lane<8;byte_lane=byte_lane+1)
+                            if(vector_memory[m])
+                                words[row][byte_lane*8 +:8]<=vector_store_data[m][bank*64+byte_lane*8 +:8];
+                            else if(byte_lane>=int'(memory_address[m][2:0]) &&
+                                    byte_lane<int'(memory_address[m][2:0])+int'(memory_width[m]))
+                                words[row][byte_lane*8 +:8]<=memory_store_data[m][(byte_lane-int'(memory_address[m][2:0]))*8 +:8];
                 end
-                if(memory_active[m] && memory_store[m])begin
-                    for(byte_lane=0;byte_lane<8;byte_lane=byte_lane+1)begin
-                        if(byte_lane>=int'(memory_address[m][2:0]) && byte_lane<int'(memory_address[m][2:0])+int'(memory_width[m]))
-                            local_words[memory_address[m][$clog2(LOCAL_BYTES)-1:3]][byte_lane*8 +:8]<=memory_store_data[m][(byte_lane-int'(memory_address[m][2:0]))*8 +:8];
-                    end
+                assign vector_raw[m][bank*64 +:64]=data;
+            end
+        end
+        assign debug_local_value=debug_bank[debug_local_address[1:0]];
+        for(m=0;m<2;m=m+1)begin:scalar_read
+            reg [1:0] selected_bank;
+            always @(posedge clk) if(!reset && issue_fire && memory_active[m] && memory_load[m] && !vector_memory[m])
+                selected_bank<=memory_address[m][4:3];
+            assign memory_raw[m]=vector_raw[m][selected_bank*64 +:64];
+        end
+
+        // Separate M and F writeback paths cover simultaneous vector results.
+        reg [255:0] v [0:31];
+        wire [255:0] vector_b=v[fp_rb[4:0]], vector_c=v[fp_acc[4:0]];
+        wire [31:0] fp_scalar_a=fp_ra != 0 ? r[fp_ra][31:0] : 32'b0;
+        wire [31:0] fp_scalar_b=fp_rb != 0 ? r[fp_rb][31:0] : 32'b0;
+        wire [31:0] fp_scalar_c=fp_acc != 0 ? r[fp_acc][31:0] : 32'b0;
+        wire [1:0] fp_op=fp_opcode==VFMA ? 2'd3 : fp_opcode[1:0];
+        wire [255:0] fp_result;
+        assign fp_scalar_result=fp_result[31:0];
+        reg [1:0] valid [0:1];
+        reg [4:0] destination [0:1][0:1];
+        reg [255:0] load_value [0:1];
+        reg [2:0] fp_valid, fp_vector_destination;
+        reg [5:0] fp_dest [0:2];
+        wire launch=issue_fire && fp_active && fp_arithmetic && (fp_vector || fp_rd!=0);
+        assign vector_a=v[fp_ra[4:0]];
+        assign debug_vector_value=v[debug_vector_register];
+        assign fp_busy=(|fp_valid) || (|valid[0]) || (|valid[1]);
+        assign fp_writeback=fp_valid[0];
+        assign fp_wb_vector=fp_vector_destination[0];
+        assign fp_wb_rd=fp_dest[0];
+        for(m=0;m<2;m=m+1)begin:lanes
+            assign vector_store_data[m]=v[memory_destination[m][4:0]];
+        end
+        for(fp_lane=0;fp_lane<8;fp_lane=fp_lane+1)begin:binary32
+            wire [31:0] a_lane=fp_vector ? vector_a[fp_lane*32 +:32] : fp_scalar_a;
+            wire [31:0] b_lane=fp_vector ? vector_b[fp_lane*32 +:32] : fp_scalar_b;
+            wire [31:0] c_lane=fp_vector ? vector_c[fp_lane*32 +:32] : fp_scalar_c;
+            strata_binary32 lane(.clk(clk),.enable(launch && (fp_lane==0 || fp_vector)),.op(fp_op),
+                .a(a_lane),.b(b_lane),.c(c_lane),.result(fp_result[fp_lane*32 +:32]));
+        end
+        integer index,slot;
+        always @(posedge clk)begin
+            if(reset)begin
+                for(index=0;index<32;index=index+1)v[index]<=0;
+                for(slot=0;slot<2;slot=slot+1)valid[slot]<=0;
+                fp_valid<=0;
+            end else begin
+                fp_valid<={launch,fp_valid[2:1]};
+                fp_vector_destination<={fp_vector,fp_vector_destination[2:1]};
+                fp_dest[0]<=fp_dest[1];fp_dest[1]<=fp_dest[2];fp_dest[2]<=fp_rd;
+                if(fp_writeback && fp_wb_vector)v[fp_wb_rd[4:0]]<=fp_result;
+                if(issue_fire && fp_active && fp_opcode==VBCAST)v[fp_rd[4:0]]<={8{fp_scalar_a}};
+                for(slot=0;slot<2;slot=slot+1)begin
+                    if(valid[slot][0])v[destination[slot][0]]<=load_value[slot];
+                    valid[slot]<={issue_fire && memory_active[slot] && memory_load[slot] && vector_memory[slot],valid[slot][1]};
+                    destination[slot][1]<=memory_destination[slot][4:0];
+                    destination[slot][0]<=destination[slot][1];
+                    if(valid[slot][1])load_value[slot]<=vector_raw[slot];
                 end
             end
         end
-    end
-    // Valid bits have one procedural owner, independent of RAM inference.
-    // Raw load data and destination stage 1 are driven only by the RAM process.
+    end else begin:scalar_local
+        wire unused_debug_vector_register = &{1'b0,debug_vector_register};
+        assign debug_vector_value=0;
+        assign fp_busy=0;
+        assign fp_writeback=0;
+        assign fp_wb_vector=0;
+        assign fp_wb_rd=0;
+        assign fp_scalar_result=0;
+        assign vector_a=0;
+        reg [63:0] local_words [0:LOCAL_BYTES/8-1];
+        integer lane_index,byte_lane;
+        reg [63:0] data [0:1];
+        assign debug_local_value=local_words[debug_local_address];
+        assign memory_raw[0]=data[0];
+        assign memory_raw[1]=data[1];
+        always @(posedge clk)begin
+            if(host_local_write && !reset)local_words[host_local_address]<=host_local_data;
+            if(!reset && issue_fire)begin
+                for(lane_index=0;lane_index<2;lane_index=lane_index+1)begin
+                    if(memory_active[lane_index] && memory_load[lane_index])
+                        data[lane_index]<=local_words[memory_address[lane_index][$clog2(LOCAL_BYTES)-1:3]];
+                    if(memory_active[lane_index] && memory_store[lane_index])
+                        for(byte_lane=0;byte_lane<8;byte_lane=byte_lane+1)
+                            if(byte_lane>=int'(memory_address[lane_index][2:0]) &&
+                               byte_lane<int'(memory_address[lane_index][2:0])+int'(memory_width[lane_index]))
+                                local_words[memory_address[lane_index][$clog2(LOCAL_BYTES)-1:3]][byte_lane*8 +:8]
+                                    <=memory_store_data[lane_index][(byte_lane-int'(memory_address[lane_index][2:0]))*8 +:8];
+                end
+            end
+        end
+    end endgenerate
 endmodule

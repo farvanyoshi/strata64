@@ -24,6 +24,7 @@ workload = acceptance.get('v1_workload_compiler')
 native_frontends = acceptance.get('v1_native_frontend_targets')
 loop_optimization = acceptance.get('v1_loop_optimization')
 affine_dma = acceptance.get('v1_affine_dma')
+vector_rtl = acceptance.get('v1_fetched_vector_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -32,7 +33,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-freestanding-frontend-report.json', acceptance.get('v1_freestanding_frontends')),
                        ('v1-native-frontend-target-report.json', native_frontends),
                        ('v1-loop-opt-report.json', loop_optimization),
-                       ('v1-affine-dma-report.json', affine_dma)]:
+                       ('v1-affine-dma-report.json', affine_dma),
+                       ('v1-vector-core-synthesis-report.json', vector_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -177,6 +179,13 @@ with tarfile.open(archive) as tar:
                              'examples/v1-loop-opt/affine.c', 'examples/v1-loop-opt/affine.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-affine-dma-checkpoint.json'
+
+        if vector_rtl and vector_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-vector-core-synthesis-report.json',
+                             'docs/v1-fetched-vector.md', 'profiles/rtl-v1-vector-fetch.json',
+                             'rtl/strata_binary32.sv', 'rtl/tb_strata_binary32.sv']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-vector-checkpoint.json'
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])

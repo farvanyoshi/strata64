@@ -4,7 +4,8 @@
 module strata_scalar_core #(
     parameter integer CODE_WORDS=32768,
     parameter integer LOCAL_BYTES=524288,
-    parameter bit V1_ENCODING=0
+    parameter bit V1_ENCODING=0,
+    parameter bit V1_VECTOR=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -30,9 +31,11 @@ module strata_scalar_core #(
     output wire [31:0] pc,output wire [63:0] cycle,
     output wire issue_valid,output wire pipeline_busy,
     input wire [5:0] debug_register,output wire [63:0] debug_value,
+    input wire [4:0] debug_vector_register,output wire [255:0] debug_vector_value,
     input wire [$clog2(LOCAL_BYTES/8)-1:0] debug_local_address,output wire [63:0] debug_local_value
 );
-    generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0)begin:invalid_parameters
+    generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0 ||
+                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)))begin:invalid_parameters
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
@@ -260,7 +263,7 @@ module strata_scalar_core #(
             if(halted || (fault && !pipeline_busy))running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR)) engine(
         .trap_resume(accepted_resume),.trap_register_write(trap_register_write && trap_ready),.trap_register(trap_register),.trap_value(trap_value),
         .trap_branch_write(trap_branch_write && trap_ready),.trap_branch_register(trap_branch_register),
         .trap_counter_write(trap_counter_write && trap_ready),.debug_counter(debug_counter),.counter_begin(counter_begin),.counted_taken(counted_taken),
@@ -276,6 +279,7 @@ module strata_scalar_core #(
         .debug_local_address(debug_local_address),.debug_local_value(debug_local_value),
         .preview_pc(preview_pc),.pipeline_busy(pipeline_busy),
         .bundle_words(bundle),.bundle_length(length),.issue_ready(engine_ready),.pc(pc),.cycle(cycle),.halted(halted),.fault(fault),
-        .debug_register(debug_register),.debug_value(debug_value)
+        .debug_register(debug_register),.debug_value(debug_value),
+        .debug_vector_register(debug_vector_register),.debug_vector_value(debug_vector_value)
     );
 endmodule

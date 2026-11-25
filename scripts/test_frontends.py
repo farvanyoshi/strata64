@@ -141,13 +141,18 @@ subprocess.run(["python3", "scripts/test_v1_binary32.py"], cwd=root, check=True)
 
 subprocess.run(["python3", "scripts/test_v1_dma_matrix.py"], cwd=root, check=True)
 
-subprocess.run(
-    ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
-     "--top-module", "strata_scalar_core", "-GV1_ENCODING=1",
-     "rtl/strata_scalar_core.sv", "rtl/strata_scalar_issue.sv"],
-    cwd=root, check=True,
-)
-subprocess.run(["python3", "scripts/synthesize_core.py", "--v1"], cwd=root, check=True)
+for vector in (False, True):
+    subprocess.run(
+        ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
+         "--top-module", "strata_scalar_core", "-GV1_ENCODING=1",
+         *(["-GV1_VECTOR=1"] if vector else []),
+         "rtl/strata_scalar_core.sv", "rtl/strata_scalar_issue.sv", "rtl/strata_binary32.sv"],
+        cwd=root, check=True,
+    )
+    subprocess.run(
+        ["python3", "scripts/synthesize_core.py", "--v1-vector" if vector else "--v1"],
+        cwd=root, check=True,
+    )
 
 if sys.argv[1:] == ["--native-frontends"]:
     subprocess.run(["python3", "scripts/test_v1_native_frontends.py"], cwd=root, check=True)

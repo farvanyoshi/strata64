@@ -2,6 +2,7 @@
 """Run the reproducible offline software/RTL acceptance suite."""
 from pathlib import Path
 import hashlib
+import re
 import sys
 from acceptance_runner import Runner, atomic_json, digest
 from audit_evidence import approval_mode, bound_rust_log, collect_audits, load_json, require
@@ -54,7 +55,8 @@ runner=Runner(root,steps,resume='--resume' in flags)
 report=runner.run()
 assert source_identity()==source_hashes, 'analysis source changed during acceptance'
 completed = {
-    'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test'],
+    'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
+                 'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -347,6 +349,12 @@ if native_frontends:
     loops = load_json(loops_path)
     require(digest(loops_path) == artifacts[str(loops_path.relative_to(root))]
             and loops['binary32_scenarios'] == 248 and loops['dma_scenarios'] == 31
+            and len(loops['fetched_vector_rtl']) == 6
+            and {(row['kernel'], row['length']) for row in loops['fetched_vector_rtl']}
+            == {(name, n) for name in ('map_mul-c-native', 'dot-rs-native') for n in (0, 8, 9)}
+            and all(row['cycles'] > 0 and row['image_sha256']
+                    == loops['binary32'][row['kernel'].removesuffix('-native')+'-vector']['image_sha256']
+                    for row in loops['fetched_vector_rtl'])
             and loops['mode_and_fallback_checks']
             and all(loops['binary32'][f'map_mul-{language}-vector']['cycles']
                     < loops['binary32'][f'map_mul-{language}-off']['cycles']
@@ -375,6 +383,31 @@ require(digest(rtl_path) == artifacts['build/v1-core-synthesis-report.json']
         in rust_log.splitlines(), 'missing fetched V1 scalar RTL evidence')
 completed['v1_fetched_scalar_rtl'] = {
     'tested': True, 'report_sha256': digest(rtl_path),
+}
+
+vector_path = root / 'build/v1-vector-core-synthesis-report.json'
+vector = load_json(vector_path)
+numeric = re.findall(r'^V1_BINARY32_RTL (\d+) comparisons$', rust_log, re.MULTILINE)
+runs = re.findall(r'^V1_VECTOR_RTL (\S+) n=(\d+) cycles=(\d+)$', rust_log, re.MULTILINE)
+require(digest(vector_path) == artifacts[str(vector_path.relative_to(root))]
+        and vector['profile'] == 'rtl-v1-vector-fetch'
+        and vector['latches'] == vector['check_problems'] == 0
+        and vector['local_store_banks'] == 4
+        and vector['local_read_ports_per_bank'] == 2
+        and vector['instruction_read_ports_per_bank'] == 2
+        and vector['vector_register_bits'] == 8192 and vector['binary32_lanes'] == 8
+        and vector['binary32_arithmetic_latency'] == 4
+        and 'test fetched_vector_hardware_matches_both_engines ... ok' in rust_log.splitlines()
+        and 'test binary32_pipeline_matches_independent_ieee_arithmetic ... ok' in rust_log.splitlines()
+        and len(numeric) == 1 and int(numeric[0]) >= 30_000
+        and len(runs) == 3 and {(kernel, int(n)) for kernel, n, _ in runs}
+        == {('map_mul-c', n) for n in (0, 8, 9)},
+        'missing fetched V1 vector RTL evidence')
+completed['v1_fetched_vector_rtl'] = {
+    'tested': True, 'report_sha256': digest(vector_path), 'numeric_comparisons': int(numeric[0]),
+    'compiled_runs': [{'kernel': kernel, 'length': int(n), 'cycles': int(cycles)}
+                      for kernel, n, cycles in runs],
+    'native_frontend_runs': loops['fetched_vector_rtl'] if native_frontends else [],
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

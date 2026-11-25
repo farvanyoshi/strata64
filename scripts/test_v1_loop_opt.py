@@ -37,6 +37,25 @@ def vector(work):
     return reports
 
 
+def vector_rtl(work, images):
+    run = call("cargo", "test", "--offline", "--test", "v1_fetched_rtl", "--", "--ignored",
+               "--nocapture", "fetched_vector_hardware_matches_native_frontends",
+               env={**os.environ, "STRATA_V1_LOOP_FIXTURES": str(work)})
+    rows = []
+    for line in run.stdout.splitlines():
+        if line.startswith("V1_VECTOR_RTL "):
+            _, label, length, cycles = line.split()
+            image = label.removesuffix("-native") + "-vector"
+            rows.append({"kernel": label, "length": int(length.removeprefix("n=")),
+                         "cycles": int(cycles.removeprefix("cycles=")),
+                         "image_sha256": images[image]["image_sha256"]})
+    assert run.stdout.count("test fetched_vector_hardware_matches_native_frontends ... ok") == 1
+    assert len(rows) == 6 and {(row["kernel"], row["length"]) for row in rows} == {
+        (name, n) for name in ("map_mul-c-native", "dot-rs-native") for n in (0, 8, 9)
+    }
+    return rows
+
+
 def dma(work):
     reports = {}
     for language in ("c", "rs"):
@@ -155,8 +174,10 @@ def main():
     with tempfile.TemporaryDirectory(dir=BUILD) as directory:
         work = Path(directory)
         if not args.affine_only:
+            images = vector(work)
             report = {
-                "binary32": vector(work), "binary32_scenarios": 248,
+                "binary32": images, "binary32_scenarios": 248,
+                "fetched_vector_rtl": vector_rtl(work, images),
                 "dma": dma(work), "dma_scenarios": 31,
                 "mode_and_fallback_checks": modes(work),
             }

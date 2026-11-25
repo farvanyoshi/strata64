@@ -15,7 +15,8 @@ the native V1 syllables and the complete 32,768-bit return permission map
 for stopped-state loading. Initial data in this profile comes from
 reset/bootstrap code. Hosted traps, installed-epoch replacement, DMA,
 cache, vector and FP issue, and additional contexts require later
-profiles.
+profiles. The optional [V1 vector profile](v1-fetched-vector.md) adds
+aligned vector memory and binary32 execution.
 
 The simulation fixture checks the original verified image in both
 reference engines and in the full-capacity fetched RTL. It compares

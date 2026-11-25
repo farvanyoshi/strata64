@@ -1,6 +1,6 @@
-//! Trusted-host projection for the single-context V1 fetched scalar core.
+//! Trusted-host projection for the single-context V1 fetched core.
 use super::{
-    Opcode,
+    Descriptor, LaneType, Opcode,
     deployment::{ContextId, Entry},
     profile::MachineProfile,
     verify::VerifiedDeployment,
@@ -8,8 +8,25 @@ use super::{
 use crate::Result;
 
 pub const PROFILE_NAME: &str = "rtl-v1-scalar-fetch";
+pub const VECTOR_PROFILE_NAME: &str = "rtl-v1-vector-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
+
+/// A projection selects a specific elaboration of the fetched core.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetchProfile {
+    Scalar,
+    Binary32,
+}
+
+impl FetchProfile {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Scalar => PROFILE_NAME,
+            Self::Binary32 => VECTOR_PROFILE_NAME,
+        }
+    }
+}
 
 /// A complete code image and return-permission map for the validated subset.
 /// Code words retain their native V1 encodings and syllable addresses.
@@ -17,14 +34,21 @@ pub struct ScalarFetchImage {
     words: Vec<u32>,
     return_permissions: Vec<u32>,
     image_identity: [u8; 32],
+    profile: FetchProfile,
 }
 
 impl ScalarFetchImage {
     pub fn from_verified(approval: &VerifiedDeployment) -> Result<Self> {
+        Self::from_verified_for(approval, FetchProfile::Scalar)
+    }
+
+    pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
         use Opcode::*;
+        let name = profile.name();
+        let vector = profile == FetchProfile::Binary32;
 
         let [entry] = approval.images() else {
-            return Err("V1 scalar RTL requires exactly one shared image".into());
+            return Err(format!("{name} requires exactly one shared image"));
         };
         let image = entry.image();
         if approval.profile().hash() != MachineProfile::reference().hash()
@@ -38,21 +62,21 @@ impl ScalarFetchImage {
             || !image.handlers().is_empty()
             || !image.overlays().is_empty()
         {
-            return Err(
-                "V1 scalar RTL requires reference timing and one reset context at PC 0".into(),
-            );
+            return Err(format!(
+                "{name} requires reference timing and one reset context at PC 0"
+            ));
         }
         let [code] = image.regions() else {
-            return Err(
-                "V1 scalar RTL requires a single code region and boot-initialized data".into(),
-            );
+            return Err(format!(
+                "{name} requires a single code region and boot-initialized data"
+            ));
         };
         if !code.executable
             || code.supervisor
             || code.base != 0
             || code.bytes.len() / 4 > CODE_WORDS
         {
-            return Err("V1 scalar RTL code region does not fit".into());
+            return Err(format!("{name} code region does not fit"));
         }
         for bundle in image.structure().bundles().values() {
             let mut slots = [0; 5];
@@ -70,11 +94,22 @@ impl ScalarFetchImage {
                     Add | Sub | And | Or | Xor | Shl | Shr | Sra | Addi | Mov | Movi | Mul
                     | Mulhu | Mulhs | Popc | Clz | Ctz | Bswap | Bget | Bset | LcGet | LcSet
                     | Br | NopN | Halt | BrCall | BrRet | Bprep | BrReg | BrCloop => true,
+                    Vld | Vst => vector,
+                    Fadd | Fsub | Fmul | Fma | Vadd | Vsub | Vmul | Vfma | Vext | Vbcast => {
+                        vector
+                            && matches!(
+                                inst.descriptor,
+                                Descriptor::Typed {
+                                    ty: LaneType::F32,
+                                    ..
+                                }
+                            )
+                    }
                     _ => false,
                 };
                 if !supported {
                     return Err(format!(
-                        "{PROFILE_NAME} cannot issue {} at syllable {}",
+                        "{name} cannot issue {} at syllable {}",
                         inst.opcode.spec().name,
                         inst.syllable
                     ));
@@ -82,10 +117,10 @@ impl ScalarFetchImage {
             }
             if slots
                 .iter()
-                .zip([2, 2, 0, 0, 1])
+                .zip([2, 2, u8::from(vector), 0, 1])
                 .any(|(&actual, cap)| actual > cap)
             {
-                return Err(format!("{PROFILE_NAME} slot capacity at PC {}", bundle.pc));
+                return Err(format!("{name} slot capacity at PC {}", bundle.pc));
             }
         }
 
@@ -101,7 +136,12 @@ impl ScalarFetchImage {
             words,
             return_permissions: image.structure().control().return_bitmap(CODE_WORDS)?,
             image_identity: image.digest(),
+            profile,
         })
+    }
+
+    pub fn profile(&self) -> FetchProfile {
+        self.profile
     }
 
     pub fn words(&self) -> &[u32] {
