@@ -268,5 +268,43 @@
     }
   },
   "dma_scenarios": 31,
+  "fetched_vector_rtl": [
+    {
+      "cycles": 55,
+      "image_sha256": "7da97dbadddf130fed31062d23cf13912413dae746b18af5339737a8ce05ffee",
+      "kernel": "map_mul-c-native",
+      "length": 0
+    },
+    {
+      "cycles": 149,
+      "image_sha256": "7da97dbadddf130fed31062d23cf13912413dae746b18af5339737a8ce05ffee",
+      "kernel": "map_mul-c-native",
+      "length": 8
+    },
+    {
+      "cycles": 227,
+      "image_sha256": "7da97dbadddf130fed31062d23cf13912413dae746b18af5339737a8ce05ffee",
+      "kernel": "map_mul-c-native",
+      "length": 9
+    },
+    {
+      "cycles": 63,
+      "image_sha256": "f600738d3660f3e1511e7edd7b715897233415aa417054c99e3a9b27e10d01d8",
+      "kernel": "dot-rs-native",
+      "length": 0
+    },
+    {
+      "cycles": 309,
+      "image_sha256": "f600738d3660f3e1511e7edd7b715897233415aa417054c99e3a9b27e10d01d8",
+      "kernel": "dot-rs-native",
+      "length": 8
+    },
+    {
+      "cycles": 393,
+      "image_sha256": "f600738d3660f3e1511e7edd7b715897233415aa417054c99e3a9b27e10d01d8",
+      "kernel": "dot-rs-native",
+      "length": 9
+    }
+  ],
   "mode_and_fallback_checks": true
 }
