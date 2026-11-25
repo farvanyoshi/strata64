@@ -28,6 +28,7 @@ vector_rtl = acceptance.get('v1_fetched_vector_rtl')
 crypto_rtl = acceptance.get('v1_fetched_crypto_rtl')
 x_rtl = acceptance.get('v1_fetched_x_rtl')
 typed_rtl = acceptance.get('v1_fetched_typed_vector_rtl')
+ieee_rtl = acceptance.get('v1_fetched_ieee_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -40,7 +41,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-vector-core-synthesis-report.json', vector_rtl),
                        ('v1-crypto-core-synthesis-report.json', crypto_rtl),
                        ('v1-x-core-synthesis-report.json', x_rtl),
-                       ('v1-typed-vector-core-synthesis-report.json', typed_rtl)]:
+                       ('v1-typed-vector-core-synthesis-report.json', typed_rtl),
+                       ('v1-ieee-core-synthesis-report.json', ieee_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -215,6 +217,15 @@ with tarfile.open(archive) as tar:
                              'rtl/strata_vector_integer.sv', 'tests/v1_fetched_f_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-typed-vector-checkpoint.json'
+
+        if ieee_rtl and ieee_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-ieee-core-synthesis-report.json',
+                             'docs/v1-fetched-ieee.md', 'profiles/rtl-v1-ieee-fetch.json',
+                             'rtl/strata_ieee_pipeline.sv', 'rtl/strata_ieee_vector.sv',
+                             'rtl/strata_float_convert.sv', 'rtl/strata_bf16_dot.sv',
+                             'tests/v1_fetched_ieee_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-ieee-checkpoint.json'
 
         phase1=json.loads((reports/'v1-phase1-gate.json').read_text())
         assert phase1['v1_phase_1_complete'] and all(c['passed'] for c in phase1['checks'])

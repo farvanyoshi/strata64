@@ -79,6 +79,13 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(match profile {
             FetchProfile::Scalar => &[][..],
             FetchProfile::Binary32 => &["-Ptb_scalar_core.V1_VECTOR=1"],
+            FetchProfile::IeeeFormats => &[
+                "-Ptb_scalar_core.V1_VECTOR=1",
+                "-Ptb_scalar_core.V1_CRYPTO=1",
+                "-Ptb_scalar_core.V1_X=1",
+                "-Ptb_scalar_core.V1_F=1",
+                "-Ptb_scalar_core.V1_FP=1",
+            ],
             FetchProfile::TypedVectors => &[
                 "-Ptb_scalar_core.V1_VECTOR=1",
                 "-Ptb_scalar_core.V1_CRYPTO=1",
@@ -108,6 +115,10 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_f_issue.sv",
             "rtl/strata_vector_integer.sv",
             "rtl/strata_f32_reduce.sv",
+            "rtl/strata_ieee_vector.sv",
+            "rtl/strata_ieee_pipeline.sv",
+            "rtl/strata_float_convert.sv",
+            "rtl/strata_bf16_dot.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])

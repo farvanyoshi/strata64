@@ -1,10 +1,10 @@
 // An F slot with independently scheduled writebacks at latencies 1..4.
 // Structural validation uses the decoded fields before bundle issue.
-module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
+module strata_f_issue #(parameter bit TYPED_VECTORS=0, parameter bit IEEE_FORMATS=0) (
     input wire clk, reset, launch_bundle, present, guard, has_extension,
     input wire [23:0] instruction,
     input wire [27:0] descriptor,
-    input wire [31:0] scalar_a,scalar_b,scalar_c,
+    input wire [63:0] scalar_a,scalar_b,scalar_c,
     input wire [255:0] vector_a,vector_b,vector_c,
     output wire [5:0] accumulator,
     output reg invalid,
@@ -26,20 +26,24 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
     wire [5:0] encoded_acc=descriptor[15:10];
     wire explicit_acc=descriptor[20];
     assign accumulator=(op==VSEL || explicit_acc) ? encoded_acc : rd;
-    wire raw=op>=VPERM;
+    wire byte_operation=op>=VPERM;
     wire scalar_fp=op<=FMA;
     wire scalar_destination=scalar_fp || op==VEXT || op==VCMP || op==VRED_ADD ||
                             op==VRED_MAX || op==VFIND || op==VCMPEQB;
-    wire float_type=ty==1;
+    wire binary32_type=ty==1;
+    wire other_ieee=IEEE_FORMATS && (ty==0 || ty==2 || ty==6);
+    wire float_type=binary32_type || other_ieee;
     wire int_type=issue_is_integer_lane(ty);
     wire arithmetic=op<=VMUL || op==VFMA;
     wire fp_arithmetic=arithmetic && float_type;
     wire reduction=op==VRED_ADD || op==VRED_MAX;
-    wire acc_op=op==FMA || op==VFMA || op==VDOT8;
+    wire acc_op=op==FMA || op==VFMA || op==VDOT8 || op==VDOT_B;
     wire reads_b=!(op==VABS || op==VBCAST || op==VEXT || op==VCVT || reduction);
     wire read_a_scalar=scalar_fp || op==VBCAST;
     wire read_b_scalar=scalar_fp || op==VFIND;
     wire [1:0] lane_width=issue_lane_width_selector(ty);
+    wire [5:0] lane_count=other_ieee ? (ty==0 ? 6'd4 : 6'd16) :
+                          lane_width==2 ? 6'd8 : lane_width==1 ? 6'd16 : 6'd32;
     reg [2:0] latency;
 
     always @* begin
@@ -49,7 +53,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
             if((!scalar_destination && rd>31) || (!read_a_scalar && ra>31) ||
                (reads_b && !read_b_scalar && rb>31) || (!reads_b && rb!=0))
                 invalid=1;
-            if(raw)begin
+            if(byte_operation)begin
                 if(!TYPED_VECTORS || has_extension)invalid=1;
             end else begin
                 if(!has_extension && op!=VFMA)invalid=1;
@@ -62,7 +66,9 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
                         if(!TYPED_VECTORS || !(float_type || int_type))invalid=1;
                     VAND,VOR,VXOR,VSHL,VSHR,VSRA:
                         if(!TYPED_VECTORS || !int_type)invalid=1;
-                    VCVT:if(!TYPED_VECTORS || !int_type || !issue_is_integer_lane(dst_ty))invalid=1;
+                    VCVT:if(!TYPED_VECTORS || (IEEE_FORMATS ? ty>9 || dst_ty>9 :
+                             !int_type || !issue_is_integer_lane(dst_ty)))invalid=1;
+                    VDOT_B:if(!IEEE_FORMATS || !binary32_type)invalid=1;
                     VDOT8:if(!TYPED_VECTORS || ty!=3 || mode>1)invalid=1;
                     default:invalid=1;
                 endcase
@@ -77,10 +83,10 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
                     if(descriptor[27:8]!=0)invalid=1;
                 end else if(op==VEXT)begin
                     if(descriptor[27:10]!=0 ||
-                       auxiliary>=(lane_width==2 ? 6'd8 : lane_width==1 ? 6'd16 : 6'd32))invalid=1;
+                       auxiliary>=lane_count)invalid=1;
                 end else if(descriptor[27:4]!=0)invalid=1;
             end
-            if(fp_arithmetic || reduction || op==VDOT8 ||
+            if(fp_arithmetic || reduction || op==VDOT8 || op==VDOT_B ||
                (float_type && (op==VMIN || op==VMAX || op==VABS)))latency=4;
             else if(op==VMUL || op==VFMA)latency=3;
             else if(op==VCVT)latency=2;
@@ -88,13 +94,13 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
     end
 
     wire fire=present && guard && launch_bundle && (!scalar_destination || rd!=0);
-    wire float_launch=fire && fp_arithmetic;
+    wire float_launch=fire && fp_arithmetic && binary32_type;
     wire [1:0] float_op=op==VFMA ? 2'd3 : op[1:0];
     wire [255:0] float_result;
     for(genvar n=0;n<8;n=n+1)begin:binary32
-        wire [31:0] a=scalar_fp ? scalar_a : vector_a[n*32 +:32];
-        wire [31:0] b=scalar_fp ? scalar_b : vector_b[n*32 +:32];
-        wire [31:0] c=scalar_fp ? scalar_c : vector_c[n*32 +:32];
+        wire [31:0] a=scalar_fp ? scalar_a[31:0] : vector_a[n*32 +:32];
+        wire [31:0] b=scalar_fp ? scalar_b[31:0] : vector_b[n*32 +:32];
+        wire [31:0] c=scalar_fp ? scalar_c[31:0] : vector_c[n*32 +:32];
         localparam integer START=n*32;
         wire [31:0] lane_result;
         assign float_result[START +:32]=lane_result;
@@ -102,9 +108,9 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
             .a(a),.b(b),.c(c),.result(lane_result));
     end
 
-    wire [255:0] base_result=op==VBCAST ? {8{scalar_a}} :
+    wire [255:0] base_result=op==VBCAST ? {8{scalar_a[31:0]}} :
         {224'b0,vector_a[auxiliary[2:0]*32 +:32]};
-    wire [255:0] fast_result, later_result;
+    wire [255:0] base_fast_result, base_later_result;
     wire [31:0] reduction_result;
 
     if(TYPED_VECTORS)begin:extended
@@ -112,7 +118,7 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
         wire [255:0] integer_vector;
         strata_vector_integer ints(.opcode(op),.source_type(ty),.destination_type(op==VCVT ? dst_ty : ty),
             .compare(mode),.lane_index(auxiliary[4:0]),.a(vector_a),.b(vector_b),.acc(vector_c),
-            .scalar_a(scalar_a),.selection(scalar_c),.vector_result(integer_vector),
+            .scalar_a(scalar_a[31:0]),.selection(scalar_c[31:0]),.vector_result(integer_vector),
             .scalar_result(integer_scalar));
 
         wire [255:0] permuted, float_simple;
@@ -139,18 +145,70 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
             for(i=31;i>=0;i=i-1)
                 if(vector_a[i*8 +:8]==scalar_b[7:0])byte_index=6'(i);
         end
-        assign fast_result=op==VPERM ? permuted : op==VFIND ? {250'b0,byte_index} :
+        assign base_fast_result=op==VPERM ? permuted : op==VFIND ? {250'b0,byte_index} :
             op==VCMPEQB ? {224'b0,byte_mask} : int_type ?
             (scalar_destination ? {224'b0,integer_scalar} : integer_vector) :
             op==VCMP ? {248'b0,float_mask} : op==VSEL ? float_simple : base_result;
-        assign later_result=float_type ? float_simple :
+        assign base_later_result=float_type ? float_simple :
             scalar_destination ? {224'b0,integer_scalar} : integer_vector;
-        strata_f32_reduce reduce(.clk(clk),.enable(fire && reduction && float_type),
+        strata_f32_reduce reduce(.clk(clk),.enable(fire && reduction && binary32_type),
             .maximum(op==VRED_MAX),.operands(vector_a),.result(reduction_result));
     end else begin:base
-        assign fast_result=base_result;
-        assign later_result=0;
+        assign base_fast_result=base_result;
+        assign base_later_result=0;
         assign reduction_result=0;
+    end
+
+    wire [255:0] fast_result, later_result, published_fp, published_dot;
+    wire [63:0] published_reduction;
+    wire [3:0] type_at_write;
+    wire vector_at_write;
+    if(IEEE_FORMATS)begin:wide_precision
+        wire [255:0] arithmetic_result [0:2], short_result [0:2], simple_result [0:2];
+        wire [63:0] reduced [0:2];
+        wire [1:0] input_kind=ty==0 ? 2'd0 : ty==2 ? 2'd1 : 2'd2;
+        wire [1:0] output_kind=type_at_write==0 ? 2'd0 : type_at_write==2 ? 2'd1 : 2'd2;
+        for(genvar kind=0;kind<3;kind=kind+1)begin:formats
+            localparam integer E=kind==0 ? 11 : kind==1 ? 8 : 5;
+            localparam integer F=kind==0 ? 52 : kind==1 ? 7 : 10;
+            localparam integer W=1+E+F, LANES=256/W, INDEX_BITS=$clog2(LANES);
+            localparam [1:0] KIND=2'(kind);
+            strata_ieee_vector #(.EXPONENT(E),.FRACTION(F)) unit(
+                .clk(clk),.arithmetic_enable(fire && fp_arithmetic && other_ieee && input_kind==KIND),
+                .reduction_enable(fire && reduction && other_ieee && input_kind==KIND),
+                .opcode(op),.condition_mode(mode),.extract_lane(auxiliary[INDEX_BITS-1:0]),
+                .scalar_a(scalar_a[W-1:0]),.scalar_b(scalar_b[W-1:0]),.scalar_c(scalar_c[W-1:0]),
+                .selector(scalar_c[LANES-1:0]),.va(vector_a),.vb(vector_b),.vc(vector_c),
+                .arithmetic_result(arithmetic_result[kind]),.short_result(short_result[kind]),
+                .simple_result(simple_result[kind]),.reduction_result(reduced[kind]));
+        end
+        assign fast_result=other_ieee ? short_result[input_kind] : base_fast_result;
+        wire [255:0] converted;
+        strata_float_convert converter(.source_type(ty),.destination_type(dst_ty),
+            .source(vector_a),.result(converted));
+        assign later_result=op==VCVT && !(int_type && issue_is_integer_lane(dst_ty)) ?
+            converted : other_ieee ? simple_result[input_kind] : base_later_result;
+        for(genvar part=0;part<8;part=part+1)begin:bf16_dot
+            localparam integer START=part*32;
+            wire [31:0] lane_result;
+            strata_bf16_dot dot(.clk(clk),.enable(fire && op==VDOT_B),
+                .a0(vector_a[START +:16]),.a1(vector_a[START+16 +:16]),
+                .b0(vector_b[START +:16]),.b1(vector_b[START+16 +:16]),
+                .accumulator(vector_c[START +:32]),.result(lane_result));
+            assign published_dot[START +:32]=lane_result;
+        end
+        wire [255:0] arithmetic_write=type_at_write==1 ? float_result : arithmetic_result[output_kind];
+        wire [63:0] scalar_arithmetic=type_at_write==0 ? arithmetic_write[63:0] :
+            type_at_write==1 ? {32'b0,arithmetic_write[31:0]} : {48'b0,arithmetic_write[15:0]};
+        assign published_fp=vector_at_write ? arithmetic_write : {192'b0,scalar_arithmetic};
+        assign published_reduction=type_at_write==1 ? {32'b0,reduction_result} : reduced[output_kind];
+    end else begin:binary32_only
+        wire unused_extra_bits=&{1'b0,scalar_a[63:32],scalar_b[63:32],scalar_c[63:32],type_at_write};
+        assign fast_result=base_fast_result;
+        assign later_result=base_later_result;
+        assign published_fp=vector_at_write ? float_result : {224'b0,float_result[31:0]};
+        assign published_reduction={32'b0,reduction_result};
+        assign published_dot=0;
     end
 
     reg valid2, vector2;
@@ -159,16 +217,19 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
     reg [1:0] valid3, vector3;
     reg [11:0] rd3;
     reg [511:0] data3;
-    reg [2:0] valid4, vector4, select_fp, select_reduction;
+    reg [2:0] valid4, vector4, select_fp, select_reduction, select_dot;
     reg [17:0] rd4;
+    reg [11:0] format4;
+    assign type_at_write=format4[3:0];
+    assign vector_at_write=vector4[0];
     reg [767:0] data4;
     assign busy=valid2 || (|valid3) || (|valid4);
     assign write_valid={valid4[0],valid3[0],valid2,fire && latency==1};
     assign write_vector={vector4[0],vector3[0],vector2,!scalar_destination};
     assign write_register={rd4[5:0],rd3[5:0],rd2,rd};
-    wire [255:0] fp_published=vector4[0] ? float_result : {224'b0,float_result[31:0]};
     assign write_data={
-        select_fp[0] ? fp_published : select_reduction[0] ? {224'b0,reduction_result} : data4[255:0],
+        select_fp[0] ? published_fp : select_dot[0] ? published_dot :
+            select_reduction[0] ? {192'b0,published_reduction} : data4[255:0],
         data3[255:0],data2,fast_result
     };
     always @(posedge clk)begin
@@ -188,8 +249,10 @@ module strata_f_issue #(parameter bit TYPED_VECTORS=0) (
             valid4<={fire && latency==4,valid4[2:1]};
             vector4<={!scalar_destination,vector4[2:1]};
             select_fp<={fp_arithmetic,select_fp[2:1]};
+            select_dot<={op==VDOT_B,select_dot[2:1]};
             select_reduction<={reduction && float_type,select_reduction[2:1]};
             rd4<={rd,rd4[17:6]};
+            format4<={ty,format4[11:4]};
             if(fire && latency==4)data4[767:512]<=later_result;
             if(valid4[2])data4[511:256]<=data4[767:512];
             if(valid4[1])data4[255:0]<=data4[511:256];

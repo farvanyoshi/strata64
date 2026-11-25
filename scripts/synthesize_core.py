@@ -14,11 +14,15 @@ variants.add_argument('--v1-vector', action='store_true', help='synthesize fetch
 variants.add_argument('--v1-crypto', action='store_true', help='synthesize fetched V1 CRC32C and AES RTL')
 variants.add_argument('--v1-x', action='store_true', help='synthesize the full fetched V1 X class')
 variants.add_argument('--v1-typed-vectors', action='store_true', help='synthesize two typed-vector F slots')
+variants.add_argument('--v1-ieee', action='store_true', help='synthesize all IEEE arithmetic formats')
 args = parser.parse_args()
-complete_x = args.v1_x or args.v1_typed_vectors
+typed_vectors = args.v1_typed_vectors or args.v1_ieee
+complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_typed_vectors:
+if args.v1_ieee:
+    profile, artifact, netlist = 'rtl-v1-ieee-fetch', 'v1-ieee-core', 'strata_v1_ieee_core'
+elif args.v1_typed_vectors:
     profile, artifact, netlist = ('rtl-v1-typed-vector-fetch', 'v1-typed-vector-core',
                                   'strata_v1_typed_vector_core')
 elif args.v1_x:
@@ -38,13 +42,14 @@ parameter = f'chparam {settings} strata_scalar_core; ' if settings else ''
 sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_binary32.sv '
            'rtl/strata_crc32c.sv rtl/strata_aes_round.sv rtl/strata_sha256.sv '
            'rtl/strata_x_integer.sv rtl/strata_mask_permute.sv rtl/strata_f_issue.sv '
-           'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv')
+           'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv rtl/strata_ieee_pipeline.sv '
+           'rtl/strata_ieee_vector.sv rtl/strata_float_convert.sv rtl/strata_bf16_dot.sv')
 script=f'read_verilog -sv -Irtl {sources}; {parameter}hierarchy -check -top strata_scalar_core; proc; opt; memory_dff; memory_share; memory_collect; opt; check -assert; stat; write_json build/{netlist}.json'
 with (root/f'build/{artifact}-synthesis.stdout').open('w') as out:
     subprocess.run(['yosys','-Q','-T','-l',f'build/{artifact}-synthesis.log','-p',script],cwd=root,stdout=out,check=True)
 net=json.loads((root/f'build/{netlist}.json').read_text())
 def physical_instances(target, module='strata_scalar_core'):
-    return sum(1 if cell['type'] == target else
+    return sum(1 if cell['type'] == target or cell['type'].endswith("\\" + target) else
                physical_instances(target, cell['type']) if cell['type'] in net['modules'] else 0
                for cell in net['modules'][module].get('cells', {}).values())
 
@@ -95,11 +100,19 @@ if complete_x:
                   bit_permutation_units=cells['strata_mask_permute'],
                   sha_latency=descriptor['latencies']['sha256'],
                   vmatchlen_latency=descriptor['latencies']['vmatchlen'])
-if args.v1_typed_vectors:
+if typed_vectors:
     integer_f=physical_instances('strata_vector_integer')
     reductions=physical_instances('strata_f32_reduce')
     assert integer_f==reductions==descriptor['issue_slots']['F']==2
     report.update(f_slots=integer_f, integer_vector_lanes=integer_f,
                   binary32_reduction_lanes=reductions)
+if args.v1_ieee:
+    ieee_lanes=physical_instances('strata_ieee_pipeline')
+    conversions=physical_instances('strata_float_convert')
+    bf16_dot=physical_instances('strata_bf16_dot')
+    assert ieee_lanes==descriptor['non_f32_arithmetic_lanes']==72
+    assert conversions==descriptor['issue_slots']['F']==2 and bf16_dot==16
+    report.update(non_f32_arithmetic_lanes=ieee_lanes, conversion_units=conversions,
+                  bf16_dot_lanes=bf16_dot)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with two synchronous reads each, zero latches")

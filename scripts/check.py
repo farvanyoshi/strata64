@@ -57,7 +57,7 @@ assert source_identity()==source_hashes, 'analysis source changed during accepta
 completed = {
     'profiles': ['reference-scalar', 'rtl-i1', 'rtl-scalar-core', 'rtl-scalar-core-test',
                  'rtl-v1-scalar-fetch', 'rtl-v1-vector-fetch', 'rtl-v1-crypto-fetch', 'rtl-v1-x-fetch',
-                 'rtl-v1-typed-vector-fetch'],
+                 'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -497,6 +497,27 @@ require(digest(typed_path) == artifacts[str(typed_path.relative_to(root))]
 completed['v1_fetched_typed_vector_rtl'] = {
     'tested': True, 'report_sha256': digest(typed_path), 'issue_operations': 8,
     'simultaneous_vector_writebacks': 5, 'integer_types': 6, 'compiled_runs': typed_workloads,
+}
+
+ieee_path = root / 'build/v1-ieee-core-synthesis-report.json'
+ieee_report = load_json(ieee_path)
+require(digest(ieee_path) == artifacts[str(ieee_path.relative_to(root))]
+        and ieee_report['profile'] == 'rtl-v1-ieee-fetch'
+        and ieee_report['latches'] == ieee_report['check_problems'] == 0
+        and ieee_report['non_f32_arithmetic_lanes'] == 72
+        and ieee_report['bf16_dot_lanes'] == 16 and ieee_report['conversion_units'] == 2
+        and {'V1_IEEE_ARITHMETIC formats=3 scenarios=12',
+             'V1_IEEE_CONVERT type_pairs=100',
+             'V1_IEEE_BF16_DOT known_lanes=8',
+             'V1_IEEE_F64 direct_comparisons=16960',
+             'test fetched_ieee_formats_preserve_fusion_and_format_specific_rounding ... ok',
+             'test fetched_ieee_conversion_matches_one_hundred_lane_type_pairs ... ok',
+             'test fetched_bf16_dot_preserves_terms_below_the_cancelling_products ... ok',
+             'test standalone_ieee64_pipeline_matches_host_arithmetic ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 IEEE arithmetic and conversion evidence')
+completed['v1_fetched_ieee_rtl'] = {
+    'tested': True, 'report_sha256': digest(ieee_path), 'float_formats': 4,
+    'conversion_type_pairs': 100, 'binary64_host_comparisons': 16960,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

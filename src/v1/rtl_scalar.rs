@@ -12,6 +12,7 @@ pub const VECTOR_PROFILE_NAME: &str = "rtl-v1-vector-fetch";
 pub const CRYPTO_PROFILE_NAME: &str = "rtl-v1-crypto-fetch";
 pub const X_PROFILE_NAME: &str = "rtl-v1-x-fetch";
 pub const TYPED_VECTOR_PROFILE_NAME: &str = "rtl-v1-typed-vector-fetch";
+pub const IEEE_PROFILE_NAME: &str = "rtl-v1-ieee-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -23,6 +24,7 @@ pub enum FetchProfile {
     Crypto,
     CompleteX,
     TypedVectors,
+    IeeeFormats,
 }
 
 impl FetchProfile {
@@ -33,6 +35,7 @@ impl FetchProfile {
             Self::Crypto => CRYPTO_PROFILE_NAME,
             Self::CompleteX => X_PROFILE_NAME,
             Self::TypedVectors => TYPED_VECTOR_PROFILE_NAME,
+            Self::IeeeFormats => IEEE_PROFILE_NAME,
         }
     }
 }
@@ -57,10 +60,11 @@ impl ScalarFetchImage {
         let vector = profile != FetchProfile::Scalar;
         let complete_x = matches!(
             profile,
-            FetchProfile::CompleteX | FetchProfile::TypedVectors
+            FetchProfile::CompleteX | FetchProfile::TypedVectors | FetchProfile::IeeeFormats
         );
         let crypto = complete_x || profile == FetchProfile::Crypto;
-        let typed = profile == FetchProfile::TypedVectors;
+        let ieee = profile == FetchProfile::IeeeFormats;
+        let typed = ieee || profile == FetchProfile::TypedVectors;
 
         let [entry] = approval.images() else {
             return Err(format!("{name} requires exactly one shared image"));
@@ -114,28 +118,27 @@ impl ScalarFetchImage {
                         vector
                             && matches!(
                                 inst.descriptor,
-                                Descriptor::Typed {
-                                    ty: LaneType::F32,
-                                    ..
-                                }
+                                Descriptor::Typed { ty, .. }
+                                    if ty == LaneType::F32 || ieee && ty.floating()
                             )
                     }
                     Vadd | Vsub | Vmul | Vfma | Vext | Vbcast => {
                         vector
                             && matches!(inst.descriptor, Descriptor::Typed { ty, .. }
-                            if ty == LaneType::F32 || typed && !ty.floating())
+                            if ty == LaneType::F32 || ieee || typed && !ty.floating())
                     }
                     Vmin | Vmax | Vabs | Vcmp | Vsel | VredAdd | VredMax => {
                         typed
                             && matches!(inst.descriptor, Descriptor::Typed { ty, .. }
-                            if ty == LaneType::F32 || !ty.floating())
+                            if ty == LaneType::F32 || ieee || !ty.floating())
                     }
                     Vand | Vor | Vxor | Vshl | Vshr | Vsra | Vdot8I32 | Vperm | Vfindb
                     | Vcmpeqb => typed,
+                    VdotbF32 => ieee,
                     Vcvt => {
                         typed
                             && matches!(inst.descriptor, Descriptor::Convert { source, destination }
-                        if !source.floating() && !destination.floating())
+                        if ieee || !source.floating() && !destination.floating())
                     }
                     Crc32c | Aesenc | Aesenclast | Aesdec | Aesdeclast => crypto,
                     Hmix | Clmul | Clmulh | Pext | Pdep | VarintD | VarintE | VarintLen

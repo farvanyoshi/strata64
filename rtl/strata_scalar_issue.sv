@@ -4,7 +4,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     parameter bit V1_VECTOR=0,
     parameter bit V1_CRYPTO=0,
     parameter bit V1_X=0,
-    parameter bit V1_F=0
+    parameter bit V1_F=0,
+    parameter bit V1_FP=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire bundle_valid,
@@ -580,10 +581,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             if(f==0 || V1_F)begin:enabled
                 wire [5:0] f_ra=f_word[f][11:6], f_rb=f_word[f][5:0];
                 wire [5:0] acc;
-                wire [31:0] scalar_a=f_ra==0 ? 32'b0 : r[f_ra][31:0];
-                wire [31:0] scalar_b=f_rb==0 ? 32'b0 : r[f_rb][31:0];
-                wire [31:0] scalar_c=acc==0 ? 32'b0 : r[acc][31:0];
-                strata_f_issue #(.TYPED_VECTORS(V1_F)) lane(
+                wire [63:0] scalar_a=f_ra==0 ? 64'b0 : r[f_ra];
+                wire [63:0] scalar_b=f_rb==0 ? 64'b0 : r[f_rb];
+                wire [63:0] scalar_c=acc==0 ? 64'b0 : r[acc];
+                strata_f_issue #(.TYPED_VECTORS(V1_F),.IEEE_FORMATS(V1_FP)) lane(
                     .clk(clk),.reset(reset),.launch_bundle(issue_fire),.present(f_present[f]),
                     .guard(predicates[f_word[f][27:24]]),.has_extension(f_has_extension[f]),
                     .instruction(f_word[f][23:0]),.descriptor(f_desc[f]),
