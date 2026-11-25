@@ -240,12 +240,14 @@
   "dma_debug_shadow_bytes": 524288,
   "dma_service_bytes_per_cycle": 32,
   "dma_tags": [
-    0
+    0,
+    1
   ],
   "dma_service_write_ports_per_bank": 2,
   "supported_modes": [
     "F",
     "T"
   ],
-  "dma_wait_countdown_bits": 64
+  "dma_wait_countdown_bits": 64,
+  "dma_commands_per_bundle": 1
 }

@@ -782,15 +782,17 @@ dma_get_rtl = load_json(dma_get_path)
 require(digest(dma_get_path) == artifacts[str(dma_get_path.relative_to(root))]
         and dma_get_rtl['profile'] == 'rtl-v1-dma-get-fetch'
         and dma_get_rtl['latches'] == dma_get_rtl['check_problems'] == 0
-        and dma_get_rtl['dma_slots'] == 1 and dma_get_rtl['dma_service_bytes_per_cycle'] == 32
-        and dma_get_rtl['dma_staging_bits'] == dma_get_rtl['dma_debug_shadow_bits'] == 8*524288
+        and dma_get_rtl['dma_slots'] == 2 and dma_get_rtl['dma_service_bytes_per_cycle'] == 32
+        and dma_get_rtl['dma_staging_bits'] == 16*524288
+        and dma_get_rtl['dma_debug_shadow_bits'] == 8*524288
         and dma_get_rtl['dma_wait_countdown_bits'] == 64
         and {'V1_DMA_GET early_and_late=true private_prefix=true final_byte_bypass=true ordered_store=true error_lease=true',
              'V1_DMA_TIMED early_hidden=true exact_deadline=true partial_service_hidden_on_timeout=true',
+             'V1_DMA_TWO_TAGS concurrent_leases=true same_cycle_reuse=true ordered_responses=true stale_rejected=true',
              'test fetched_zero_dma_reserves_and_consumes_without_touching_addresses ... ok'}
         <= set(rust_log.splitlines()), 'missing fetched V1 inbound DMA evidence')
 completed['v1_fetched_dma_get_rtl'] = {
-    'tested': True, 'report_sha256': digest(dma_get_path), 'slot': 0,
+    'tested': True, 'report_sha256': digest(dma_get_path), 'tags': [0, 1],
     'service_bytes_per_cycle': 32, 'modes': ['F', 'T'], 'atomic_visibility': True,
 }
 

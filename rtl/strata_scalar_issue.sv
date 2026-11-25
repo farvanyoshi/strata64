@@ -60,9 +60,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     output wire [127:0] external_fault_generation,
     output wire [15:0] global_irreversible,
     output wire dma_request,
+    output reg dma_request_tag,
     output reg [63:0] dma_source,dma_destination,dma_bytes,
-    output wire [127:0] dma_generation,dma_active_generation,
-    input wire dma_ingress,dma_response,dma_response_error,
+    output wire [127:0] dma_generation,dma_request_sequence,dma_active_generation,
+    input wire dma_ingress,dma_ingress_tag,dma_response,dma_response_tag,dma_response_error,
     input wire [127:0] dma_ingress_generation,dma_response_generation,
     input wire [63:0] dma_ingress_offset,
     input wire [255:0] dma_ingress_data,
@@ -166,9 +167,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [LOCAL_WORD_BITS-1:0] commit_address;
     wire [63:0] commit_data;
     wire async_quiet;
-    wire dma_allocated,dma_publish;
+    wire dma_quiet,dma_publish;
     wire quiet=!pipeline_busy && (handler_active || ssb_count==0) && async_quiet &&
-        (!dma_allocated || dma_publish);
+        dma_quiet;
     wire gather_busy, gather_overlap;
     wire [1:0] gather_fault;
     wire [63:0] gather_bad_address [0:1];
@@ -190,8 +191,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     reg [3:0] wait_tag;
     reg [5:0] wait_destination;
     reg [1:0] dma_prepare;
-    wire dma_waiting,dma_wait_error,dma_wait_deadline,dma_command_ready,dma_bad_address,dma_lease;
-    wire [63:0] dma_fault_address,dma_lease_base,dma_lease_bytes,dma_service_address;
+    reg dma_wait_tag;
+    wire dma_waiting,dma_wait_error,dma_wait_deadline,dma_command_ready,dma_bad_address;
+    wire dma_wait_admissible,dma_active_wait_tag;
+    wire [1:0] dma_lease_valid;
+    wire [127:0] dma_lease_bases,dma_lease_sizes;
+    wire [63:0] dma_fault_address,dma_service_base,dma_service_address;
     wire dma_service_valid;
     wire [5:0] dma_service_bytes;
     wire [255:0] dma_service_data;
@@ -203,6 +208,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire wait_fault=wait_failure || deadline_fault || dma_wait_error;
     wire waiting=async_waiting || dma_waiting;
     wire [127:0] global_wait_sequence,global_failed_generation;
+    wire [3:0] global_failed_tag;
+    assign external_fault_tag=V1_DMA ? {3'b0,dma_active_wait_tag} : global_failed_tag;
     assign external_fault_generation=V1_DMA ? dma_active_generation : global_failed_generation;
     assign wait_publish=(wait_success || dma_publish) && !fault && !halted;
     assign pc=waiting && !wait_publish ? waiting_pc : instruction_pc;
@@ -229,17 +236,17 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             .wait_tag(wait_tag),.wait_destination(wait_destination),.wait_admissible(wait_admissible),
             .waiting(async_waiting),.wait_success(wait_success),.wait_failure(wait_failure),.wait_deadline(wait_deadline),
             .result_destination(wait_result_register),.result_value(wait_result_value),
-            .wait_sequence(global_wait_sequence),.failed_tag(external_fault_tag),
+            .wait_sequence(global_wait_sequence),.failed_tag(global_failed_tag),
             .failed_generation(global_failed_generation),.irreversible(global_irreversible),.quiet(async_quiet)
         );
     end else begin:no_async_memory
         assign async_conflict=0;
         assign global_request_generations=0;assign global_request_sequences=0;
         assign global_response_accept=0;
-        assign wait_admissible=V1_DMA && dma_allocated && !dma_publish && (!wait_timed || dma_wait_cycles!=0);
+        assign wait_admissible=V1_DMA && dma_wait_admissible && (!wait_timed || dma_wait_cycles!=0);
         assign async_waiting=0;assign wait_success=0;assign wait_failure=0;assign wait_deadline=0;
         assign wait_result_register=0;assign wait_result_value=0;assign global_wait_sequence=0;
-        assign external_fault_tag=0;assign global_failed_generation=0;
+        assign global_failed_tag=0;assign global_failed_generation=0;
         assign global_irreversible=0;
         assign async_quiet=1;
         wire unused_async = &{1'b0,global_response_valid,global_response_tag,global_response_generation,
@@ -253,20 +260,23 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             else if(wait_prefetch)sequence_cursor<=sequence_cursor+128'd1;
         assign wait_sequence=sequence_cursor;
         wire unused_global_wait_sequence = &{1'b0,global_wait_sequence};
-        strata_dma_inbound #(.LOCAL_BYTES(LOCAL_BYTES)) transfer(
-            .clk(clk),.reset(reset),.command(dma_allocate),.command_source(dma_source),
+        strata_dma_two_tags #(.LOCAL_BYTES(LOCAL_BYTES)) transfer(
+            .clk(clk),.reset(reset),.command(dma_allocate),.command_tag(dma_request_tag),.command_source(dma_source),
             .command_destination(dma_destination),.command_bytes(dma_bytes),
             .command_ready(dma_command_ready),.command_bad_address(dma_bad_address),.bad_address(dma_fault_address),
-            .command_generation(dma_generation),.active_generation(dma_active_generation),
-            .ingress(dma_ingress),.reply(dma_response),.reply_error(dma_response_error),
+            .command_generation(dma_generation),.command_sequence(dma_request_sequence),
+            .active_generation(dma_active_generation),.active_wait_tag(dma_active_wait_tag),
+            .ingress(dma_ingress),.ingress_tag(dma_ingress_tag),.reply(dma_response),
+            .reply_tag(dma_response_tag),.reply_error(dma_response_error),
             .ingress_generation(dma_ingress_generation),.reply_generation(dma_response_generation),
             .ingress_offset(dma_ingress_offset),.ingress_data(dma_ingress_data),
             .ingress_accept(dma_ingress_accept),.reply_accept(dma_response_accept),
-            .allocated(dma_allocated),.lease_valid(dma_lease),.lease_base(dma_lease_base),.lease_bytes(dma_lease_bytes),
-            .wait_start(wait_prefetch),.wait_timed(wait_timed),.wait_budget(dma_wait_cycles),
+            .quiet(dma_quiet),.lease_valid(dma_lease_valid),.lease_bases(dma_lease_bases),.lease_sizes(dma_lease_sizes),
+            .wait_start(wait_prefetch),.wait_tag(dma_wait_tag),.wait_admissible(dma_wait_admissible),
+            .wait_timed(wait_timed),.wait_budget(dma_wait_cycles),
             .wait_advance(!fault && !halted),.waiting(dma_waiting),
             .wait_error(dma_wait_error),.wait_deadline(dma_wait_deadline),.publish(dma_publish),
-            .service_valid(dma_service_valid),.service_address(dma_service_address),
+            .service_valid(dma_service_valid),.service_base(dma_service_base),.service_address(dma_service_address),
             .service_bytes(dma_service_bytes),.service_data(dma_service_data)
         );
         strata_dma_service_split split(
@@ -274,15 +284,18 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             .write_address(dma_write_address),.write_data(dma_write_data),.write_mask(dma_write_mask)
         );
     end else begin:no_dma
-        assign dma_generation=0;assign dma_active_generation=0;assign dma_allocated=0;assign dma_publish=0;
+        assign dma_generation=0;assign dma_request_sequence=0;assign dma_active_generation=0;
+        assign dma_quiet=1;assign dma_wait_admissible=0;assign dma_active_wait_tag=0;assign dma_publish=0;
         assign dma_ingress_accept=0;assign dma_response_accept=0;
         assign dma_waiting=0;assign dma_wait_error=0;assign dma_wait_deadline=0;assign dma_command_ready=0;assign dma_bad_address=0;
-        assign dma_lease=0;assign dma_fault_address=0;assign dma_lease_base=0;assign dma_lease_bytes=0;
+        assign dma_lease_valid=0;assign dma_fault_address=0;assign dma_lease_bases=0;assign dma_lease_sizes=0;
+        assign dma_service_base=0;
         assign dma_service_valid=0;assign dma_service_address=0;assign dma_service_bytes=0;assign dma_service_data=0;
         assign dma_write_address=0;assign dma_write_data=0;assign dma_write_mask=0;
         assign wait_sequence=global_wait_sequence;
-        wire unused_dma = &{1'b0,dma_ingress,dma_response,dma_response_error,dma_ingress_generation,
-            dma_response_generation,dma_ingress_offset,dma_ingress_data,dma_wait_cycles};
+        wire unused_dma = &{1'b0,dma_ingress,dma_ingress_tag,dma_response,dma_response_tag,dma_response_error,
+            dma_ingress_generation,dma_response_generation,dma_ingress_offset,dma_ingress_data,dma_wait_cycles,
+            dma_wait_tag};
     end endgenerate
     reg [63:0] suspended_scalar [0:63];
     reg [63:0] suspended_scalar_poison;
@@ -416,8 +429,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [2:0] memory_cause [0:1];
     for(genvar n=0;n<2;n=n+1)begin:issue_memory_causes
         wire [64:0] local_end={1'b0,memory_address[n]}+65'(memory_width[n]);
-        wire leased=dma_lease && local_end>{1'b0,dma_lease_base} &&
-            {1'b0,memory_address[n]}<({1'b0,dma_lease_base}+{1'b0,dma_lease_bytes});
+        wire [1:0] leased;
+        for(genvar tag=0;tag<2;tag=tag+1)begin:lease_checks
+            wire [63:0] base=dma_lease_bases[tag*64 +:64],bytes=dma_lease_sizes[tag*64 +:64];
+            assign leased[tag]=dma_lease_valid[tag] && local_end>{1'b0,base} &&
+                {1'b0,memory_address[n]}<({1'b0,base}+{1'b0,bytes});
+        end
         wire new_lease=(|dma_prepare) && dma_bytes!=0 && local_end>{1'b0,dma_destination} &&
             {1'b0,memory_address[n]}<({1'b0,dma_destination}+{1'b0,dma_bytes});
         assign memory_cause[n]=ssb_busy && memory_active[n] ? 3'd7 :
@@ -425,7 +442,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             (local_data_fault[n] || (dma_prepare[n] && dma_bad_address)) ? 3'd1 :
             (epoch_resource[n] || act_exhausted[n] || async_conflict[n] ||
              (dma_prepare[n] && (!dma_command_ready || (&dma_prepare))) ||
-             (memory_active[n] && (leased || new_lease))) ? 3'd7 : 3'd0;
+             (memory_active[n] && ((|leased) || new_lease))) ? 3'd7 : 3'd0;
     end
     wire [4:0] integer_cause [0:1];
     for(genvar n=0;n<2;n=n+1)begin:issue_integer_causes
@@ -530,7 +547,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         write_en=0; values[0]=0;values[1]=0;destinations[0]=0;destinations[1]=0;
         async_submit=0;async_data_fault=0;async_poison_fault=0;async_tags=0;
         global_request_opcodes=0;global_request_operands=0;global_request_expected=0;
-        dma_prepare=0;dma_source=0;dma_destination=0;dma_bytes=0;
+        dma_prepare=0;dma_source=0;dma_destination=0;dma_bytes=0;dma_request_tag=0;dma_wait_tag=0;
         wait_operation=0;wait_fence=0;wait_tag=0;wait_destination=0;
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_unsigned=0;memory_load=0;memory_store=0;memory_active=0;product=0;
@@ -916,18 +933,20 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 address_offset=0;
                 case(operation)
                     OP_DMA_GET:begin
-                        if(!V1_DMA || w[27:24]!=0 || memory_exts[k]!=1 || memory_desc[k]!=0)
+                        if(!V1_DMA || w[27:24]!=0 || memory_exts[k]!=1 || memory_desc[k][27:1]!=0)
                             decode_fault=1;
                         dma_prepare[k]=V1_DMA;
                         if(V1_DMA)begin
                             dma_source=a;dma_destination=memory_store_data[k];dma_bytes=issue_scalar[w[5:0]];
+                            dma_request_tag=memory_desc[k][0];
                         end
                         memory_active[k]=0;
                     end
                     OP_DMA_WAIT:begin
-                        if(!V1_DMA || w[27:24]!=0 || w[17:0]!=0 || bundle_length!=1)
+                        if(!V1_DMA || w[27:24]!=0 || w[17:13]!=0 || w[11:0]!=0 || bundle_length!=1)
                             decode_fault=1;
                         wait_operation=V1_DMA;
+                        dma_wait_tag=w[12];
                         memory_active[k]=0;
                     end
                     OP_LDG_ASYNC,OP_STG,OP_AMO_ADD,OP_AMO_SWAP,OP_AMO_CAS:begin
@@ -1496,7 +1515,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 end
                 for(genvar byte_index=0;byte_index<8;byte_index=byte_index+1)begin:debug_lanes
                     wire [63:0] address=(64'(debug_local_address)<<3)+64'(byte_index);
-                    wire private_byte=dma_lease && address>=dma_lease_base && address<dma_service_address;
+                    wire private_byte=dma_waiting && !dma_publish && address>=dma_service_base &&
+                        address<dma_service_address;
                     wire [7:0] publishing_byte=dma_publish && debug_row==dma_row[0] && dma_mask[0][byte_index] ?
                         dma_data[0][byte_index*8 +:8] :
                         dma_publish && debug_row==dma_row[1] && dma_mask[1][byte_index] ?

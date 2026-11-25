@@ -224,6 +224,7 @@ impl ScalarFetchImage {
         };
         for bundle in image.structure().bundles().values() {
             let mut slots = [0; 5];
+            let mut dma_commands = 0;
             for inst in &bundle.instructions {
                 slots[inst.opcode.spec().class as usize] += 1;
                 let supported = match inst.opcode {
@@ -241,8 +242,13 @@ impl ScalarFetchImage {
                         async_memory && inst.extensions.is_empty()
                     }
                     AmoCas => async_memory && inst.extensions.len() == 1,
-                    DmaGet => dma_get && matches!(inst.descriptor, Descriptor::Dma { tag: 0, .. }),
-                    DmaWait => dma_get && inst.rd == 0,
+                    DmaGet => {
+                        dma_commands += 1;
+                        dma_get
+                            && dma_commands == 1
+                            && matches!(inst.descriptor, Descriptor::Dma { tag: 0..=1, .. })
+                    }
+                    DmaWait => dma_get && inst.rd <= 1,
                     Eret => eret && inst.syllable >= handler.map_or(u32::MAX, |h| h.entry) as usize,
                     MovSr => {
                         (rotating && matches!(inst.ra, 0..=15 | 23 | 30))

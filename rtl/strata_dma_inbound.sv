@@ -16,7 +16,7 @@ module strata_dma_inbound #(
     input wire [63:0] ingress_offset,
     input wire [255:0] ingress_data,
     output wire ingress_accept,reply_accept,
-    output wire allocated,lease_valid,
+    output wire allocated,pending,lease_valid,
     output reg [63:0] lease_base,lease_bytes,
     input wire wait_start,
     input wire wait_timed,wait_advance,
@@ -54,6 +54,7 @@ module strata_dma_inbound #(
     assign command_generation=generation+128'd1;
     assign active_generation=generation;
     assign allocated=state!=FREE;
+    assign pending=state==PENDING;
     assign lease_valid=allocated && !publish && lease_bytes!=0;
 
     wire [63:0] input_left=lease_bytes-received;

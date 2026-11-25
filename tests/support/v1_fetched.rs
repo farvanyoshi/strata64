@@ -164,6 +164,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_act.sv",
             "rtl/strata_async_port.sv",
             "rtl/strata_dma_inbound.sv",
+            "rtl/strata_dma_two_tags.sv",
             "rtl/strata_dma_service_split.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",

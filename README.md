@@ -114,8 +114,8 @@ alternate restarts.
 The [async profile](docs/v1-fetched-async.md) adds tagged DRAM and shared
 reads, stores and atomics, consuming waits, and fences with Mode F publication
 and Mode T deadlines.
-The [inbound DMA profile](docs/v1-inbound-dma-staging.md) adds one leased
-transfer slot, 32-byte service slices, and atomic publication in Modes F and T.
+The [inbound DMA profile](docs/v1-inbound-dma-staging.md) adds two leased
+transfer slots, 32-byte service slices, and atomic publication in Modes F and T.
 
 ## What works
 

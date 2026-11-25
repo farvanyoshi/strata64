@@ -101,7 +101,7 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
             let final_packet = u8::from(n == 2);
             writeln!(
                 wire,
-                "{:x} 1 1 1 {:x} {} {final_packet} 0 1 {final_packet}",
+                "{:x} 1 0 1 1 {:x} {} {final_packet} 0 1 {final_packet}",
                 first + n,
                 32 * n,
                 format!("{fill:02x}").repeat(32)
@@ -109,7 +109,7 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
             .unwrap();
         }
         if failed {
-            writeln!(wire, "{complete:x} 1 1 0 0 0 1 1 0 1").unwrap();
+            writeln!(wire, "{complete:x} 1 0 1 0 0 0 1 1 0 1").unwrap();
         }
         fs::write(inputs.join("core.dma.hex"), wire).unwrap();
         let mut command = Command::new("vvp");
@@ -188,7 +188,9 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
                 }
                 Some("REG") => scalar[n(1) as usize] = n(2) as u64,
                 Some("ISSUE") => issue.push((n(1), n(2) as usize)),
-                Some("DMA_REQUEST") => requests.push((n(1), n(2), n(3), n(4), n(5), n(6), n(7))),
+                Some("DMA_REQUEST") => {
+                    requests.push((n(1), n(2), n(3), n(4), n(5), n(6), n(7), n(8), n(9)))
+                }
                 Some("DMA_SLICE") => {
                     assert_eq!(n(2) as usize, 13 + dma_bytes.len());
                     for i in 0..n(3) as usize {
@@ -241,7 +243,7 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
         writes.sort_unstable();
         assert_eq!(writes, expected_writes);
         assert_eq!(cycles, Some(out.snapshot.cores[0].cycle));
-        assert_eq!(requests, [(2, 3, 1, 0, 13, 65, 1)]);
+        assert_eq!(requests, [(2, 3, 0, 1, 1, 0, 13, 65, 1)]);
         let context = &out.snapshot.contexts[0];
         let bank = context
             .suspended
@@ -328,4 +330,163 @@ fn fetched_zero_dma_reserves_and_consumes_without_touching_addresses() {
     );
     assert_eq!(out.snapshot.cores[0].cycle, 5);
     assert!(out.snapshot.contexts[0].bank.requests.is_empty());
+}
+
+#[test]
+fn two_inbound_tags_overlap_and_reject_out_of_order_completion() {
+    let (work, bench) = build_bench_in(FETCH, "-pair");
+    let profile = MachineProfile::reference();
+    let bytes = executable(
+        "{movi 1,0,13; movi 2,0,1 [1]}
+         {dma.get 1,0,2 [0]; movi 3,0,0 [2]}
+         {movi 4,0,32 [1]; movi 5,0,32 [0]}
+         {dma.get 3,4,5 [1]; movi 6,0,13 [1]; movi 10,0,0 [3]}
+         {dma.wait 0,0,0}
+         {ld.lsb.u 8,6,0; dma.get 10,4,5 [0]}
+         {dma.wait 1,0,0}
+         {ld.lsd 9,3,0}
+         {dma.wait 0,0,0}
+         {ld.lsd 11,10,0}
+         {nop.n 0,0,2}
+         {halt 0,0,0}",
+        &profile,
+    );
+    let image = InspectedImage::parse(&bytes, &profile).unwrap();
+    let approval = verify_v1(
+        &AnalysisInputs::new(&image, &profile).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    let program = ScalarFetchImage::from_verified_for(&approval, FETCH).unwrap();
+    let inputs = work.join("build");
+    let mut code = String::new();
+    for word in program.words() {
+        writeln!(code, "{word:08x}").unwrap();
+    }
+    fs::write(inputs.join("core.hex"), code).unwrap();
+    fs::write(
+        inputs.join("core.targets.hex"),
+        "00000000\n".repeat(CODE_WORDS / 32),
+    )
+    .unwrap();
+    fs::write(inputs.join("core.wait.hex"), "0 40 40 40\n").unwrap();
+
+    let mut wire = String::new();
+    // Ingress may overlap across tags. The attempted d1 response at cycle 5
+    // is rejected while the older d0 request is still pending.
+    for (cycle, tag, generation, offset, fill, reply, accepted) in [
+        (3, 0, 1, 0, 0x12, 0, 0),
+        (4, 0, 1, 32, 0x34, 0, 0),
+        (5, 1, 1, 0, 0x99, 1, 0),
+        (6, 0, 1, 64, 0x56, 1, 1),
+        (9, 0, 2, 0, 0x99, 1, 0),
+    ] {
+        writeln!(
+            wire,
+            "{cycle:x} 1 {tag:x} {generation:x} 1 {offset:x} {} {reply} 0 1 {accepted}",
+            format!("{fill:02x}").repeat(32)
+        )
+        .unwrap();
+    }
+    wire.push_str("a 1 1 1 0 0 0 1 0 0 1\nb 1 0 1 0 0 0 1 0 0 0\nc 1 0 2 0 0 0 1 0 0 1\n");
+    fs::write(inputs.join("core.dma.hex"), wire).unwrap();
+    let hw = Command::new("vvp")
+        .current_dir(&work)
+        .arg(&bench)
+        .args(["+native", "+all_memory", "+dma_events"])
+        .output()
+        .unwrap();
+    let trace = String::from_utf8(hw.stdout).unwrap();
+    assert!(
+        hw.status.success(),
+        "{}",
+        trace.lines().rev().take(16).collect::<Vec<_>>().join("\n")
+    );
+
+    let mut dram = vec![0; 128];
+    dram[..32].fill(0x12);
+    dram[32..64].fill(0x34);
+    dram[64] = 0x56;
+    dram[96..].fill(0x99);
+    let response = |cycle, index, generation, sequence| ExternalEvent {
+        cycle,
+        kind: EventKind::Response {
+            request: RequestKey {
+                context: ContextId { core: 0, thread: 0 },
+                tag: TagIdentity {
+                    bank: TagKind::Dma,
+                    index,
+                    generation,
+                },
+                sequence,
+            },
+            outcome: RequestOutcome::Success(vec![]),
+        },
+    };
+    let out = differential::run(
+        approval,
+        vec![MemoryBytes {
+            space: AddressSpace::Dram,
+            base: 0,
+            bytes: dram,
+        }],
+        vec![
+            response(6, 0, 1, 1),
+            response(10, 1, 1, 2),
+            response(12, 0, 2, 3),
+        ],
+        100,
+        |_, _, _| {},
+    );
+    assert_eq!(out.stop, ExecutionStop::Halted);
+    let local = out
+        .snapshot
+        .memory
+        .iter()
+        .find(|m| m.space == AddressSpace::Local(0))
+        .unwrap();
+    let mut actual = vec![0u8; LOCAL_BYTES as usize];
+    let mut issue = vec![];
+    let mut waits = vec![];
+    let mut scalar = [0u64; 64];
+    let mut requests = vec![];
+    let mut cycles = None;
+    for line in trace.lines() {
+        let fields: Vec<_> = line.split_ascii_whitespace().collect();
+        let n = |i: usize| fields[i].parse::<u128>().unwrap();
+        match fields.first().copied() {
+            Some("MEM") => {
+                let base = n(1) as usize * 8;
+                actual[base..base + 8].copy_from_slice(&(n(2) as u64).to_le_bytes());
+            }
+            Some("REG") => scalar[n(1) as usize] = n(2) as u64,
+            Some("ISSUE") => issue.push((n(1), n(2) as usize)),
+            Some("WAIT_PUBLISH") => waits.push((n(1), n(2))),
+            Some("DMA_REQUEST") => requests.push((n(1), n(3), n(4), n(5))),
+            Some("CYCLES") => cycles = Some(n(1)),
+            _ => {}
+        }
+    }
+    assert_eq!(actual, local.bytes);
+    assert_eq!(scalar, out.snapshot.contexts[0].bank.registers.scalar);
+    assert_eq!(
+        (scalar[8], scalar[9], scalar[11]),
+        (0x56, 0x9999999999999999, 0x9999999999999999)
+    );
+    assert_eq!(requests, [(2, 0, 1, 1), (4, 1, 1, 2), (8, 0, 2, 3)]);
+    assert_eq!(waits, [(8, 1), (10, 2), (12, 3)]);
+    assert_eq!(cycles, Some(out.snapshot.cores[0].cycle));
+    assert_eq!(
+        issue,
+        out.trace
+            .iter()
+            .filter_map(|record| match record.event {
+                TraceKind::Issue { pc } => Some((record.cycle, pc)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    );
+    println!(
+        "V1_DMA_TWO_TAGS concurrent_leases=true same_cycle_reuse=true ordered_responses=true stale_rejected=true"
+    );
 }

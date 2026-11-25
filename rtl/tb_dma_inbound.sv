@@ -6,7 +6,7 @@ module tb_dma_inbound #(parameter integer LOCAL_BYTES=128);
     reg [127:0] ingress_generation=0,reply_generation=0;
     reg [255:0] ingress_data=0;
     wire command_ready,command_bad_address,ingress_accept,reply_accept;
-    wire allocated,lease_valid,waiting,wait_error,wait_deadline,publish,service_valid;
+    wire allocated,pending,lease_valid,waiting,wait_error,wait_deadline,publish,service_valid;
     wire [127:0] command_generation,active_generation;
     wire [63:0] bad_address,lease_base,lease_bytes,service_address;
     wire [5:0] service_bytes;
@@ -35,7 +35,7 @@ module tb_dma_inbound #(parameter integer LOCAL_BYTES=128);
         command_source=64'd1<<60;command_bytes=65;command=1;
         #1;if(!command_ready || command_bad_address || command_generation!=1)$fatal(1,"valid allocation rejected");
         tick;command=0;#1;
-        if(command_ready || !lease_valid || lease_base!=13 || lease_bytes!=65 ||
+        if(command_ready || !pending || !lease_valid || lease_base!=13 || lease_bytes!=65 ||
            active_generation!=1)$fatal(1,"lease missing after allocation");
 
         ingress=1;ingress_offset=32;ingress_generation=1;
