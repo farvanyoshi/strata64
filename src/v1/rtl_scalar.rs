@@ -26,6 +26,7 @@ pub const TRAP_RECORD_PROFILE_NAME: &str = "rtl-v1-trap-record-fetch";
 pub const HANDLER_PROFILE_NAME: &str = "rtl-v1-handler-fetch";
 pub const REPAIR_PROFILE_NAME: &str = "rtl-v1-repair-fetch";
 pub const ERET_PROFILE_NAME: &str = "rtl-v1-eret-fetch";
+pub const ASYNC_PROFILE_NAME: &str = "rtl-v1-async-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -48,6 +49,7 @@ pub enum FetchProfile {
     HandlerDispatch,
     RepairWindow,
     CheckedReturn,
+    AsyncReads,
 }
 
 impl FetchProfile {
@@ -69,6 +71,7 @@ impl FetchProfile {
             Self::HandlerDispatch => HANDLER_PROFILE_NAME,
             Self::RepairWindow => REPAIR_PROFILE_NAME,
             Self::CheckedReturn => ERET_PROFILE_NAME,
+            Self::AsyncReads => ASYNC_PROFILE_NAME,
         }
     }
 }
@@ -101,6 +104,7 @@ impl ScalarFetchImage {
     pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
         use Opcode::*;
         let name = profile.name();
+        let async_reads = profile == FetchProfile::AsyncReads;
         let eret = profile == FetchProfile::CheckedReturn;
         let repair = eret || profile == FetchProfile::RepairWindow;
         let dispatch = repair || profile == FetchProfile::HandlerDispatch;
@@ -109,7 +113,7 @@ impl ScalarFetchImage {
         let poison = act || profile == FetchProfile::Poison;
         let store_buffer = poison || profile == FetchProfile::StoreBuffer;
         let rotating = store_buffer || profile == FetchProfile::Rotating;
-        let base = rotating || profile == FetchProfile::BaseInteger;
+        let base = rotating || async_reads || profile == FetchProfile::BaseInteger;
         let full_f = base || profile == FetchProfile::CompleteF;
         let ieee = full_f || profile == FetchProfile::IeeeFormats;
         let typed = ieee || profile == FetchProfile::TypedVectors;
@@ -133,6 +137,17 @@ impl ScalarFetchImage {
         {
             return Err(format!(
                 "{name} requires reference timing and one reset context at PC 0"
+            ));
+        }
+        if async_reads
+            && image
+                .deployment()
+                .ranges()
+                .iter()
+                .any(|r| r.kind == RangeKind::Owned)
+        {
+            return Err(format!(
+                "{name} requires DRAM/shared reads and no remote-local owned ranges"
             ));
         }
         let (user, supervisor) = match image.regions() {
@@ -198,6 +213,7 @@ impl ScalarFetchImage {
                     LdS | ChkS => poison,
                     LdA | LdSa | LdC | ChkA => act,
                     Trap => trap_record,
+                    LdgAsync | LdgWait | Fence => async_reads && inst.extensions.is_empty(),
                     Eret => eret && inst.syllable >= handler.map_or(u32::MAX, |h| h.entry) as usize,
                     MovSr => {
                         (rotating && matches!(inst.ra, 0..=15 | 23 | 30))

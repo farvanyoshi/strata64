@@ -60,7 +60,8 @@ completed = {
                  'rtl-v1-typed-vector-fetch', 'rtl-v1-ieee-fetch', 'rtl-v1-full-f-fetch',
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
-                 'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch'],
+                 'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch',
+                 'rtl-v1-async-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -748,6 +749,25 @@ require(digest(eret_path) == artifacts[str(eret_path.relative_to(root))]
 completed['v1_fetched_eret_rtl'] = {
     'tested': True, 'report_sha256': digest(eret_path), 'resume_epoch_bits': 128,
     'eret_fetch_cycles': 1, 'retry_and_quiet_alternate': True, 'live_resource_resume': False,
+}
+
+async_path = root / 'build/v1-async-core-synthesis-report.json'
+async_rtl = load_json(async_path)
+require(digest(async_path) == artifacts[str(async_path.relative_to(root))]
+        and async_rtl['profile'] == 'rtl-v1-async-fetch'
+        and async_rtl['latches'] == async_rtl['check_problems'] == 0
+        and async_rtl['async_tags'] == 16
+        and async_rtl['generation_bits'] == 128
+        and async_rtl['global_request_ports'] == 2 and async_rtl['global_response_ports'] == 1
+        and async_rtl['wait_result_ports'] == 1
+        and {'V1_ASYNC_WAIT dual_submit=true fence_retains_tags=true same_boundary_bypass=true stale_responses_held=true',
+             'V1_ASYNC_FAILURE terminal_tag_retained=true failed_wait_unpublished=true exact_drain=true',
+             'V1_ASYNC_CAPACITY tags=16 shared_region=true same_cycle_tag_reuse=true',
+             'test global_address_fault_cancels_the_other_memory_slot_and_integer_result ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 async read evidence')
+completed['v1_fetched_async_rtl'] = {
+    'tested': True, 'report_sha256': digest(async_path), 'tags': 16,
+    'dual_submit': True, 'same_boundary_wait_bypass': True, 'mode': 'F',
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

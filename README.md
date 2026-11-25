@@ -111,6 +111,8 @@ repairs and checks the proposed restart PC against decoded bundle starts.
 The [checked-return profile](docs/v1-fetched-eret.md) uses live hardware
 registers and local SRAM readback to authorize quiet supervisor retries and
 alternate restarts.
+The [async profile](docs/v1-fetched-async.md) adds tagged DRAM and shared
+reads, consuming waits, and fences with exact Mode F publication timing.
 
 ## What works
 

@@ -19,7 +19,8 @@ module strata_scalar_core #(
     parameter bit V1_TRAP=0,
     parameter bit V1_HANDLER=0,
     parameter bit V1_REPAIR=0,
-    parameter bit V1_ERET=0
+    parameter bit V1_ERET=0,
+    parameter bit V1_ASYNC=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -49,6 +50,21 @@ module strata_scalar_core #(
     output wire [31:0] resume_epc,resume_tvec,
     output wire [1:0] resume_tstatus,
     output wire [10:0] resume_selector,
+    output wire [1:0] global_read_valid,
+    output wire [7:0] global_read_tags,
+    output wire [127:0] global_read_addresses,
+    output wire [255:0] global_read_generations,global_read_sequences,
+    input wire global_response_valid,global_response_error,
+    input wire [3:0] global_response_tag,
+    input wire [127:0] global_response_epoch,global_response_generation,
+    input wire [63:0] global_response_value,
+    output wire global_response_accept,
+    output wire wait_publish,
+    output wire [127:0] wait_sequence,
+    output wire [5:0] wait_result_register,
+    output wire [63:0] wait_result_value,
+    output wire [3:0] external_fault_tag,
+    output wire [127:0] external_fault_generation,
     input wire trap_counter_write,output wire [63:0] debug_counter,debug_epilogue,
     output wire [5:0] debug_rotation,
     input wire [6:0] debug_loop_index,output wire debug_loop_valid,
@@ -74,7 +90,7 @@ module strata_scalar_core #(
     output wire debug_local_ready
 );
     generate if(CODE_WORDS<32 || (CODE_WORDS & (CODE_WORDS-1))!=0 || LOCAL_BYTES<16 || (LOCAL_BYTES & (LOCAL_BYTES-1))!=0 ||
-                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP) || (V1_REPAIR && !V1_HANDLER) || (V1_ERET && !V1_REPAIR))begin:invalid_parameters
+                (V1_VECTOR && (!V1_ENCODING || LOCAL_BYTES<64)) || (V1_CRYPTO && !V1_VECTOR) || (V1_X && !V1_CRYPTO) || (V1_F && !V1_X) || (V1_FP && !V1_F) || (V1_APPROX && !V1_FP) || (V1_BASE && !V1_APPROX) || (V1_ROTATE && !V1_BASE) || (V1_SSB && !V1_ROTATE) || (V1_POISON && !V1_SSB) || (V1_ACT && !V1_POISON) || (V1_TRAP && !V1_ACT) || (V1_HANDLER && !V1_TRAP) || (V1_REPAIR && !V1_HANDLER) || (V1_ERET && !V1_REPAIR) || (V1_ASYNC && (!V1_BASE || V1_ROTATE)))begin:invalid_parameters
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
@@ -186,25 +202,26 @@ module strata_scalar_core #(
     integer k;
     wire accepted_start=start && !running;
     wire resume_approved;
-    generate if(V1_ERET)begin:resume_epoch
+    generate if(V1_ERET || V1_ASYNC)begin:resume_epoch
         reg [127:0] current;
         always @(posedge clk)
             if(reset)current<=0;
             else if(accepted_start)current<=install_epoch;
         assign execution_epoch=current;
-        assign resume_approved=resume_grant && current!=0 &&
+        assign resume_approved=V1_ERET && resume_grant && current!=0 &&
             resume_grant_epoch==current && resume_grant_cycle==cycle;
     end else begin:no_resume_epoch
         assign execution_epoch=0;
         assign resume_approved=0;
         wire unused_grant = &{1'b0,install_epoch,resume_grant,resume_grant_epoch,resume_grant_cycle};
     end endgenerate
-    wire host_repair_allowed=!V1_ERET && trap_ready && fault_cause!=5'd11;
+    wire host_repair_allowed=!V1_ERET && !V1_ASYNC && trap_ready && fault_cause!=5'd11;
     wire accepted_resume=trap_resume && host_repair_allowed;
     assign trap_ready=fault && !pipeline_busy && !dispatch_handler;
     assign fault_ready_cycle=trap_ready ? cycle : 64'b0;
-    wire fetch_enable=accepted_start || accepted_resume || dispatch_handler ||
-        (accepted_issue && !accepted_halt && !fast_transfer && !loop_hit);
+    wire wait_prefetch;
+    wire primary_issue=accepted_issue && !accepted_halt && !fast_transfer && !loop_hit;
+    wire fetch_enable=accepted_start || accepted_resume || dispatch_handler || wait_prefetch || primary_issue;
     wire [31:0] requested_pc=accepted_start ? 32'b0 :
         dispatch_handler ? dispatch_pc : accepted_resume ? pc : preview_pc;
     genvar bank;
@@ -308,7 +325,6 @@ module strata_scalar_core #(
                 handoff_valid<=0;
                 if(counter_begin && !handler_active)loop_started<=1;
                 if(counted_taken && !handler_active)begin loop_interval_valid<=1;loop_begin<=preview_pc;loop_end<=pc+{28'b0,length};end
-                if(!accepted_halt && !fast_transfer && !loop_hit)primary_fetches<=primary_fetches+1;
                 if(!accepted_halt && !fast_transfer && loop_hit)begin
                     loop_buffer_hits<=loop_buffer_hits+1;handoff_valid<=1;handoff_pc<=preview_pc;
                     handoff_bundle<=loop_bundle;handoff_length<=loop_length;
@@ -331,7 +347,9 @@ module strata_scalar_core #(
                 target_pc[preparation_register]<=preparation_address[31:0];preparation_remaining[preparation_register]<=3;
                 response_register<=preparation_register;response_pc<=preparation_address[31:0];
             end
-            if(accepted_resume || dispatch_handler)begin handoff_valid<=0;primary_fetches<=primary_fetches+1;end
+            if(accepted_resume || dispatch_handler || wait_prefetch)handoff_valid<=0;
+            if(accepted_resume || dispatch_handler || wait_publish || primary_issue)
+                primary_fetches<=primary_fetches+64'(accepted_resume || dispatch_handler || wait_publish)+64'(primary_issue);
         end
     end
     assign issue_valid=running && engine_ready;
@@ -349,11 +367,21 @@ module strata_scalar_core #(
             if(halted || trap_ready)running<=0;
         end
     end
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC)) engine(
         .handler_entry(handler_pc),.handler_stack_floor(trap_floor),.handler_stack_top(trap_top),
         .dispatch_handler(dispatch_handler),.dispatch_pc(dispatch_pc),.handler_active(handler_active),
         .user_program_words(user_end),.resume_approved(resume_approved),.resume_request(resume_request),
         .resume_epc(resume_epc),.resume_tvec(resume_tvec),.resume_tstatus(resume_tstatus),.resume_selector(resume_selector),
+        .global_read_valid(global_read_valid),.global_read_tags(global_read_tags),
+        .global_read_addresses(global_read_addresses),.global_read_generations(global_read_generations),
+        .global_read_sequences(global_read_sequences),
+        .global_response_valid(V1_ASYNC && !reset && global_response_valid && global_response_epoch==execution_epoch &&
+            execution_epoch!=0 && !accepted_start),
+        .global_response_tag(global_response_tag),.global_response_generation(global_response_generation),
+        .global_response_error(global_response_error),.global_response_value(global_response_value),
+        .global_response_accept(global_response_accept),.wait_prefetch(wait_prefetch),.wait_publish(wait_publish),
+        .wait_sequence(wait_sequence),.wait_result_register(wait_result_register),.wait_result_value(wait_result_value),
+        .external_fault_tag(external_fault_tag),.external_fault_generation(external_fault_generation),
         .debug_suspended(debug_suspended),.debug_predicates(debug_predicates),
         .saved_branch_invalidate(saved_branch_invalidate),
         .restart_allowed(restart_allowed),.restart_address(restart_address),

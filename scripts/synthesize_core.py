@@ -25,6 +25,7 @@ variants.add_argument('--v1-trap-record', action='store_true', help='synthesize 
 variants.add_argument('--v1-handler', action='store_true', help='synthesize verified supervisor dispatch and shadow banks')
 variants.add_argument('--v1-repair', action='store_true', help='synthesize the checked physical repair window')
 variants.add_argument('--v1-eret', action='store_true', help='synthesize the epoch-bound quiet return interface')
+variants.add_argument('--v1-async', action='store_true', help='synthesize the single-context global read and wait profile')
 args = parser.parse_args()
 repair_profile = args.v1_repair or args.v1_eret
 handler_profile = args.v1_handler or repair_profile
@@ -33,14 +34,16 @@ act_profile = args.v1_act or trap_profile
 poison = args.v1_poison or act_profile
 store_buffer = args.v1_store_buffer or poison
 rotating = args.v1_rotating or store_buffer
-base = args.v1_base or rotating
+base = args.v1_base or rotating or args.v1_async
 full_f = args.v1_full_f or base
 ieee_formats = args.v1_ieee or full_f
 typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_eret:
+if args.v1_async:
+    profile, artifact, netlist = 'rtl-v1-async-fetch', 'v1-async-core', 'strata_v1_async_core'
+elif args.v1_eret:
     profile, artifact, netlist = 'rtl-v1-eret-fetch', 'v1-eret-core', 'strata_v1_eret_core'
 elif args.v1_repair:
     profile, artifact, netlist = 'rtl-v1-repair-fetch', 'v1-repair-core', 'strata_v1_repair_core'
@@ -86,7 +89,8 @@ sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_bina
            'rtl/strata_x_integer.sv rtl/strata_mask_permute.sv rtl/strata_f_issue.sv '
            'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv rtl/strata_ieee_pipeline.sv '
            'rtl/strata_ieee_vector.sv rtl/strata_float_convert.sv rtl/strata_bf16_dot.sv '
-           'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv rtl/strata_store_buffer.sv rtl/strata_act.sv')
+           'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv rtl/strata_store_buffer.sv rtl/strata_act.sv '
+           'rtl/strata_async_read.sv')
 # These configurations expose all compute ports explicitly. Keep the large
 # decoder out of the optional mutual-exclusion SAT search.
 memory_share = 'memory_share -nosat' if ieee_formats else 'memory_share'
@@ -250,5 +254,22 @@ if args.v1_eret:
     assert ports['execution_epoch']['bits'] == net['modules']['strata_scalar_core']['netnames']['resume_epoch.current']['bits']
     assert descriptor['latencies']['eret_fetch'] == 1
     report.update(resume_epoch_bits=epoch_bits, resume_boundary_cycle_bits=64, eret_fetch_cycles=1)
+if args.v1_async:
+    name, read_port = next((name, body) for name, body in net['modules'].items()
+                           if instance_of(name, 'strata_async_read'))
+    bits = {}
+    for array, width in [('state', 2), ('generation', 128), ('order', 128), ('data', 64)]:
+        bits[array] = sum(m['bits'] for m in memories if m['module'] == name and m['name'] == array)
+        if not bits[array]:
+            bits[array] = sum(len(value['bits']) for signal, value in read_port['netnames'].items()
+                              if signal.startswith(array + '['))
+        assert bits[array] == descriptor['async_tags'] * width, bits
+    ports = net['modules']['strata_scalar_core']['ports']
+    assert len(ports['global_read_valid']['bits']) == descriptor['global_read_ports'] == 2
+    assert len(ports['global_response_valid']['bits']) == descriptor['global_response_ports'] == 1
+    assert len(ports['execution_epoch']['bits']) == descriptor['fabric_epoch_bits'] == 128
+    report.update(async_tags=descriptor['async_tags'], generation_bits=descriptor['async_generation_bits'],
+                  global_request_ports=2, global_response_ports=1,
+                  async_storage_bits=sum(bits.values()), wait_result_ports=1, fabric_epoch_bits=128)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

@@ -3,6 +3,7 @@ mod differential;
 pub use differential::Outcome;
 
 use std::{
+    collections::BTreeMap,
     fmt::Write,
     fs,
     path::{Path, PathBuf},
@@ -10,9 +11,12 @@ use std::{
 };
 use strata64::v1::{
     Bank, assembly,
-    deployment::{Deployment, ProofInputs},
-    diagnostic::Cause,
-    execution::{ActState, AddressSpace, ExecutionStop, MemoryBytes, TraceKind},
+    deployment::{ContextId, Deployment, ProofInputs},
+    diagnostic::{Cause, TagIdentity, TagKind},
+    execution::{
+        ActState, AddressSpace, EventKind, ExecutionStop, ExternalEvent, MemoryBytes, RequestKey,
+        RequestOutcome, TraceKind,
+    },
     image::InspectedImage,
     image_writer::{ImageSegment, ImageSpec, SegmentContents},
     profile::MachineProfile,
@@ -100,6 +104,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::HandlerDispatch => 13,
         FetchProfile::RepairWindow => 14,
         FetchProfile::CheckedReturn => 15,
+        FetchProfile::AsyncReads => 7,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -117,6 +122,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
                 .iter()
                 .map(|name| format!("-Ptb_scalar_core.{name}=1")),
         )
+        .args((profile == FetchProfile::AsyncReads).then_some("-Ptb_scalar_core.V1_ASYNC=1"))
         .arg("-o")
         .arg(&bench)
         .args([
@@ -138,6 +144,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_f32_exp2.sv",
             "rtl/strata_store_buffer.sv",
             "rtl/strata_act.sv",
+            "rtl/strata_async_read.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -164,6 +171,35 @@ pub fn compare(
     bytes: &[u8],
     expected_fault: Option<Cause>,
     initial_memory: Vec<MemoryBytes>,
+) -> Outcome {
+    compare_events(
+        (work, bench, fetch),
+        name,
+        bytes,
+        expected_fault,
+        initial_memory,
+        &[],
+    )
+}
+
+pub struct ReadResponse {
+    pub cycle: u128,
+    pub epoch: u128,
+    pub tag: u8,
+    pub generation: u128,
+    pub sequence: u128,
+    pub value: u64,
+    pub error: bool,
+    pub accepted: bool,
+}
+
+pub fn compare_events(
+    (work, bench, fetch): (&Path, &Path, FetchProfile),
+    name: &str,
+    bytes: &[u8],
+    expected_fault: Option<Cause>,
+    initial_memory: Vec<MemoryBytes>,
+    responses: &[ReadResponse],
 ) -> Outcome {
     let profile = MachineProfile::reference();
     let inputs = work.join("build");
@@ -214,9 +250,54 @@ pub fn compare(
     if expected_fault.is_some() {
         hw.arg("+fault");
     }
+    let mut events = vec![];
+    if !responses.is_empty() {
+        assert_eq!(fetch, FetchProfile::AsyncReads);
+        let mut wire = String::new();
+        for r in responses {
+            writeln!(
+                wire,
+                "{:x} {:x} {:x} {:x} {:x} {:x} {:x}",
+                r.cycle,
+                r.epoch,
+                r.tag,
+                r.generation,
+                u8::from(r.error),
+                r.value,
+                u8::from(r.accepted)
+            )
+            .unwrap();
+            if r.accepted {
+                events.push(ExternalEvent {
+                    cycle: r.cycle,
+                    kind: EventKind::Response {
+                        request: RequestKey {
+                            context: ContextId { core: 0, thread: 0 },
+                            tag: TagIdentity {
+                                bank: TagKind::Async,
+                                index: r.tag,
+                                generation: r.generation,
+                            },
+                            sequence: r.sequence,
+                        },
+                        outcome: if r.error {
+                            RequestOutcome::Error { confirmed: 0 }
+                        } else {
+                            RequestOutcome::Success(vec![])
+                        },
+                    },
+                });
+            }
+        }
+        fs::write(inputs.join("core.responses.hex"), wire).unwrap();
+        hw.arg("+async_events");
+    }
     if !initial_memory.is_empty() {
         let mut local = String::new();
         for bytes in &initial_memory {
+            if fetch == FetchProfile::AsyncReads && bytes.space != AddressSpace::Local(0) {
+                continue;
+            }
             assert_eq!(bytes.space, AddressSpace::Local(0));
             assert_eq!(bytes.base % 8, 0);
             assert_eq!(bytes.bytes.len() % 8, 0);
@@ -247,7 +328,26 @@ pub fn compare(
         text
     };
 
-    let sw = differential::run(approval, initial_memory, vec![], 5000, |_, _, _| {});
+    let mut reference_reads = BTreeMap::new();
+    let sw = differential::run(approval, initial_memory, events, 5000, |_, _, snapshot| {
+        if fetch == FetchProfile::AsyncReads {
+            let ctx = &snapshot.contexts[0];
+            let bank = ctx.suspended.as_ref().map_or(&ctx.bank, |s| &s.bank);
+            for r in &bank.requests {
+                reference_reads.insert(
+                    r.key.sequence,
+                    (
+                        r.issued,
+                        r.issue_pc as u128,
+                        u128::from(r.key.tag.index),
+                        r.key.tag.generation,
+                        r.key.sequence,
+                        u128::from(r.captured[0]),
+                    ),
+                );
+            }
+        }
+    });
     let expected_issue: Vec<_> = sw
         .trace
         .iter()
@@ -309,6 +409,11 @@ pub fn compare(
     let mut hw_issue = vec![];
     let mut hw_writes = vec![];
     let mut hw_poison = vec![];
+    let mut hw_reads = vec![];
+    let mut hw_waits = vec![];
+    let mut hw_responses = vec![];
+    let mut live_reads = vec![];
+    let mut external_fault = None;
     let mut scalar_poison = [false; 64];
     let mut vector_poison = [false; 32];
     let mut hw_stores = vec![];
@@ -350,6 +455,22 @@ pub fn compare(
         let number = |n: usize| fields[n].parse::<u128>().unwrap();
         match fields.first().copied() {
             Some("ISSUE") => hw_issue.push((number(1), number(2) as usize)),
+            Some("READ_REQUEST") => hw_reads.push((
+                number(1),
+                number(2),
+                number(3),
+                number(4),
+                number(5),
+                number(6),
+            )),
+            Some("READ_RESPONSE") => {
+                hw_responses.push((number(1), number(2), number(3), number(4)))
+            }
+            Some("READ_TAG") => {
+                live_reads.push((number(1), number(2), number(3), number(4), number(5)))
+            }
+            Some("WAIT_PUBLISH") => hw_waits.push((number(1), number(2))),
+            Some("ASYNC_FAULT") => external_fault = Some((number(1), number(2))),
             Some("REG") => registers[number(1) as usize] = number(2) as u64,
             Some("BREG") => branches[number(1) as usize] = number(2) as u64,
             Some("VREG") => vectors[number(1) as usize] = hex_vector(fields[2]),
@@ -466,6 +587,7 @@ pub fn compare(
                     | FetchProfile::HandlerDispatch
                     | FetchProfile::RepairWindow
                     | FetchProfile::CheckedReturn
+                    | FetchProfile::AsyncReads
             ) {
                 assert_eq!(
                     fault_address,
@@ -477,6 +599,73 @@ pub fn compare(
         other => panic!("{name}: {other:?}"),
     }
     assert_eq!(hw_issue, expected_issue, "{name} issue order");
+    if fetch == FetchProfile::AsyncReads {
+        assert_eq!(
+            hw_reads,
+            reference_reads.into_values().collect::<Vec<_>>(),
+            "{name} request issue"
+        );
+        let waits: Vec<_> = sw
+            .trace
+            .iter()
+            .filter_map(|record| match record.event {
+                TraceKind::WaitPublication { sequence } => Some((record.cycle, sequence)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hw_waits, waits, "{name} wait publication");
+        assert_eq!(
+            hw_responses,
+            responses
+                .iter()
+                .map(|r| (
+                    r.cycle,
+                    u128::from(r.tag),
+                    r.generation,
+                    u128::from(r.accepted)
+                ))
+                .collect::<Vec<_>>(),
+            "{name} response decisions"
+        );
+        let reference_fault = match &sw.stop {
+            ExecutionStop::Architectural(f) => f
+                .external
+                .map(|r| (u128::from(r.tag.index), r.tag.generation)),
+            _ => None,
+        };
+        assert_eq!(
+            external_fault, reference_fault,
+            "{name} saved asynchronous failure identity"
+        );
+        let ctx = &sw.snapshot.contexts[0];
+        let bank = ctx.suspended.as_ref().map_or(&ctx.bank, |s| &s.bank);
+        let mut requests: Vec<_> = bank
+            .requests
+            .iter()
+            .map(|r| {
+                let (status, value) = match &r.outcome {
+                    None => (1, 0),
+                    Some(RequestOutcome::Success(bytes)) => (
+                        2,
+                        u128::from(u64::from_le_bytes(bytes.as_slice().try_into().unwrap())),
+                    ),
+                    Some(RequestOutcome::Error { confirmed }) => {
+                        assert_eq!(*confirmed, 0);
+                        (3, 0)
+                    }
+                };
+                (
+                    u128::from(r.key.tag.index),
+                    r.key.tag.generation,
+                    r.key.sequence,
+                    status,
+                    value,
+                )
+            })
+            .collect();
+        requests.sort_unstable();
+        assert_eq!(live_reads, requests, "{name} live tag state");
+    }
     expected_writes.sort_unstable();
     hw_writes.sort_unstable();
     if hw_writes != expected_writes {
@@ -640,6 +829,7 @@ pub fn compare(
             | FetchProfile::HandlerDispatch
             | FetchProfile::RepairWindow
             | FetchProfile::CheckedReturn
+            | FetchProfile::AsyncReads
     ) {
         assert_eq!(
             fetch_counts,
