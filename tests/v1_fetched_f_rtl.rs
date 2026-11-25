@@ -283,8 +283,7 @@ fn fetched_two_f_slots_execute_the_integer_lane_inventory() {
         &AnalysisInputs::new(&image, &profile).unwrap(),
         &Default::default(),
     )
-    .err()
-    .expect("more than five vector writebacks must be rejected");
+    .expect_err("more than five vector writebacks must be rejected");
     assert!(error.to_string().contains("writeback"), "{error}");
     println!("V1_F_INTEGER widths=6 vector_writebacks=5 issue_operations=8");
 }
