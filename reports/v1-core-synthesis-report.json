@@ -29,12 +29,12 @@
     "$lt": 96,
     "$mem_v2": 56,
     "$mul": 2,
-    "$mux": 2603,
+    "$mux": 2627,
     "$ne": 39,
     "$neg": 25,
     "$not": 68,
     "$or": 37,
-    "$paramod$cacf2ccd3dda2c9517fa58e05fd47077d49305e9\\strata_scalar_issue": 1,
+    "$paramod$32a982d2149c7f62562a149dea3e488da8d32f5b\\strata_scalar_issue": 1,
     "$pmux": 230,
     "$reduce_and": 16,
     "$reduce_bool": 60,
@@ -52,7 +52,7 @@
   },
   "memories": [
     {
-      "module": "$paramod$cacf2ccd3dda2c9517fa58e05fd47077d49305e9\\strata_scalar_issue",
+      "module": "$paramod$32a982d2149c7f62562a149dea3e488da8d32f5b\\strata_scalar_issue",
       "name": "breg",
       "bits": 512,
       "width": 64,
@@ -62,7 +62,7 @@
       "synchronous_read_ports": 0
     },
     {
-      "module": "$paramod$cacf2ccd3dda2c9517fa58e05fd47077d49305e9\\strata_scalar_issue",
+      "module": "$paramod$32a982d2149c7f62562a149dea3e488da8d32f5b\\strata_scalar_issue",
       "name": "r",
       "bits": 4096,
       "width": 64,
@@ -72,7 +72,7 @@
       "synchronous_read_ports": 0
     },
     {
-      "module": "$paramod$cacf2ccd3dda2c9517fa58e05fd47077d49305e9\\strata_scalar_issue",
+      "module": "$paramod$32a982d2149c7f62562a149dea3e488da8d32f5b\\strata_scalar_issue",
       "name": "scalar_local.local_words",
       "bits": 4194304,
       "width": 64,
