@@ -739,7 +739,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign commit_address=0;
         assign commit_data=0;
     end endgenerate
-    wire unused_ssb_publishing = &{1'b0,ssb_publishing};
+    wire unused_ssb_ports = &{1'b0,ssb_publishing,ssb_addresses,ssb_data,commit_write,commit_address,commit_data};
     integer i,stage,exec_slot,write_slot;
     always @(posedge clk)begin
         if(reset)begin
@@ -930,6 +930,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 assign gather_value[m]=0;
                 for(genvar lane_number=0;lane_number<8;lane_number=lane_number+1)begin:unused_lanes
                     assign gather_address[m][lane_number]=0;
+                    wire unused_lane = &{1'b0,gather_address[m][lane_number],
+                        gather_raw[0][m][lane_number],gather_raw[1][m][lane_number],
+                        gather_raw[2][m][lane_number],gather_raw[3][m][lane_number]};
                 end
             end
         end
