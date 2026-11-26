@@ -1,0 +1,6 @@
+{
+  "kind": "shared acceptance checkpoint",
+  "checkpoint": "v1-fetched-dma-get-checkpoint.json",
+  "checkpoint_sha256": "395b0d409d9dc42d73ca5716baea82b77580d9538530d3a8ca27803c6b85fb9c",
+  "evidence": "v1_fetched_eret_rtl"
+}
