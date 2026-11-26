@@ -198,6 +198,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [1:0] dma_lease_valid;
     wire [127:0] dma_lease_bases,dma_lease_sizes;
     wire [63:0] dma_fault_address,dma_service_base,dma_service_address;
+    wire dma_service_valid;
+    wire [5:0] dma_service_bytes;
+    wire [255:0] dma_service_data;
     wire [511:0] dma_write_address,dma_write_data;
     wire [63:0] dma_write_mask;
     wire [1:0] async_conflict;
@@ -260,9 +263,6 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         wire unused_global_wait_sequence = &{1'b0,global_wait_sequence};
         wire slot_bad,geometry_bad;
         wire [63:0] slot_bad_address,geometry_bad_address;
-        wire dma_service_valid;
-        wire [5:0] dma_service_bytes;
-        wire [255:0] dma_service_data;
         assign dma_bad_address=geometry_bad || slot_bad;
         assign dma_fault_address=geometry_bad ? geometry_bad_address : slot_bad_address;
         strata_dma_geometry #(.LOCAL_BYTES(LOCAL_BYTES)) geometry(
@@ -301,11 +301,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign dma_bytes=0;assign dma_bad_size=0;
         assign dma_lease_valid=0;assign dma_fault_address=0;assign dma_lease_bases=0;assign dma_lease_sizes=0;
         assign dma_service_base=0;assign dma_service_address=0;
+        assign dma_service_valid=0;assign dma_service_bytes=0;assign dma_service_data=0;
         assign dma_write_address=0;assign dma_write_data=0;assign dma_write_mask=0;
         assign wait_sequence=global_wait_sequence;
         wire unused_dma = &{1'b0,dma_ingress,dma_ingress_tag,dma_response,dma_response_tag,dma_response_error,
             dma_ingress_generation,dma_response_generation,dma_ingress_offset,dma_ingress_data,dma_wait_cycles,
-            dma_wait_tag,dma_service_base,dma_service_address,dma_write_address,dma_write_data,dma_write_mask};
+            dma_wait_tag,dma_service_base,dma_service_address,dma_service_valid,dma_service_bytes,
+            dma_service_data,dma_write_address,dma_write_data,dma_write_mask};
     end endgenerate
     reg [63:0] suspended_scalar [0:63];
     reg [63:0] suspended_scalar_poison;
