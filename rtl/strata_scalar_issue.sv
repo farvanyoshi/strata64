@@ -306,7 +306,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign wait_sequence=global_wait_sequence;
         wire unused_dma = &{1'b0,dma_ingress,dma_ingress_tag,dma_response,dma_response_tag,dma_response_error,
             dma_ingress_generation,dma_response_generation,dma_ingress_offset,dma_ingress_data,dma_wait_cycles,
-            dma_wait_tag,dma_service_base,dma_service_address,dma_service_valid,dma_service_bytes,
+            dma_wait_tag,dma_wait_admissible,dma_service_base,dma_service_address,dma_service_valid,dma_service_bytes,
             dma_service_data,dma_write_address,dma_write_data,dma_write_mask};
     end endgenerate
     reg [63:0] suspended_scalar [0:63];
@@ -1546,7 +1546,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             end else begin:ordinary_debug
                 assign debug_bank[bank]=words[debug_row];
                 wire unused_bank_arbitration = &{1'b0,ordinary_row[0],ordinary_row[1],
-                    ordinary_write_bytes[0],ordinary_write_bytes[1]};
+                    ordinary_write_bytes[0],ordinary_write_bytes[1],
+                    dma_row[0],dma_row[1],dma_mask[0],dma_mask[1],dma_data[0],dma_data[1]};
             end
             always @(posedge clk) if(host_local_write && !reset && host_local_address[1:0]==2'(bank))
                 words[host_local_address[$clog2(LOCAL_BYTES/8)-1:2]]<=host_local_data;
