@@ -10,7 +10,8 @@ up to 32 bytes per core cycle. The final slice and publication indication
 arrive on the same boundary. The independent local-store sink must keep
 the service slices private until publication, including when debugger
 reads occur or the next bundle reads the final slice on that boundary.
-A terminal error retains the lease and produces no service slice.
+A terminal error retains the lease and produces no service slice. Its
+confirmed prefix must be zero, even after the fabric stages payload bytes.
 
 The slice splitter forms masked writes for four local-store banks. An
 unaligned 32-byte slice spans five words, so the starting bank can need
