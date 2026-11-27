@@ -28,6 +28,7 @@ pub const REPAIR_PROFILE_NAME: &str = "rtl-v1-repair-fetch";
 pub const ERET_PROFILE_NAME: &str = "rtl-v1-eret-fetch";
 pub const ASYNC_PROFILE_NAME: &str = "rtl-v1-async-fetch";
 pub const DMA_GET_PROFILE_NAME: &str = "rtl-v1-dma-get-fetch";
+pub const DMA_PUT_PROFILE_NAME: &str = "rtl-v1-dma-put-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -52,6 +53,7 @@ pub enum FetchProfile {
     CheckedReturn,
     AsyncMemory,
     InboundDma,
+    OutboundDma,
 }
 
 impl FetchProfile {
@@ -75,6 +77,7 @@ impl FetchProfile {
             Self::CheckedReturn => ERET_PROFILE_NAME,
             Self::AsyncMemory => ASYNC_PROFILE_NAME,
             Self::InboundDma => DMA_GET_PROFILE_NAME,
+            Self::OutboundDma => DMA_PUT_PROFILE_NAME,
         }
     }
 }
@@ -118,7 +121,8 @@ impl ScalarFetchImage {
         use Opcode::*;
         let name = profile.name();
         let async_memory = profile == FetchProfile::AsyncMemory;
-        let dma_get = profile == FetchProfile::InboundDma;
+        let dma_put = profile == FetchProfile::OutboundDma;
+        let dma_get = dma_put || profile == FetchProfile::InboundDma;
         let eret = profile == FetchProfile::CheckedReturn;
         let repair = eret || profile == FetchProfile::RepairWindow;
         let dispatch = repair || profile == FetchProfile::HandlerDispatch;
@@ -242,10 +246,11 @@ impl ScalarFetchImage {
                         async_memory && inst.extensions.is_empty()
                     }
                     AmoCas => async_memory && inst.extensions.len() == 1,
-                    DmaGet | DmaGet2d => {
+                    DmaGet | DmaGet2d | DmaPut => {
                         dma_commands += 1;
                         dma_get
                             && dma_commands == 1
+                            && (inst.opcode != DmaPut || dma_put)
                             && matches!(inst.descriptor, Descriptor::Dma { tag: 0..=1, .. })
                     }
                     DmaWait => dma_get && inst.rd <= 1,

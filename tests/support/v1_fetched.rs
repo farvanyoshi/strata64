@@ -121,7 +121,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::HandlerDispatch => 13,
         FetchProfile::RepairWindow => 14,
         FetchProfile::CheckedReturn => 15,
-        FetchProfile::AsyncMemory | FetchProfile::InboundDma => 7,
+        FetchProfile::AsyncMemory | FetchProfile::InboundDma | FetchProfile::OutboundDma => 7,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -140,7 +140,14 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
                 .map(|name| format!("-Ptb_scalar_core.{name}=1")),
         )
         .args((profile == FetchProfile::AsyncMemory).then_some("-Ptb_scalar_core.V1_ASYNC=1"))
-        .args((profile == FetchProfile::InboundDma).then_some("-Ptb_scalar_core.V1_DMA=1"))
+        .args(
+            matches!(
+                profile,
+                FetchProfile::InboundDma | FetchProfile::OutboundDma
+            )
+            .then_some("-Ptb_scalar_core.V1_DMA=1"),
+        )
+        .args((profile == FetchProfile::OutboundDma).then_some("-Ptb_scalar_core.V1_DMA_PUT=1"))
         .arg("-o")
         .arg(&bench)
         .args([
@@ -167,6 +174,8 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_dma_geometry.sv",
             "rtl/strata_dma_two_tags.sv",
             "rtl/strata_dma_service_split.sv",
+            "rtl/strata_dma_write_progress.sv",
+            "rtl/strata_dma_read_window.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -216,12 +225,52 @@ pub struct ReadResponse {
 }
 
 pub fn compare_events(
+    target: (&Path, &Path, FetchProfile),
+    name: &str,
+    bytes: &[u8],
+    expected_fault: Option<Cause>,
+    initial_memory: Vec<MemoryBytes>,
+    responses: &[ReadResponse],
+) -> Outcome {
+    compare_fabric(
+        target,
+        name,
+        bytes,
+        expected_fault,
+        initial_memory,
+        responses,
+        None,
+    )
+}
+
+#[allow(dead_code)]
+pub fn compare_dma(
+    target: (&Path, &Path, FetchProfile),
+    name: &str,
+    bytes: &[u8],
+    expected_fault: Option<Cause>,
+    initial_memory: Vec<MemoryBytes>,
+    events: (&str, Vec<ExternalEvent>),
+) -> Outcome {
+    compare_fabric(
+        target,
+        name,
+        bytes,
+        expected_fault,
+        initial_memory,
+        &[],
+        Some(events),
+    )
+}
+
+fn compare_fabric(
     (work, bench, fetch): (&Path, &Path, FetchProfile),
     name: &str,
     bytes: &[u8],
     expected_fault: Option<Cause>,
     initial_memory: Vec<MemoryBytes>,
     responses: &[ReadResponse],
+    dma: Option<(&str, Vec<ExternalEvent>)>,
 ) -> Outcome {
     let profile = MachineProfile::reference();
     let inputs = work.join("build");
@@ -349,10 +398,18 @@ pub fn compare_events(
         fs::write(inputs.join("core.responses.hex"), wire).unwrap();
         hw.arg("+async_events");
     }
+    if let Some((wire, replay)) = dma {
+        assert_eq!(fetch, FetchProfile::OutboundDma);
+        fs::write(inputs.join("core.dma.hex"), wire).unwrap();
+        hw.arg("+dma_events");
+        events = replay;
+    }
     if !initial_memory.is_empty() {
         let mut local = String::new();
         for bytes in &initial_memory {
-            if fetch == FetchProfile::AsyncMemory && bytes.space != AddressSpace::Local(0) {
+            if matches!(fetch, FetchProfile::AsyncMemory | FetchProfile::OutboundDma)
+                && bytes.space != AddressSpace::Local(0)
+            {
                 continue;
             }
             assert_eq!(bytes.space, AddressSpace::Local(0));
@@ -420,6 +477,8 @@ pub fn compare_events(
     let mut expected_poison = vec![];
     let mut expected_stores = vec![];
     let mut expected_global_stores = vec![];
+    let mut expected_dma_writes = vec![];
+    let mut expected_dma_local = vec![];
     for record in &sw.trace {
         match &record.event {
             TraceKind::Writeback(result) => {
@@ -452,6 +511,18 @@ pub fn compare_events(
                 ));
             }
             TraceKind::Publication(data) => {
+                if fetch == FetchProfile::OutboundDma {
+                    if data.space != AddressSpace::Local(0) {
+                        expected_dma_writes.push((
+                            record.cycle,
+                            fabric_base(data.space) + data.base,
+                            data.bytes.clone(),
+                        ));
+                    } else {
+                        expected_dma_local.push((record.cycle, data.base, data.bytes.clone()));
+                    }
+                    continue;
+                }
                 if data.space != AddressSpace::Local(0) {
                     assert_eq!(fetch, FetchProfile::AsyncMemory);
                     expected_global_stores.push((
@@ -490,6 +561,11 @@ pub fn compare_events(
     let mut scalar_poison = [false; 64];
     let mut vector_poison = [false; 32];
     let mut hw_stores = vec![];
+    let mut hw_dma_writes = vec![];
+    let mut hw_dma_local = vec![];
+    let mut private_slice = None::<(u64, Vec<u8>)>;
+    let mut dma_confirmed = None;
+    let mut hw_dma_leases = vec![];
     let mut registers = [0u64; 64];
     let mut branches = [0u64; 8];
     let mut vectors = [[0u64; 4]; 32];
@@ -551,7 +627,43 @@ pub fn compare_events(
                 number(6),
             )),
             Some("GLOBAL_STORE") => hw_global_stores.push((number(1), number(2), number(3))),
-            Some("WAIT_PUBLISH") => hw_waits.push((number(1), number(2))),
+            Some("DMA_WRITE") => {
+                let data = hex_vector(fields[7])
+                    .into_iter()
+                    .flat_map(u64::to_le_bytes)
+                    .collect::<Vec<_>>();
+                let count = number(6) as usize;
+                assert!(data[count..].iter().all(|&byte| byte == 0));
+                hw_dma_writes.push((number(1), number(5) as u64, data[..count].to_vec()));
+            }
+            Some("DMA_CONFIRMED") => dma_confirmed = Some([number(1) as u64, number(2) as u64]),
+            Some("DMA_LEASE") => hw_dma_leases.push((
+                number(1),
+                number(2),
+                number(3),
+                number(4),
+                number(5),
+                number(6),
+            )),
+            Some("DMA_SLICE") if fetch == FetchProfile::OutboundDma => {
+                let address = number(2) as u64;
+                let count = number(3) as usize;
+                let (base, data) = private_slice.get_or_insert_with(|| (address, Vec::new()));
+                assert_eq!(address, *base + data.len() as u64);
+                data.extend(
+                    hex_vector(fields[4])
+                        .into_iter()
+                        .flat_map(u64::to_le_bytes)
+                        .take(count),
+                );
+            }
+            Some("WAIT_PUBLISH") => {
+                let cycle = number(1);
+                hw_waits.push((cycle, number(2)));
+                if let Some((address, data)) = private_slice.take() {
+                    hw_dma_local.push((cycle, address, data));
+                }
+            }
             Some("ASYNC_FAULT") => external_fault = Some((number(1), number(2))),
             Some("REG") => registers[number(1) as usize] = number(2) as u64,
             Some("BREG") => branches[number(1) as usize] = number(2) as u64,
@@ -671,6 +783,7 @@ pub fn compare_events(
                     | FetchProfile::CheckedReturn
                     | FetchProfile::AsyncMemory
                     | FetchProfile::InboundDma
+                    | FetchProfile::OutboundDma
             ) {
                 assert_eq!(
                     fault_address,
@@ -682,6 +795,61 @@ pub fn compare_events(
         other => panic!("{name}: {other:?}"),
     }
     assert_eq!(hw_issue, expected_issue, "{name} issue order");
+    if fetch == FetchProfile::OutboundDma {
+        assert_eq!(
+            hw_dma_writes, expected_dma_writes,
+            "{name} outbound publications"
+        );
+        let waits = sw
+            .trace
+            .iter()
+            .filter_map(|record| match record.event {
+                TraceKind::WaitPublication { sequence } => Some((record.cycle, sequence)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(hw_waits, waits, "{name} DMA wait publication");
+        let ctx = &sw.snapshot.contexts[0];
+        let bank = ctx
+            .suspended
+            .as_ref()
+            .map_or(&ctx.bank, |saved| &saved.bank);
+        let mut progress = [0; 2];
+        let mut leases = vec![];
+        for request in &bank.requests {
+            if request.opcode == strata64::v1::Opcode::DmaPut {
+                progress[request.key.tag.index as usize] = request.progress.completed;
+            }
+            for lease in &request.leases {
+                leases.push((
+                    u128::from(request.key.tag.index),
+                    request.key.tag.generation,
+                    request.key.sequence,
+                    u128::from(lease.base),
+                    u128::from(lease.bytes),
+                    u128::from(lease.write),
+                ));
+            }
+        }
+        hw_dma_leases.sort_unstable();
+        leases.sort_unstable();
+        assert_eq!(hw_dma_leases, leases, "{name} retained DMA leases");
+        assert_eq!(
+            dma_confirmed,
+            Some(progress),
+            "{name} retained outbound prefix"
+        );
+        let reference_fault = match &sw.stop {
+            ExecutionStop::Architectural(f) => f
+                .external
+                .map(|r| (u128::from(r.tag.index), r.tag.generation)),
+            _ => None,
+        };
+        assert_eq!(
+            external_fault, reference_fault,
+            "{name} DMA failure identity"
+        );
+    }
     if fetch == FetchProfile::AsyncMemory {
         assert_eq!(
             hw_global_stores, expected_global_stores,
@@ -785,7 +953,26 @@ pub fn compare_events(
     // Disjoint stores visible at the same boundary have no architectural order.
     expected_stores.sort_unstable();
     hw_stores.sort_unstable();
-    assert_eq!(hw_stores, expected_stores, "{name} store publications");
+    if fetch == FetchProfile::OutboundDma {
+        hw_dma_local.extend(hw_stores.into_iter().map(|(cycle, addr, count, data)| {
+            (
+                cycle,
+                addr as u64,
+                data.into_iter()
+                    .flat_map(u64::to_le_bytes)
+                    .take(count as usize)
+                    .collect(),
+            )
+        }));
+        hw_dma_local.sort();
+        expected_dma_local.sort();
+        assert_eq!(
+            hw_dma_local, expected_dma_local,
+            "{name} local publications"
+        );
+    } else {
+        assert_eq!(hw_stores, expected_stores, "{name} store publications");
+    }
     assert_eq!(cycles, Some(sw.snapshot.cores[0].cycle), "{name} cycles");
     let context = &sw.snapshot.contexts[0];
     let user_bank = context
