@@ -123,6 +123,8 @@ The [list-DMA profile](docs/v1-dma-lists.md) adds leased descriptor reads,
 atomic gathers, and ordered scatter with separate byte and block progress.
 The [global copy profile](docs/v1-dma-copy.md) adds ordered copy requests
 with explicit overlap snapshots in the trusted fabric.
+The [instruction staging profile](docs/v1-ifetch.md) adds tagged DMA into
+inactive instruction banks and checks fresh host code and return-map uploads.
 
 ## What works
 
