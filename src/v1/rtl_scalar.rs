@@ -250,12 +250,12 @@ impl ScalarFetchImage {
                         async_memory && inst.extensions.is_empty()
                     }
                     AmoCas => async_memory && inst.extensions.len() == 1,
-                    DmaGet | DmaGet2d | DmaPut | DmaGather => {
+                    DmaGet | DmaGet2d | DmaPut | DmaGather | DmaScatter => {
                         dma_commands += 1;
                         dma_get
                             && dma_commands == 1
                             && (inst.opcode != DmaPut || dma_put)
-                            && (inst.opcode != DmaGather || dma_list)
+                            && (!matches!(inst.opcode, DmaGather | DmaScatter) || dma_list)
                             && matches!(inst.descriptor, Descriptor::Dma { tag: 0..=1, .. })
                     }
                     DmaWait => dma_get && inst.rd <= 1,

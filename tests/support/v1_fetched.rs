@@ -601,6 +601,7 @@ fn compare_fabric(
     let mut hw_dma_local = vec![];
     let mut private_slice = None::<(u64, Vec<u8>)>;
     let mut dma_confirmed = None;
+    let mut dma_completed_blocks = None;
     let mut hw_dma_leases = vec![];
     let mut hw_dma_descriptors = vec![];
     let mut registers = [0u64; 64];
@@ -674,6 +675,7 @@ fn compare_fabric(
                 hw_dma_writes.push((number(1), number(5) as u64, data[..count].to_vec()));
             }
             Some("DMA_CONFIRMED") => dma_confirmed = Some([number(1) as u64, number(2) as u64]),
+            Some("DMA_BLOCKS") => dma_completed_blocks = Some([number(1) as u64, number(2) as u64]),
             Some("DMA_LEASE") => hw_dma_leases.push((
                 number(1),
                 number(2),
@@ -861,10 +863,35 @@ fn compare_fabric(
             .as_ref()
             .map_or(&ctx.bank, |saved| &saved.bank);
         let mut progress = [0; 2];
+        let mut blocks = [0; 2];
         let mut leases = vec![];
         for request in &bank.requests {
-            if request.opcode == strata64::v1::Opcode::DmaPut {
-                progress[request.key.tag.index as usize] = request.progress.completed;
+            let tag = usize::from(request.key.tag.index);
+            match request.opcode {
+                strata64::v1::Opcode::DmaPut => progress[tag] = request.progress.completed,
+                strata64::v1::Opcode::DmaScatter => {
+                    blocks[tag] = request.progress.completed;
+                    progress[tag] = if matches!(request.outcome, Some(RequestOutcome::Success(_))) {
+                        request.captured[2] * request.captured[3]
+                    } else {
+                        sw.trace
+                            .iter()
+                            .rev()
+                            .find_map(|record| match &record.event {
+                                TraceKind::External(ExternalEvent {
+                                    kind:
+                                        EventKind::Progress {
+                                            request: key,
+                                            confirmed,
+                                        },
+                                    ..
+                                }) if *key == request.key => Some(*confirmed),
+                                _ => None,
+                            })
+                            .unwrap_or(0)
+                    };
+                }
+                _ => {}
             }
             for lease in &request.leases {
                 leases.push((
@@ -885,6 +912,13 @@ fn compare_fabric(
             Some(progress),
             "{name} retained outbound prefix"
         );
+        if fetch == FetchProfile::ListDma {
+            assert_eq!(
+                dma_completed_blocks,
+                Some(blocks),
+                "{name} retained completed blocks"
+            );
+        }
         let reference_fault = match &sw.stop {
             ExecutionStop::Architectural(f) => f
                 .external

@@ -52,7 +52,8 @@ module strata_dma_two_tags #(
     input wire [63:0] list_ack_index,
     output wire list_ack_accept,list_offer_valid,list_offer_tag,list_offer_bad,
     output wire [127:0] list_offer_generation,
-    output wire [63:0] list_offer_index,list_offer_address
+    output wire [63:0] list_offer_index,list_offer_address,
+    output wire [127:0] external_confirmed_blocks
 );
     reg [127:0] issued,order[0:1];
     wire [1:0] allocated,pending,published,slot_waiting,slot_error,slot_deadline;
@@ -99,13 +100,11 @@ module strata_dma_two_tags #(
         (allocate[0] || (!allocate[1] && order[1]<order[0]))));
     wire new_request=allocate[next_tag];
     wire [1:0] listed;
-    wire gather_done,gather_bad;
+    wire gather_done,gather_bad,scatter_bad;
+    wire [5:0] scatter_chunk,next_scatter_chunk;
+    wire [63:0] scatter_address;
 
     generate if(ALLOW_LIST)begin:lists
-        wire unused_scatter_bad;
-        wire [5:0] unused_scatter_chunk,unused_next_scatter_chunk;
-        wire [63:0] unused_scatter_address;
-        wire [127:0] unused_completed_blocks;
         strata_dma_lists descriptors(
             .clk(clk),.reset(reset),.allocate(allocate),.payload_leases(lease_valid),
             .live(allocated),.pending(pending),.payload_writes(lease_writes),
@@ -121,9 +120,9 @@ module strata_dma_two_tags #(
             .offer_bad(list_offer_bad),.offer_generation(list_offer_generation),
             .offer_index(list_offer_index),.offer_address(list_offer_address),.listed(listed),
             .descriptor_leases(list_leases),.descriptor_bases(list_bases),.descriptor_sizes(list_sizes),
-            .gather_done(gather_done),.gather_bad(gather_bad),.scatter_bad(unused_scatter_bad),
-            .scatter_chunk(unused_scatter_chunk),.next_scatter_chunk(unused_next_scatter_chunk),
-            .scatter_address(unused_scatter_address),.completed_blocks(unused_completed_blocks)
+            .gather_done(gather_done),.gather_bad(gather_bad),.scatter_bad(scatter_bad),
+            .scatter_chunk(scatter_chunk),.next_scatter_chunk(next_scatter_chunk),
+            .scatter_address(scatter_address),.completed_blocks(external_confirmed_blocks)
         );
     end else begin:no_lists
         assign listed=0;assign list_leases=0;assign list_bases=0;assign list_sizes=0;
@@ -131,6 +130,8 @@ module strata_dma_two_tags #(
         assign list_ack_accept=0;assign list_read_next=0;assign list_read_address=0;
         assign list_offer_valid=0;assign list_offer_tag=0;assign list_offer_bad=0;
         assign list_offer_generation=0;assign list_offer_index=0;assign list_offer_address=0;
+        assign scatter_bad=0;assign scatter_chunk=0;assign next_scatter_chunk=0;assign scatter_address=0;
+        assign external_confirmed_blocks=0;
         wire unused_list_controls = &{1'b0,command_rows,command_width,list_read_ready,list_read_data,
             list_ack,list_ack_tag,list_ack_generation,list_ack_index};
     end endgenerate
@@ -142,10 +143,12 @@ module strata_dma_two_tags #(
         wire [63:0] next_offset=new_request ? 64'b0 : next_cursor[next_tag];
         wire [63:0] next_left=(new_request ? command_bytes :
             lease_sizes[next_tag*64 +:64])-next_offset;
+        wire next_listed=new_request ? command_list : listed[next_tag];
         assign read_next=(|next_pending) && (new_request ? command_put : !lease_writes[next_tag])
-            && next_left!=0;
+            && read_bytes!=0;
         assign read_address=(new_request ? new_base : lease_bases[next_tag*64 +:64])+next_offset;
-        assign read_bytes=next_left>64'd32 ? 6'd32 : next_left[5:0];
+        assign read_bytes=next_listed ? next_scatter_chunk :
+            (next_left>64'd32 ? 6'd32 : next_left[5:0]);
         reg fetched_tag;
         always @(posedge clk)
             if(reset)fetched_tag<=0;
@@ -153,18 +156,21 @@ module strata_dma_two_tags #(
         wire [63:0] current_left=lease_sizes[oldest*64 +:64]-cursor[oldest];
         wire [5:0] available=6'd32-prior_service[active_wait_tag];
         assign offer_valid=read_ready && pending[oldest] && !lease_writes[oldest] &&
-            oldest==fetched_tag && current_left!=0 && offer_bytes<=available;
+            oldest==fetched_tag && offer_bytes!=0 && offer_bytes<=available &&
+            (!listed[oldest] || (list_offer_valid && !scatter_bad));
         assign offer_tag=oldest;
         assign offer_offset=cursor[oldest];
-        assign offer_address=external_base[oldest]+offer_offset;
+        assign offer_address=listed[oldest] ? scatter_address : external_base[oldest]+offer_offset;
         assign offer_generation=slot_active_generation[oldest];
-        assign offer_bytes=current_left>64'd32 ? 6'd32 : current_left[5:0];
+        assign offer_bytes=listed[oldest] ? scatter_chunk :
+            (current_left>64'd32 ? 6'd32 : current_left[5:0]);
     end else begin:no_outbound
         assign read_next=0;assign read_address=0;assign read_bytes=0;
         assign offer_valid=0;assign offer_tag=0;assign offer_offset=0;
         assign offer_address=0;assign offer_generation=0;assign offer_bytes=0;
         wire unused_read_cursor = &{1'b0,read_ready,external_base[0],external_base[1],
-            next_cursor[0],next_cursor[1],prior_service[0],prior_service[1],new_request,next_pending};
+            next_cursor[0],next_cursor[1],prior_service[0],prior_service[1],new_request,next_pending,
+            scatter_address,next_scatter_chunk};
     end endgenerate
 
     for(genvar tag=0;tag<2;tag=tag+1)begin:slots
@@ -183,6 +189,7 @@ module strata_dma_two_tags #(
         assign lease_conflict[tag]=payload_hits_payload || payload_hits_list || list_hits_payload;
         wire gather=listed[tag] && lease_writes[tag];
         wire reply_gate=!gather || (reply_error ? reply_confirmed==0 : gather_done || gather_bad);
+        wire current_scatter=oldest==1'(tag) && listed[tag] && !lease_writes[tag];
         // The issue path checks the full source geometry for both linear and
         // strided commands before dispatching to a staging slot.
         strata_dma_inbound #(.LOCAL_BYTES(LOCAL_BYTES),.CHECK_SOURCE(0),.ALLOW_OUTBOUND(ALLOW_OUTBOUND)) transfer(
@@ -209,6 +216,8 @@ module strata_dma_two_tags #(
                 && progress_generation==slot_active_generation[tag]),
             .beat_available(offer_valid && offer_tag==1'(tag)),.progress_confirmed(progress_confirmed),
             .reply_confirmed(reply_confirmed),.publication_budget(publication_budget),
+            .outbound_limit(current_scatter ? scatter_chunk : 6'd32),
+            .outbound_bad_target(current_scatter && scatter_bad),
             .progress_accept(slot_progress[tag]),.lease_write(lease_writes[tag]),
             .external_base(external_base[tag]),.external_offset(cursor[tag]),
             .next_external_offset(next_cursor[tag]),.external_commit_bytes(slot_commit[tag]),

@@ -70,7 +70,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [63:0] dma_source,dma_destination,dma_bytes,dma_rows,dma_row_bytes,dma_stride;
     wire [127:0] dma_generation,dma_request_sequence,dma_active_generation;
     wire dma_put,dma_progress_accept,dma_offer_valid,dma_offer_tag;
-    wire [127:0] dma_offer_generation,dma_confirmed;
+    wire [127:0] dma_offer_generation,dma_confirmed,dma_confirmed_blocks;
     wire [63:0] dma_offer_address,dma_offer_offset;
     wire [5:0] dma_offer_bytes,dma_commit_bytes;
     wire [255:0] dma_offer_data;
@@ -132,7 +132,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .dma_progress_accept(dma_progress_accept),.dma_offer_valid(dma_offer_valid),.dma_offer_tag(dma_offer_tag),
         .dma_offer_generation(dma_offer_generation),.dma_offer_address(dma_offer_address),
         .dma_offer_offset(dma_offer_offset),.dma_offer_bytes(dma_offer_bytes),.dma_offer_data(dma_offer_data),
-        .dma_commit_bytes(dma_commit_bytes),.dma_confirmed(dma_confirmed),
+        .dma_commit_bytes(dma_commit_bytes),.dma_confirmed(dma_confirmed),.dma_confirmed_blocks(dma_confirmed_blocks),
         .dma_list(dma_list),.dma_list_ack(V1_DMA_LIST && dma_list_offer_valid),
         .dma_list_ack_tag(dma_list_offer_tag),.dma_list_ack_epoch(execution_epoch),
         .dma_list_ack_generation(dma_list_offer_generation),.dma_list_ack_index(dma_list_offer_index),
@@ -676,6 +676,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             $display("ASYNC_FAULT %0d %0d",external_fault_tag,external_fault_generation);
         if(V1_DMA_PUT)begin
             $display("DMA_CONFIRMED %0d %0d",dma_confirmed[63:0],dma_confirmed[127:64]);
+            if(V1_DMA_LIST)$display("DMA_BLOCKS %0d %0d",dma_confirmed_blocks[63:0],dma_confirmed_blocks[127:64]);
             snapshot_dma=1;#1;
         end
         if(V1_ASYNC)begin snapshot_async=1;#1;end

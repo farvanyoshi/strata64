@@ -16,6 +16,8 @@ module tb_dma_inbound #(parameter integer LOCAL_BYTES=128);
     wire [63:0] progress_confirmed=64'b0,reply_confirmed=64'b0;
     wire [63:0] external_base,external_offset,next_external_offset;
     wire [5:0] publication_budget=6'd32;
+    wire [5:0] outbound_limit=6'd32;
+    wire outbound_bad_target=1'b0;
     wire [5:0] external_commit_bytes,prior_service_bytes;
     strata_dma_inbound #(.LOCAL_BYTES(LOCAL_BYTES)) dut(.*);
     task tick;begin #5;clk=1;#5;clk=0;#1;end endtask

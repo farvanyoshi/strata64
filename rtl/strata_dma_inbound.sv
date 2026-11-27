@@ -33,6 +33,8 @@ module strata_dma_inbound #(
     input wire command_put,progress,beat_available,
     input wire [63:0] progress_confirmed,reply_confirmed,
     input wire [5:0] publication_budget,
+    input wire [5:0] outbound_limit,
+    input wire outbound_bad_target,
     output wire progress_accept,lease_write,
     output wire [63:0] external_base,external_offset,next_external_offset,
     output wire [5:0] external_commit_bytes,prior_service_bytes
@@ -76,14 +78,15 @@ module strata_dma_inbound #(
     wire input_complete=received==lease_bytes ||
         (ingress_accept && input_left<=64'd32);
     wire reply_match=reply && state==PENDING && reply_generation==generation;
-    wire outbound_reply_accept;
+    wire outbound_reply_accept,outbound_reply_error;
     assign reply_accept=lease_write ? reply_match && (reply_error || input_complete) :
         outbound_reply_accept;
+    wire terminal_error=lease_write ? reply_error : outbound_reply_error;
 
-    wire success=state==READY || (reply_accept && !reply_error);
+    wire success=state==READY || (reply_accept && !terminal_error);
     wire [63:0] output_left=lease_bytes-served;
     wire wait_due=waiting && !wait_failed && (!timed || deadline_remaining==0);
-    assign wait_error=wait_due && (state==ERROR || (reply_accept && reply_error));
+    assign wait_error=wait_due && (state==ERROR || (reply_accept && terminal_error));
     assign service_valid=waiting && !wait_failed && success && lease_write && output_left!=0;
     assign service_address=lease_base+served;
     assign service_bytes=service_valid ? (output_left>32 ? 6'd32 : output_left[5:0]) : 6'b0;
@@ -108,11 +111,19 @@ module strata_dma_inbound #(
         assign publication_complete=put || publication_left<=budget;
         assign prior_service_bytes=waiting && !wait_failed && state==READY && lease_write ?
             (publication_left>64'd32 ? 6'd32 : publication_left[5:0]) : 6'b0;
+        // A success response may name the final chunk of an invalid scatter.
+        // There is no write to confirm. Only that terminal event can expose
+        // the block error; a progress event on the invalid target is rejected.
+        wire invalid_last=outbound_bad_target && outbound_limit!=0 &&
+            lease_bytes-cursor<=64'(outbound_limit);
+        assign outbound_reply_error=reply_error || invalid_last;
         wire [5:0] unused_beat_bytes;
         strata_dma_write_progress advance(
             .beat_available(beat_available),.extent(lease_bytes),.offset(cursor),
+            .chunk_limit(outbound_limit),
             .progress(progress && put && pending),.reply(reply_match && put),
-            .reply_error(reply_error),.confirmed(progress_confirmed),.reply_confirmed(reply_confirmed),
+            .reply_error(outbound_reply_error),.confirmed(progress_confirmed),
+            .reply_confirmed(!reply_error && invalid_last ? cursor : reply_confirmed),
             .progress_accept(progress_accept),.reply_accept(outbound_reply_accept),
             .beat_bytes(unused_beat_bytes),.committed_bytes(external_commit_bytes)
         );
@@ -133,6 +144,7 @@ module strata_dma_inbound #(
         assign lease_write=1;
         assign publication_complete=output_left<=64'd32;
         assign outbound_reply_accept=0;
+        assign outbound_reply_error=0;
         assign progress_accept=0;
         assign external_base=0;
         assign external_offset=0;
@@ -140,7 +152,7 @@ module strata_dma_inbound #(
         assign external_commit_bytes=0;
         assign prior_service_bytes=0;
         wire unused_outbound = &{1'b0,progress,beat_available,progress_confirmed,
-            reply_confirmed,publication_budget};
+            reply_confirmed,publication_budget,outbound_limit,outbound_bad_target};
     end endgenerate
 
     always @(posedge clk)begin
@@ -154,7 +166,7 @@ module strata_dma_inbound #(
                 received<=received+input_bytes;
                 if(received==0)next_payload<=ingress_data;
             end
-            if(reply_accept)state<=reply_error ? ERROR : READY;
+            if(reply_accept)state<=terminal_error ? ERROR : READY;
             if(wait_start && allocated && !waiting)begin
                 waiting<=1;served<=0;
                 timed<=wait_timed;deadline_remaining<=wait_timed ? wait_budget-64'd1 : 64'b0;

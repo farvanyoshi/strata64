@@ -1,6 +1,7 @@
 module tb_dma_write_progress;
     reg beat_available,progress,reply,reply_error;
     reg [63:0] extent,offset,confirmed,reply_confirmed;
+    reg [5:0] chunk_limit;
     wire progress_accept,reply_accept;
     wire [5:0] beat_bytes,committed_bytes;
     strata_dma_write_progress dut(.*);
@@ -9,13 +10,15 @@ module tb_dma_write_progress;
         for(integer size=0;size<=97;size=size+1)
             for(integer cursor=0;cursor<=size;cursor=cursor+32)begin
                 extent=64'(size);offset=64'(cursor);
+                for(integer limit=1;limit<=32;limit=limit+7)
                 for(integer mask=0;mask<16;mask=mask+1)
                     for(integer wrong=0;wrong<4;wrong=wrong+1)begin
                         integer count,moved,after_step;
                         reg step_ok,response_ok;
+                        chunk_limit=6'(limit);
                         {beat_available,progress,reply,reply_error}=4'(mask);
                         count=0;
-                        for(integer byte_n=cursor;byte_n<size && byte_n<cursor+32;byte_n=byte_n+1)
+                        for(integer byte_n=cursor;byte_n<size && byte_n<cursor+limit;byte_n=byte_n+1)
                             count=count+1;
                         confirmed=64'(cursor+count+(wrong&1));
                         step_ok=beat_available && progress && count>0 && (wrong&1)==0;
