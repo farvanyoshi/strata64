@@ -1,5 +1,7 @@
 #[path = "v1_differential.rs"]
 pub mod differential;
+#[path = "v1_fetched_ifetch.rs"]
+mod ifetch;
 pub use differential::Outcome;
 
 use std::{
@@ -86,6 +88,10 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
     let inputs = work.join("build");
     fs::create_dir_all(&inputs).unwrap();
     let bench = work.join("core.vvp");
+    let instruction_staging = profile == FetchProfile::InstructionStaging;
+    let dma_copy = instruction_staging || profile == FetchProfile::CopyDma;
+    let list_dma = dma_copy || profile == FetchProfile::ListDma;
+    let duplex = list_dma || profile == FetchProfile::OutboundDma;
     // Each analyzed hardware profile inherits the preceding feature set.
     const FEATURES: [&str; 15] = [
         "V1_VECTOR",
@@ -125,7 +131,8 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         | FetchProfile::InboundDma
         | FetchProfile::OutboundDma
         | FetchProfile::ListDma
-        | FetchProfile::CopyDma => 7,
+        | FetchProfile::CopyDma
+        | FetchProfile::InstructionStaging => 7,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -145,27 +152,14 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         )
         .args((profile == FetchProfile::AsyncMemory).then_some("-Ptb_scalar_core.V1_ASYNC=1"))
         .args(
-            matches!(
-                profile,
-                FetchProfile::InboundDma
-                    | FetchProfile::OutboundDma
-                    | FetchProfile::ListDma
-                    | FetchProfile::CopyDma
-            )
-            .then_some("-Ptb_scalar_core.V1_DMA=1"),
+            (duplex || profile == FetchProfile::InboundDma).then_some("-Ptb_scalar_core.V1_DMA=1"),
         )
-        .args(
-            matches!(
-                profile,
-                FetchProfile::OutboundDma | FetchProfile::ListDma | FetchProfile::CopyDma
-            )
-            .then_some("-Ptb_scalar_core.V1_DMA_PUT=1"),
-        )
-        .args(
-            matches!(profile, FetchProfile::ListDma | FetchProfile::CopyDma)
-                .then_some("-Ptb_scalar_core.V1_DMA_LIST=1"),
-        )
-        .args((profile == FetchProfile::CopyDma).then_some("-Ptb_scalar_core.V1_DMA_COPY=1"))
+        .args(duplex.then_some("-Ptb_scalar_core.V1_DMA_PUT=1"))
+        .args(list_dma.then_some("-Ptb_scalar_core.V1_DMA_LIST=1"))
+        .args(dma_copy.then_some("-Ptb_scalar_core.V1_DMA_COPY=1"))
+        .args(instruction_staging.then_some("-Ptb_scalar_core.V1_IFETCH=1"))
+        .args(instruction_staging.then_some("rtl/strata_ifetch_geometry.sv"))
+        .args(instruction_staging.then_some("rtl/strata_ifetch_split.sv"))
         .arg("-o")
         .arg(&bench)
         .args([
@@ -295,8 +289,10 @@ fn compare_fabric(
     responses: &[ReadResponse],
     dma: Option<(&str, Vec<ExternalEvent>)>,
 ) -> Outcome {
-    let list_dma = matches!(fetch, FetchProfile::ListDma | FetchProfile::CopyDma);
-    let duplex = fetch == FetchProfile::OutboundDma || list_dma;
+    let instruction_staging = fetch == FetchProfile::InstructionStaging;
+    let dma_copy = instruction_staging || fetch == FetchProfile::CopyDma;
+    let list_dma = dma_copy || fetch == FetchProfile::ListDma;
+    let duplex = list_dma || fetch == FetchProfile::OutboundDma;
     let profile = MachineProfile::reference();
     let inputs = work.join("build");
     let image = InspectedImage::parse(bytes, &profile).unwrap();
@@ -330,7 +326,7 @@ fn compare_fabric(
         .unwrap();
     }
     let mut reference_fabric = BTreeMap::new();
-    if matches!(fetch, FetchProfile::AsyncMemory | FetchProfile::CopyDma) {
+    if dma_copy || fetch == FetchProfile::AsyncMemory {
         let mut fabric = String::new();
         for bytes in initial_memory
             .iter()
@@ -466,7 +462,11 @@ fn compare_fabric(
 
     let mut reference_reads = BTreeMap::new();
     let mut reference_lists = BTreeMap::new();
+    let mut staging = ifetch::Trace::default();
     let sw = differential::run(approval, initial_memory, events, 5000, |_, _, snapshot| {
+        if instruction_staging {
+            staging.observe(snapshot);
+        }
         if list_dma {
             let ctx = &snapshot.contexts[0];
             let bank = ctx
@@ -511,6 +511,9 @@ fn compare_fabric(
             }
         }
     });
+    if instruction_staging {
+        staging.check(name, &sw, &text);
+    }
     let expected_issue: Vec<_> = sw
         .trace
         .iter()
@@ -557,6 +560,9 @@ fn compare_fabric(
                 ));
             }
             TraceKind::Publication(data) => {
+                if data.space == AddressSpace::InstructionStaging(0) && instruction_staging {
+                    continue;
+                }
                 if duplex {
                     if data.space != AddressSpace::Local(0) {
                         expected_dma_writes.push((
@@ -701,6 +707,16 @@ fn compare_fabric(
                 number(4),
                 number(5),
                 number(6),
+                AddressSpace::Local(0),
+            )),
+            Some("DMA_STAGE_LEASE") => hw_dma_leases.push((
+                number(1),
+                number(2),
+                number(3),
+                number(4),
+                number(5),
+                1,
+                AddressSpace::InstructionStaging(0),
             )),
             Some("DMA_DESCRIPTOR") => hw_dma_descriptors.push((
                 number(1),
@@ -851,6 +867,7 @@ fn compare_fabric(
                     | FetchProfile::OutboundDma
                     | FetchProfile::ListDma
                     | FetchProfile::CopyDma
+                    | FetchProfile::InstructionStaging
             ) {
                 assert_eq!(
                     fault_address,
@@ -867,7 +884,7 @@ fn compare_fabric(
             hw_dma_writes, expected_dma_writes,
             "{name} outbound publications"
         );
-        if fetch == FetchProfile::CopyDma {
+        if dma_copy {
             for (_, address, bytes) in &expected_dma_writes {
                 for (index, &byte) in bytes.iter().enumerate() {
                     let address = *address + index as u64;
@@ -935,6 +952,7 @@ fn compare_fabric(
                     u128::from(lease.base),
                     u128::from(lease.bytes),
                     u128::from(lease.write),
+                    lease.space,
                 ));
             }
         }
