@@ -72,5 +72,6 @@ source or local destination crosses its region boundary. A concurrent
 fixture exercises reordered responses, same-cycle reuse and stale
 generations. Each tag's dedicated payload SRAM and the shared undo memory
 hold 512 KiB apiece. Device-specific mapping must supply the two masked
-writes and undo reads per bank required by unaligned service. Outbound DMA,
-gather and live-resource recovery remain subsequent work.
+writes and undo reads per bank required by unaligned service. The
+[duplex](v1-outbound-dma.md) and [list-DMA](v1-dma-lists.md) profiles build
+on this staging path.

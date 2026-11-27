@@ -61,7 +61,8 @@ completed = {
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
                  'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch',
-                 'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch', 'rtl-v1-dma-put-fetch'],
+                 'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch', 'rtl-v1-dma-put-fetch',
+                 'rtl-v1-dma-list-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -818,6 +819,28 @@ completed['v1_fetched_dma_put_rtl'] = {
     'tested': True, 'report_sha256': digest(dma_put_path), 'tags': [0, 1],
     'service_bytes_per_cycle': 32, 'modes': ['F', 'T'],
     'exact_outbound_prefix': True, 'shared_service': True,
+}
+
+dma_list_path = root / 'build/v1-dma-list-core-synthesis-report.json'
+dma_list_rtl = load_json(dma_list_path)
+require(digest(dma_list_path) == artifacts[str(dma_list_path.relative_to(root))]
+        and dma_list_rtl['profile'] == 'rtl-v1-dma-list-fetch'
+        and dma_list_rtl['latches'] == dma_list_rtl['check_problems'] == 0
+        and dma_list_rtl['dma_slots'] == 2 and dma_list_rtl['dma_service_bytes_per_cycle'] == 32
+        and dma_list_rtl['dma_source_read_ports_per_bank'] == 2
+        and dma_list_rtl['dma_list_read_ports_per_bank'] == 1
+        and dma_list_rtl['dma_confirmed_bytes_bits'] == dma_list_rtl['dma_confirmed_blocks_bits'] == 128
+        and {'V1_DMA_GATHER descriptor_order=true leased_list=true invalid_entry=true atomic_publication=true',
+             'V1_DMA_SCATTER duplicate_order=true block_tails=true confirmed_bytes_and_blocks=true',
+             'V1_DMA_LIST_PAIR shared_read_lease=true same_cycle_service=true ordered_handoff=true',
+             'test gathered_descriptors_validate_before_atomic_publication ... ok',
+             'test scatter_preserves_row_order_and_counts_only_complete_blocks ... ok',
+             'test gather_and_scatter_share_a_live_descriptor_read_lease ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 DMA list evidence')
+completed['v1_fetched_dma_list_rtl'] = {
+    'tested': True, 'report_sha256': digest(dma_list_path), 'tags': [0, 1],
+    'service_bytes_per_cycle': 32, 'modes': ['F', 'T'],
+    'checked_descriptors': True, 'ordered_scatter': True, 'separate_bytes_and_blocks': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

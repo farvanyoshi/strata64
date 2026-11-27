@@ -50,8 +50,9 @@ early. External writes can occur before that deadline.
 
 The profile provides one terminal response per boundary, with a separate
 progress input. The trusted fabric presents accepted events in command order.
-The debug interface preserves the failed tag and confirmed prefix. Live-resource
-supervisor return, remote-local ownership, DMA list/copy forms, and AXI
+The debug interface preserves the failed tag and confirmed prefix. The
+[list-DMA profile](v1-dma-lists.md) reuses this path for scatter. Live-resource
+supervisor return, remote-local ownership, global DMA copy, and AXI
 integration are later milestones.
 
 ## Reproduce
