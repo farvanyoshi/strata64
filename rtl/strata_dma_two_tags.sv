@@ -29,7 +29,7 @@ module strata_dma_two_tags #(
     output wire [63:0] service_base,service_address,
     output wire [5:0] service_bytes,
     output wire [255:0] service_data,
-    input wire command_put,progress,progress_tag,read_ready,
+    input wire command_put,command_copy,progress,progress_tag,read_ready,
     input wire [127:0] progress_generation,
     input wire [63:0] progress_confirmed,reply_confirmed,
     output wire progress_accept,
@@ -38,6 +38,8 @@ module strata_dma_two_tags #(
     output wire [63:0] read_address,offer_address,offer_offset,
     output wire [127:0] offer_generation,
     output wire [5:0] read_bytes,offer_bytes,external_commit_bytes,
+    output wire offer_copy,
+    output wire [63:0] offer_source,
     output wire [127:0] external_confirmed,
     input wire command_list,
     input wire [63:0] command_rows,command_width,command_list_bytes,
@@ -63,6 +65,7 @@ module strata_dma_two_tags #(
     wire [5:0] slot_bytes[0:1];
     wire [255:0] slot_data[0:1];
     wire [1:0] allocate,slot_progress;
+    wire [1:0] copy_slots;
     wire [63:0] external_base[0:1],cursor[0:1],next_cursor[0:1];
     wire [5:0] slot_commit[0:1];
     wire [5:0] prior_service[0:1];
@@ -93,7 +96,7 @@ module strata_dma_two_tags #(
     assign progress_accept=|slot_progress;
     assign external_commit_bytes=slot_commit[oldest];
     assign external_confirmed={allocated[1] ? cursor[1] : 64'b0,allocated[0] ? cursor[0] : 64'b0};
-    wire [5:0] publication_budget=6'd32-external_commit_bytes;
+    wire [5:0] publication_budget=6'd32-(copy_slots[oldest] ? 6'b0 : external_commit_bytes);
     wire [1:0] next_pending=(pending & ~slot_reply) |
         (allocate & {2{command_bytes!=0}});
     wire next_tag=(!next_pending[0] || (next_pending[1] &&
@@ -145,7 +148,7 @@ module strata_dma_two_tags #(
             lease_sizes[next_tag*64 +:64])-next_offset;
         wire next_listed=new_request ? command_list : listed[next_tag];
         assign read_next=(|next_pending) && (new_request ? command_put : !lease_writes[next_tag])
-            && read_bytes!=0;
+            && !(new_request ? command_copy : copy_slots[next_tag]) && read_bytes!=0;
         assign read_address=(new_request ? new_base : lease_bases[next_tag*64 +:64])+next_offset;
         assign read_bytes=next_listed ? next_scatter_chunk :
             (next_left>64'd32 ? 6'd32 : next_left[5:0]);
@@ -155,8 +158,10 @@ module strata_dma_two_tags #(
             else if(read_next)fetched_tag<=next_tag;
         wire [63:0] current_left=lease_sizes[oldest*64 +:64]-cursor[oldest];
         wire [5:0] available=6'd32-prior_service[active_wait_tag];
-        assign offer_valid=read_ready && pending[oldest] && !lease_writes[oldest] &&
-            oldest==fetched_tag && offer_bytes!=0 && offer_bytes<=available &&
+        assign offer_copy=copy_slots[oldest];
+        assign offer_source=offer_copy ? lease_bases[oldest*64 +:64]+offer_offset : 64'b0;
+        wire service_ready=offer_copy || (read_ready && oldest==fetched_tag && offer_bytes<=available);
+        assign offer_valid=service_ready && pending[oldest] && !lease_writes[oldest] && offer_bytes!=0 &&
             (!listed[oldest] || (list_offer_valid && !scatter_bad));
         assign offer_tag=oldest;
         assign offer_offset=cursor[oldest];
@@ -168,6 +173,7 @@ module strata_dma_two_tags #(
         assign read_next=0;assign read_address=0;assign read_bytes=0;
         assign offer_valid=0;assign offer_tag=0;assign offer_offset=0;
         assign offer_address=0;assign offer_generation=0;assign offer_bytes=0;
+        assign offer_copy=0;assign offer_source=0;
         wire unused_read_cursor = &{1'b0,read_ready,external_base[0],external_base[1],
             next_cursor[0],next_cursor[1],prior_service[0],prior_service[1],new_request,next_pending,
             scatter_address,next_scatter_chunk};
@@ -180,10 +186,10 @@ module strata_dma_two_tags #(
         wire list_hits_payload=command_list_bytes!=0 && lease_valid[tag] && lease_writes[tag] &&
             {1'b0,command_source}<{1'b0,base}+{1'b0,bytes} &&
             {1'b0,base}<{1'b0,command_source}+{1'b0,command_list_bytes};
-        wire payload_hits_list=list_leases[tag] && command_bytes!=0 && !command_put &&
+        wire payload_hits_list=list_leases[tag] && command_bytes!=0 && !command_put && !command_copy &&
             {1'b0,new_base}<{1'b0,list_base}+{1'b0,list_size} && {1'b0,list_base}<destination_end;
         assign allocate[tag]=command && command_ready && !command_bad_address && command_tag==1'(tag);
-        wire payload_hits_payload=lease_valid[tag] && command_bytes!=0 &&
+        wire payload_hits_payload=lease_valid[tag] && command_bytes!=0 && !command_copy &&
             (lease_writes[tag] || !command_put) &&
             {1'b0,new_base} < {1'b0,base}+{1'b0,bytes} && {1'b0,base}<destination_end;
         assign lease_conflict[tag]=payload_hits_payload || payload_hits_list || list_hits_payload;
@@ -212,7 +218,8 @@ module strata_dma_two_tags #(
             .wait_error(slot_error[tag]),.wait_deadline(slot_deadline[tag]),.publish(published[tag]),
             .service_valid(slot_service[tag]),.service_address(slot_address[tag]),
             .service_bytes(slot_bytes[tag]),.service_data(slot_data[tag]),
-            .command_put(command_put),.progress(progress && progress_tag==1'(tag) && oldest==1'(tag)
+            .command_put(command_put),.command_copy(command_copy),.external_only(copy_slots[tag]),
+            .progress(progress && progress_tag==1'(tag) && oldest==1'(tag)
                 && progress_generation==slot_active_generation[tag]),
             .beat_available(offer_valid && offer_tag==1'(tag)),.progress_confirmed(progress_confirmed),
             .reply_confirmed(reply_confirmed),.publication_budget(publication_budget),

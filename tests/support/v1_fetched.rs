@@ -124,7 +124,8 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::AsyncMemory
         | FetchProfile::InboundDma
         | FetchProfile::OutboundDma
-        | FetchProfile::ListDma => 7,
+        | FetchProfile::ListDma
+        | FetchProfile::CopyDma => 7,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -146,15 +147,25 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(
             matches!(
                 profile,
-                FetchProfile::InboundDma | FetchProfile::OutboundDma | FetchProfile::ListDma
+                FetchProfile::InboundDma
+                    | FetchProfile::OutboundDma
+                    | FetchProfile::ListDma
+                    | FetchProfile::CopyDma
             )
             .then_some("-Ptb_scalar_core.V1_DMA=1"),
         )
         .args(
-            matches!(profile, FetchProfile::OutboundDma | FetchProfile::ListDma)
-                .then_some("-Ptb_scalar_core.V1_DMA_PUT=1"),
+            matches!(
+                profile,
+                FetchProfile::OutboundDma | FetchProfile::ListDma | FetchProfile::CopyDma
+            )
+            .then_some("-Ptb_scalar_core.V1_DMA_PUT=1"),
         )
-        .args((profile == FetchProfile::ListDma).then_some("-Ptb_scalar_core.V1_DMA_LIST=1"))
+        .args(
+            matches!(profile, FetchProfile::ListDma | FetchProfile::CopyDma)
+                .then_some("-Ptb_scalar_core.V1_DMA_LIST=1"),
+        )
+        .args((profile == FetchProfile::CopyDma).then_some("-Ptb_scalar_core.V1_DMA_COPY=1"))
         .arg("-o")
         .arg(&bench)
         .args([
@@ -187,6 +198,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_dma_list_target.sv",
             "rtl/strata_dma_list_cursor.sv",
             "rtl/strata_dma_lists.sv",
+            "rtl/strata_dma_copy_geometry.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -283,7 +295,8 @@ fn compare_fabric(
     responses: &[ReadResponse],
     dma: Option<(&str, Vec<ExternalEvent>)>,
 ) -> Outcome {
-    let duplex = matches!(fetch, FetchProfile::OutboundDma | FetchProfile::ListDma);
+    let list_dma = matches!(fetch, FetchProfile::ListDma | FetchProfile::CopyDma);
+    let duplex = fetch == FetchProfile::OutboundDma || list_dma;
     let profile = MachineProfile::reference();
     let inputs = work.join("build");
     let image = InspectedImage::parse(bytes, &profile).unwrap();
@@ -316,7 +329,8 @@ fn compare_fabric(
         )
         .unwrap();
     }
-    if fetch == FetchProfile::AsyncMemory {
+    let mut reference_fabric = BTreeMap::new();
+    if matches!(fetch, FetchProfile::AsyncMemory | FetchProfile::CopyDma) {
         let mut fabric = String::new();
         for bytes in initial_memory
             .iter()
@@ -327,13 +341,9 @@ fn compare_fabric(
             let (words, tail) = bytes.bytes.as_chunks::<8>();
             assert!(tail.is_empty());
             for (n, word) in words.iter().enumerate() {
-                writeln!(
-                    fabric,
-                    "{:x} {:x}",
-                    base + 8 * n as u64,
-                    u64::from_le_bytes(*word)
-                )
-                .unwrap();
+                let address = base + 8 * n as u64;
+                reference_fabric.insert(address, *word);
+                writeln!(fabric, "{:x} {:x}", address, u64::from_le_bytes(*word)).unwrap();
             }
         }
         fs::write(inputs.join("core.fabric.hex"), fabric).unwrap();
@@ -457,7 +467,7 @@ fn compare_fabric(
     let mut reference_reads = BTreeMap::new();
     let mut reference_lists = BTreeMap::new();
     let sw = differential::run(approval, initial_memory, events, 5000, |_, _, snapshot| {
-        if fetch == FetchProfile::ListDma {
+        if list_dma {
             let ctx = &snapshot.contexts[0];
             let bank = ctx
                 .suspended
@@ -604,6 +614,7 @@ fn compare_fabric(
     let mut dma_completed_blocks = None;
     let mut hw_dma_leases = vec![];
     let mut hw_dma_descriptors = vec![];
+    let mut hw_copy_fabric = BTreeMap::new();
     let mut registers = [0u64; 64];
     let mut branches = [0u64; 8];
     let mut vectors = [[0u64; 4]; 32];
@@ -676,6 +687,13 @@ fn compare_fabric(
             }
             Some("DMA_CONFIRMED") => dma_confirmed = Some([number(1) as u64, number(2) as u64]),
             Some("DMA_BLOCKS") => dma_completed_blocks = Some([number(1) as u64, number(2) as u64]),
+            Some("DMA_FABRIC") => {
+                assert!(
+                    hw_copy_fabric
+                        .insert(number(1) as u64, (number(2) as u64).to_le_bytes())
+                        .is_none()
+                );
+            }
             Some("DMA_LEASE") => hw_dma_leases.push((
                 number(1),
                 number(2),
@@ -832,6 +850,7 @@ fn compare_fabric(
                     | FetchProfile::InboundDma
                     | FetchProfile::OutboundDma
                     | FetchProfile::ListDma
+                    | FetchProfile::CopyDma
             ) {
                 assert_eq!(
                     fault_address,
@@ -848,6 +867,19 @@ fn compare_fabric(
             hw_dma_writes, expected_dma_writes,
             "{name} outbound publications"
         );
+        if fetch == FetchProfile::CopyDma {
+            for (_, address, bytes) in &expected_dma_writes {
+                for (index, &byte) in bytes.iter().enumerate() {
+                    let address = *address + index as u64;
+                    reference_fabric.entry(address & !7).or_insert([0; 8])
+                        [(address & 7) as usize] = byte;
+                }
+            }
+            assert_eq!(
+                hw_copy_fabric, reference_fabric,
+                "{name} final fabric memory"
+            );
+        }
         let waits = sw
             .trace
             .iter()
@@ -868,7 +900,9 @@ fn compare_fabric(
         for request in &bank.requests {
             let tag = usize::from(request.key.tag.index);
             match request.opcode {
-                strata64::v1::Opcode::DmaPut => progress[tag] = request.progress.completed,
+                strata64::v1::Opcode::DmaPut | strata64::v1::Opcode::DmaCopy => {
+                    progress[tag] = request.progress.completed;
+                }
                 strata64::v1::Opcode::DmaScatter => {
                     blocks[tag] = request.progress.completed;
                     progress[tag] = if matches!(request.outcome, Some(RequestOutcome::Success(_))) {
@@ -912,7 +946,7 @@ fn compare_fabric(
             Some(progress),
             "{name} retained outbound prefix"
         );
-        if fetch == FetchProfile::ListDma {
+        if list_dma {
             assert_eq!(
                 dma_completed_blocks,
                 Some(blocks),
@@ -930,7 +964,7 @@ fn compare_fabric(
             "{name} DMA failure identity"
         );
     }
-    if fetch == FetchProfile::ListDma {
+    if list_dma {
         let mut seen = BTreeMap::new();
         for (cycle, tag, generation, index, address, bad) in hw_dma_descriptors {
             let identity = (tag, generation);

@@ -23,7 +23,8 @@ module strata_scalar_core #(
     parameter bit V1_ASYNC=0,
     parameter bit V1_DMA=0,
     parameter bit V1_DMA_PUT=0,
-    parameter bit V1_DMA_LIST=0
+    parameter bit V1_DMA_LIST=0,
+    parameter bit V1_DMA_COPY=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -97,6 +98,8 @@ module strata_scalar_core #(
     output wire dma_list_ack_accept,dma_list_offer_valid,dma_list_offer_tag,dma_list_offer_bad,
     output wire [127:0] dma_list_offer_generation,
     output wire [63:0] dma_list_offer_index,dma_list_offer_address,
+    output wire dma_copy,dma_copy_snapshot,dma_offer_copy,
+    output wire [63:0] dma_offer_source,
     input wire trap_counter_write,output wire [63:0] debug_counter,debug_epilogue,
     output wire [5:0] debug_rotation,
     input wire [6:0] debug_loop_index,output wire debug_loop_valid,
@@ -422,7 +425,7 @@ module strata_scalar_core #(
     wire dma_raw_offer,dma_raw_list_offer;
     assign dma_offer_valid=dma_event_boundary && dma_raw_offer;
     assign dma_list_offer_valid=dma_event_boundary && dma_raw_list_offer;
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY)) engine(
         .handler_entry(handler_pc),.handler_stack_floor(trap_floor),.handler_stack_top(trap_top),
         .dispatch_handler(dispatch_handler),.dispatch_pc(dispatch_pc),.handler_active(handler_active),
         .user_program_words(user_end),.resume_approved(resume_approved),.resume_request(resume_request),
@@ -469,6 +472,8 @@ module strata_scalar_core #(
         .dma_list_offer_valid(dma_raw_list_offer),.dma_list_offer_tag(dma_list_offer_tag),
         .dma_list_offer_bad(dma_list_offer_bad),.dma_list_offer_generation(dma_list_offer_generation),
         .dma_list_offer_index(dma_list_offer_index),.dma_list_offer_address(dma_list_offer_address),
+        .dma_copy(dma_copy),.dma_copy_snapshot(dma_copy_snapshot),
+        .dma_offer_copy(dma_offer_copy),.dma_offer_source(dma_offer_source),
         .debug_suspended(debug_suspended),.debug_predicates(debug_predicates),
         .saved_branch_invalidate(saved_branch_invalidate),
         .restart_allowed(restart_allowed),.restart_address(restart_address),

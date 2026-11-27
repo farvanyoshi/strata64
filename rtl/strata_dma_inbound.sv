@@ -30,12 +30,13 @@ module strata_dma_inbound #(
     output wire [63:0] service_address,
     output wire [5:0] service_bytes,
     output wire [255:0] service_data,
-    input wire command_put,progress,beat_available,
+    input wire command_put,command_copy,progress,beat_available,
     input wire [63:0] progress_confirmed,reply_confirmed,
     input wire [5:0] publication_budget,
     input wire [5:0] outbound_limit,
     input wire outbound_bad_target,
     output wire progress_accept,lease_write,
+    output reg external_only,
     output wire [63:0] external_base,external_offset,next_external_offset,
     output wire [5:0] external_commit_bytes,prior_service_bytes
 );
@@ -55,6 +56,7 @@ module strata_dma_inbound #(
     reg [255:0] next_payload;
 
     wire outgoing=ALLOW_OUTBOUND && command_put;
+    wire global_only=ALLOW_OUTBOUND && command_copy;
     wire [63:0] local_base=outgoing ? command_source : command_destination;
     wire [64:0] local_end={1'b0,local_base}+{1'b0,command_bytes};
     wire [63:0] global_base=outgoing ? command_destination : command_source;
@@ -62,14 +64,14 @@ module strata_dma_inbound #(
     wire local_in_range=local_end<=65'(LOCAL_BYTES);
     wire global_in_range=!CHECK_SOURCE || (global_base[63:60]==0 && global_end<=DRAM_BYTES) ||
         (global_base[63:60]==1 && global_end<=SHARED_BYTES);
-    assign command_bad_address=command_bytes!=0 && (!local_in_range || !global_in_range);
+    assign command_bad_address=command_bytes!=0 && !global_only && (!local_in_range || !global_in_range);
     assign bad_address=(!outgoing || local_in_range) && !global_in_range ? global_base : local_base;
     assign command_ready=(state==FREE || publish) && !(&generation);
     assign command_generation=generation+128'd1;
     assign active_generation=generation;
     assign allocated=state!=FREE;
     assign pending=state==PENDING;
-    assign lease_valid=allocated && !publish && lease_bytes!=0;
+    assign lease_valid=allocated && !publish && lease_bytes!=0 && !external_only;
 
     wire [63:0] input_left=lease_bytes-received;
     wire [63:0] input_bytes=input_left>64'd32 ? 64'd32 : input_left;
@@ -158,6 +160,7 @@ module strata_dma_inbound #(
     always @(posedge clk)begin
         if(reset)begin
             state<=FREE;generation<=0;lease_base<=0;lease_bytes<=0;
+            external_only<=0;
             waiting<=0;received<=0;served<=0;next_payload<=0;
             timed<=0;wait_failed<=0;deadline_remaining<=0;
         end else begin
@@ -187,6 +190,7 @@ module strata_dma_inbound #(
                 state<=command_bytes==0 ? READY : PENDING;
                 generation<=command_generation;
                 lease_base<=local_base;lease_bytes<=command_bytes;
+                external_only<=global_only;
                 received<=0;served<=0;
             end
         end

@@ -30,6 +30,7 @@ pub const ASYNC_PROFILE_NAME: &str = "rtl-v1-async-fetch";
 pub const DMA_GET_PROFILE_NAME: &str = "rtl-v1-dma-get-fetch";
 pub const DMA_PUT_PROFILE_NAME: &str = "rtl-v1-dma-put-fetch";
 pub const DMA_LIST_PROFILE_NAME: &str = "rtl-v1-dma-list-fetch";
+pub const DMA_COPY_PROFILE_NAME: &str = "rtl-v1-dma-copy-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -56,6 +57,7 @@ pub enum FetchProfile {
     InboundDma,
     OutboundDma,
     ListDma,
+    CopyDma,
 }
 
 impl FetchProfile {
@@ -81,6 +83,7 @@ impl FetchProfile {
             Self::InboundDma => DMA_GET_PROFILE_NAME,
             Self::OutboundDma => DMA_PUT_PROFILE_NAME,
             Self::ListDma => DMA_LIST_PROFILE_NAME,
+            Self::CopyDma => DMA_COPY_PROFILE_NAME,
         }
     }
 }
@@ -124,7 +127,8 @@ impl ScalarFetchImage {
         use Opcode::*;
         let name = profile.name();
         let async_memory = profile == FetchProfile::AsyncMemory;
-        let dma_list = profile == FetchProfile::ListDma;
+        let dma_copy = profile == FetchProfile::CopyDma;
+        let dma_list = dma_copy || profile == FetchProfile::ListDma;
         let dma_put = dma_list || profile == FetchProfile::OutboundDma;
         let dma_get = dma_put || profile == FetchProfile::InboundDma;
         let eret = profile == FetchProfile::CheckedReturn;
@@ -250,11 +254,12 @@ impl ScalarFetchImage {
                         async_memory && inst.extensions.is_empty()
                     }
                     AmoCas => async_memory && inst.extensions.len() == 1,
-                    DmaGet | DmaGet2d | DmaPut | DmaGather | DmaScatter => {
+                    DmaGet | DmaGet2d | DmaPut | DmaGather | DmaScatter | DmaCopy => {
                         dma_commands += 1;
                         dma_get
                             && dma_commands == 1
                             && (inst.opcode != DmaPut || dma_put)
+                            && (inst.opcode != DmaCopy || dma_copy)
                             && (!matches!(inst.opcode, DmaGather | DmaScatter) || dma_list)
                             && matches!(inst.descriptor, Descriptor::Dma { tag: 0..=1, .. })
                     }
