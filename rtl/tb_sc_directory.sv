@@ -13,12 +13,16 @@ module tb_sc_directory #(
     wire any_pinned,any_dirty;
     reg [ENTRY_BITS-1:0] fill_entry=0;
     reg [63:0] fill_backing=0;
-    reg [1:0] retire=0,issue=0;
-    reg [2*ENTRY_BITS-1:0] retire_entries=0,issue_entries=0;
-    reg [5:0] retire_flags=0,issue_flags=0;
+    reg [2:0] retire=0;
+    reg [3*ENTRY_BITS-1:0] retire_entries=0;
+    reg [8:0] retire_flags=0;
+    reg [1:0] issue=0;
+    reg [2*ENTRY_BITS-1:0] issue_entries=0;
+    reg [5:0] issue_flags=0;
     strata_sc_directory #(.ENTRY_BITS(ENTRY_BITS)) dut(.*);
 
     reg [2:0] flags[0:ENTRIES-1];
+    reg [63:0] backing[0:ENTRIES-1];
     integer checked=0;
     function automatic [63:0] tag_for(input integer entry);
         tag_for=64'h1000_0000_0000_0000+64'(entry)*64'd128;
@@ -39,7 +43,7 @@ module tb_sc_directory #(
                     expected_flags=0;expected_backing=0;
                     if(query[port] && way<=int'(ways_minus_one) && first+int'(ways_minus_one)<ENTRIES)begin
                         expected_flags=flags[entry];
-                        if(expected_flags[0])expected_backing=tag_for(entry);
+                        if(expected_flags[0])expected_backing=backing[entry];
                     end
                     if(query_flags[(port*4+way)*3 +:3]!==expected_flags ||
                        query_backing[(port*4+way)*64 +:64]!==expected_backing)
@@ -47,7 +51,7 @@ module tb_sc_directory #(
                 end
             end
             if(scan_flags!==flags[scan_entry] ||
-               scan_backing!==(flags[scan_entry][0] ? tag_for(int'(scan_entry)) : 64'b0))
+               scan_backing!==(flags[scan_entry][0] ? backing[scan_entry] : 64'b0))
                 $fatal(1,"directory scan differs for entry %0d",scan_entry);
             checked=checked+1;
         end
@@ -59,7 +63,7 @@ module tb_sc_directory #(
         clock_edge();reset=0;fill=1;
         for(entry=0;entry<ENTRIES;entry=entry+1)begin
             fill_entry=ENTRY_BITS'(entry);fill_backing=tag_for(entry);
-            flags[entry]=3'b001;scan_entry=fill_entry;
+            flags[entry]=3'b001;backing[entry]=fill_backing;scan_entry=fill_entry;
             query_first={fill_entry,fill_entry};
             check_queries();
             clock_edge();
@@ -73,19 +77,31 @@ module tb_sc_directory #(
                 check_queries();
             end
         end
-        // Two updates use the same bank at distinct rows while another
-        // routed write changes the last entry after the current read view.
-        retire=3;retire_entries={ENTRY_BITS'(ENTRIES-5),ENTRY_BITS'(ENTRIES-1)};
-        retire_flags={3'b101,3'b011};
-        issue=1;issue_entries=retire_entries;issue_flags={3'b000,3'b001};
-        flags[ENTRIES-1]=3'b011;flags[ENTRIES-5]=3'b101;
+        issue=3;issue_entries={ENTRY_BITS'(ENTRIES-5),ENTRY_BITS'(ENTRIES-9)};
+        issue_flags={3'b101,3'b011};
+        clock_edge();issue=0;flags[ENTRIES-5]=3'b101;flags[ENTRIES-9]=3'b011;
+
+        // Three retirements and a fill route to separate rows of bank 3.
+        // Both store hits and the confirmed dirty clear are visible now.
+        retire=3'b111;
+        retire_entries={ENTRY_BITS'(ENTRIES-9),ENTRY_BITS'(ENTRIES-5),ENTRY_BITS'(ENTRIES-1)};
+        retire_flags={3'b001,3'b111,3'b011};
+        flags[ENTRIES-9]=3'b001;flags[ENTRIES-5]=3'b111;flags[ENTRIES-1]=3'b011;
+        fill=1;fill_entry=ENTRY_BITS'(ENTRIES-13);fill_backing=64'h1000_0000_0002_0000;
+        flags[fill_entry]=3'b001;backing[fill_entry]=fill_backing;
+        issue=3;issue_entries={fill_entry,ENTRY_BITS'(ENTRIES-1)};issue_flags={3'b101,3'b111};
         query_first={ENTRY_BITS'(ENTRIES-8),ENTRY_BITS'(ENTRIES-4)};
+        scan_entry=ENTRY_BITS'(ENTRIES-9);
+        check_queries();
+        scan_entry=fill_entry;
         check_queries();
         if(!any_pinned || !any_dirty)$fatal(1,"retiring directory summaries absent");
-        clock_edge();retire=0;issue=0;
-        flags[ENTRIES-1]=3'b001;
+        clock_edge();retire=0;issue=0;fill=0;
+        flags[ENTRIES-1]=3'b111;flags[ENTRIES-13]=3'b101;
         check_queries();
-        if(!any_pinned || any_dirty)$fatal(1,"later flag update routed incorrectly");
+        scan_entry=ENTRY_BITS'(ENTRIES-9);
+        check_queries();
+        if(!any_pinned || !any_dirty)$fatal(1,"later flag update routed incorrectly");
         query=0;check_queries();
         clear=1;clock_edge();clear=0;
         for(entry=0;entry<ENTRIES;entry=entry+1)flags[entry]=0;

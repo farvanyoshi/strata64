@@ -15,18 +15,22 @@ for the fetched core's two M slots.
 
 The directory exposes older publications before current issue, including a
 fill that becomes visible at the consuming wait. Current-bundle flag writes
-reach the next boundary. Two older lookup updates, one fill, and two issue
-updates have explicit inputs. The reservation checker prevents unsupported
-same-set overlaps before issue. Configuration invalidates flags together.
-Lookup tags have asynchronous reads. Backing data still belongs in local SRAM.
+reach the next boundary. The directory has three retiring flag ports for two
+older store hits and one confirmed writeback, plus a separate fill port and
+two issue flag ports. These updates can use distinct rows of the same bank.
+The reservation checker prevents unsupported same-set overlaps before issue.
+Configuration invalidates flags together. Lookup tags have asynchronous
+reads. Backing data still belongs in local SRAM.
 
 ## Verification
 
 Each `rtl/tb_sc_*.sv` bench exercises the corresponding component with an
 independent oracle. The reservation test checks 1,635 boundaries each with
-8 and 2,048 sets. The directory test checks 10,244 observations across all
+8 and 2,048 sets. The directory test checks 10,246 observations across all
 2,048 entries and one through four ways, including disabled entries and
-attempts to cross the maximum entry. The way policy checks 57,346 cases.
+attempts to cross the maximum entry. It checks the three retiring flag ports
+and a separate fill on four distinct rows of one bank in the same cycle.
+The way policy checks 57,346 cases.
 The order-state test checks 6,183 boundaries with 2,048 sets. The writeback
 test checks 4,369 boundaries with a full 2,048-entry bitmap and exercises
 partial failure, final-beat responses, and same-boundary tag reuse.
@@ -44,3 +48,25 @@ The fetched-core gate still needs integrated lookup timing and miss behavior,
 local-store data service, tagged fill and flush transactions, and differential
 error and deadline recovery. Device-level mapping and timing require a later
 FPGA synthesis and bring-up run.
+
+## Fetched-core integration
+
+1. Decode the two guarded lookup ports and bind the selected physical data
+   address at issue. A four-cycle retirement updates the miss predicate.
+   On a hit, a load also writes its scalar result or a store publishes its
+   bytes and marks the line dirty. A miss leaves the scalar value, poison and
+   ACT state intact. Exercise the earliest legal read and two distinct sets
+   issuing at once before adding external transactions.
+2. Attach one-cycle pin, unpin and invalidate effects to the same set checks.
+   Validate clean, unpinned and quiescent state before configuration changes
+   the directory and replacement state. Connect the cache's declared local
+   range to issue and the verified loading projection.
+3. Use the captured victim, lease and request identity across both phases
+   of a dirty fill. Emit confirmed writeback first and retain the old
+   line until a successful consuming wait publishes the inbound data.
+   Clear a dirty flag only after its full writeback. Reuse the writeback
+   cursor for flush, which reserves every set and keeps installed tags.
+4. Compare tag state, reservations, ordered publications, full local data,
+   faults and total cycles with both reference engines. Exercise both wait
+   modes, attempts to reuse a live tag, and recovery after failing at each
+   external phase. Measure the extra SRAM ports before widening the profile.

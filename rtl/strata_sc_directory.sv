@@ -16,9 +16,12 @@ module strata_sc_directory #(
     input wire fill,
     input wire [ENTRY_BITS-1:0] fill_entry,
     input wire [63:0] fill_backing,
-    input wire [1:0] retire,issue,
-    input wire [2*ENTRY_BITS-1:0] retire_entries,issue_entries,
-    input wire [5:0] retire_flags,issue_flags
+    input wire [2:0] retire,
+    input wire [3*ENTRY_BITS-1:0] retire_entries,
+    input wire [8:0] retire_flags,
+    input wire [1:0] issue,
+    input wire [2*ENTRY_BITS-1:0] issue_entries,
+    input wire [5:0] issue_flags
 );
     wire [191:0] backing[0:3];
     wire [8:0] flags[0:3];
@@ -30,12 +33,18 @@ module strata_sc_directory #(
 
     for(genvar bank=0;bank<4;bank=bank+1)begin:banks
         wire [3*ROW_BITS-1:0] read_rows;
-        wire [2*ROW_BITS-1:0] retire_rows,issue_rows;
-        wire [1:0] bank_retire,bank_issue;
+        wire [3*ROW_BITS-1:0] retire_rows;
+        wire [2*ROW_BITS-1:0] issue_rows;
+        wire [2:0] bank_retire;
+        wire [1:0] bank_issue;
         assign read_rows[2*ROW_BITS +:ROW_BITS]=scan_entry[ENTRY_BITS-1:2];
+        for(genvar port=0;port<3;port=port+1)begin:retirement
+            wire [ENTRY_BITS-1:0] retiring=retire_entries[port*ENTRY_BITS +:ENTRY_BITS];
+            assign retire_rows[port*ROW_BITS +:ROW_BITS]=retiring[ENTRY_BITS-1:2];
+            assign bank_retire[port]=retire[port] && retiring[1:0]==2'(bank);
+        end
         for(genvar port=0;port<2;port=port+1)begin:ports
             wire [ROW_BITS-1:0] first_row=query_first[port*ENTRY_BITS+2 +:ROW_BITS];
-            wire [ENTRY_BITS-1:0] retiring=retire_entries[port*ENTRY_BITS +:ENTRY_BITS];
             wire [ENTRY_BITS-1:0] issuing=issue_entries[port*ENTRY_BITS +:ENTRY_BITS];
             if(bank==3)begin:last_bank
                 assign read_rows[port*ROW_BITS +:ROW_BITS]=first_row;
@@ -43,9 +52,7 @@ module strata_sc_directory #(
                 wire [1:0] first_bank=query_first[port*ENTRY_BITS +:2];
                 assign read_rows[port*ROW_BITS +:ROW_BITS]=first_row+ROW_BITS'(first_bank>2'(bank));
             end
-            assign retire_rows[port*ROW_BITS +:ROW_BITS]=retiring[ENTRY_BITS-1:2];
             assign issue_rows[port*ROW_BITS +:ROW_BITS]=issuing[ENTRY_BITS-1:2];
-            assign bank_retire[port]=retire[port] && retiring[1:0]==2'(bank);
             assign bank_issue[port]=issue[port] && issuing[1:0]==2'(bank);
         end
         strata_sc_tag_bank #(.ROW_BITS(ROW_BITS)) directory_bank(
