@@ -176,6 +176,15 @@ impl Trace {
             expected.len(),
             "{name} instruction DMA publications"
         );
+        if out.stop == ExecutionStop::Halted && !expected.is_empty() {
+            assert_eq!(
+                text.lines()
+                    .filter(|line| *line == "IFETCH_RAW_START_HELD")
+                    .count(),
+                1,
+                "{name} unauthorized executable-limit expansion"
+            );
+        }
         if !beats.is_empty() {
             // A timed fault can leave private SRAM writes, while the retained
             // allocation and its unconsumed wait still prohibit publication.

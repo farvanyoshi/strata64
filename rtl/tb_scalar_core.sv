@@ -565,12 +565,13 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             if(rc==1)begin code_write=1;code_address=CA'(n);code_data=word;tick;n=n+1;end
         end
         $fclose(fd);code_write=0;program_words=32'(n);
-        if($test$plusargs("stale_bitmap"))begin
+        if(!V1_IFETCH && $test$plusargs("stale_bitmap"))begin
             for(i=0;i<CODE_WORDS/32;i=i+1)begin target_write=1;target_address=CA'(i);target_data=32'hffffffff;tick;end
             target_write=0;
         end
-        // Clear every permission first; old non-native tests need no bitmap.
-        for(i=0;i<CODE_WORDS/32;i=i+1)begin target_write=1;target_address=CA'(i);target_data=0;tick;end
+        // The staging guard accepts one complete bitmap per load.
+        if(!V1_IFETCH || !$test$plusargs("native"))
+            for(i=0;i<CODE_WORDS/32;i=i+1)begin target_write=1;target_address=CA'(i);target_data=0;tick;end
         target_write=0;
         if($test$plusargs("native"))begin
             fd=$fopen("build/core.targets.hex","r");if(fd==0)$fatal(1,"missing target bitmap");
@@ -719,6 +720,19 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
         code_write=0;local_write=0;target_write=0;
         if(!done)$fatal(1,"timeout");
+        if(V1_IFETCH && halted && program_words<CODE_WORDS)begin:check_staged_start
+            reg [63:0] stopped_cycle;
+            reg [127:0] stopped_epoch;
+            stopped_cycle=cycle;stopped_epoch=execution_epoch;
+            tick;
+            program_words=program_words+1;install_epoch=stopped_epoch+1;
+            start=1;tick;start=0;
+            program_words=program_words-1;
+            if(running || !halted || cycle!=stopped_cycle || execution_epoch!=stopped_epoch ||
+               dut.code_limit!=program_words)
+                $fatal(1,"raw start exposed inactive instruction bytes");
+            $display("IFETCH_RAW_START_HELD");
+        end
         if(V1_DMA && trap_ready && (dma_offer_valid || dma_list_offer_valid))
             $fatal(1,"DMA offer after the fault-ready boundary");
         if(V1_ASYNC && event_file!=0)begin

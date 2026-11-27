@@ -274,16 +274,34 @@ fn fetched_instruction_staging_keeps_leases_and_generations_separate_from_local_
     let target = (&*work, &*bench, FETCH);
     let profile = MachineProfile::reference();
     let bytes = executable(
-        "{movi 1,0,4 [4]; movi 2,0,4}
+        "{movi 1,0,4 [1]; movi 2,0,4}
          {ifetch 1,0,2 [0]; movi 3,0,4}
          {dma.get 1,0,2 [1]}
          {dma.wait 1,0,0}
          {dma.wait 0,0,0}
          {ifetch 1,3,2 [0]}
          {dma.wait 0,0,0}
-         {halt 0,0,0}",
+         {br.call @worker}
+         {halt 0,0,0}
+         worker:
+         {movi 8,0,17}
+         {br.ret 0,0,0}",
         &profile,
     );
+    let image = InspectedImage::parse(&bytes, &profile).unwrap();
+    let approval = verify_v1(
+        &AnalysisInputs::new(&image, &profile).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    let load = ScalarFetchImage::from_verified_for(&approval, FETCH).unwrap();
+    // The raw start probe adds one syllable to the prefix limit. Place the
+    // staged word immediately after the resident image to exercise that word.
+    assert_eq!(load.words().len() * 4, 68);
+    let (first, remaining) = load.return_permissions().split_first().unwrap();
+    assert_eq!(*first, 1 << 14);
+    assert!(remaining.iter().all(|&word| word == 0));
+
     let source = vec![0x12, 0x34, 0x56, 0x78, 0xba, 0xdc, 0xfe, 0x90];
     let old = tag(0, 1, 1);
     let local_request = tag(1, 1, 2);
@@ -301,7 +319,7 @@ fn fetched_instruction_staging_keeps_leases_and_generations_separate_from_local_
         None,
         vec![
             seed(AddressSpace::Dram, 0, source.clone()),
-            local(256, &[0xc7c7c7c7; 2]),
+            local(64, &[0xc7c7c7c7; 2]),
         ],
         events.replay(),
     );
@@ -311,17 +329,30 @@ fn fetched_instruction_staging_keeps_leases_and_generations_separate_from_local_
         .iter()
         .filter(|memory| memory.space == STAGING)
         .collect::<Vec<_>>();
-    assert_eq!(staged, [&seed(STAGING, 260, source[4..].to_vec())]);
+    assert_eq!(staged, [&seed(STAGING, 68, source[4..].to_vec())]);
     let memory = out
         .snapshot
         .memory
         .iter()
         .find(|memory| memory.space == AddressSpace::Local(0))
         .unwrap();
-    assert_eq!(&memory.bytes[256..260], &[0xc7; 4]);
-    assert_eq!(&memory.bytes[260..264], &source[..4]);
+    assert_eq!(&memory.bytes[64..68], &[0xc7; 4]);
+    assert_eq!(&memory.bytes[68..72], &source[..4]);
     assert_eq!(&out.snapshot.contexts[0].tag_generations[16..18], &[2, 1]);
+    let bank = &out.snapshot.contexts[0].bank;
+    assert_eq!(bank.registers.scalar[8], 17);
+    assert_eq!(bank.registers.branch[0], 14);
+    let issues = out
+        .trace
+        .iter()
+        .filter_map(|entry| match entry.event {
+            TraceKind::Issue { pc } => Some((entry.cycle, pc)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(issues.ends_with(&[(9, 13), (12, 15), (13, 16), (16, 14)]));
     println!("V1_IFETCH_TAGS coexist_local=true reallocation=true stale_epoch=true");
+    println!("V1_IFETCH_GUARD raw_start_held=true native_return=true");
 }
 
 #[test]

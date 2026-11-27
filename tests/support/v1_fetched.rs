@@ -160,6 +160,7 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(instruction_staging.then_some("-Ptb_scalar_core.V1_IFETCH=1"))
         .args(instruction_staging.then_some("rtl/strata_ifetch_geometry.sv"))
         .args(instruction_staging.then_some("rtl/strata_ifetch_split.sv"))
+        .args(instruction_staging.then_some("rtl/strata_ifetch_load_guard.sv"))
         .arg("-o")
         .arg(&bench)
         .args([

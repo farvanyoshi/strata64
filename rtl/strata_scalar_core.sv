@@ -219,10 +219,11 @@ module strata_scalar_core #(
     wire [63:0] return_address;
     localparam integer TA=($clog2(CODE_WORDS/32)>0)?$clog2(CODE_WORDS/32):1;
     wire [TA-1:0] return_word=TA'(return_address>>5);
+    wire accepted_start,host_code_accepted,host_target_accepted;
     wire return_allowed=(return_address<{32'b0,fetch_limit}) && return_address>={32'b0,fetch_start} &&
         (return_address<64'(CODE_WORDS)) && return_targets[return_word][return_address[4:0]];
     always @(posedge clk)begin
-        if(!reset && !running && !fault && !start && target_write && 32'(target_address)<CODE_WORDS/32)return_targets[TA'(target_address)]<=target_data;
+        if(host_target_accepted)return_targets[TA'(target_address)]<=target_data;
     end
     wire [63:0] restart_address;
     wire restart_allowed;
@@ -243,8 +244,20 @@ module strata_scalar_core #(
     reg [383:0] bundle;
     reg fetch_fault;
     integer k;
-    wire accepted_start=start && !running && (!V1_IFETCH ||
-        (!fault && install_epoch>execution_epoch && program_words!=0 && program_words<=CODE_WORDS));
+    generate if(V1_IFETCH)begin:verified_upload
+        strata_ifetch_load_guard #(.CODE_WORDS(CODE_WORDS)) guard(
+            .clk(clk),.reset(reset),.running(running),.fault(fault),.start(start),
+            .code_write(code_write),.target_write(target_write),.code_address(32'(code_address)),
+            .target_address(32'(target_address)),.program_words(program_words),
+            .install_epoch(install_epoch),.execution_epoch(execution_epoch),.accepted_start(accepted_start),
+            .accepted_code_write(host_code_accepted),.accepted_target_write(host_target_accepted)
+        );
+    end else begin:legacy_upload
+        assign accepted_start=start && !running;
+        assign host_code_accepted=!reset && !running && !fault && !start && code_write;
+        assign host_target_accepted=!reset && !running && !fault && !start && target_write &&
+            32'(target_address)<CODE_WORDS/32;
+    end endgenerate
     wire resume_approved;
     generate if(V1_ERET || V1_ASYNC || V1_DMA)begin:resume_epoch
         reg [127:0] current;
@@ -342,7 +355,7 @@ module strata_scalar_core #(
         end else begin:other_bank
             assign row=(requested_pc>>4)+(requested_pc[3:0]>=4'(bank+1)?32'd1:32'd0);
         end
-        wire host_code_write=!reset && !running && !fault && !start && code_write && code_address[3:0]==4'(bank);
+        wire host_code_write=host_code_accepted && code_address[3:0]==4'(bank);
         wire [CODE_ROW_BITS-1:0] write_row=host_code_write ?
             code_address[$clog2(CODE_WORDS)-1:4] : stage_row[bank*CODE_ROW_BITS +:CODE_ROW_BITS];
         wire [31:0] write_word=host_code_write ? code_data : stage_word[bank*32 +:32];
