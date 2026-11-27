@@ -277,7 +277,7 @@ module strata_scalar_core #(
     wire fault_drained=fault && !pipeline_busy && !dispatch_handler;
     // After a drain, this boundary still has an external-event phase.
     // A fault with no drain has already processed that phase at issue.
-    assign trap_ready=fault_drained && (!V1_DMA || !running || cycle==fault_cycle);
+    assign trap_ready=fault_drained && (!(V1_DMA || V1_ASYNC) || !running || cycle==fault_cycle);
     assign fault_ready_cycle=trap_ready ? cycle : 64'b0;
     wire wait_prefetch;
     wire wait_timed;
@@ -464,8 +464,9 @@ module strata_scalar_core #(
             if(halted || fault_drained)running<=0;
         end
     end
-    wire dma_event_boundary=V1_DMA && running && !halted && !trap_ready &&
+    wire fabric_event_boundary=running && !halted && !trap_ready &&
         !reset && !accepted_start && execution_epoch!=0;
+    wire dma_event_boundary=V1_DMA && fabric_event_boundary;
     wire dma_raw_offer,dma_raw_list_offer;
     assign dma_offer_valid=dma_event_boundary && dma_raw_offer;
     assign dma_list_offer_valid=dma_event_boundary && dma_raw_list_offer;
@@ -479,8 +480,8 @@ module strata_scalar_core #(
         .global_request_opcodes(global_request_opcodes),.global_request_operands(global_request_operands),
         .global_request_expected(global_request_expected),
         .global_request_sequences(global_request_sequences),
-        .global_response_valid(V1_ASYNC && !reset && global_response_valid && global_response_epoch==execution_epoch &&
-            execution_epoch!=0 && !accepted_start),
+        .global_response_valid(V1_ASYNC && fabric_event_boundary && global_response_valid &&
+            global_response_epoch==execution_epoch),
         .global_response_tag(global_response_tag),.global_response_generation(global_response_generation),
         .global_response_error(global_response_error),.global_response_written(global_response_written),
         .global_response_value(global_response_value),

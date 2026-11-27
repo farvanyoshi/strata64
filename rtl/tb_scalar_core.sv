@@ -736,6 +736,15 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         if(V1_DMA && trap_ready && (dma_offer_valid || dma_list_offer_valid))
             $fatal(1,"DMA offer after the fault-ready boundary");
         if(V1_ASYNC && event_file!=0)begin
+            // Probe an extra response after the last modeled boundary with
+            // a pending tag, rather than withholding it in the test driver.
+            while(event_ready && response_cycle==cycle && event_accept==0)begin
+                global_response_valid=1;#1;
+                if(global_response_accept)$fatal(1,"response accepted after execution stopped");
+                $display("FABRIC_RESPONSE %0d %0d %0d 0",cycle,global_response_tag,global_response_generation);
+                tick;global_response_valid=0;
+                read_response();
+            end
             if(event_ready)$fatal(1,"unconsumed response event");
             $fclose(event_file);
         end
