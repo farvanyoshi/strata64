@@ -1,0 +1,41 @@
+# V1 software-cache RTL groundwork
+
+The cache uses the configuration, address mapping and replacement rules
+in [C1](spec/memory.md#c1-software-cache). The standalone units are intended
+for the fetched core's two M slots.
+
+| Unit | Implemented behavior |
+| --- | --- |
+| `strata_sc_geometry` | Decode `sc.cfg`, check the entire local footprint, and map word or line accesses to the global aperture and physical entries. The issue stage supplies ownership, privilege, and quiescence checks. |
+| `strata_sc_ways` | Match full backing identities, check pin eligibility, and select a deterministic invalid, LRU, or round-robin victim. Compute the replacement order after a visible hit or successful fill. |
+| `strata_sc_reservations` | Track the exact four-cycle lookup interval and the set or full-cache claims of live DMA tags. Independent sets can issue together. Successful wait consumption releases a claim before the next issue. |
+| `strata_sc_directory` | Place 2,048 tag entries in four interleaved banks. Two lookup sets and one ordered maintenance read can address the directory in parallel. The bank count stays fixed for one to four ways, including a three-way set that crosses a row. |
+
+The directory exposes older publications before current issue, including a
+fill that becomes visible at the consuming wait. Current-bundle flag writes
+reach the next boundary. Two older lookup updates, one fill, and two issue
+updates have explicit inputs. The reservation checker prevents unsupported
+same-set overlaps before issue. Configuration invalidates flags together.
+Lookup tags have asynchronous reads. Backing data still belongs in local SRAM.
+
+## Verification
+
+Each `rtl/tb_sc_*.sv` bench exercises the corresponding component with an
+independent oracle. The reservation test checks 1,635 boundaries each with
+8 and 2,048 sets. The directory test checks 10,244 observations across all
+2,048 entries and one through four ways, including disabled entries and
+attempts to cross the maximum entry. The way policy checks 57,346 cases.
+
+```sh
+mkdir -p build
+iverilog -g2012 -s tb_sc_directory -o build/sc_directory.vvp \
+    rtl/strata_sc_tag_bank.sv rtl/strata_sc_directory.sv rtl/tb_sc_directory.sv
+vvp build/sc_directory.vvp
+verilator --lint-only -Wall --top-module strata_sc_directory \
+    rtl/strata_sc_tag_bank.sv rtl/strata_sc_directory.sv
+```
+
+The fetched-core gate still needs integrated lookup timing and miss behavior,
+local-store data service, tagged fill and flush transactions, and differential
+error and deadline recovery. Device-level mapping and timing require a later
+FPGA synthesis and bring-up run.
