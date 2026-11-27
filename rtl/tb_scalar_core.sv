@@ -677,6 +677,8 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
         code_write=0;local_write=0;target_write=0;
         if(!done)$fatal(1,"timeout");
+        if(V1_DMA && trap_ready && (dma_offer_valid || dma_list_offer_valid))
+            $fatal(1,"DMA offer after the fault-ready boundary");
         if(V1_ASYNC && event_file!=0)begin
             if(event_ready)$fatal(1,"unconsumed response event");
             $fclose(event_file);
