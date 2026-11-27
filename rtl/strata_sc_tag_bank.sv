@@ -1,0 +1,70 @@
+// One of four interleaved directory banks. Two lookup ports and one
+// maintenance port observe retiring metadata before current issue writes.
+// Only fills replace the backing address. Hits and tag management update flags.
+module strata_sc_tag_bank #(
+    parameter integer ROW_BITS=9,
+    localparam integer ROWS=1 << ROW_BITS
+) (
+    input wire clk,reset,clear,
+    input wire [3*ROW_BITS-1:0] read_rows,
+    output wire [191:0] read_backing,
+    output wire [8:0] read_flags, // each port: {pinned,dirty,valid}
+    output wire any_pinned,any_dirty,
+    input wire fill,
+    input wire [ROW_BITS-1:0] fill_row,
+    input wire [63:0] fill_backing,
+    input wire [1:0] retire,issue,
+    input wire [2*ROW_BITS-1:0] retire_rows,issue_rows,
+    input wire [5:0] retire_flags,issue_flags
+);
+    reg [63:0] backing[0:ROWS-1];
+    reg [ROWS-1:0] valid,dirty,pinned;
+    reg [ROWS-1:0] visible_valid,visible_dirty,visible_pinned;
+    reg [ROWS-1:0] next_valid,next_dirty,next_pinned;
+    integer port;
+    always @* begin
+        visible_valid=valid;
+        visible_dirty=dirty;
+        visible_pinned=pinned;
+        if(fill)begin
+            visible_valid[fill_row]=1;
+            visible_dirty[fill_row]=0;
+            visible_pinned[fill_row]=0;
+        end
+        for(port=0;port<2;port=port+1)begin
+            if(retire[port])begin
+                visible_valid[retire_rows[port*ROW_BITS +:ROW_BITS]]=retire_flags[port*3];
+                visible_dirty[retire_rows[port*ROW_BITS +:ROW_BITS]]=retire_flags[port*3 +1];
+                visible_pinned[retire_rows[port*ROW_BITS +:ROW_BITS]]=retire_flags[port*3 +2];
+            end
+        end
+        next_valid=visible_valid;
+        next_dirty=visible_dirty;
+        next_pinned=visible_pinned;
+        for(port=0;port<2;port=port+1)begin
+            if(issue[port])begin
+                next_valid[issue_rows[port*ROW_BITS +:ROW_BITS]]=issue_flags[port*3];
+                next_dirty[issue_rows[port*ROW_BITS +:ROW_BITS]]=issue_flags[port*3 +1];
+                next_pinned[issue_rows[port*ROW_BITS +:ROW_BITS]]=issue_flags[port*3 +2];
+            end
+        end
+    end
+    assign any_dirty=|(visible_dirty & visible_valid);
+    assign any_pinned=|(visible_pinned & visible_valid);
+    for(genvar reader=0;reader<3;reader=reader+1)begin:read_ports
+        wire [ROW_BITS-1:0] row=read_rows[reader*ROW_BITS +:ROW_BITS];
+        wire live=visible_valid[row];
+        assign read_flags[reader*3 +:3]=live ? {visible_pinned[row],visible_dirty[row],1'b1} : 3'b0;
+        assign read_backing[reader*64 +:64]=live ?
+            (fill && row==fill_row ? fill_backing : backing[row]) : 64'b0;
+    end
+
+    always @(posedge clk)begin
+        if(reset || clear)begin
+            valid<=0;dirty<=0;pinned<=0;
+        end else begin
+            valid<=next_valid;dirty<=next_dirty;pinned<=next_pinned;
+            if(fill)backing[fill_row]<=fill_backing;
+        end
+    end
+endmodule
