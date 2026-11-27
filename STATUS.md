@@ -181,8 +181,11 @@ eight-lane binary32 operations and double-buffered 1D or 2D DMA for bounded
 affine matrix loops from ordinary C and Rust. The gate compares optimized,
 scalar and serial schedules in both reference engines.
 
-1. Add outbound DMA. **xhigh** for source stability, ordered service and exact accounting of externally confirmed writes on failure.
-2. Add the remaining DMA forms and data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
+The [outbound DMA profile](docs/v1-outbound-dma.md) adds `dma.put` on both tags,
+shared inbound/outbound service, source read leases, and exact confirmed prefixes.
+
+1. Add DMA gather and scatter. **xhigh** for asynchronous descriptor reads, ordered duplicate targets, and separate byte and block progress on failures.
+2. Add global DMA copy and data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
 3. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.
 

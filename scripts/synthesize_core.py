@@ -27,6 +27,7 @@ variants.add_argument('--v1-repair', action='store_true', help='synthesize the c
 variants.add_argument('--v1-eret', action='store_true', help='synthesize the epoch-bound quiet return interface')
 variants.add_argument('--v1-async', action='store_true', help='synthesize the single-context global memory and wait profile')
 variants.add_argument('--v1-dma-get', action='store_true', help='synthesize leased inbound DMA and its local service ports')
+variants.add_argument('--v1-dma-put', action='store_true', help='synthesize shared inbound and outbound DMA service')
 args = parser.parse_args()
 repair_profile = args.v1_repair or args.v1_eret
 handler_profile = args.v1_handler or repair_profile
@@ -35,14 +36,17 @@ act_profile = args.v1_act or trap_profile
 poison = args.v1_poison or act_profile
 store_buffer = args.v1_store_buffer or poison
 rotating = args.v1_rotating or store_buffer
-base = args.v1_base or rotating or args.v1_async or args.v1_dma_get
+dma = args.v1_dma_get or args.v1_dma_put
+base = args.v1_base or rotating or args.v1_async or dma
 full_f = args.v1_full_f or base
 ieee_formats = args.v1_ieee or full_f
 typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_dma_get:
+if args.v1_dma_put:
+    profile, artifact, netlist = 'rtl-v1-dma-put-fetch', 'v1-dma-put-core', 'strata_v1_dma_put_core'
+elif args.v1_dma_get:
     profile, artifact, netlist = 'rtl-v1-dma-get-fetch', 'v1-dma-get-core', 'strata_v1_dma_get_core'
 elif args.v1_async:
     profile, artifact, netlist = 'rtl-v1-async-fetch', 'v1-async-core', 'strata_v1_async_core'
@@ -93,7 +97,9 @@ sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_bina
            'rtl/strata_vector_integer.sv rtl/strata_f32_reduce.sv rtl/strata_ieee_pipeline.sv '
            'rtl/strata_ieee_vector.sv rtl/strata_float_convert.sv rtl/strata_bf16_dot.sv '
            'rtl/strata_f32_reciprocal.sv rtl/strata_f32_exp2.sv rtl/strata_store_buffer.sv rtl/strata_act.sv '
-           'rtl/strata_async_port.sv rtl/strata_dma_inbound.sv rtl/strata_dma_two_tags.sv rtl/strata_dma_service_split.sv rtl/strata_dma_geometry.sv')
+           'rtl/strata_async_port.sv rtl/strata_dma_inbound.sv rtl/strata_dma_two_tags.sv '
+           'rtl/strata_dma_service_split.sv rtl/strata_dma_geometry.sv '
+           'rtl/strata_dma_read_window.sv rtl/strata_dma_write_progress.sv')
 # These configurations expose all compute ports explicitly. Keep the large
 # decoder out of the optional mutual-exclusion SAT search.
 memory_share = 'memory_share -nosat' if ieee_formats else 'memory_share'
@@ -180,7 +186,7 @@ if full_f:
     assert reciprocal==exp2==descriptor['approximation_lanes']==16
     report.update(reciprocal_lanes=reciprocal, exp2_lanes=exp2,
                   approximation_latency=descriptor['latencies']['binary32_approximation'])
-if base and not args.v1_dma_get:
+if base and not dma:
     assert descriptor['gather_ports_per_bank'] == 16
     assert local_read_ports == 2 + descriptor['gather_ports_per_bank']
     assert all(m['read_ports'] == local_read_ports + 1 for m in local), local
@@ -280,7 +286,7 @@ if args.v1_async:
                   global_request_ports=2, global_response_ports=1,
                   async_storage_bits=sum(bits.values())+irreversible, wait_result_ports=1, fabric_epoch_bits=128,
                   wait_countdown_bits=countdown, irreversible_result_bits=irreversible)
-if args.v1_dma_get:
+if dma:
     staging = [m for m in memories if m['name'] == 'payload' and instance_of(m['module'], 'strata_dma_inbound')]
     undo = [m for m in memories if m['name'].endswith('.before_dma')]
     slots = physical_instances('strata_dma_inbound')
@@ -301,5 +307,15 @@ if args.v1_dma_get:
                   dma_debug_shadow_bits=sum(m['bits'] for m in undo),
                   local_read_ports_with_dma=[m['read_ports'] for m in local],
                   dma_wait_countdown_bits=countdown)
+    if args.v1_dma_put:
+        reads = descriptor['dma_source_read_ports_per_bank']
+        assert local_read_ports == 2 + reads and reads == 2
+        assert physical_instances('strata_dma_read_window') == 1
+        assert physical_instances('strata_dma_write_progress') == slots
+        ports = net['modules']['strata_scalar_core']['ports']
+        confirmed = len(ports['dma_confirmed']['bits'])
+        assert confirmed == 64*slots
+        report['mapping_limitations'].append('Outbound DMA needs two additional synchronous reads per local bank')
+        report.update(dma_source_read_ports_per_bank=reads, dma_confirmed_bytes_bits=confirmed)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

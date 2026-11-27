@@ -117,6 +117,8 @@ and Mode T deadlines.
 The [inbound DMA profile](docs/v1-inbound-dma-staging.md) adds two leased
 transfer slots for linear and signed-stride 2D reads, 32-byte service slices,
 and atomic publication in Modes F and T.
+The [outbound DMA profile](docs/v1-outbound-dma.md) adds leased local sources,
+ordered external writes, and retained byte prefixes on failure.
 
 ## What works
 

@@ -61,7 +61,7 @@ completed = {
                  'rtl-v1-base-fetch', 'rtl-v1-rotating-fetch', 'rtl-v1-store-buffer-fetch',
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
                  'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch',
-                 'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch'],
+                 'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch', 'rtl-v1-dma-put-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -799,6 +799,25 @@ completed['v1_fetched_dma_get_rtl'] = {
     'tested': True, 'report_sha256': digest(dma_get_path), 'tags': [0, 1],
     'service_bytes_per_cycle': 32, 'modes': ['F', 'T'], 'atomic_visibility': True,
     'signed_stride_2d': True,
+}
+
+dma_put_path = root / 'build/v1-dma-put-core-synthesis-report.json'
+dma_put_rtl = load_json(dma_put_path)
+require(digest(dma_put_path) == artifacts[str(dma_put_path.relative_to(root))]
+        and dma_put_rtl['profile'] == 'rtl-v1-dma-put-fetch'
+        and dma_put_rtl['latches'] == dma_put_rtl['check_problems'] == 0
+        and dma_put_rtl['dma_slots'] == 2 and dma_put_rtl['dma_service_bytes_per_cycle'] == 32
+        and dma_put_rtl['dma_source_read_ports_per_bank'] == 2
+        and dma_put_rtl['dma_confirmed_bytes_bits'] == 128
+        and {'V1_DMA_PUT signed_alignment=true exact_prefix=true timed_deadline=true',
+             'V1_DMA_DUPLEX shared_cycle_capacity=true same_boundary_read_forwarding=true',
+             'test outbound_dma_publishes_exact_chunks_and_fault_prefixes ... ok',
+             'test inbound_wait_shares_capacity_and_forwards_its_final_write_to_put ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 outbound DMA evidence')
+completed['v1_fetched_dma_put_rtl'] = {
+    'tested': True, 'report_sha256': digest(dma_put_path), 'tags': [0, 1],
+    'service_bytes_per_cycle': 32, 'modes': ['F', 'T'],
+    'exact_outbound_prefix': True, 'shared_service': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT
