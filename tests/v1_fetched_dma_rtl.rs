@@ -138,16 +138,21 @@ fn fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge() {
             if failed && n > 0 {
                 break;
             }
-            let final_packet = u8::from((n + 1) * 32 >= input.len());
+            let final_packet = (n + 1) * 32 >= input.len();
             let mut payload = [0; 32];
             payload[..chunk.len()].copy_from_slice(chunk);
             let mut hex = String::new();
             for byte in payload.iter().rev() {
                 write!(hex, "{byte:02x}").unwrap();
             }
+            // A failed transfer can stage this beat, but it cannot report
+            // its payload bytes as a committed prefix in an error response.
+            let reply = u8::from(final_packet || failed);
+            let error = u8::from(failed);
+            let accept_reply = u8::from(final_packet && !failed);
             writeln!(
                 wire,
-                "{:x} 1 0 1 1 {:x} {hex} {final_packet} 0 1 {final_packet}",
+                "{:x} 1 0 1 1 {:x} {hex} {reply} {error} 1 {accept_reply}",
                 first + n,
                 32 * n,
             )

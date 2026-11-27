@@ -194,7 +194,9 @@ module strata_dma_two_tags #(
             {1'b0,new_base} < {1'b0,base}+{1'b0,bytes} && {1'b0,base}<destination_end;
         assign lease_conflict[tag]=payload_hits_payload || payload_hits_list || list_hits_payload;
         wire gather=listed[tag] && lease_writes[tag];
-        wire reply_gate=!gather || (reply_error ? reply_confirmed==0 : gather_done || gather_bad);
+        // Staged inbound bytes have no committed prefix.
+        wire reply_gate=reply_error ? (!lease_writes[tag] || reply_confirmed==0) :
+            (!gather || gather_done || gather_bad);
         wire current_scatter=oldest==1'(tag) && listed[tag] && !lease_writes[tag];
         // The issue path checks the full source geometry for both linear and
         // strided commands before dispatching to a staging slot.
