@@ -43,6 +43,7 @@ async_rtl = acceptance.get('v1_fetched_async_rtl')
 dma_get_rtl = acceptance.get('v1_fetched_dma_get_rtl')
 dma_put_rtl = acceptance.get('v1_fetched_dma_put_rtl')
 dma_list_rtl = acceptance.get('v1_fetched_dma_list_rtl')
+dma_copy_rtl = acceptance.get('v1_fetched_dma_copy_rtl')
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -70,7 +71,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-async-core-synthesis-report.json', async_rtl),
                        ('v1-dma-get-core-synthesis-report.json', dma_get_rtl),
                        ('v1-dma-put-core-synthesis-report.json', dma_put_rtl),
-                       ('v1-dma-list-core-synthesis-report.json', dma_list_rtl)]:
+                       ('v1-dma-list-core-synthesis-report.json', dma_list_rtl),
+                       ('v1-dma-copy-core-synthesis-report.json', dma_copy_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -369,6 +371,14 @@ with tarfile.open(archive) as tar:
                              'rtl/tb_dma_list_geometry.sv', 'tests/v1_fetched_dma_list_rtl.rs']:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-dma-list-checkpoint.json'
+
+        if dma_copy_rtl and dma_copy_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-dma-copy-core-synthesis-report.json',
+                             'docs/v1-dma-copy.md', 'profiles/rtl-v1-dma-copy-fetch.json',
+                             'rtl/strata_dma_copy_geometry.sv', 'rtl/tb_dma_copy_geometry.sv',
+                             'rtl/tb_dma_copy_fabric.svh', 'tests/v1_fetched_dma_copy_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-dma-copy-checkpoint.json'
 
 
 

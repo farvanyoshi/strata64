@@ -56,8 +56,9 @@ descriptor read. The instruction issue ports remain independent.
 Already-ready inbound waits reserve service first. External scatter
 beats use the capacity left that boundary. Inbound results publish
 atomically at the consuming wait. Hardware fault service retains the
-allocated tags and both local leases. Live-resource recovery, remote-local
-ownership, global DMA copy, AXI, and board timing remain separate work.
+allocated tags and both local leases. The [global copy profile](v1-dma-copy.md)
+uses the same tag and wait engine for external-only transfers. Live-resource
+recovery, remote-local ownership, AXI, and board timing remain separate work.
 
 ## Reproduce
 

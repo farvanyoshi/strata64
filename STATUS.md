@@ -188,7 +188,10 @@ The [list-DMA profile](docs/v1-dma-lists.md) adds `dma.gather` and
 `dma.scatter`, including checked leased descriptors, ordered writes to
 duplicate destinations, and distinct byte and block progress.
 
-1. Add global DMA copy. **xhigh** for exact external ordering, overlapping source snapshots, and irreversible partial writes.
+The [global copy profile](docs/v1-dma-copy.md) adds checked `dma.copy`
+with exact tag progress and snapshots supplied by the trusted fabric.
+
+1. Add checked instruction staging and activation. **xhigh** for executable permissions, installation epochs, and atomic replacement with live control state.
 2. Add data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
 3. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.

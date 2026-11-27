@@ -62,7 +62,7 @@ completed = {
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
                  'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch',
                  'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch', 'rtl-v1-dma-put-fetch',
-                 'rtl-v1-dma-list-fetch'],
+                 'rtl-v1-dma-list-fetch', 'rtl-v1-dma-copy-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -841,6 +841,24 @@ completed['v1_fetched_dma_list_rtl'] = {
     'tested': True, 'report_sha256': digest(dma_list_path), 'tags': [0, 1],
     'service_bytes_per_cycle': 32, 'modes': ['F', 'T'],
     'checked_descriptors': True, 'ordered_scatter': True, 'separate_bytes_and_blocks': True,
+}
+
+dma_copy_path = root / 'build/v1-dma-copy-core-synthesis-report.json'
+dma_copy_rtl = load_json(dma_copy_path)
+require(digest(dma_copy_path) == artifacts[str(dma_copy_path.relative_to(root))]
+        and dma_copy_rtl['profile'] == 'rtl-v1-dma-copy-fetch'
+        and dma_copy_rtl['latches'] == dma_copy_rtl['check_problems'] == 0
+        and dma_copy_rtl['dma_slots'] == 2 and dma_copy_rtl['dma_copy_geometry_units'] == 1
+        and dma_copy_rtl['dma_copy_source_bits'] == 64 and dma_copy_rtl['dma_copy_snapshot_in_fabric']
+        and {'V1_DMA_COPY overlap_snapshot=true endpoint_fault=true exact_error_prefix=true',
+             'V1_DMA_COPY_SHARED tagged_order=true snapshot_at_first_beat=true independent_local_service=true',
+             'test global_copy_snapshots_overlap_and_preserves_its_failed_prefix ... ok',
+             'test overlapping_copy_samples_after_older_put_and_uses_no_local_service ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 global DMA copy evidence')
+completed['v1_fetched_dma_copy_rtl'] = {
+    'tested': True, 'report_sha256': digest(dma_copy_path), 'tags': [0, 1],
+    'modes': ['F', 'T'], 'global_overlap_snapshot_tested': True,
+    'snapshot_owner': 'trusted fabric',
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT

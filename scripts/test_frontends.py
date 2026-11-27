@@ -184,6 +184,9 @@ for profile, flags in (
     ("--v1-dma-list", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
                        "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_DMA=1",
                        "-GV1_DMA_PUT=1", "-GV1_DMA_LIST=1"]),
+    ("--v1-dma-copy", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
+                       "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_DMA=1",
+                       "-GV1_DMA_PUT=1", "-GV1_DMA_LIST=1", "-GV1_DMA_COPY=1"]),
 ):
     subprocess.run(
         ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
@@ -198,7 +201,7 @@ for profile, flags in (
          "rtl/strata_dma_two_tags.sv", "rtl/strata_dma_service_split.sv", "rtl/strata_dma_geometry.sv",
          "rtl/strata_dma_read_window.sv", "rtl/strata_dma_write_progress.sv",
          "rtl/strata_dma_list_geometry.sv", "rtl/strata_dma_list_target.sv",
-         "rtl/strata_dma_list_cursor.sv", "rtl/strata_dma_lists.sv"],
+         "rtl/strata_dma_list_cursor.sv", "rtl/strata_dma_lists.sv", "rtl/strata_dma_copy_geometry.sv"],
         cwd=root, check=True,
     )
     subprocess.run(["python3", "scripts/synthesize_core.py", profile], cwd=root, check=True)
@@ -208,6 +211,7 @@ for component, dependencies in (
     ("dma_read_window", ()), ("dma_write_progress", ()), ("dma_list_cursor", ()),
     ("dma_list_geometry", ("dma_list_target",)),
     ("dma_lists", ("dma_list_cursor", "dma_list_target")),
+    ("dma_copy_geometry", ("dma_list_target",)),
 ):
     bench = f"build/{component}-unit.vvp"
     parameters = ["-Ptb_dma_inbound.LOCAL_BYTES=524288"] if component == "dma_inbound" else []

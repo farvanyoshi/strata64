@@ -121,6 +121,8 @@ The [outbound DMA profile](docs/v1-outbound-dma.md) adds leased local sources,
 ordered external writes, and retained byte prefixes on failure.
 The [list-DMA profile](docs/v1-dma-lists.md) adds leased descriptor reads,
 atomic gathers, and ordered scatter with separate byte and block progress.
+The [global copy profile](docs/v1-dma-copy.md) adds ordered copy requests
+with explicit overlap snapshots in the trusted fabric.
 
 ## What works
 
