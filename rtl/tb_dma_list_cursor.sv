@@ -3,7 +3,7 @@ module tb_dma_list_cursor;
     reg [63:0] list_base=11,rows=0,block_bytes=0;
     reg [5:0] committed_bytes=0;
     wire [63:0] block,block_offset,entry_address,next_entry_address,width;
-    wire entry_pending,next_entry_pending,invalid_prefix;
+    wire entry_pending,next_entry_pending,invalid_prefix,gather_done;
     wire [5:0] chunk_bytes,next_chunk_bytes;
     strata_dma_list_cursor dut(.*);
 
@@ -54,7 +54,8 @@ module tb_dma_list_cursor;
         if(!invalid_prefix || !next_entry_pending)$fatal(1,"bad target not associated with its acceptance");
         tick();
         invalid_entry=0;#1;
-        if(!invalid_prefix || next_entry_pending)$fatal(1,"terminal gather acknowledgment incorrect");
+        if(!invalid_prefix || next_entry_pending || !gather_done)
+            $fatal(1,"terminal gather acknowledgment incorrect");
         tick();accept_entry=0;
         begin_list(64,0);
         if(entry_pending || next_entry_pending || chunk_bytes!=0)$fatal(1,"zero work offered a descriptor");

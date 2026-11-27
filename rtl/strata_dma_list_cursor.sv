@@ -9,7 +9,7 @@ module strata_dma_list_cursor (
     output wire [63:0] entry_address,next_entry_address,width,
     output wire entry_pending,next_entry_pending,
     output wire [5:0] chunk_bytes,next_chunk_bytes,
-    output wire invalid_prefix
+    output wire invalid_prefix,gather_done
 );
     reg [63:0] base,count,row_bytes;
     reg bad;
@@ -21,6 +21,7 @@ module strata_dma_list_cursor (
     wire [63:0] next_block=block+64'(finish_block);
     wire [63:0] next_within=finish_block ? 64'b0 : used;
     assign invalid_prefix=bad || (skip && invalid_entry);
+    assign gather_done=block+64'(skip)>=count || row_bytes==0;
     assign entry_address=base+(block<<3);
     assign next_entry_address=base+(next_block<<3);
     assign next_entry_pending=next_block<count && row_bytes!=0;

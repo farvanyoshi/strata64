@@ -3,7 +3,8 @@
 // clients may consume completed tags in either order.
 module strata_dma_two_tags #(
     parameter integer LOCAL_BYTES=524288,
-    parameter bit ALLOW_OUTBOUND=0
+    parameter bit ALLOW_OUTBOUND=0,
+    parameter bit ALLOW_LIST=0
 ) (
     input wire clk,reset,
     input wire command,command_tag,
@@ -37,7 +38,21 @@ module strata_dma_two_tags #(
     output wire [63:0] read_address,offer_address,offer_offset,
     output wire [127:0] offer_generation,
     output wire [5:0] read_bytes,offer_bytes,external_commit_bytes,
-    output wire [127:0] external_confirmed
+    output wire [127:0] external_confirmed,
+    input wire command_list,
+    input wire [63:0] command_rows,command_width,command_list_bytes,
+    output wire [1:0] list_leases,
+    output wire [127:0] list_bases,list_sizes,
+    input wire list_read_ready,
+    input wire [63:0] list_read_data,
+    output wire list_read_next,
+    output wire [63:0] list_read_address,
+    input wire list_ack,list_ack_tag,
+    input wire [127:0] list_ack_generation,
+    input wire [63:0] list_ack_index,
+    output wire list_ack_accept,list_offer_valid,list_offer_tag,list_offer_bad,
+    output wire [127:0] list_offer_generation,
+    output wire [63:0] list_offer_index,list_offer_address
 );
     reg [127:0] issued,order[0:1];
     wire [1:0] allocated,pending,published,slot_waiting,slot_error,slot_deadline;
@@ -50,7 +65,7 @@ module strata_dma_two_tags #(
     wire [63:0] external_base[0:1],cursor[0:1],next_cursor[0:1];
     wire [5:0] slot_commit[0:1];
     wire [5:0] prior_service[0:1];
-    wire [63:0] new_base=command_put ? command_source : command_destination;
+    wire [63:0] new_base=command_put && !command_list ? command_source : command_destination;
 
     // A successful response or a terminal error ends external pending state.
     // Its tag remains occupied until the matching wait consumes it.
@@ -78,16 +93,52 @@ module strata_dma_two_tags #(
     assign external_commit_bytes=slot_commit[oldest];
     assign external_confirmed={allocated[1] ? cursor[1] : 64'b0,allocated[0] ? cursor[0] : 64'b0};
     wire [5:0] publication_budget=6'd32-external_commit_bytes;
+    wire [1:0] next_pending=(pending & ~slot_reply) |
+        (allocate & {2{command_bytes!=0}});
+    wire next_tag=(!next_pending[0] || (next_pending[1] &&
+        (allocate[0] || (!allocate[1] && order[1]<order[0]))));
+    wire new_request=allocate[next_tag];
+    wire [1:0] listed;
+    wire gather_done,gather_bad;
+
+    generate if(ALLOW_LIST)begin:lists
+        wire unused_scatter_bad;
+        wire [5:0] unused_scatter_chunk,unused_next_scatter_chunk;
+        wire [63:0] unused_scatter_address;
+        wire [127:0] unused_completed_blocks;
+        strata_dma_lists descriptors(
+            .clk(clk),.reset(reset),.allocate(allocate),.payload_leases(lease_valid),
+            .live(allocated),.pending(pending),.payload_writes(lease_writes),
+            .command_list(command_list),.command_base(command_source),.command_bytes(command_list_bytes),
+            .command_rows(command_rows),.command_width(command_width),
+            .current_tag(oldest),.next_tag(next_tag),.next_pending(|next_pending),
+            .generations({slot_active_generation[1],slot_active_generation[0]}),
+            .committed_bytes({slot_commit[1],slot_commit[0]}),
+            .read_ready(list_read_ready),.read_data(list_read_data),
+            .ack(list_ack),.ack_tag(list_ack_tag),.ack_generation(list_ack_generation),
+            .ack_index(list_ack_index),.ack_accept(list_ack_accept),.read_next(list_read_next),
+            .read_address(list_read_address),.offer_valid(list_offer_valid),.offer_tag(list_offer_tag),
+            .offer_bad(list_offer_bad),.offer_generation(list_offer_generation),
+            .offer_index(list_offer_index),.offer_address(list_offer_address),.listed(listed),
+            .descriptor_leases(list_leases),.descriptor_bases(list_bases),.descriptor_sizes(list_sizes),
+            .gather_done(gather_done),.gather_bad(gather_bad),.scatter_bad(unused_scatter_bad),
+            .scatter_chunk(unused_scatter_chunk),.next_scatter_chunk(unused_next_scatter_chunk),
+            .scatter_address(unused_scatter_address),.completed_blocks(unused_completed_blocks)
+        );
+    end else begin:no_lists
+        assign listed=0;assign list_leases=0;assign list_bases=0;assign list_sizes=0;
+        assign gather_done=0;assign gather_bad=0;
+        assign list_ack_accept=0;assign list_read_next=0;assign list_read_address=0;
+        assign list_offer_valid=0;assign list_offer_tag=0;assign list_offer_bad=0;
+        assign list_offer_generation=0;assign list_offer_index=0;assign list_offer_address=0;
+        wire unused_list_controls = &{1'b0,command_rows,command_width,list_read_ready,list_read_data,
+            list_ack,list_ack_tag,list_ack_generation,list_ack_index};
+    end endgenerate
 
     generate if(ALLOW_OUTBOUND)begin:outbound
         // Look through accepted events and allocation at this edge. This
         // supplies a synchronous SRAM beat at the earliest legal event,
         // including consecutive chunks and a change of oldest request.
-        wire [1:0] next_pending=(pending & ~slot_reply) |
-            (allocate & {2{command_bytes!=0}});
-        wire next_tag=(!next_pending[0] || (next_pending[1] &&
-            (allocate[0] || (!allocate[1] && order[1]<order[0]))));
-        wire new_request=allocate[next_tag];
         wire [63:0] next_offset=new_request ? 64'b0 : next_cursor[next_tag];
         wire [63:0] next_left=(new_request ? command_bytes :
             lease_sizes[next_tag*64 +:64])-next_offset;
@@ -113,26 +164,37 @@ module strata_dma_two_tags #(
         assign offer_valid=0;assign offer_tag=0;assign offer_offset=0;
         assign offer_address=0;assign offer_generation=0;assign offer_bytes=0;
         wire unused_read_cursor = &{1'b0,read_ready,external_base[0],external_base[1],
-            next_cursor[0],next_cursor[1],prior_service[0],prior_service[1]};
+            next_cursor[0],next_cursor[1],prior_service[0],prior_service[1],new_request,next_pending};
     end endgenerate
 
     for(genvar tag=0;tag<2;tag=tag+1)begin:slots
         wire [63:0] base=lease_bases[tag*64 +:64],bytes=lease_sizes[tag*64 +:64];
         wire [64:0] destination_end={1'b0,new_base}+{1'b0,command_bytes};
+        wire [63:0] list_base=list_bases[tag*64 +:64],list_size=list_sizes[tag*64 +:64];
+        wire list_hits_payload=command_list_bytes!=0 && lease_valid[tag] && lease_writes[tag] &&
+            {1'b0,command_source}<{1'b0,base}+{1'b0,bytes} &&
+            {1'b0,base}<{1'b0,command_source}+{1'b0,command_list_bytes};
+        wire payload_hits_list=list_leases[tag] && command_bytes!=0 && !command_put &&
+            {1'b0,new_base}<{1'b0,list_base}+{1'b0,list_size} && {1'b0,list_base}<destination_end;
         assign allocate[tag]=command && command_ready && !command_bad_address && command_tag==1'(tag);
-        assign lease_conflict[tag]=lease_valid[tag] && command_bytes!=0 &&
+        wire payload_hits_payload=lease_valid[tag] && command_bytes!=0 &&
             (lease_writes[tag] || !command_put) &&
             {1'b0,new_base} < {1'b0,base}+{1'b0,bytes} && {1'b0,base}<destination_end;
+        assign lease_conflict[tag]=payload_hits_payload || payload_hits_list || list_hits_payload;
+        wire gather=listed[tag] && lease_writes[tag];
+        wire reply_gate=!gather || (reply_error ? reply_confirmed==0 : gather_done || gather_bad);
         // The issue path checks the full source geometry for both linear and
         // strided commands before dispatching to a staging slot.
         strata_dma_inbound #(.LOCAL_BYTES(LOCAL_BYTES),.CHECK_SOURCE(0),.ALLOW_OUTBOUND(ALLOW_OUTBOUND)) transfer(
             .clk(clk),.reset(reset),.command(allocate[tag]),
-            .command_source(command_source),.command_destination(command_destination),.command_bytes(command_bytes),
+            .command_source(command_list ? command_destination : command_source),
+            .command_destination(command_destination),.command_bytes(command_bytes),
             .command_ready(slot_ready[tag]),.command_bad_address(slot_bad[tag]),
             .bad_address(slot_bad_address[tag]),.command_generation(slot_generation[tag]),
             .active_generation(slot_active_generation[tag]),
             .ingress(ingress && ingress_tag==1'(tag)),
-            .reply(reply && reply_tag==1'(tag) && oldest==1'(tag)),.reply_error(reply_error),
+            .reply(reply && reply_tag==1'(tag) && oldest==1'(tag) && reply_gate),
+            .reply_error(reply_error || (gather && gather_bad)),
             .ingress_generation(ingress_generation),.reply_generation(reply_generation),
             .ingress_offset(ingress_offset),.ingress_data(ingress_data),
             .ingress_accept(slot_ingress[tag]),.reply_accept(slot_reply[tag]),

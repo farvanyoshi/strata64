@@ -121,7 +121,10 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         FetchProfile::HandlerDispatch => 13,
         FetchProfile::RepairWindow => 14,
         FetchProfile::CheckedReturn => 15,
-        FetchProfile::AsyncMemory | FetchProfile::InboundDma | FetchProfile::OutboundDma => 7,
+        FetchProfile::AsyncMemory
+        | FetchProfile::InboundDma
+        | FetchProfile::OutboundDma
+        | FetchProfile::ListDma => 7,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -143,11 +146,15 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(
             matches!(
                 profile,
-                FetchProfile::InboundDma | FetchProfile::OutboundDma
+                FetchProfile::InboundDma | FetchProfile::OutboundDma | FetchProfile::ListDma
             )
             .then_some("-Ptb_scalar_core.V1_DMA=1"),
         )
-        .args((profile == FetchProfile::OutboundDma).then_some("-Ptb_scalar_core.V1_DMA_PUT=1"))
+        .args(
+            matches!(profile, FetchProfile::OutboundDma | FetchProfile::ListDma)
+                .then_some("-Ptb_scalar_core.V1_DMA_PUT=1"),
+        )
+        .args((profile == FetchProfile::ListDma).then_some("-Ptb_scalar_core.V1_DMA_LIST=1"))
         .arg("-o")
         .arg(&bench)
         .args([
@@ -176,6 +183,10 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
             "rtl/strata_dma_service_split.sv",
             "rtl/strata_dma_write_progress.sv",
             "rtl/strata_dma_read_window.sv",
+            "rtl/strata_dma_list_geometry.sv",
+            "rtl/strata_dma_list_target.sv",
+            "rtl/strata_dma_list_cursor.sv",
+            "rtl/strata_dma_lists.sv",
             "rtl/strata_scalar_core.sv",
             "rtl/tb_scalar_core.sv",
         ])
@@ -272,6 +283,7 @@ fn compare_fabric(
     responses: &[ReadResponse],
     dma: Option<(&str, Vec<ExternalEvent>)>,
 ) -> Outcome {
+    let duplex = matches!(fetch, FetchProfile::OutboundDma | FetchProfile::ListDma);
     let profile = MachineProfile::reference();
     let inputs = work.join("build");
     let image = InspectedImage::parse(bytes, &profile).unwrap();
@@ -399,7 +411,7 @@ fn compare_fabric(
         hw.arg("+async_events");
     }
     if let Some((wire, replay)) = dma {
-        assert_eq!(fetch, FetchProfile::OutboundDma);
+        assert!(duplex);
         fs::write(inputs.join("core.dma.hex"), wire).unwrap();
         hw.arg("+dma_events");
         events = replay;
@@ -407,7 +419,7 @@ fn compare_fabric(
     if !initial_memory.is_empty() {
         let mut local = String::new();
         for bytes in &initial_memory {
-            if matches!(fetch, FetchProfile::AsyncMemory | FetchProfile::OutboundDma)
+            if (fetch == FetchProfile::AsyncMemory || duplex)
                 && bytes.space != AddressSpace::Local(0)
             {
                 continue;
@@ -443,7 +455,31 @@ fn compare_fabric(
     };
 
     let mut reference_reads = BTreeMap::new();
+    let mut reference_lists = BTreeMap::new();
     let sw = differential::run(approval, initial_memory, events, 5000, |_, _, snapshot| {
+        if fetch == FetchProfile::ListDma {
+            let ctx = &snapshot.contexts[0];
+            let bank = ctx
+                .suspended
+                .as_ref()
+                .map_or(&ctx.bank, |saved| &saved.bank);
+            for request in &bank.requests {
+                if request.opcode == strata64::v1::Opcode::DmaGather {
+                    reference_lists
+                        .entry((
+                            u128::from(request.key.tag.index),
+                            request.key.tag.generation,
+                        ))
+                        .or_insert_with(|| {
+                            (
+                                request.issued,
+                                request.captured[3],
+                                request.captured[5..].to_vec(),
+                            )
+                        });
+                }
+            }
+        }
         if fetch == FetchProfile::AsyncMemory {
             let ctx = &snapshot.contexts[0];
             let bank = ctx.suspended.as_ref().map_or(&ctx.bank, |s| &s.bank);
@@ -511,7 +547,7 @@ fn compare_fabric(
                 ));
             }
             TraceKind::Publication(data) => {
-                if fetch == FetchProfile::OutboundDma {
+                if duplex {
                     if data.space != AddressSpace::Local(0) {
                         expected_dma_writes.push((
                             record.cycle,
@@ -566,6 +602,7 @@ fn compare_fabric(
     let mut private_slice = None::<(u64, Vec<u8>)>;
     let mut dma_confirmed = None;
     let mut hw_dma_leases = vec![];
+    let mut hw_dma_descriptors = vec![];
     let mut registers = [0u64; 64];
     let mut branches = [0u64; 8];
     let mut vectors = [[0u64; 4]; 32];
@@ -645,7 +682,15 @@ fn compare_fabric(
                 number(5),
                 number(6),
             )),
-            Some("DMA_SLICE") if fetch == FetchProfile::OutboundDma => {
+            Some("DMA_DESCRIPTOR") => hw_dma_descriptors.push((
+                number(1),
+                number(2),
+                number(3),
+                number(4) as usize,
+                number(5) as u64,
+                number(6) != 0,
+            )),
+            Some("DMA_SLICE") if duplex => {
                 let address = number(2) as u64;
                 let count = number(3) as usize;
                 let (base, data) = private_slice.get_or_insert_with(|| (address, Vec::new()));
@@ -784,6 +829,7 @@ fn compare_fabric(
                     | FetchProfile::AsyncMemory
                     | FetchProfile::InboundDma
                     | FetchProfile::OutboundDma
+                    | FetchProfile::ListDma
             ) {
                 assert_eq!(
                     fault_address,
@@ -795,7 +841,7 @@ fn compare_fabric(
         other => panic!("{name}: {other:?}"),
     }
     assert_eq!(hw_issue, expected_issue, "{name} issue order");
-    if fetch == FetchProfile::OutboundDma {
+    if duplex {
         assert_eq!(
             hw_dma_writes, expected_dma_writes,
             "{name} outbound publications"
@@ -849,6 +895,32 @@ fn compare_fabric(
             external_fault, reference_fault,
             "{name} DMA failure identity"
         );
+    }
+    if fetch == FetchProfile::ListDma {
+        let mut seen = BTreeMap::new();
+        for (cycle, tag, generation, index, address, bad) in hw_dma_descriptors {
+            let identity = (tag, generation);
+            let (issued, width, words) = &reference_lists[&identity];
+            let next = seen.entry(identity).or_insert(0);
+            assert_eq!(index, *next, "{name} descriptor order");
+            assert!(cycle > *issued, "{name} synchronous descriptor boundary");
+            assert_eq!(address, words[index], "{name} descriptor contents");
+            let end = u128::from(address) + u128::from(*width);
+            let valid = end <= u128::from(profile.dram_bytes())
+                || (address >= (1_u64 << 60)
+                    && end <= (1_u128 << 60) + u128::from(profile.shared_bytes()));
+            assert_eq!(bad, !valid, "{name} descriptor aperture");
+            *next += 1;
+        }
+        if expected_fault.is_none() {
+            for (identity, (_, _, words)) in reference_lists {
+                assert_eq!(
+                    seen.get(&identity).copied().unwrap_or(0),
+                    words.len(),
+                    "{name} successful gather descriptor coverage"
+                );
+            }
+        }
     }
     if fetch == FetchProfile::AsyncMemory {
         assert_eq!(
@@ -953,7 +1025,7 @@ fn compare_fabric(
     // Disjoint stores visible at the same boundary have no architectural order.
     expected_stores.sort_unstable();
     hw_stores.sort_unstable();
-    if fetch == FetchProfile::OutboundDma {
+    if duplex {
         hw_dma_local.extend(hw_stores.into_iter().map(|(cycle, addr, count, data)| {
             (
                 cycle,

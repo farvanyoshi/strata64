@@ -28,7 +28,7 @@ module strata_dma_lists (
 );
     wire [63:0] block[0:1],block_offset[0:1],width[0:1],next_address[0:1];
     wire [5:0] chunk[0:1],next_chunk[0:1];
-    wire [1:0] entry_pending,next_entry_pending,invalid_prefix;
+    wire [1:0] entry_pending,next_entry_pending,invalid_prefix,gather_finished;
     wire next_new=allocate[next_tag];
     wire current_outbound=!payload_writes[current_tag];
     reg fetched_tag;
@@ -48,7 +48,7 @@ module strata_dma_lists (
     assign offer_bad=offer_valid && !target_valid;
     assign ack_accept=offer_valid && !current_outbound &&
         ack && ack_tag==offer_tag && ack_generation==offer_generation && ack_index==offer_index;
-    assign gather_done=!next_entry_pending[current_tag];
+    assign gather_done=gather_finished[current_tag];
     assign gather_bad=invalid_prefix[current_tag] || offer_bad;
     assign scatter_bad=offer_bad;
     assign scatter_chunk=chunk[current_tag];
@@ -69,7 +69,7 @@ module strata_dma_lists (
             .next_entry_address(next_address[tag]),.width(width[tag]),
             .entry_pending(entry_pending[tag]),.next_entry_pending(next_entry_pending[tag]),
             .chunk_bytes(chunk[tag]),.next_chunk_bytes(next_chunk[tag]),
-            .invalid_prefix(invalid_prefix[tag])
+            .invalid_prefix(invalid_prefix[tag]),.gather_done(gather_finished[tag])
         );
         always @(posedge clk)
             if(reset)begin
