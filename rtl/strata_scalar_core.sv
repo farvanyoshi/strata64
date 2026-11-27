@@ -24,7 +24,8 @@ module strata_scalar_core #(
     parameter bit V1_DMA=0,
     parameter bit V1_DMA_PUT=0,
     parameter bit V1_DMA_LIST=0,
-    parameter bit V1_DMA_COPY=0
+    parameter bit V1_DMA_COPY=0,
+    parameter bit V1_IFETCH=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -100,6 +101,10 @@ module strata_scalar_core #(
     output wire [63:0] dma_list_offer_index,dma_list_offer_address,
     output wire dma_copy,dma_copy_snapshot,dma_offer_copy,
     output wire [63:0] dma_offer_source,
+    output wire dma_ifetch,ifetch_write,ifetch_publish,ifetch_tag,
+    output wire [63:0] ifetch_source,ifetch_base,ifetch_size,ifetch_address,
+    output wire [5:0] ifetch_bytes,
+    output wire [255:0] ifetch_data,
     input wire trap_counter_write,output wire [63:0] debug_counter,debug_epilogue,
     output wire [5:0] debug_rotation,
     input wire [6:0] debug_loop_index,output wire debug_loop_valid,
@@ -129,6 +134,9 @@ module strata_scalar_core #(
         initial $fatal(1,"CODE_WORDS and LOCAL_BYTES must be supported powers of two");
     end endgenerate
     localparam integer ROWS=CODE_WORDS/16;
+    generate if(V1_IFETCH && (!V1_DMA_COPY || !V1_DMA_LIST || !V1_DMA_PUT || !V1_DMA))begin:invalid_staging_profile
+        initial $fatal(1,"instruction staging requires the global-copy DMA profile");
+    end endgenerate
     wire [31:0] preview_pc;
     reg [3:0] length;
     reg [31:0] bank_read [0:15], preparation_read [0:15];
@@ -235,7 +243,8 @@ module strata_scalar_core #(
     reg [383:0] bundle;
     reg fetch_fault;
     integer k;
-    wire accepted_start=start && !running;
+    wire accepted_start=start && !running && (!V1_IFETCH ||
+        (!fault && install_epoch>execution_epoch && program_words!=0 && program_words<=CODE_WORDS));
     wire resume_approved;
     generate if(V1_ERET || V1_ASYNC || V1_DMA)begin:resume_epoch
         reg [127:0] current;
@@ -280,6 +289,21 @@ module strata_scalar_core #(
     wire fetch_enable=accepted_start || accepted_resume || dispatch_handler || wait_prefetch || primary_issue;
     wire [31:0] requested_pc=accepted_start ? 32'b0 :
         dispatch_handler ? dispatch_pc : accepted_resume ? pc : preview_pc;
+    localparam integer CODE_ROW_BITS=$clog2(ROWS);
+    wire [15:0] stage_write;
+    wire [16*CODE_ROW_BITS-1:0] stage_row;
+    wire [511:0] stage_word;
+    generate if(V1_IFETCH)begin:stage_ingress
+        // Populate the inactive suffix without changing executable permissions
+        // or resetting any of the instruction buffers.
+        strata_ifetch_split #(.CODE_WORDS(CODE_WORDS)) split(
+            .valid(ifetch_write && running && !reset && ifetch_address>={30'b0,code_limit,2'b0}),
+            .address(ifetch_address),.count(ifetch_bytes),.data(ifetch_data),
+            .write_valid(stage_write),.write_row(stage_row),.write_word(stage_word)
+        );
+    end else begin:no_stage_ingress
+        assign stage_write=0;assign stage_row=0;assign stage_word=0;
+    end endgenerate
     genvar bank;
     generate for(bank=0;bank<16;bank=bank+1)begin:banks
         // Each of the sixteen loop banks has eight full-PC-tagged words.
@@ -318,8 +342,12 @@ module strata_scalar_core #(
         end else begin:other_bank
             assign row=(requested_pc>>4)+(requested_pc[3:0]>=4'(bank+1)?32'd1:32'd0);
         end
+        wire host_code_write=!reset && !running && !fault && !start && code_write && code_address[3:0]==4'(bank);
+        wire [CODE_ROW_BITS-1:0] write_row=host_code_write ?
+            code_address[$clog2(CODE_WORDS)-1:4] : stage_row[bank*CODE_ROW_BITS +:CODE_ROW_BITS];
+        wire [31:0] write_word=host_code_write ? code_data : stage_word[bank*32 +:32];
         always @(posedge clk)begin
-            if(!reset && !running && !fault && !start && code_write && code_address[3:0]==4'(bank))words[code_address[$clog2(CODE_WORDS)-1:4]]<=code_data;
+            if(host_code_write || stage_write[bank])words[write_row]<=write_word;
             // Independent synchronous read ports: preparation never arbitrates
             // with normal fetch. Host writes remain stopped-state only.
             if(preparation_request)begin
@@ -428,7 +456,7 @@ module strata_scalar_core #(
     wire dma_raw_offer,dma_raw_list_offer;
     assign dma_offer_valid=dma_event_boundary && dma_raw_offer;
     assign dma_list_offer_valid=dma_event_boundary && dma_raw_list_offer;
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY)) engine(
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.CODE_WORDS(CODE_WORDS),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY),.V1_IFETCH(V1_IFETCH)) engine(
         .handler_entry(handler_pc),.handler_stack_floor(trap_floor),.handler_stack_top(trap_top),
         .dispatch_handler(dispatch_handler),.dispatch_pc(dispatch_pc),.handler_active(handler_active),
         .user_program_words(user_end),.resume_approved(resume_approved),.resume_request(resume_request),
@@ -475,6 +503,9 @@ module strata_scalar_core #(
         .dma_list_offer_index(dma_list_offer_index),.dma_list_offer_address(dma_list_offer_address),
         .dma_copy(dma_copy),.dma_copy_snapshot(dma_copy_snapshot),
         .dma_offer_copy(dma_offer_copy),.dma_offer_source(dma_offer_source),
+        .dma_ifetch(dma_ifetch),.ifetch_write(ifetch_write),.ifetch_publish(ifetch_publish),.ifetch_tag(ifetch_tag),
+        .ifetch_source(ifetch_source),.ifetch_base(ifetch_base),.ifetch_size(ifetch_size),.ifetch_address(ifetch_address),
+        .ifetch_bytes(ifetch_bytes),.ifetch_data(ifetch_data),
         .debug_suspended(debug_suspended),.debug_predicates(debug_predicates),
         .saved_branch_invalidate(saved_branch_invalidate),
         .restart_allowed(restart_allowed),.restart_address(restart_address),
@@ -493,7 +524,8 @@ module strata_scalar_core #(
         .debug_branch_register(debug_branch_register),.debug_branch_value(debug_branch_value),
         .fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
         .fault_address_valid(fault_address_valid),.fault_address(fault_address),
-        .clk(clk),.reset(reset || (start && !running)),.startup_boundary(!reset && start && !running),.bundle_valid(running),.bundle_fault(fetch_fault),
+        .clk(clk),.reset(reset || accepted_start),.startup_boundary(!reset && accepted_start),
+        .bundle_valid(running),.bundle_fault(fetch_fault),
         .host_local_write(local_write && !running && !start && (!fault || host_repair_allowed)),.host_local_address(local_address),.host_local_data(local_data),
         .debug_local_address(debug_local_address),.debug_local_value(debug_local_value),.debug_local_ready(debug_local_ready),
         .preview_pc(preview_pc),.pipeline_busy(pipeline_busy),

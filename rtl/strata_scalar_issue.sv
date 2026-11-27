@@ -1,6 +1,7 @@
 // Fetched-core execution stage: two M slots, two I slots and optional V1 F and X slots.
 // The host loads only executable bytes verified for the selected feature profile.
-module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit V1_ENCODING=0,
+module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter integer CODE_WORDS=32768,
+    parameter bit V1_ENCODING=0,
     parameter bit V1_VECTOR=0,
     parameter bit V1_CRYPTO=0,
     parameter bit V1_X=0,
@@ -20,7 +21,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     parameter bit V1_DMA=0,
     parameter bit V1_DMA_PUT=0,
     parameter bit V1_DMA_LIST=0,
-    parameter bit V1_DMA_COPY=0
+    parameter bit V1_DMA_COPY=0,
+    parameter bit V1_IFETCH=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
     input wire [31:0] handler_entry,
@@ -91,6 +93,11 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     output reg dma_copy,
     output wire dma_copy_snapshot,dma_offer_copy,
     output wire [63:0] dma_offer_source,
+    output reg dma_ifetch,
+    output wire ifetch_write,ifetch_publish,ifetch_tag,
+    output wire [63:0] ifetch_source,ifetch_base,ifetch_size,ifetch_address,
+    output wire [5:0] ifetch_bytes,
+    output wire [255:0] ifetch_data,
     output reg [63:0] saved_fault_address,saved_fault_cycle,saved_ready_cycle,
     input wire bundle_valid,
     input wire bundle_fault,
@@ -145,7 +152,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     localparam [8:0] OP_LD_SA=22;
     localparam [8:0] OP_STG=30,OP_AMO_ADD=31,OP_AMO_CAS=32,OP_AMO_SWAP=33;
     localparam [8:0] OP_DMA_GET=23,OP_DMA_GET2D=24,OP_DMA_PUT=25,OP_DMA_COPY=26,
-        OP_DMA_GATHER=27,OP_DMA_SCATTER=28,OP_DMA_WAIT=29;
+        OP_DMA_GATHER=27,OP_DMA_SCATTER=28,OP_DMA_WAIT=29,OP_IFETCH=34;
     localparam integer LOCAL_WORD_BITS=$clog2(LOCAL_BYTES/8);
     localparam [8:0] OP_CMP_NE=88, OP_CMP_LE=89, OP_CMP_GT=90, OP_CMP_GE=91,
         OP_CMP_LEU=92, OP_CMP_GTU=93, OP_CMP_GEU=94, OP_SHLI=95, OP_SHRI=96, OP_SRAI=97,
@@ -245,6 +252,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
     wire [511:0] dma_list_word_data;
     wire dma_copy_bad_size,dma_copy_bad_address;
     wire [63:0] dma_copy_fault_address;
+    wire ifetch_bad_size,ifetch_bad_address,ifetch_occupied,slot_stage_conflict,dma_service_stage;
+    wire [63:0] ifetch_fault_address,dma_service_source,dma_service_extent;
     wire [1:0] async_conflict;
     wire wait_admissible,async_waiting,wait_success,wait_failure,wait_deadline;
     wire deadline_fault=wait_deadline || dma_wait_deadline;
@@ -331,6 +340,25 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign dma_copy_bad_size=0;assign dma_copy_bad_address=0;
         assign dma_copy_fault_address=0;assign dma_copy_snapshot=0;
     end endgenerate
+    generate if(V1_IFETCH)begin:instruction_staging
+        strata_ifetch_geometry #(.CODE_WORDS(CODE_WORDS)) geometry(
+            .source(dma_source),.destination(dma_destination),.bytes(dma_row_bytes),
+            .occupied_end_words(program_words),.bad_size(ifetch_bad_size),
+            .bad_address(ifetch_bad_address),.occupied(ifetch_occupied),.fault_address(ifetch_fault_address)
+        );
+    end else begin:no_instruction_staging
+        assign ifetch_bad_size=0;assign ifetch_bad_address=0;
+        assign ifetch_occupied=0;assign ifetch_fault_address=0;
+    end endgenerate
+    assign ifetch_write=dma_service_stage && dma_service_valid && !fault && !halted;
+    assign ifetch_publish=dma_service_stage && wait_publish && dma_service_extent!=0;
+    assign ifetch_tag=dma_service_stage && dma_active_wait_tag;
+    assign ifetch_source=dma_service_stage ? dma_service_source : 0;
+    assign ifetch_base=dma_service_stage ? dma_service_base : 0;
+    assign ifetch_size=dma_service_stage ? dma_service_extent : 0;
+    assign ifetch_address=ifetch_write ? dma_service_address : 0;
+    assign ifetch_bytes=ifetch_write ? dma_service_bytes : 0;
+    assign ifetch_data=ifetch_write ? dma_service_data : 0;
     generate if(V1_DMA)begin:dma_inbound
         reg [127:0] sequence_cursor;
         always @(posedge clk)
@@ -340,12 +368,13 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         wire unused_global_wait_sequence = &{1'b0,global_wait_sequence};
         wire slot_bad,geometry_bad,geometry_bad_size,slot_command_ready;
         wire [63:0] slot_bad_address,geometry_bad_address,geometry_bytes;
-        assign dma_command_ready=slot_command_ready && !dma_list_conflict;
-        assign dma_bytes=dma_copy ? dma_row_bytes : geometry_bytes;
-        assign dma_bad_size=dma_copy ? dma_copy_bad_size : geometry_bad_size;
+        assign dma_command_ready=slot_command_ready && !dma_list_conflict && !(dma_ifetch && ifetch_occupied);
+        assign dma_bytes=(dma_copy || dma_ifetch) ? dma_row_bytes : geometry_bytes;
+        assign dma_bad_size=dma_ifetch ? ifetch_bad_size : dma_copy ? dma_copy_bad_size : geometry_bad_size;
         assign dma_bad_address=slot_bad ||
-            (dma_copy ? dma_copy_bad_address : dma_list ? dma_list_bad : geometry_bad);
-        assign dma_fault_address=dma_copy ? dma_copy_fault_address : dma_list ? dma_list_fault_address :
+            (dma_ifetch ? ifetch_bad_address : dma_copy ? dma_copy_bad_address : dma_list ? dma_list_bad : geometry_bad);
+        assign dma_fault_address=dma_ifetch ? (ifetch_bad_address || ifetch_bad_size ? ifetch_fault_address : dma_destination) :
+            dma_copy ? dma_copy_fault_address : dma_list ? dma_list_fault_address :
             (geometry_bad && !(dma_put && slot_bad) ? geometry_bad_address : slot_bad_address);
         strata_dma_geometry #(.LOCAL_BYTES(LOCAL_BYTES)) geometry(
             .source(dma_put ? dma_destination : dma_source),.destination(dma_local_base),
@@ -353,7 +382,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             .stride(dma_stride),.total(geometry_bytes),.bad_size(geometry_bad_size),.bad_address(geometry_bad),
             .fault_address(geometry_bad_address)
         );
-        strata_dma_two_tags #(.LOCAL_BYTES(LOCAL_BYTES),.ALLOW_OUTBOUND(V1_DMA_PUT),.ALLOW_LIST(V1_DMA_LIST)) transfer(
+        strata_dma_two_tags #(.LOCAL_BYTES(LOCAL_BYTES),.ALLOW_OUTBOUND(V1_DMA_PUT),.ALLOW_LIST(V1_DMA_LIST),
+            .STAGE_BYTES(V1_IFETCH ? 4*CODE_WORDS : 0)) transfer(
             .clk(clk),.reset(reset),.command(dma_allocate),.command_tag(dma_request_tag),.command_source(dma_source),
             .command_destination(dma_destination),.command_bytes(dma_bytes),
             .command_ready(slot_command_ready),.command_bad_address(slot_bad),.bad_address(slot_bad_address),
@@ -371,6 +401,9 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             .wait_error(dma_wait_error),.wait_deadline(dma_wait_deadline),.publish(dma_publish),
             .service_valid(dma_service_valid),.service_base(dma_service_base),.service_address(dma_service_address),
             .service_bytes(dma_service_bytes),.service_data(dma_service_data),
+            .command_stage(dma_ifetch),.service_stage(dma_service_stage),.service_source(dma_service_source),
+            .command_stage_conflict(slot_stage_conflict),
+            .service_extent(dma_service_extent),
             .command_put(dma_put || dma_copy),.command_copy(dma_copy),
             .progress(dma_progress),.progress_tag(dma_progress_tag),
             .progress_generation(dma_progress_generation),.progress_confirmed(dma_progress_confirmed),
@@ -394,7 +427,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             .list_offer_address(dma_list_offer_address),.external_confirmed_blocks(dma_confirmed_blocks)
         );
         strata_dma_service_split split(
-            .valid(dma_service_valid),.address(dma_service_address),.count(dma_service_bytes),.data(dma_service_data),
+            .valid(dma_service_valid && !dma_service_stage),.address(dma_service_address),
+            .count(dma_service_bytes),.data(dma_service_data),
             .write_address(dma_write_address),.write_data(dma_write_data),.write_mask(dma_write_mask)
         );
     end else begin:no_dma
@@ -417,6 +451,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         assign dma_offer_copy=0;assign dma_offer_source=0;
         assign dma_service_base=0;assign dma_service_address=0;
         assign dma_service_valid=0;assign dma_service_bytes=0;assign dma_service_data=0;
+        assign dma_service_stage=0;assign dma_service_source=0;assign dma_service_extent=0;assign slot_stage_conflict=0;
         assign dma_write_address=0;assign dma_write_data=0;assign dma_write_mask=0;
         assign wait_sequence=global_wait_sequence;
         wire unused_dma = &{1'b0,dma_ingress,dma_ingress_tag,dma_response,dma_response_tag,dma_response_error,
@@ -585,7 +620,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
             assign list_leased[tag]=dma_list_leases[tag] && memory_store[n] &&
                 local_end>{1'b0,list_base} && {1'b0,memory_address[n]}<{1'b0,list_base}+{1'b0,list_size};
         end
-        wire new_lease=(|dma_prepare) && !dma_copy && dma_bytes!=0 && (!dma_put || memory_store[n]) &&
+        wire new_lease=(|dma_prepare) && !dma_copy && !dma_ifetch && dma_bytes!=0 && (!dma_put || memory_store[n]) &&
             local_end>{1'b0,dma_local_base} &&
             {1'b0,memory_address[n]}<({1'b0,dma_local_base}+{1'b0,dma_bytes});
         wire new_list_lease=(|dma_prepare) && dma_list_bytes!=0 && memory_store[n] &&
@@ -615,6 +650,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         (dma_prepare[0] ? dma_fault_address : gather_fault[0] ? gather_bad_address[0] : memory_address[0]) :
         (dma_prepare[1] ? dma_fault_address : gather_fault[1] ? gather_bad_address[1] : memory_address[1]);
     wire addressless_data=dma_bad_size && (memory_cause[0]!=0 ? dma_prepare[0] : dma_prepare[1]);
+    wire occupied_staging_fault=dma_ifetch && (ifetch_occupied || slot_stage_conflict) &&
+        (memory_cause[0]!=0 ? dma_prepare[0] : dma_prepare[1]);
     wire issue_fault=decoded_cause!=0;
     reg [31:0] w;
     reg [30:0] e;
@@ -703,7 +740,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
         async_submit=0;async_data_fault=0;async_poison_fault=0;async_tags=0;
         global_request_opcodes=0;global_request_operands=0;global_request_expected=0;
         dma_prepare=0;dma_source=0;dma_destination=0;dma_rows=0;dma_row_bytes=0;dma_stride=0;
-        dma_request_tag=0;dma_wait_tag=0;dma_put=0;dma_list=0;dma_copy=0;
+        dma_request_tag=0;dma_wait_tag=0;dma_put=0;dma_list=0;dma_copy=0;dma_ifetch=0;
         wait_operation=0;wait_fence=0;wait_tag=0;wait_destination=0;
         memory_lanes=0;memory_word[0]=0;memory_word[1]=0;
         memory_unsigned=0;memory_load=0;memory_store=0;memory_active=0;product=0;
@@ -1088,10 +1125,11 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 memory_active[k]=predicates[physical_predicate(w[27:24],rrb[2:0])];
                 address_offset=0;
                 case(operation)
-                    OP_DMA_GET,OP_DMA_GET2D,OP_DMA_PUT,OP_DMA_COPY,OP_DMA_GATHER,OP_DMA_SCATTER:begin
+                    OP_DMA_GET,OP_DMA_GET2D,OP_DMA_PUT,OP_DMA_COPY,OP_DMA_GATHER,OP_DMA_SCATTER,OP_IFETCH:begin
                         if(!V1_DMA || w[27:24]!=0 || memory_exts[k]!=1 ||
                            (operation==OP_DMA_PUT && !V1_DMA_PUT) ||
                            (operation==OP_DMA_COPY && !V1_DMA_COPY) ||
+                           (operation==OP_IFETCH && !V1_IFETCH) ||
                            ((operation==OP_DMA_GATHER || operation==OP_DMA_SCATTER) && !V1_DMA_LIST) ||
                            memory_desc[k][2:1]!=0 ||
                            (operation==OP_DMA_GET2D ? memory_desc[k][27:15]!=0 :
@@ -1103,6 +1141,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                             dma_source=a;dma_destination=memory_store_data[k];
                             dma_put=(operation==OP_DMA_PUT || operation==OP_DMA_SCATTER) && V1_DMA_PUT;
                             dma_copy=operation==OP_DMA_COPY && V1_DMA_COPY;
+                            dma_ifetch=operation==OP_IFETCH && V1_IFETCH;
                             dma_list=(operation==OP_DMA_GATHER || operation==OP_DMA_SCATTER) && V1_DMA_LIST;
                             dma_rows=operation==OP_DMA_GET2D || dma_list ? issue_scalar[w[5:0]] : 64'd1;
                             dma_row_bytes=operation==OP_DMA_GET2D || dma_list ?
@@ -1546,10 +1585,12 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 else if(bundle_valid && !resume_hold)begin
                     if(issue_fault || bundle_fault)begin
                         fault<=1;fault_pc<=pc;fault_cycle<=cycle;fault_cause<=handler_active ? 5'd11 : bundle_fault ? 5'd2 : decoded_cause;
-                        fault_address_valid<=bundle_fault || (decoded_cause==5'd1 && !addressless_data) || decoded_cause==5'd2 ||
+                        fault_address_valid<=bundle_fault || (decoded_cause==5'd1 && !addressless_data) ||
+                                             (decoded_cause==5'd7 && occupied_staging_fault) || decoded_cause==5'd2 ||
                                              structural_fault;
                         if(bundle_fault || structural_fault)fault_address<={32'b0,pc};
-                        else if(decoded_cause==5'd1)fault_address<=failing_local_address;
+                        else if(decoded_cause==5'd1 || (decoded_cause==5'd7 && occupied_staging_fault))
+                            fault_address<=failing_local_address;
                         else if(decoded_cause==5'd2)fault_address<=fetch_bad_address;
                         else fault_address<=0;
                         if(pipeline_busy)cycle<=cycle+1;
@@ -1685,7 +1726,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter bit
                 end
                 for(genvar byte_index=0;byte_index<8;byte_index=byte_index+1)begin:debug_lanes
                     wire [63:0] address=(64'(debug_local_address)<<3)+64'(byte_index);
-                    wire private_byte=dma_waiting && !dma_publish && address>=dma_service_base &&
+                    wire private_byte=dma_waiting && !dma_service_stage && !dma_publish && address>=dma_service_base &&
                         address<dma_service_address;
                     wire [7:0] publishing_byte=dma_publish && debug_row==dma_row[0] && dma_mask[0][byte_index] ?
                         dma_data[0][byte_index*8 +:8] :
