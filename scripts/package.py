@@ -44,6 +44,8 @@ dma_get_rtl = acceptance.get('v1_fetched_dma_get_rtl')
 dma_put_rtl = acceptance.get('v1_fetched_dma_put_rtl')
 dma_list_rtl = acceptance.get('v1_fetched_dma_list_rtl')
 dma_copy_rtl = acceptance.get('v1_fetched_dma_copy_rtl')
+combined_dma_release = (dma_copy_rtl and dma_copy_rtl['tested']
+                        and not (reports/'v1-fetched-dma-list-checkpoint.json').is_file())
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-native-compiler-report.json', native),
                        ('v1-control-compiler-report.json', control),
@@ -370,7 +372,8 @@ with tarfile.open(archive) as tar:
                              'rtl/tb_dma_lists.sv', 'rtl/tb_dma_list_cursor.sv',
                              'rtl/tb_dma_list_geometry.sv', 'tests/v1_fetched_dma_list_rtl.rs']:
                 assert 'strata64/'+required in names
-            current_checkpoint = 'v1-fetched-dma-list-checkpoint.json'
+            if not combined_dma_release:
+                current_checkpoint = 'v1-fetched-dma-list-checkpoint.json'
 
         if dma_copy_rtl and dma_copy_rtl['tested']:
             for required in ['reports/'+current_checkpoint, 'reports/v1-dma-copy-core-synthesis-report.json',
@@ -378,7 +381,8 @@ with tarfile.open(archive) as tar:
                              'rtl/strata_dma_copy_geometry.sv', 'rtl/tb_dma_copy_geometry.sv',
                              'rtl/tb_dma_copy_fabric.svh', 'tests/v1_fetched_dma_copy_rtl.rs']:
                 assert 'strata64/'+required in names
-            current_checkpoint = 'v1-fetched-dma-copy-checkpoint.json'
+            current_checkpoint = ('v1-fetched-dma-list-copy-checkpoint.json' if combined_dma_release
+                                  else 'v1-fetched-dma-copy-checkpoint.json')
 
 
 
