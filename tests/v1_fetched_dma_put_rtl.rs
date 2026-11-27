@@ -64,6 +64,57 @@ fn seed(space: AddressSpace, bytes: Vec<u8>) -> MemoryBytes {
 }
 
 #[test]
+fn outbound_dma_accepts_before_fault_service_and_closes_on_stop() {
+    let (work, bench) = build_bench_in(FETCH, "-fault-boundary");
+    let target = (&*work, &*bench, FETCH);
+    let machine = MachineProfile::reference();
+    let request = key(0, 1, 1);
+    let source: Vec<_> = (1u8..=40).collect();
+    for (name, earlier_write, ready) in [
+        ("fault without drain", "", 4),
+        ("fault on final drain boundary", "; vrcp 1,0,0 [1]", 9),
+    ] {
+        let image = executable(
+            &format!(
+                "{{movi 2,0,8; movi 3,0,33 [0]}}
+                 {{movi 4,0,1}}
+                 {{dma.put 2,0,3 [0]{earlier_write}}}
+                 {{vld 5,4,0}}
+                 {{dma.wait 0,0,0}}
+                 {{nop.n 0,0,6}}
+                 {{halt 0,0,0}}"
+            ),
+            &machine,
+        );
+        // A pending last byte keeps the offer live until the fault stop.
+        let wire = format!("{ready:x} 1 0 1 2 20 0 0 0 1 0\n");
+        let out = compare_dma(
+            target,
+            name,
+            &image,
+            Some(Cause::Data),
+            vec![seed(AddressSpace::Local(0), source.clone())],
+            (&wire, vec![progress(ready, request, 32)]),
+        );
+        let saved = out.snapshot.contexts[0].suspended.as_ref().unwrap();
+        assert_eq!(
+            (saved.fault.detected_cycle, saved.fault.ready_cycle),
+            (4, ready)
+        );
+        assert_eq!(saved.bank.requests[0].outcome, None);
+        assert_eq!(saved.bank.requests[0].progress.completed, 32);
+        let dram = out
+            .snapshot
+            .memory
+            .iter()
+            .find(|m| m.space == AddressSpace::Dram)
+            .unwrap();
+        assert_eq!(&dram.bytes[8..40], &source[..32]);
+        assert_eq!(dram.bytes[40], 0);
+    }
+}
+
+#[test]
 fn outbound_dma_publishes_exact_chunks_and_fault_prefixes() {
     let (work, bench) = build_bench(FETCH);
     let target = (&*work, &*bench, FETCH);

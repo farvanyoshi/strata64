@@ -252,7 +252,10 @@ module strata_scalar_core #(
     end endgenerate
     wire host_repair_allowed=!V1_ERET && !V1_ASYNC && !V1_DMA && trap_ready && fault_cause!=5'd11;
     wire accepted_resume=trap_resume && host_repair_allowed;
-    assign trap_ready=fault && !pipeline_busy && !dispatch_handler;
+    wire fault_drained=fault && !pipeline_busy && !dispatch_handler;
+    // After a drain, this boundary still has an external-event phase.
+    // A fault with no drain has already processed that phase at issue.
+    assign trap_ready=fault_drained && (!V1_DMA || !running || cycle==fault_cycle);
     assign fault_ready_cycle=trap_ready ? cycle : 64'b0;
     wire wait_prefetch;
     wire wait_timed;
@@ -417,10 +420,10 @@ module strata_scalar_core #(
         else if(accepted_resume)begin running<=1;fetch_pc<=pc;end
         else begin
             if(fetch_enable)fetch_pc<=requested_pc;
-            if(halted || trap_ready)running<=0;
+            if(halted || fault_drained)running<=0;
         end
     end
-    wire dma_event_boundary=V1_DMA_PUT && running && !halted && !trap_ready &&
+    wire dma_event_boundary=V1_DMA && running && !halted && !trap_ready &&
         !reset && !accepted_start && execution_epoch!=0;
     wire dma_raw_offer,dma_raw_list_offer;
     assign dma_offer_valid=dma_event_boundary && dma_raw_offer;
@@ -450,10 +453,8 @@ module strata_scalar_core #(
         .dma_destination(dma_destination),.dma_bytes(dma_bytes),.dma_generation(dma_generation),
         .dma_rows(dma_rows),.dma_row_bytes(dma_row_bytes),.dma_stride(dma_stride),
         .dma_request_sequence(dma_request_sequence),.dma_active_generation(dma_active_generation),
-        .dma_ingress(V1_DMA && !reset && !accepted_start && dma_ingress && dma_ingress_epoch==execution_epoch && execution_epoch!=0 &&
-            (!V1_DMA_PUT || dma_event_boundary)),
-        .dma_response(V1_DMA && !reset && !accepted_start && dma_response && dma_response_epoch==execution_epoch && execution_epoch!=0 &&
-            (!V1_DMA_PUT || dma_event_boundary)),
+        .dma_ingress(dma_event_boundary && dma_ingress && dma_ingress_epoch==execution_epoch),
+        .dma_response(dma_event_boundary && dma_response && dma_response_epoch==execution_epoch),
         .dma_ingress_tag(dma_ingress_tag),.dma_response_tag(dma_response_tag),
         .dma_response_error(dma_response_error),.dma_ingress_generation(dma_ingress_generation),
         .dma_response_generation(dma_response_generation),.dma_ingress_offset(dma_ingress_offset),
