@@ -154,18 +154,24 @@ the LLVM modules. The backend lowers each reachable function independently
 and resolves native calls in the final STRATA04 executable. Machine-code
 object emission is a separate compiler milestone.
 
-The native path supports zero to eight fixed scalar arguments in r8–r15,
-integer and local pointer results in r8, and void functions. Narrow integers
-need declared sign or zero extension. Native C uses Clang's little-endian
-PowerPC64 LP64 frontend to preserve signedness for 32-bit ABI values.
+The V1 native path passes the first eight fixed scalar arguments in r8–r15
+and later arguments in eight-byte stack words in source order. Supported
+scalars are integers, local pointers and binary32. Results use r8. Narrow
+integers need declared sign or zero extension, including in stack words.
+The compatibility C path uses Clang's little-endian PowerPC64 LP64 frontend
+to preserve signedness for 32-bit ABI values.
 Rust interfaces can use 64-bit values or pointers when host IR omits a narrow
 extension. LLVM layout checks apply before linking.
 
-The callee checks the incoming stack pointer and available frame space before
-touching frame bytes. It saves caller SP and b0 in the first two words of a
-32-byte-aligned frame and restores both before returning. Live caller values
-are spilled across calls. This supports calls involving a caller's local
-objects and recursion within the verifier's proof budget.
+The caller checks the floor, writes stack arguments into a 32-byte-aligned
+area below its fixed frame, and passes the area's base in r7. The callee checks
+the incoming argument extent and its own frame space. It saves incoming SP
+and b0 in the first two words of its fixed frame, then loads each stack
+argument relative to the saved incoming SP. The callee restores that SP on
+return. The caller releases the temporary area before reading its fixed frame.
+The declared reserved stack bounds the argument area. Live caller values
+are spilled across calls. Borrowed caller objects keep their addresses across
+nested calls and recursion.
 
 The verifier uses checked b0 facts at a return. Exact legal values select
 their continuation, exact illegal values take the fetch-fault edge, and
@@ -174,9 +180,10 @@ stack words distinct across joins to preserve precision. Membership is still
 checked at runtime. Images emitted under the previous catalog identity must
 be rebuilt.
 
-Tests compare nested C/Rust calls, recursion and stack exhaustion in both
-engines. Further compiler work includes additional entry signatures, stack
-arguments, V1 control-flow optimizations and compiler-generated full-profile
+Tests compare nested C/Rust calls with nine and sixteen arguments,
+seventeen-argument recursion, and outgoing stack exhaustion in both engines.
+Further compiler work includes additional entry signatures,
+V1 control-flow optimizations and compiler-generated full-profile
 workloads. [Native compiler report](../reports/v1-native-compiler-report.json)
 
 

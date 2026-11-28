@@ -104,6 +104,56 @@ def check_image(image, expected, calls):
     }
 
 
+def check_stack_arguments(directory, frontend=()):
+    fixtures = ROOT / "tests/fixtures/v1-stack-arguments"
+    helper = [fixtures / name for name in ("stack-wide.rs", "stack-leaf.c")]
+    inner = sum(n * n for n in range(1, 9)) - 99 + 23
+    expected = (inner - 7 + 60000 + 1 + 0x80000000 + 0xee + 0x8899aabbccddeeff
+                + (11 ^ inner) + 5) % (1 << 64)
+    records = []
+    for allocator in ("spill-all", "block-local", "global"):
+        image = directory / f"stack-mixed-{allocator}.elf"
+        control = "all" if allocator == "global" else "baseline"
+        args = (STRATA, "compile-units-v1", "entry", image, fixtures / "stack-entry.c",
+                *helper, "--regalloc", allocator, "--control-flow", control, *frontend)
+        call(*args)
+        check_emission(args, ROOT)
+        records.append({"case": "mixed", "allocator": allocator, "control": control,
+                        **check_image(image, expected, 3)})
+
+    recursive = directory / "stack-recursive.elf"
+    args = (STRATA, "compile-v1", fixtures / "stack-recursive.c", "entry", recursive,
+            "--native-calls", *frontend)
+    call(*args)
+    check_emission(args, ROOT)
+    records.append({"case": "recursive", "allocator": "block-local", "control": "baseline",
+                    **check_image(recursive, sum(range(2, 18)) + 3 + 6 + 146, 3)})
+
+    rejected = directory / "stack-exhaust.elf"
+    args = (STRATA, "compile-units-v1", "entry", rejected, fixtures / "stack-exhaust.c",
+            *helper, *frontend)
+    call(*args)
+    check_emission(args, ROOT)
+    assert json.loads(call(STRATA, "verify-v1", rejected))["verified"]
+    for engine in ("interpret-v1", "simulate-v1"):
+        assert "Data" in call(STRATA, engine, rejected, success=False)
+
+    observed = call(
+        "cargo", "test", "--offline", "--test", "v1_compiler", "--", "--ignored",
+        "compiled_v1_native_stack_arguments",
+        env={**os.environ, "STRATA_V1_NATIVE_FIXTURES": str(directory)},
+    )
+    assert "compiled_v1_native_stack_arguments ... ok" in observed
+    return {
+        "cases": records,
+        "fixed_argument_counts": [9, 16, 17],
+        "outgoing_exhaustion": {"cause": "Data", "engines": 2},
+        "abi_trace_and_memory_checked": True,
+        "mc_identical_images": len(records) + 1,
+        "machine_identical_images": len(records) + 1,
+    }
+
+
 def main():
     with tempfile.TemporaryDirectory(dir=BUILD) as temporary:
         directory = Path(temporary)
@@ -157,6 +207,30 @@ def main():
         assert output.read_bytes() == original
         assert not list(directory.glob(".strata-tmp-*"))
 
+        stack_arguments = check_stack_arguments(directory)
+        assert "more than eight call arguments unsupported" in call(
+            STRATA, "compile-native", ROOT / "tests/fixtures/v1-stack-arguments/stack-recursive.c",
+            "entry", output, success=False)
+        assert output.read_bytes() == original
+        stack_arguments["legacy_rejection_and_output_preservation"] = True
+
+        # A 256-byte local profile reserves 128 bytes for the stack. Seventeen
+        # stack words require 160 bytes once rounded to the ABI alignment.
+        oversized = directory / "oversized-stack-record.ll"
+        formals = ", ".join(f"i64 %a{n}" for n in range(25))
+        actuals = ", ".join(f"i64 {n}" for n in range(25))
+        oversized.write_text(
+            f"define i64 @helper({formals}) {{ ret i64 %a24 }}\n"
+            f"define i64 @entry() {{ %r = call i64 @helper({actuals})\n ret i64 %r }}\n"
+        )
+        lowered = directory / "oversized-stack-record.s"
+        lowered.write_text("previous output\n")
+        assert "V1 stack argument record exceeds reserved stack capacity" in call(
+            BUILD / "strata-llc", oversized, "entry", lowered, "256",
+            "--v1-scalar-abi", "--native-calls", "--control-flow", "baseline", success=False)
+        assert lowered.read_text() == "previous output\n"
+        stack_arguments["oversized_record_rejection"] = True
+
     report = {
         "cases": cases,
         "abi_trace_and_memory_checked": True,
@@ -164,9 +238,11 @@ def main():
         "rejections": 3,
         "mc_identical_images": len(cases) + 1,
         "machine_identical_images": len(cases) + 1,
+        "stack_arguments": stack_arguments,
     }
     (BUILD / "v1-native-compiler-report.json").write_text(json.dumps(report, indent=2) + "\n")
     print("PASS: V1 native C/Rust units, nested and recursive frames, stack exhaustion, and signature rejection")
+    print("PASS: V1 mixed 9/16-argument calls, 17-argument recursion, outgoing stack exhaustion and legacy rejection")
 
 
 if __name__ == "__main__":
