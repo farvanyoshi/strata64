@@ -394,6 +394,15 @@ with tarfile.open(archive) as tar:
                 assert 'strata64/'+required in names
             current_checkpoint = 'v1-fetched-ifetch-checkpoint.json'
 
+        if acceptance.get('v1_native_stack_arguments', {}).get('tested'):
+            for required in ['reports/'+current_checkpoint, 'reports/v1-native-compiler-report.json',
+                             'reports/v1-native-frontend-target-report.json',
+                             'tests/v1_compiler.rs']:
+                assert 'strata64/'+required in names
+            for fixture in ('stack-entry.c', 'stack-wide.rs', 'stack-leaf.c',
+                            'stack-recursive.c', 'stack-exhaust.c'):
+                assert 'strata64/tests/fixtures/v1-stack-arguments/'+fixture in names
+            current_checkpoint = 'v1-native-stack-arguments-checkpoint.json'
 
 
 

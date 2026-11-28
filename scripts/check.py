@@ -371,6 +371,11 @@ if native_frontends:
     completed['v1_native_frontend_targets'] = {
         'tested': True, 'report_sha256': digest(native_path),
     }
+    completed['v1_native_stack_arguments'] = {
+        'tested': True, 'fixed_argument_counts': native['stack_arguments']['fixed_argument_counts'],
+        'compatibility_report_sha256': native_digest,
+        'native_report_sha256': digest(native_path),
+    }
     loops_path = root / 'build/v1-loop-opt-report.json'
     loops = load_json(loops_path)
     require(digest(loops_path) == artifacts[str(loops_path.relative_to(root))]
