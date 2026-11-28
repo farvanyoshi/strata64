@@ -36,15 +36,15 @@
     "open_obligations": 1,
     "passing_fixtures": 109,
     "reference_complete": true,
-    "report_sha256": "9ce342fbbf17b6155fd113fd3a69f517f586beed38a3351e3ded3e788005a8a2",
+    "report_sha256": "5bdf82b305a668fd046e8de9fbb067b41e9ff7fe7d5795f0ab5b4b569f9bc7fe",
     "witnessed_obligations": 45
   },
   "opcode_entries": 163,
   "operand_formats": 52,
   "sampled_positive_codec_cases": 535,
-  "new_rust_tests": 517,
+  "new_rust_tests": 519,
   "legacy_rust_tests": 83,
-  "total_rust_tests": 600,
+  "total_rust_tests": 602,
   "step_4_implementation_complete": true,
   "acceptance_stages_passed": 38,
   "negative_evidence": {
