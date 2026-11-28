@@ -15,8 +15,9 @@ compiler executables support LLVM IR output for this target. Machine-code
 assembly and linking use the STRATA driver. The Rust sysroot contains
 target-specific core and compiler-builtins metadata and MIR for source
 compilation. Out-of-line Rust runtime calls require STRATA implementations.
-Aggregate returns, variadic calls, and stack arguments remain outside
-the currently supported native interop subset.
+Native interop covers fixed scalar parameters and results, local pointers, and
+void results. The V1 calling convention assigns arguments after the first
+eight to incoming stack words.
 
 If native source lowering or verification fails, the driver retries once at
 `-O1` with reduced loop unrolling.

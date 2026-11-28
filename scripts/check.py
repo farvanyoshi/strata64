@@ -275,6 +275,22 @@ require({(case['frontend'], case['allocator']) for case in compiler['cases']} ==
    and compiler['abi_trace_and_memory_checked']
    and compiler['rejections'] == 4, 'incomplete V1 compiler checks')
 completed['v1_scalar_compiler'] = {'tested': True, 'report_sha256': compiler_digest}
+
+def checked_stack_arguments(report):
+    evidence = report.get('stack_arguments') or {}
+    return (
+        evidence.get('fixed_argument_counts') == [9, 16, 17]
+        and {(case['case'], case['allocator'], case['control'])
+             for case in evidence.get('cases', ())} == {
+                 ('mixed', 'spill-all', 'baseline'), ('mixed', 'block-local', 'baseline'),
+                 ('mixed', 'global', 'all'), ('recursive', 'block-local', 'baseline')
+             }
+        and len(evidence['cases']) == 4
+        and evidence.get('outgoing_exhaustion') == {'cause': 'Data', 'engines': 2}
+        and evidence.get('abi_trace_and_memory_checked')
+        and evidence.get('mc_identical_images') == evidence.get('machine_identical_images') == 5
+    )
+
 native_path = root / 'build/v1-native-compiler-report.json'
 native = load_json(native_path)
 native_digest = digest(native_path)
@@ -287,6 +303,9 @@ require(native_digest == load_json(runner.checkpoint)['artifacts']['build/v1-nat
         and native['machine_identical_images'] == 5
         and native['abi_trace_and_memory_checked']
         and native['stack_exhaustion'] == {'cause': 'Data', 'engines': 2}
+        and checked_stack_arguments(native)
+        and native['stack_arguments']['legacy_rejection_and_output_preservation']
+        and native['stack_arguments']['oversized_record_rejection']
         and native['rejections'] == 3, 'incomplete V1 native compiler evidence')
 completed['v1_native_compiler'] = {'tested': True, 'report_sha256': native_digest}
 control_path = root / 'build/v1-control-compiler-report.json'
@@ -339,6 +358,7 @@ if native_frontends:
     require(digest(native_path) == artifacts[str(native_path.relative_to(root))]
             and evidence['completed_both_frontends'] and evidence['mixed_abi']
             and evidence['dot_scenarios'] == 24
+            and checked_stack_arguments(evidence)
             and {'freeze.elf', 'native-retry.elf'} <= evidence['images'].keys()
             and evidence['reference_workloads']['scenarios'] == workload_compiler['scenarios']
             and set(evidence['reference_workloads']['images']) == {
