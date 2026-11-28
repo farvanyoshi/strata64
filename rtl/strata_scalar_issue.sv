@@ -461,7 +461,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
             dma_progress,dma_progress_tag,dma_progress_generation,dma_progress_confirmed,
             dma_response_confirmed,dma_read_ready,dma_list_bad,dma_list_conflict,dma_list_fault_address,dma_list_bytes,
             dma_list_read_ready,dma_list_read_data,dma_list_ack,dma_list_ack_tag,dma_list_ack_generation,dma_list_ack_index,
-            dma_copy_bad_size,dma_copy_bad_address,dma_copy_fault_address};
+            dma_copy_bad_size,dma_copy_bad_address,dma_copy_fault_address,
+            ifetch_bad_size,ifetch_bad_address,ifetch_fault_address};
     end endgenerate
     assign dma_offer_data=dma_offer_copy ? 256'b0 : dma_payload_data;
     generate if(V1_DMA_PUT)begin:outbound_read
