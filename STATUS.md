@@ -191,7 +191,10 @@ duplicate destinations, and distinct byte and block progress.
 The [global copy profile](docs/v1-dma-copy.md) adds checked `dma.copy`
 with exact tag progress and snapshots supplied by the trusted fabric.
 
-1. Add checked instruction staging and activation. **xhigh** for executable permissions, installation epochs, and atomic replacement with live control state.
+The [instruction staging profile](docs/v1-ifetch.md) adds checked `ifetch`,
+wait publication receipts, and a fresh-upload guard for host-verified code.
+
+1. Add verified activation of consumed staging tickets. **xhigh** for executable permissions, installation epochs, and atomic replacement with live control state.
 2. Add data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
 3. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
 4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.

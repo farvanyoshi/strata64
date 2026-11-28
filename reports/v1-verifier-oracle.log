@@ -7,7 +7,7 @@ test seeded_encoded_operand_mutations_cannot_hide_unsafe_reduced_transitions ...
 V1_ORACLE cases=512 accepted=411 rejected=101 schedules=3699
 test seeded_reduced_integer_schedules_are_challenged_by_independent_transitions ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.20s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.62s
 
      Running tests/v1_workloads.rs (target/debug/deps/v1_workloads-b1561d43cdf87c89)
 
@@ -16,11 +16,11 @@ test compiled_workloads::compiled_dma_matrix ... ignored, scripts/test_v1_dma_ma
 test compiled_workloads::compiled_reference_workloads ... ignored, scripts/test_v1_workload_compiler.py supplies compiled V1 executables
 test aes128_ten_rounds_match_two_known_blocks_and_preserve_single_block_tail ... ok
 test tiled_matrix_product_preserves_row_and_column_fringe_canaries ... ok
-test crc32c_stream_matches_polynomial_with_byte_tail ... ok
 test overlapping_dma_copy_and_readback_follow_explicit_completion_order ... ok
+test crc32c_stream_matches_polynomial_with_byte_tail ... ok
 test pointer_chase_uses_only_consumed_links_and_stops_at_null_or_budget ... ok
 test encoded_pdf_dot_runs_rotating_kernel_with_zero_and_scalar_tails ... ok
 test leb128_stream_decodes_mixed_width_records_and_preserves_prefix_on_fault ... ok
 test maximum_dma_copy_completes_all_524288_chunks_in_order ... ok
 
-test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 9.66s
+test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 9.18s

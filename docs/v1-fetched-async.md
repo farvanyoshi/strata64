@@ -36,7 +36,9 @@ the pre-wait register value.
 An invalid global address cancels the entire bundle before any request
 leaves the core. An external failure stops at the wait's saved PC, retains
 the failed tag and drains older fixed effects before reporting the ready
-cycle. The loaded epoch binds the fabric response interface. The trusted
+cycle. Eligible responses are processed through the final drain boundary.
+After that boundary the stopped core rejects responses and preserves its
+tag snapshot. The loaded epoch binds the fabric response interface. The trusted
 transport supplies memory service and a fresh epoch on launch.
 DMA, AXI, remote-local service, and recovery with
 live fabric state are subsequent hardware work.

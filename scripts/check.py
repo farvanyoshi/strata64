@@ -62,7 +62,7 @@ completed = {
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
                  'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch',
                  'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch', 'rtl-v1-dma-put-fetch',
-                 'rtl-v1-dma-list-fetch', 'rtl-v1-dma-copy-fetch'],
+                 'rtl-v1-dma-list-fetch', 'rtl-v1-dma-copy-fetch', 'rtl-v1-ifetch-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -879,6 +879,26 @@ completed['v1_fetched_dma_copy_rtl'] = {
     'tested': True, 'report_sha256': digest(dma_copy_path), 'tags': [0, 1],
     'modes': ['F', 'T'], 'global_overlap_snapshot_tested': True,
     'snapshot_owner': 'trusted fabric',
+}
+
+ifetch_path = root / 'build/v1-ifetch-core-synthesis-report.json'
+ifetch_rtl = load_json(ifetch_path)
+require(digest(ifetch_path) == artifacts[str(ifetch_path.relative_to(root))]
+        and ifetch_rtl['profile'] == 'rtl-v1-ifetch-fetch'
+        and ifetch_rtl['latches'] == ifetch_rtl['check_problems'] == 0
+        and ifetch_rtl['dma_slots'] == 2 and ifetch_rtl['ifetch_geometry_units'] == 1
+        and ifetch_rtl['ifetch_split_units'] == ifetch_rtl['instruction_write_ports_per_bank'] == 1
+        and ifetch_rtl['ifetch_upload_guard_units'] == 1
+        and ifetch_rtl['ifetch_service_data_bits'] == 256
+        and not ifetch_rtl['dynamic_activation_implemented']
+        and {'V1_IFETCH_PRIVATE early=true late=true timed=true deadline=true error=true',
+             'V1_IFETCH_TAGS coexist_local=true reallocation=true stale_epoch=true',
+             'V1_IFETCH_BOUNDS full_capacity_end=true empty=true cancelled_bundle=true',
+             'V1_IFETCH_GUARD raw_start_held=true native_return=true'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 instruction staging evidence')
+completed['v1_fetched_ifetch_rtl'] = {
+    'tested': True, 'report_sha256': digest(ifetch_path), 'tags': [0, 1],
+    'modes': ['F', 'T'], 'staging_sram_tested': True, 'dynamic_activation_implemented': False,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT
