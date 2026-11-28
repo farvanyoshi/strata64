@@ -7,6 +7,7 @@ for the fetched core's two M slots.
 | Unit | Implemented behavior |
 | --- | --- |
 | `strata_sc_geometry` | Decode `sc.cfg`, check the entire local footprint, and map word or line accesses to the global aperture and physical entries. The issue stage supplies ownership, privilege, and quiescence checks. |
+| `strata_sc_config` | Report the candidate local footprint and latch the accepted geometry. Reject configurations with retained resources, dirty or pinned tags, poisoned operands, malformed bits, or denied ownership. Clear tags and replacement state through the accepted configuration boundary. |
 | `strata_sc_ways` | Match full backing identities, check pin eligibility, and select a deterministic invalid, LRU, or round-robin victim. Compute the replacement order after a visible hit or successful fill. |
 | `strata_sc_reservations` | Track the exact four-cycle lookup interval and the set or full-cache claims of live DMA tags. Independent sets can issue together. Successful wait consumption releases a claim before the next issue. |
 | `strata_sc_directory` | Place 2,048 tag entries in four interleaved banks. Two lookup sets and one ordered maintenance read can address the directory in parallel. The bank count stays fixed for one to four ways, including a three-way set that crosses a row. |
