@@ -11,11 +11,12 @@ module tb_sc_directory #(
     wire [63:0] scan_backing;
     wire [2:0] scan_flags;
     wire any_pinned,any_dirty;
+    wire [ENTRIES-1:0] dirty_entries;
     reg [ENTRY_BITS-1:0] fill_entry=0;
     reg [63:0] fill_backing=0;
     reg [2:0] retire=0;
     reg [3*ENTRY_BITS-1:0] retire_entries=0;
-    reg [8:0] retire_flags=0;
+    reg [5:0] retire_flags=0;
     reg [1:0] issue=0;
     reg [2*ENTRY_BITS-1:0] issue_entries=0;
     reg [5:0] issue_flags=0;
@@ -78,15 +79,15 @@ module tb_sc_directory #(
             end
         end
         issue=3;issue_entries={ENTRY_BITS'(ENTRIES-5),ENTRY_BITS'(ENTRIES-9)};
-        issue_flags={3'b101,3'b011};
-        clock_edge();issue=0;flags[ENTRIES-5]=3'b101;flags[ENTRIES-9]=3'b011;
+        issue_flags={3'b101,3'b111};
+        clock_edge();issue=0;flags[ENTRIES-5]=3'b101;flags[ENTRIES-9]=3'b111;
 
         // Three retirements and a fill route to separate rows of bank 3.
         // Both store hits and the confirmed dirty clear are visible now.
         retire=3'b111;
         retire_entries={ENTRY_BITS'(ENTRIES-9),ENTRY_BITS'(ENTRIES-5),ENTRY_BITS'(ENTRIES-1)};
-        retire_flags={3'b001,3'b111,3'b011};
-        flags[ENTRIES-9]=3'b001;flags[ENTRIES-5]=3'b111;flags[ENTRIES-1]=3'b011;
+        retire_flags={3'b111,3'b011};
+        flags[ENTRIES-9]=3'b101;flags[ENTRIES-5]=3'b111;flags[ENTRIES-1]=3'b011;
         fill=1;fill_entry=ENTRY_BITS'(ENTRIES-13);fill_backing=64'h1000_0000_0002_0000;
         flags[fill_entry]=3'b001;backing[fill_entry]=fill_backing;
         issue=3;issue_entries={fill_entry,ENTRY_BITS'(ENTRIES-1)};issue_flags={3'b101,3'b111};
@@ -95,6 +96,9 @@ module tb_sc_directory #(
         check_queries();
         scan_entry=fill_entry;
         check_queries();
+        for(entry=0;entry<ENTRIES;entry=entry+1)
+            if(dirty_entries[entry]!==(flags[entry][0] && flags[entry][1]))
+                $fatal(1,"retiring dirty bitmap differs at entry %0d",entry);
         if(!any_pinned || !any_dirty)$fatal(1,"retiring directory summaries absent");
         clock_edge();retire=0;issue=0;fill=0;
         flags[ENTRIES-1]=3'b111;flags[ENTRIES-13]=3'b101;
@@ -106,7 +110,7 @@ module tb_sc_directory #(
         clear=1;clock_edge();clear=0;
         for(entry=0;entry<ENTRIES;entry=entry+1)flags[entry]=0;
         query=3;check_queries();
-        if(any_pinned || any_dirty)$fatal(1,"cache reconfiguration retained flags");
+        if(any_pinned || any_dirty || dirty_entries!=0)$fatal(1,"cache reconfiguration retained flags");
         $display("PASS: cache directory %0d observations, %0d entries",checked,ENTRIES);
         $finish;
     end

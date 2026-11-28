@@ -11,12 +11,13 @@ module strata_sc_tag_bank #(
     output wire [191:0] read_backing,
     output wire [8:0] read_flags, // each port: {pinned,dirty,valid}
     output wire any_pinned,any_dirty,
+    output wire [ROWS-1:0] dirty_rows,
     input wire fill,
     input wire [ROW_BITS-1:0] fill_row,
     input wire [63:0] fill_backing,
     input wire [2:0] retire,
     input wire [3*ROW_BITS-1:0] retire_rows,
-    input wire [8:0] retire_flags,
+    input wire [5:0] retire_flags,
     input wire [1:0] issue,
     input wire [2*ROW_BITS-1:0] issue_rows,
     input wire [5:0] issue_flags
@@ -34,13 +35,15 @@ module strata_sc_tag_bank #(
             visible_dirty[fill_row]=0;
             visible_pinned[fill_row]=0;
         end
-        for(integer port=0;port<3;port=port+1)begin
+        for(integer port=0;port<2;port=port+1)begin
             if(retire[port])begin
                 visible_valid[retire_rows[port*ROW_BITS +:ROW_BITS]]=retire_flags[port*3];
                 visible_dirty[retire_rows[port*ROW_BITS +:ROW_BITS]]=retire_flags[port*3 +1];
                 visible_pinned[retire_rows[port*ROW_BITS +:ROW_BITS]]=retire_flags[port*3 +2];
             end
         end
+        // Confirmation clears dirty while preserving the tag and pin.
+        if(retire[2])visible_dirty[retire_rows[2*ROW_BITS +:ROW_BITS]]=0;
     end
     always @* begin
         next_valid=visible_valid;
@@ -54,7 +57,8 @@ module strata_sc_tag_bank #(
             end
         end
     end
-    assign any_dirty=|(visible_dirty & visible_valid);
+    assign dirty_rows=visible_dirty & visible_valid;
+    assign any_dirty=|dirty_rows;
     assign any_pinned=|(visible_pinned & visible_valid);
     for(genvar reader=0;reader<3;reader=reader+1)begin:read_ports
         wire [ROW_BITS-1:0] row=read_rows[reader*ROW_BITS +:ROW_BITS];

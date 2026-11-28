@@ -7,11 +7,12 @@ module tb_sc_tag_bank #(
     wire [191:0] read_backing;
     wire [8:0] read_flags;
     wire any_pinned,any_dirty;
+    wire [ROWS-1:0] dirty_rows;
     reg [ROW_BITS-1:0] fill_row=0;
     reg [63:0] fill_backing=0;
     reg [2:0] retire=0;
     reg [3*ROW_BITS-1:0] retire_rows=0;
-    reg [8:0] retire_flags=0;
+    reg [5:0] retire_flags=0;
     reg [1:0] issue=0;
     reg [2*ROW_BITS-1:0] issue_rows=0;
     reg [5:0] issue_flags=0;
@@ -37,6 +38,8 @@ module tb_sc_tag_bank #(
             expected_dirty=0;expected_pinned=0;
             for(row=0;row<ROWS;row=row+1)begin
                 expected_dirty=expected_dirty || (model[row][64] && model[row][65]);
+                if(dirty_rows[row]!==(model[row][64] && model[row][65]))
+                    $fatal(1,"dirty bitmap differs at row %0d",row);
                 expected_pinned=expected_pinned || (model[row][64] && model[row][66]);
             end
             if(any_dirty!==expected_dirty || any_pinned!==expected_pinned)
@@ -48,9 +51,10 @@ module tb_sc_tag_bank #(
         integer port,row;
         begin
             if(fill)model[fill_row]={3'b001,fill_backing};
-            for(port=0;port<3;port=port+1)
+            for(port=0;port<2;port=port+1)
                 if(retire[port])
                     model[retire_rows[port*ROW_BITS +:ROW_BITS]][66:64]=retire_flags[port*3 +:3];
+            if(retire[2])model[retire_rows[2*ROW_BITS +:ROW_BITS]][65]=0;
             observe();
             for(port=0;port<2;port=port+1)
                 if(issue[port])
@@ -80,12 +84,12 @@ module tb_sc_tag_bank #(
             read_rows={ROW_BITS'((row+1)%ROWS),fill_row,ROW_BITS'(row/2)};
             step();
         end
-        issue=3;issue_rows={ROW_BITS'(1),ROW_BITS'(2)};issue_flags={3'b101,3'b011};
+        issue=3;issue_rows={ROW_BITS'(1),ROW_BITS'(2)};issue_flags={3'b101,3'b111};
         step();
         // Two retiring stores dirty distinct rows while writeback cleans a
         // third. Fill another row in the same bank and pin on the next edge.
         retire=3'b111;retire_rows={ROW_BITS'(2),ROW_BITS'(1),ROW_BITS'(0)};
-        retire_flags={3'b001,3'b111,3'b011};
+        retire_flags={3'b111,3'b011};
         fill=1;fill_row=ROW_BITS'(ROWS-1);fill_backing=64'h1000_0000_0000_a000;
         issue=3;issue_rows={fill_row,ROW_BITS'(0)};issue_flags={3'b101,3'b111};
         read_rows=retire_rows;

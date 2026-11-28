@@ -2,7 +2,8 @@
 // any bank, including with a three-way runtime configuration.
 module strata_sc_directory #(
     parameter integer ENTRY_BITS=11,
-    localparam integer ROW_BITS=ENTRY_BITS-2
+    localparam integer ROW_BITS=ENTRY_BITS-2,
+    localparam integer ROWS=1 << ROW_BITS
 ) (
     input wire clk,reset,clear,
     input wire [1:0] query,ways_minus_one,
@@ -13,12 +14,13 @@ module strata_sc_directory #(
     output wire [63:0] scan_backing,
     output wire [2:0] scan_flags,
     output wire any_pinned,any_dirty,
+    output wire [(1<<ENTRY_BITS)-1:0] dirty_entries,
     input wire fill,
     input wire [ENTRY_BITS-1:0] fill_entry,
     input wire [63:0] fill_backing,
     input wire [2:0] retire,
     input wire [3*ENTRY_BITS-1:0] retire_entries,
-    input wire [8:0] retire_flags,
+    input wire [5:0] retire_flags,
     input wire [1:0] issue,
     input wire [2*ENTRY_BITS-1:0] issue_entries,
     input wire [5:0] issue_flags
@@ -37,6 +39,10 @@ module strata_sc_directory #(
         wire [2*ROW_BITS-1:0] issue_rows;
         wire [2:0] bank_retire;
         wire [1:0] bank_issue;
+        wire [ROWS-1:0] dirty_rows;
+        for(genvar row=0;row<ROWS;row=row+1)begin:flush_order
+            assign dirty_entries[row*4+bank]=dirty_rows[row];
+        end
         assign read_rows[2*ROW_BITS +:ROW_BITS]=scan_entry[ENTRY_BITS-1:2];
         for(genvar port=0;port<3;port=port+1)begin:retirement
             wire [ENTRY_BITS-1:0] retiring=retire_entries[port*ENTRY_BITS +:ENTRY_BITS];
@@ -58,6 +64,7 @@ module strata_sc_directory #(
         strata_sc_tag_bank #(.ROW_BITS(ROW_BITS)) directory_bank(
             .clk(clk),.reset(reset),.clear(clear),.read_rows(read_rows),
             .read_backing(backing[bank]),.read_flags(flags[bank]),.any_dirty(dirty[bank]),.any_pinned(pinned[bank]),
+            .dirty_rows(dirty_rows),
             .fill(fill && fill_entry[1:0]==2'(bank)),.fill_row(fill_entry[ENTRY_BITS-1:2]),.fill_backing(fill_backing),
             .retire(bank_retire),.issue(bank_issue),.retire_rows(retire_rows),.issue_rows(issue_rows),
             .retire_flags(retire_flags),.issue_flags(issue_flags)
