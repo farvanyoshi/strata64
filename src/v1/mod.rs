@@ -56,6 +56,7 @@ pub mod install;
 pub mod metadata;
 pub mod object;
 pub mod profile;
+pub mod profiling;
 pub mod rtl_scalar;
 pub mod structure;
 pub mod timing;
