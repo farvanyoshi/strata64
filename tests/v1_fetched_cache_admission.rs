@@ -1,8 +1,13 @@
+#[path = "support/v1_cache_io.rs"]
+mod cache_io;
+#[path = "support/v1_differential.rs"]
+mod differential;
 #[path = "support/v1_image.rs"]
 mod fixture;
 
 use strata64::v1::{
     assembly::assemble,
+    execution::{AddressSpace, ExecutionStop, TraceKind},
     image::InspectedImage,
     profile::MachineProfile,
     rtl_scalar::{CacheFetchLayout, FetchProfile, ScalarFetchImage},
@@ -121,4 +126,77 @@ fn cache_profile_has_a_zero_layout_when_no_backing_range_is_declared() {
             .cache_layout(),
         None
     );
+}
+
+#[test]
+fn cache_fill_and_flush_have_independently_expected_publication_cycles() {
+    for (mode, fill_cycle, flush_cycle) in [(0, 12, 25), (1, 21, 43)] {
+        let scenario = cache_io::cache_io(mode == 1);
+        assert_eq!(scenario.wire.lines().count(), 4);
+        let approval = verified(cache_io::PROGRAM, mode, &[(4096, 128)]);
+        let out = differential::run(
+            approval,
+            scenario.initial,
+            scenario.events,
+            120,
+            |_, _, _| {},
+        );
+        assert_eq!(out.stop, ExecutionStop::Halted);
+        let bank = &out.snapshot.contexts[0].bank;
+        assert_eq!(bank.registers.scalar[9], 19);
+        assert_eq!(bank.registers.scalar[10], 0x0706_0504_0302_0100);
+        assert!(bank.registers.predicate[1]);
+        assert!(!bank.registers.predicate[2] && !bank.registers.predicate[3]);
+        assert!(bank.cache_lines.is_empty());
+        let dram = out
+            .snapshot
+            .memory
+            .iter()
+            .find(|m| m.space == AddressSpace::Dram)
+            .unwrap();
+        assert_eq!(dram.base, 0);
+        assert_eq!(
+            &dram.bytes[..scenario.expected_dram.len()],
+            scenario.expected_dram
+        );
+        let wait_cycles = out
+            .trace
+            .iter()
+            .filter_map(|record| {
+                matches!(record.event, TraceKind::WaitPublication { .. }).then_some(record.cycle)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(wait_cycles, [fill_cycle, flush_cycle], "mode {mode}");
+        let issue_cycles = out
+            .trace
+            .iter()
+            .filter_map(|record| {
+                matches!(record.event, TraceKind::Issue { .. }).then_some(record.cycle)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            issue_cycles,
+            [
+                1,
+                2,
+                3,
+                4,
+                5,
+                8,
+                9,
+                10,
+                fill_cycle,
+                fill_cycle + 1,
+                fill_cycle + 2,
+                fill_cycle + 5,
+                fill_cycle + 6,
+                fill_cycle + 9,
+                fill_cycle + 10,
+                fill_cycle + 11,
+                flush_cycle,
+                flush_cycle + 1,
+            ],
+            "mode {mode}"
+        );
+    }
 }
