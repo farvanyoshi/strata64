@@ -7,7 +7,7 @@ use fetched::{
 };
 use strata64::v1::{
     diagnostic::Cause,
-    execution::{AddressSpace, MemoryBytes, TraceKind},
+    execution::{AddressSpace, MemoryBytes, RequestOutcome, TraceKind},
     profile::MachineProfile,
     rtl_scalar::FetchProfile,
 };
@@ -32,6 +32,52 @@ fn global(space: AddressSpace, words: &[u64]) -> MemoryBytes {
         space,
         base: 0,
         bytes: words.iter().flat_map(|word| word.to_le_bytes()).collect(),
+    }
+}
+
+#[test]
+fn async_response_is_eligible_on_final_drain_boundary_only_once() {
+    let (work, bench) = build_bench_in(FETCH, "-fault-boundary");
+    let profile = MachineProfile::reference();
+    for (name, earlier_write, ready) in [
+        ("fault-without-drain", "", 3),
+        ("fault-after-drain", "; vrcp 1,0,0 [1]", 8),
+    ] {
+        let bytes = executable(
+            &format!(
+                "{{movi 4,0,1}}
+                 {{ldg.async 0,0,0; ldg.async 1,0,0{earlier_write}}}
+                 {{vld 5,4,0}}
+                 {{ldg.wait 8,0,0}}
+                 {{ldg.wait 9,1,0}}
+                 {{halt 0,0,0}}"
+            ),
+            &profile,
+        );
+        let out = compare_events(
+            (&work, &bench, FETCH),
+            name,
+            &bytes,
+            Some(Cause::Data),
+            vec![global(AddressSpace::Dram, &[77])],
+            &[
+                response(ready, 0, 1, 1, 77),
+                ReadResponse {
+                    accepted: false,
+                    ..response(ready, 1, 1, 2, 77)
+                },
+            ],
+        );
+        let saved = out.snapshot.contexts[0].suspended.as_ref().unwrap();
+        assert_eq!(
+            (saved.fault.detected_cycle, saved.fault.ready_cycle),
+            (3, ready)
+        );
+        assert_eq!(
+            saved.bank.requests[0].outcome,
+            Some(RequestOutcome::Success(77_u64.to_le_bytes().to_vec()))
+        );
+        assert_eq!(saved.bank.requests[1].outcome, None);
     }
 }
 

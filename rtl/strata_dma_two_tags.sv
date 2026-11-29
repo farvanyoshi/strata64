@@ -1,15 +1,17 @@
-// Two leased slots share one DMA service. Each slot retains its own staging
-// SRAM and generation. External events follow launch order;
+// Two leased slots share one DMA service. Each slot retains its own payload
+// SRAM and generation and can target either local or instruction staging.
+// External events follow launch order;
 // clients may consume completed tags in either order.
 module strata_dma_two_tags #(
     parameter integer LOCAL_BYTES=524288,
     parameter bit ALLOW_OUTBOUND=0,
-    parameter bit ALLOW_LIST=0
+    parameter bit ALLOW_LIST=0,
+    parameter integer STAGE_BYTES=0
 ) (
     input wire clk,reset,
     input wire command,command_tag,
     input wire [63:0] command_source,command_destination,command_bytes,
-    output wire command_ready,command_bad_address,
+    output wire command_ready,command_bad_address,command_stage_conflict,
     output wire [63:0] bad_address,
     output wire [127:0] command_generation,command_sequence,
     input wire ingress,ingress_tag,reply,reply_tag,reply_error,
@@ -29,6 +31,9 @@ module strata_dma_two_tags #(
     output wire [63:0] service_base,service_address,
     output wire [5:0] service_bytes,
     output wire [255:0] service_data,
+    input wire command_stage,
+    output wire service_stage,
+    output wire [63:0] service_source,service_extent,
     input wire command_put,command_copy,progress,progress_tag,read_ready,
     input wire [127:0] progress_generation,
     input wire [63:0] progress_confirmed,reply_confirmed,
@@ -66,15 +71,21 @@ module strata_dma_two_tags #(
     wire [255:0] slot_data[0:1];
     wire [1:0] allocate,slot_progress;
     wire [1:0] copy_slots;
+    wire [1:0] staging_slots,stage_leases;
+    wire [63:0] payload_base[0:1],payload_size[0:1],stage_source[0:1];
     wire [63:0] external_base[0:1],cursor[0:1],next_cursor[0:1];
     wire [5:0] slot_commit[0:1];
     wire [5:0] prior_service[0:1];
-    wire [63:0] new_base=command_put && !command_list ? command_source : command_destination;
+    wire outbound_command=command_put && !command_stage;
+    wire global_command=command_copy && !command_stage;
+    wire list_command=command_list && !command_stage;
+    wire [63:0] new_base=outbound_command && !list_command ? command_source : command_destination;
 
     // A successful response or a terminal error ends external pending state.
     // Its tag remains occupied until the matching wait consumes it.
     wire oldest=(!pending[0] || (pending[1] && order[1]<order[0]));
     assign command_ready=slot_ready[command_tag] && !(|lease_conflict) && !(&issued);
+    assign command_stage_conflict=command_stage && (|lease_conflict);
     assign command_bad_address=slot_bad[command_tag];
     assign bad_address=slot_bad_address[command_tag];
     assign command_sequence=issued+128'd1;
@@ -89,10 +100,15 @@ module strata_dma_two_tags #(
     assign quiet=(allocated & ~published)==0;
     assign active_generation=slot_active_generation[active_wait_tag];
     assign service_valid=slot_service[active_wait_tag];
-    assign service_base=lease_bases[active_wait_tag*64 +:64];
+    assign service_base=payload_base[active_wait_tag];
     assign service_address=slot_address[active_wait_tag];
     assign service_bytes=slot_bytes[active_wait_tag];
     assign service_data=slot_data[active_wait_tag];
+    // A zero-byte staging allocation still publishes its own tag. Until that
+    // edge, the metadata belongs to the active wait even when service is idle.
+    assign service_stage=waiting && staging_slots[active_wait_tag];
+    assign service_source=service_stage ? stage_source[active_wait_tag] : 64'b0;
+    assign service_extent=service_stage ? payload_size[active_wait_tag] : 64'b0;
     assign progress_accept=|slot_progress;
     assign external_commit_bytes=slot_commit[oldest];
     assign external_confirmed={allocated[1] ? cursor[1] : 64'b0,allocated[0] ? cursor[0] : 64'b0};
@@ -111,7 +127,7 @@ module strata_dma_two_tags #(
         strata_dma_lists descriptors(
             .clk(clk),.reset(reset),.allocate(allocate),.payload_leases(lease_valid),
             .live(allocated),.pending(pending),.payload_writes(lease_writes),
-            .command_list(command_list),.command_base(command_source),.command_bytes(command_list_bytes),
+            .command_list(list_command),.command_base(command_source),.command_bytes(command_list_bytes),
             .command_rows(command_rows),.command_width(command_width),
             .current_tag(oldest),.next_tag(next_tag),.next_pending(|next_pending),
             .generations({slot_active_generation[1],slot_active_generation[0]}),
@@ -144,22 +160,21 @@ module strata_dma_two_tags #(
         // supplies a synchronous SRAM beat at the earliest legal event,
         // including consecutive chunks and a change of oldest request.
         wire [63:0] next_offset=new_request ? 64'b0 : next_cursor[next_tag];
-        wire [63:0] next_left=(new_request ? command_bytes :
-            lease_sizes[next_tag*64 +:64])-next_offset;
-        wire next_listed=new_request ? command_list : listed[next_tag];
-        assign read_next=(|next_pending) && (new_request ? command_put : !lease_writes[next_tag])
-            && !(new_request ? command_copy : copy_slots[next_tag]) && read_bytes!=0;
-        assign read_address=(new_request ? new_base : lease_bases[next_tag*64 +:64])+next_offset;
+        wire [63:0] next_left=(new_request ? command_bytes : payload_size[next_tag])-next_offset;
+        wire next_listed=new_request ? list_command : listed[next_tag];
+        assign read_next=(|next_pending) && (new_request ? outbound_command : !lease_writes[next_tag])
+            && !(new_request ? global_command : copy_slots[next_tag]) && read_bytes!=0;
+        assign read_address=(new_request ? new_base : payload_base[next_tag])+next_offset;
         assign read_bytes=next_listed ? next_scatter_chunk :
             (next_left>64'd32 ? 6'd32 : next_left[5:0]);
         reg fetched_tag;
         always @(posedge clk)
             if(reset)fetched_tag<=0;
             else if(read_next)fetched_tag<=next_tag;
-        wire [63:0] current_left=lease_sizes[oldest*64 +:64]-cursor[oldest];
+        wire [63:0] current_left=payload_size[oldest]-cursor[oldest];
         wire [5:0] available=6'd32-prior_service[active_wait_tag];
         assign offer_copy=copy_slots[oldest];
-        assign offer_source=offer_copy ? lease_bases[oldest*64 +:64]+offer_offset : 64'b0;
+        assign offer_source=offer_copy ? payload_base[oldest]+offer_offset : 64'b0;
         wire service_ready=offer_copy || (read_ready && oldest==fetched_tag && offer_bytes<=available);
         assign offer_valid=service_ready && pending[oldest] && !lease_writes[oldest] && offer_bytes!=0 &&
             (!listed[oldest] || (list_offer_valid && !scatter_bad));
@@ -180,29 +195,35 @@ module strata_dma_two_tags #(
     end endgenerate
 
     for(genvar tag=0;tag<2;tag=tag+1)begin:slots
-        wire [63:0] base=lease_bases[tag*64 +:64],bytes=lease_sizes[tag*64 +:64];
+        wire [63:0] base=payload_base[tag],bytes=payload_size[tag];
+        assign lease_bases[tag*64 +:64]=staging_slots[tag] ? 64'b0 : base;
+        assign lease_sizes[tag*64 +:64]=staging_slots[tag] ? 64'b0 : bytes;
         wire [64:0] destination_end={1'b0,new_base}+{1'b0,command_bytes};
         wire [63:0] list_base=list_bases[tag*64 +:64],list_size=list_sizes[tag*64 +:64];
-        wire list_hits_payload=command_list_bytes!=0 && lease_valid[tag] && lease_writes[tag] &&
+        wire list_hits_payload=list_command && command_list_bytes!=0 && lease_valid[tag] && lease_writes[tag] &&
             {1'b0,command_source}<{1'b0,base}+{1'b0,bytes} &&
             {1'b0,base}<{1'b0,command_source}+{1'b0,command_list_bytes};
-        wire payload_hits_list=list_leases[tag] && command_bytes!=0 && !command_put && !command_copy &&
+        wire payload_hits_list=list_leases[tag] && command_bytes!=0 &&
+            !command_stage && !outbound_command && !global_command &&
             {1'b0,new_base}<{1'b0,list_base}+{1'b0,list_size} && {1'b0,list_base}<destination_end;
         assign allocate[tag]=command && command_ready && !command_bad_address && command_tag==1'(tag);
-        wire payload_hits_payload=lease_valid[tag] && command_bytes!=0 && !command_copy &&
-            (lease_writes[tag] || !command_put) &&
+        wire same_space=command_stage ? stage_leases[tag] : lease_valid[tag] && !global_command;
+        wire payload_hits_payload=same_space && command_bytes!=0 &&
+            (lease_writes[tag] || !outbound_command) &&
             {1'b0,new_base} < {1'b0,base}+{1'b0,bytes} && {1'b0,base}<destination_end;
         assign lease_conflict[tag]=payload_hits_payload || payload_hits_list || list_hits_payload;
         wire gather=listed[tag] && lease_writes[tag];
-        // Staged inbound bytes have no committed prefix.
+        // No inbound byte becomes visible on an error response.
         wire reply_gate=reply_error ? (!lease_writes[tag] || reply_confirmed==0) :
             (!gather || gather_done || gather_bad);
         wire current_scatter=oldest==1'(tag) && listed[tag] && !lease_writes[tag];
-        // The issue path checks the full source geometry for both linear and
-        // strided commands before dispatching to a staging slot.
-        strata_dma_inbound #(.LOCAL_BYTES(LOCAL_BYTES),.CHECK_SOURCE(0),.ALLOW_OUTBOUND(ALLOW_OUTBOUND)) transfer(
+        // The issue path checks the full request geometry. Each slot also
+        // checks the capacity of the payload's destination space.
+        strata_dma_inbound #(
+            .LOCAL_BYTES(LOCAL_BYTES),.CHECK_SOURCE(0),.ALLOW_OUTBOUND(ALLOW_OUTBOUND),.STAGE_BYTES(STAGE_BYTES)
+        ) transfer(
             .clk(clk),.reset(reset),.command(allocate[tag]),
-            .command_source(command_list ? command_destination : command_source),
+            .command_source(list_command ? command_destination : command_source),
             .command_destination(command_destination),.command_bytes(command_bytes),
             .command_ready(slot_ready[tag]),.command_bad_address(slot_bad[tag]),
             .bad_address(slot_bad_address[tag]),.command_generation(slot_generation[tag]),
@@ -214,13 +235,14 @@ module strata_dma_two_tags #(
             .ingress_offset(ingress_offset),.ingress_data(ingress_data),
             .ingress_accept(slot_ingress[tag]),.reply_accept(slot_reply[tag]),
             .allocated(allocated[tag]),.pending(pending[tag]),.lease_valid(lease_valid[tag]),
-            .lease_base(lease_bases[tag*64 +:64]),.lease_bytes(lease_sizes[tag*64 +:64]),
+            .stage_lease_valid(stage_leases[tag]),.lease_base(payload_base[tag]),.lease_bytes(payload_size[tag]),
             .wait_start(wait_start && wait_tag==1'(tag)),.wait_timed(wait_timed),
             .wait_advance(wait_advance),.wait_budget(wait_budget),.waiting(slot_waiting[tag]),
             .wait_error(slot_error[tag]),.wait_deadline(slot_deadline[tag]),.publish(published[tag]),
             .service_valid(slot_service[tag]),.service_address(slot_address[tag]),
             .service_bytes(slot_bytes[tag]),.service_data(slot_data[tag]),
-            .command_put(command_put),.command_copy(command_copy),.external_only(copy_slots[tag]),
+            .command_stage(command_stage),.staging(staging_slots[tag]),.stage_source(stage_source[tag]),
+            .command_put(outbound_command),.command_copy(global_command),.external_only(copy_slots[tag]),
             .progress(progress && progress_tag==1'(tag) && oldest==1'(tag)
                 && progress_generation==slot_active_generation[tag]),
             .beat_available(offer_valid && offer_tag==1'(tag)),.progress_confirmed(progress_confirmed),
