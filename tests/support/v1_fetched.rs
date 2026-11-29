@@ -84,11 +84,11 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
     build_configured_bench(profile, suffix, false)
 }
 
-pub fn build_append_bench() -> (PathBuf, PathBuf) {
-    build_configured_bench(FetchProfile::InstructionStaging, "-append", true)
-}
-
-fn build_configured_bench(profile: FetchProfile, suffix: &str, append: bool) -> (PathBuf, PathBuf) {
+pub fn build_configured_bench(
+    profile: FetchProfile,
+    suffix: &str,
+    append: bool,
+) -> (PathBuf, PathBuf) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = root
         .join("build")

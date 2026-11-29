@@ -32,7 +32,7 @@ use strata64::{
         metadata::{Json, parse_json, sha256},
         profile::MachineProfile,
         rtl_scalar::{
-            CODE_WORDS, LOCAL_BYTES, ScalarFetchImage,
+            CODE_WORDS, FetchProfile, LOCAL_BYTES, ScalarFetchImage,
             activation::{
                 ActivationTransport, FetchedActivation, FetchedBoundary, StageBeat,
                 StageObservation, StageTransfer, StagedAppend,
@@ -635,7 +635,8 @@ fn values(trace: &str, key: &str) -> Vec<u64> {
 #[test]
 fn fetched_rtl_appends_a_consumed_verified_suffix_and_runs_the_new_return_map() {
     let (boot, candidate, staged) = images();
-    let (work, bench) = fetched::build_append_bench();
+    let (work, bench) =
+        fetched::build_configured_bench(FetchProfile::InstructionStaging, "-append", true);
     let mut fabric = String::new();
     for (index, word) in staged.as_chunks::<8>().0.iter().enumerate() {
         writeln!(fabric, "{:x} {:016x}", index * 8, u64::from_le_bytes(*word)).unwrap();
