@@ -11,6 +11,9 @@ module tb_sc_writeback #(
     wire start_ready,start_accept,active,terminal,failed,entry_valid,offer_valid;
     wire [ENTRY_BITS-1:0] entry;
     wire [9:0] line_offset;
+    wire next_entry_valid;
+    wire [ENTRY_BITS-1:0] next_entry;
+    wire [9:0] next_line_offset;
     wire [5:0] offer_bytes,committed_bytes;
     wire [63:0] confirmed,confirmed_after;
     wire progress_accept,reply_accept,clear_dirty;
@@ -24,8 +27,8 @@ module tb_sc_writeback #(
     task automatic step;
         longint unsigned extent,after_progress,after_events;
         bit at_entry,offer,accept_progress,accept_reply,commit,clear;
-        bit retires,ready_for_start,accept_start;
-        integer head;
+        bit retires,ready_for_start,accept_start,next_valid;
+        integer head,next_head,next_offset;
         begin
             // The oracle retains the sorted entry list. Division of the
             // cumulative prefix identifies the outstanding line and offset.
@@ -41,6 +44,9 @@ module tb_sc_writeback #(
             commit=accept_progress || (accept_reply && !reply_error && offer);
             after_events=prefix+(commit ? 64'd32 : 64'd0);
             clear=commit && after_events%64'(line_bytes)==0;
+            next_valid=at_entry && !accept_reply && after_events<extent;
+            next_head=next_valid ? ordered_entries[int'(after_events/64'(line_bytes))] : 0;
+            next_offset=next_valid ? int'(after_events%64'(line_bytes)) : 0;
             retires=!reset && retire && (done || accept_reply);
             ready_for_start=!reset && ((!running && !done) || retires) &&
                 line_shift>=4'd6 && line_shift<=4'd10;
@@ -61,6 +67,10 @@ module tb_sc_writeback #(
                confirmed!==prefix || confirmed_after!==after_events)
                 $fatal(1,"boundary %0d wrong confirmation at %0d for offer %0d:%0d, progress=%b reply=%b clear=%b after=%0d",
                     checks,prefix,head,line_offset,progress_accept,reply_accept,clear_dirty,confirmed_after);
+            if(next_entry_valid!==next_valid || next_entry!==ENTRY_BITS'(next_head) ||
+               next_line_offset!==10'(next_offset))
+                $fatal(1,"boundary %0d wrong next entry %b:%0d:%0d, expected %b:%0d:%0d",
+                    checks,next_entry_valid,next_entry,next_line_offset,next_valid,next_head,next_offset);
 
             #1;clk=1;#1;clk=0;
             if(reset || retires || accept_start)begin

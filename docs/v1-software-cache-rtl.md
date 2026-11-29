@@ -13,6 +13,7 @@ for the fetched core's two M slots.
 | `strata_sc_directory` | Place 2,048 tag entries in four interleaved banks. Two lookup sets and one ordered maintenance read can address the directory in parallel. The bank count stays fixed for one to four ways, including a three-way set that crosses a row. |
 | `strata_sc_order_state` | Retain ranks and the round-robin head independently per set. Retiring operations read registered order, while issue queries observe the new order on the same boundary. |
 | `strata_sc_writeback` | Walk a captured dirty bitmap in entry order, validate external byte prefixes, and clear a dirty flag when the whole line is confirmed. A failed writeback holds its exact progress until retirement. |
+| `strata_dma_cache_tags` | Share tag order and service capacity across cache and DMA requests. Present the next cache writeback read before the edge that advances the live head. |
 
 The directory exposes older publications before current issue, including a
 fill that becomes visible at the consuming wait. Current-bundle flag writes
@@ -35,6 +36,14 @@ The way policy checks 57,346 cases.
 The order-state test checks 6,183 boundaries with 2,048 sets. The writeback
 test checks 4,369 boundaries with a full 2,048-entry bitmap and exercises
 partial failure, final-beat responses, and same-boundary tag reuse.
+
+The cache scheduler provides a next-read tuple with the tag, generation,
+entry, local address and line offset. It accounts for accepted progress,
+terminal responses and same-edge allocation. A synchronous reader latches
+the tuple, local bytes and directory backing address. It grants the current
+offer only when the registered tuple matches. Mixed DMA/cache tests at 8 and
+2,048 entries check consecutive beats, sparse flush lines, held grants,
+stale generations and service shared with timed fills.
 
 ```sh
 mkdir -p build

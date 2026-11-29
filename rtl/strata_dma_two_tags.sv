@@ -20,10 +20,16 @@ module strata_dma_two_tags #(
     wire cache_requires_fabric,cache_read_valid,offer_cache,cache_read_entry,cache_fetch_valid;
     wire [63:0] cache_read_address,cache_fetch_source;
     wire [9:0] cache_read_offset;
+    wire cache_read_next_valid,cache_read_next_tag,cache_read_next_entry;
+    wire [127:0] cache_read_next_generation;
+    wire [63:0] cache_read_next_address;
+    wire [9:0] cache_read_next_offset;
     wire [10:0] cache_fetch_extent;
     wire cache_clear_dirty,service_cache,cache_publish,cache_publish_entry;
     wire unused_cache = &{1'b0,cache_requires_fabric,cache_read_valid,offer_cache,cache_read_entry,
         cache_fetch_valid,cache_read_address,cache_fetch_source,cache_read_offset,cache_fetch_extent,
+        cache_read_next_valid,cache_read_next_tag,cache_read_next_entry,
+        cache_read_next_generation,cache_read_next_address,cache_read_next_offset,
         cache_clear_dirty,service_cache,cache_publish,cache_publish_entry};
     `include "rtl/strata_dma_tag_slots.svh"
 endmodule

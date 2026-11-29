@@ -17,6 +17,10 @@
     wire [ENTRY_BITS-1:0] cache_wb_entry[0:1],cache_fill_entry[0:1];
     wire [9:0] cache_wb_offset[0:1];
     wire [63:0] cache_wb_local[0:1],cache_wb_remote[0:1];
+    wire [1:0] cache_wb_next_valid;
+    wire [ENTRY_BITS-1:0] cache_wb_next_entry[0:1];
+    wire [9:0] cache_wb_next_offset[0:1];
+    wire [63:0] cache_wb_next_address[0:1];
     wire [63:0] cache_fill_local[0:1],cache_fill_source[0:1];
     wire [10:0] cache_fill_size[0:1];
     wire [5:0] cache_wb_bytes[0:1];
@@ -86,6 +90,34 @@
     wire next_tag=(!next_pending[0] || (next_pending[1] &&
         (allocate[0] || (!allocate[1] && order[1]<order[0]))));
     wire new_request=allocate[next_tag];
+    generate if(ALLOW_CACHE)begin:cache_reads
+        wire dirty_present;
+        wire [ENTRY_BITS-1:0] first_dirty,unused_second;
+        wire unused_multiple;
+        strata_sc_dirty_order #(.ENTRIES(CACHE_ENTRIES)) first_dirty_line(
+            .dirty(cache_dirty_entries),.present(dirty_present),.multiple(unused_multiple),
+            .first(first_dirty),.second(unused_second)
+        );
+        wire flush=cache_kind==2'd2;
+        wire new_writeback=cache_command && (flush ? dirty_present :
+            cache_kind==2'd1 && cache_victim_dirty);
+        wire [63:0] first_address=command_destination+(flush ? (64'(first_dirty)<<cache_line_shift) : 64'b0);
+        assign cache_read_next_valid=(|next_pending) && (new_request ? new_writeback :
+            cache_slots[next_tag] && cache_wb_next_valid[next_tag]);
+        assign cache_read_next_tag=cache_read_next_valid && next_tag;
+        assign cache_read_next_generation=cache_read_next_valid ?
+            (new_request ? slot_generation[next_tag] : slot_active_generation[next_tag]) : 0;
+        assign cache_read_next_entry=cache_read_next_valid ?
+            (new_request ? (flush ? first_dirty : cache_victim_entry) : cache_wb_next_entry[next_tag]) : 0;
+        assign cache_read_next_address=cache_read_next_valid ?
+            (new_request ? first_address : cache_wb_next_address[next_tag]) : 0;
+        assign cache_read_next_offset=cache_read_next_valid && !new_request ? cache_wb_next_offset[next_tag] : 0;
+    end else begin:no_cache_reads
+        assign cache_read_next_valid=0;assign cache_read_next_tag=0;assign cache_read_next_generation=0;
+        assign cache_read_next_entry=0;assign cache_read_next_address=0;assign cache_read_next_offset=0;
+        wire unused_cache_read_ahead=&{1'b0,cache_wb_next_valid,cache_wb_next_entry[0],cache_wb_next_entry[1],
+            cache_wb_next_offset[0],cache_wb_next_offset[1],cache_wb_next_address[0],cache_wb_next_address[1]};
+    end endgenerate
     wire [1:0] listed;
     wire gather_done,gather_bad,scatter_bad;
     wire [5:0] scatter_chunk,next_scatter_chunk;
@@ -325,6 +357,8 @@
                 .writeback_entry_valid(cache_wb_valid[tag]),.writeback_offer_valid(cache_wb_offer[tag]),
                 .writeback_entry(cache_wb_entry[tag]),.writeback_line_offset(cache_wb_offset[tag]),
                 .writeback_local_address(cache_wb_local[tag]),.writeback_victim_address(cache_wb_remote[tag]),
+                .writeback_next_valid(cache_wb_next_valid[tag]),.writeback_next_entry(cache_wb_next_entry[tag]),
+                .writeback_next_offset(cache_wb_next_offset[tag]),.writeback_next_address(cache_wb_next_address[tag]),
                 .writeback_offer_bytes(cache_wb_bytes[tag]),.writeback_commit_bytes(cache_committed),
                 .writeback_confirmed(cache_confirmed),.writeback_confirmed_after(cache_confirmed_after),
                 .clear_dirty(cache_cleared[tag]),
@@ -344,6 +378,8 @@
             assign cache_cleared[tag]=0;assign cache_installed[tag]=0;
             assign cache_wb_entry[tag]=0;assign cache_fill_entry[tag]=0;assign cache_wb_offset[tag]=0;
             assign cache_wb_local[tag]=0;assign cache_wb_remote[tag]=0;
+            assign cache_wb_next_valid[tag]=0;assign cache_wb_next_entry[tag]=0;
+            assign cache_wb_next_offset[tag]=0;assign cache_wb_next_address[tag]=0;
             assign cache_fill_local[tag]=0;assign cache_fill_source[tag]=0;assign cache_fill_size[tag]=0;
             assign cache_wb_bytes[tag]=0;
             assign slot_generation[tag]=normal_generation;

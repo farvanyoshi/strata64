@@ -28,6 +28,13 @@ module strata_dma_cache_tags #(
     output wire [ENTRY_BITS-1:0] cache_read_entry,
     output wire [63:0] cache_read_address,
     output wire [9:0] cache_read_offset,
+    // Capture this tuple and its synchronous LS beat together. Match it
+    // against the current cache head and offer identity before granting it.
+    output wire cache_read_next_valid,cache_read_next_tag,
+    output wire [127:0] cache_read_next_generation,
+    output wire [ENTRY_BITS-1:0] cache_read_next_entry,
+    output wire [63:0] cache_read_next_address,
+    output wire [9:0] cache_read_next_offset,
     output wire cache_fetch_valid,
     output wire [63:0] cache_fetch_source,
     output wire [10:0] cache_fetch_extent,

@@ -25,7 +25,7 @@ module tb_dma_cache_tags #(
     reg [1:0] cache_kind=0;
     wire [3:0] cache_line_shift=4'd6;
     reg [ENTRY_BITS-1:0] cache_victim_entry=0;
-    reg cache_victim_dirty=0,cache_read_ready=1;
+    reg cache_victim_dirty=0,cache_read_grant=1;
     reg [63:0] cache_victim_backing=0,cache_lease_base=0,cache_lease_bytes=0;
     reg [CACHE_ENTRIES-1:0] cache_dirty_entries=0;
 
@@ -52,19 +52,59 @@ module tb_dma_cache_tags #(
     wire [63:0] cache_read_address,cache_fetch_source;
     wire [9:0] cache_read_offset;
     wire [10:0] cache_fetch_extent;
-    wire [63:0] cache_read_backing=DIR_BACKING+(64'(cache_read_entry)<<6);
+    wire cache_read_next_valid,cache_read_next_tag;
+    wire [127:0] cache_read_next_generation;
+    wire [ENTRY_BITS-1:0] cache_read_next_entry;
+    wire [63:0] cache_read_next_address;
+    wire [9:0] cache_read_next_offset;
+    reg readback_valid,readback_tag;
+    reg [127:0] readback_generation;
+    reg [ENTRY_BITS-1:0] readback_entry;
+    reg [63:0] readback_address,cache_read_backing;
+    reg [9:0] readback_offset;
+    // Model a synchronous directory/data read. Every write beat depends on
+    // the identity captured on the previous edge, including its generation.
+    always @(posedge clk)begin
+        readback_valid<=!reset && cache_read_next_valid;
+        if(cache_read_next_valid)begin
+            readback_tag<=cache_read_next_tag;
+            readback_generation<=cache_read_next_generation;
+            readback_entry<=cache_read_next_entry;
+            readback_address<=cache_read_next_address;
+            readback_offset<=cache_read_next_offset;
+            cache_read_backing<=DIR_BACKING+(64'(cache_read_next_entry)<<6);
+        end
+    end
+    wire cache_read_ready=cache_read_grant && readback_valid && cache_read_valid &&
+        {readback_tag,readback_generation,readback_entry,readback_address,readback_offset}==
+        {offer_tag,offer_generation,cache_read_entry,cache_read_address,cache_read_offset};
     wire unused_outputs=&{1'b0,command_stage_conflict,bad_address,list_leases,list_bases,list_sizes,
         list_read_next,list_ack_accept,list_offer_valid,list_offer_tag,list_offer_bad,list_offer_generation,
         list_read_address,list_offer_index,list_offer_address,external_confirmed_blocks,offer_source};
 
-    strata_dma_cache_tags #(.LOCAL_BYTES(4096),.STAGE_BYTES(256),.CACHE_ENTRIES(CACHE_ENTRIES)) dut(.*);
+    strata_dma_cache_tags #(.LOCAL_BYTES(524288),.STAGE_BYTES(256),.CACHE_ENTRIES(CACHE_ENTRIES)) dut(.*);
 
     integer cycle=0;
     task automatic tick;
         #2;clk=1;#2;clk=0;
-        command=0;wait_start=0;ingress=0;reply=0;reply_error=0;progress=0;cache_read_ready=1;
+        command=0;wait_start=0;ingress=0;reply=0;reply_error=0;progress=0;cache_read_grant=1;
         cycle=cycle+1;
         #1;
+    endtask
+
+    task automatic cache_next(
+        input bit valid,tag,input [127:0] generation,
+        input [ENTRY_BITS-1:0] entry,input [9:0] offset
+    );
+        reg [63:0] address;
+        address=valid ? CACHE_BASE+(64'(entry)<<6)+64'(offset) : 0;
+        #1;
+        if({cache_read_next_valid,cache_read_next_tag,cache_read_next_generation,
+            cache_read_next_entry,cache_read_next_address,cache_read_next_offset}
+           !=={valid,tag,generation,entry,address,offset})
+            $fatal(1,"cycle %0d wrong next cache read %b:%b:%0d:%0d:%h:%0d",
+                cycle,cache_read_next_valid,cache_read_next_tag,cache_read_next_generation,
+                cache_read_next_entry,cache_read_next_address,cache_read_next_offset);
     endtask
     task automatic fresh;
         reset=1;tick();
@@ -155,6 +195,7 @@ module tb_dma_cache_tags #(
         packet(0,1,0,8'h11);
         check_launch(1,2);events(1,0,0,0,0);
         if(!cache_requires_fabric)$fatal(1,"dirty flush requires a response");
+        cache_next(0,0,0,0,0);
         tick();
         if(lease_valid!=2'b11 || !lease_writes[0] || lease_bases[63:0]!=64'h40 ||
            lease_sizes[63:0]!=33)$fatal(1,"mixed launch lost the ordinary inbound lease");
@@ -163,6 +204,7 @@ module tb_dma_cache_tags #(
         begin_wait(0,0,1);
         events(1,0,1,0,0);
         if(cache_read_valid)$fatal(1,"younger cache bypassed ordinary receive");
+        cache_next(1,1,1,1,0);
         tick();
         progress_at(1,1,32);
         cache_offer(1,0,1,0,DIR_BACKING+64,0);
@@ -181,19 +223,21 @@ module tb_dma_cache_tags #(
         progress_at(1,1,31);
         cache_offer(1,1,1,0,DIR_BACKING+64,0);events(0,0,0,0,0);
         if(command_ready)$fatal(1,"ordinary write crossed flush lease");
+        cache_next(1,1,1,1,0);
         tick();
-        progress_at(1,1,32);events(0,1,0,0,32);tick();
+        progress_at(1,1,32);events(0,1,0,0,32);cache_next(1,1,1,1,32);tick();
         progress_at(1,1,64);cache_offer(1,1,1,32,DIR_BACKING+96,32);
-        events(0,1,0,1,32);tick();
-        progress_at(1,1,96);cache_read_ready=0;
-        cache_offer(1,0,3,0,DIR_BACKING+192,64);events(0,0,0,0,0);tick();
-        progress_at(1,1,96);events(0,1,0,0,32);tick();
+        events(0,1,0,1,32);cache_next(1,1,1,3,0);tick();
+        progress_at(1,1,96);cache_read_grant=0;
+        cache_offer(1,0,3,0,DIR_BACKING+192,64);events(0,0,0,0,0);cache_next(1,1,1,3,0);tick();
+        progress_at(1,1,96);events(0,1,0,0,32);cache_next(1,1,1,3,32);tick();
         response(1,1,0,0);
         normal(1,0,1,0,64'h80,0,4);
         cache_offer(1,1,3,32,DIR_BACKING+224,96);events(0,0,1,1,32);
         check_launch(2,3);
         if(!publish || cache_publish || external_confirmed[127:64]!=96 || active_generation!=1)
             $fatal(1,"flush final reply did not retire its old generation");
+        cache_next(0,0,0,0,0);
         tick();
 
         packet(1,1,0,8'h33);response(1,1,0,0);
@@ -217,7 +261,7 @@ module tb_dma_cache_tags #(
         // Reuse an external-only slot for a dirty fill, then queue a younger put.
         normal(1,1,0,1,0,64'h80,0);check_launch(1,1);tick();
         begin_wait(1,0,1);tick();
-        cache(1,1,2,1);check_launch(2,2);tick();
+        cache(1,1,2,1);check_launch(2,2);cache_next(1,1,2,2,0);tick();
         normal(0,1,0,0,64'h40,64'h7000,32);
         check_launch(1,3);
         if(read_next)$fatal(1,"younger put read while cache was oldest");
@@ -232,6 +276,7 @@ module tb_dma_cache_tags #(
         events(1,1,0,1,32);
         if(!cache_fetch_valid || cache_fetch_source!=NEW_BACKING || cache_fetch_extent!=64 ||
            offer_address!=OLD_BACKING+32)$fatal(1,"last writeback did not precede the first fill beat");
+        cache_next(0,0,0,0,0);
         tick();
         begin_wait(1,1,4);packet(1,2,32,8'h88);response(1,2,0,0);
         events(1,0,1,0,0);
@@ -258,6 +303,7 @@ module tb_dma_cache_tags #(
         events(0,1,0,0,32);tick();
         response(0,1,1,32);events(0,0,1,0,0);
         if(wait_error || publish)$fatal(1,"Mode T exposed error early");
+        cache_next(0,0,0,0,0);
         tick();
         normal(0,0,0,0,0,64'h40,32);
         #1;
@@ -279,7 +325,26 @@ module tb_dma_cache_tags #(
         if(!service_cache || service_address!=CACHE_BASE+32 || service_valid || publish || quiet)
             $fatal(1,"deadline did not preserve the private cache prefix");
 
-        $display("PASS: mixed cache and DMA tags, ordered fills and flushes, Mode F/T, generations and failure retention");
+        fresh();
+        // A tagged resident hit leaves its dirty line intact. An immediate
+        // flush of that line must read the largest entry under a fresh generation.
+        cache(1,0,ENTRY_BITS'(CACHE_ENTRIES-1),1);
+        cache_lease_bytes=64'(64*CACHE_ENTRIES);
+        check_launch(1,1);cache_next(0,0,0,0,0);tick();
+        begin_wait(1,0,1);tick();
+        cache_dirty_entries='0;cache_dirty_entries[CACHE_ENTRIES-1]=1;
+        cache(1,2,0,0);cache_lease_bytes=64'(64*CACHE_ENTRIES);
+        check_launch(2,2);cache_next(1,1,2,ENTRY_BITS'(CACHE_ENTRIES-1),0);tick();
+        progress_at(1,1,32);events(0,0,0,0,0);tick();
+        progress_at(1,2,32);events(0,1,0,0,32);
+        cache_next(1,1,2,ENTRY_BITS'(CACHE_ENTRIES-1),32);tick();
+        begin_wait(1,0,1);response(1,2,0,0);
+        events(0,0,1,1,32);cache_next(0,0,0,0,0);tick();
+        if(!publish || cache_publish || active_generation!=2)$fatal(1,"flush consumed the wrong generation");
+        tick();
+        if(!quiet)$fatal(1,"last-entry flush retained its tag");
+
+        $display("PASS: mixed cache and DMA tags, ordered fills and flushes, synchronous read-ahead, Mode F/T, generations and failure retention");
         $finish;
     end
 endmodule

@@ -21,6 +21,10 @@ module strata_sc_transaction #(
     output wire [ENTRY_BITS-1:0] writeback_entry,
     output wire [9:0] writeback_line_offset,
     output wire [63:0] writeback_local_address,writeback_victim_address,
+    output wire writeback_next_valid,
+    output wire [ENTRY_BITS-1:0] writeback_next_entry,
+    output wire [9:0] writeback_next_offset,
+    output wire [63:0] writeback_next_address,
     output wire [5:0] writeback_offer_bytes,writeback_commit_bytes,
     output wire [63:0] writeback_confirmed,writeback_confirmed_after,
     output wire clear_dirty,
@@ -97,6 +101,8 @@ module strata_sc_transaction #(
         .start_ready(wb_start_ready),.start_accept(start_accept),
         .active(wb_active),.terminal(wb_terminal),.failed(wb_failed),
         .entry_valid(writeback_entry_valid),.entry(writeback_entry),.line_offset(writeback_line_offset),
+        .next_entry_valid(writeback_next_valid),.next_entry(writeback_next_entry),
+        .next_line_offset(writeback_next_offset),
         .offer_valid(writeback_offer_valid),.offer_bytes(writeback_offer_bytes),
         .committed_bytes(writeback_commit_bytes),.confirmed(writeback_confirmed),
         .confirmed_after(writeback_confirmed_after),.progress_accept(progress_accept),
@@ -105,6 +111,8 @@ module strata_sc_transaction #(
 
     wire [63:0] writeback_line_base=fill ? local_base : local_base+(64'(writeback_entry)<<line_shift);
     assign writeback_local_address=writeback_entry_valid ? writeback_line_base+64'(writeback_line_offset) : 0;
+    wire [63:0] writeback_next_base=fill ? local_base : local_base+(64'(writeback_next_entry)<<line_shift);
+    assign writeback_next_address=writeback_next_valid ? writeback_next_base+64'(writeback_next_offset) : 0;
     // Flush gets each backing address from the leased directory entry.
     assign writeback_victim_address=writeback_entry_valid && fill ? victim_backing+64'(writeback_line_offset) : 0;
 
