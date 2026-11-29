@@ -11,6 +11,7 @@ from acceptance_runner import atomic_json
 from build_v1_native_frontends import BUILD as TOOLCHAIN, PATCHES, TRIPLE, digest
 from test_v1_binary32 import dot, mixed_abi
 from test_v1_control import BUILD, STRATA, call
+from test_v1_native import check_stack_arguments
 from test_v1_workload_compiler import KERNELS, SOURCES
 
 
@@ -225,6 +226,7 @@ def main():
     inputs = native_inputs(args.clang_only)
     clang = provider("clang", "STRATA_V1_NATIVE_CLANG")
     workloads = None
+    stack_arguments = None
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         work = Path(scratch)
         images = clang_gate(work, clang)
@@ -234,6 +236,7 @@ def main():
             rustc = provider("rustc", "STRATA_V1_NATIVE_RUSTC")
             versions["rustc"] = call(rustc, "--version").stdout.strip()
             images.update(rust_gate(work, rustc))
+            stack_arguments = check_stack_arguments(work, FRONTEND)
             workloads = workload_gate(work)
     assert inputs == native_inputs(args.clang_only), "native toolchain changed during the tests"
     result = {
@@ -243,6 +246,7 @@ def main():
         "versions": versions,
         "images": images,
         "reference_workloads": workloads,
+        "stack_arguments": stack_arguments,
         "dot_scenarios": 0 if args.clang_only else 24,
         "mixed_abi": not args.clang_only,
         "completed_both_frontends": not args.clang_only,

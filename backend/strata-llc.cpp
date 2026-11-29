@@ -63,6 +63,7 @@ static std::string ControlMode="all",LoopExits="split";
 static bool V1ScalarAbi=false;
 static bool V1NativeTarget=false;
 static std::string V1LoopMode="off";
+static constexpr unsigned RegisterArguments=8;
 static void require(bool value,const std::string &message){if(!value)throw std::runtime_error(message);}
 #include "v1-mc.h"
 static std::unique_ptr<V1MCStream> MCStream;
@@ -72,6 +73,14 @@ static bool V1UseMachine=false;
 #include "v1-machine-allocation.h"
 #include "control-emission.h"
 static uint64_t alignToValue(uint64_t x,uint64_t a){require(a && a<=32,"alignment above 32 bytes unsupported");require(x<=UINT64_MAX-(a-1),"layout overflow");return (x+a-1)&~(a-1);}
+static uint64_t stackArgumentBytes(size_t count,uint64_t capacity) {
+  if(count<=RegisterArguments)return 0;
+  const size_t slots=count-RegisterArguments;
+  // Only complete aligned records fit in the reserved stack. Bound the
+  // count before multiplying and rounding the byte size.
+  require(slots<=capacity/32*4,"V1 stack argument record exceeds reserved stack capacity");
+  return alignToValue(8*uint64_t(slots),32);
+}
 static bool vectorF32(Type *type) {
   auto *vector=dyn_cast<FixedVectorType>(type);
   return V1ScalarAbi&&vector&&vector->getNumElements()==8&&vector->getElementType()->isFloatTy();
@@ -157,6 +166,14 @@ class Emitter {
   void address(uint64_t offset){Code.frameAddress(offset);}
   void frameLoad(unsigned dst,uint64_t offset){address(offset);emit("ld.lsd "+r(dst)+" = [r60]");idle(3);}
   void frameStore(unsigned src,uint64_t offset){address(offset);emit("st.lsd [r60] = "+r(src));}
+  void checkStackFloor(uint64_t bytes) {
+    emit("addi r20 = r4, "+std::to_string(bytes));
+    emit("cmp.ltu p2, p3 = r7, r20");emit("(p2) br L_call_fault");
+  }
+  void checkStackTop(uint64_t room) {
+    constant(20,Capacity-room);
+    emit("cmp.ltu p2, p3 = r20, r7");emit("(p2) br L_call_fault");
+  }
   void mask(unsigned reg,unsigned bits){if(bits<64){constant(21,(uint64_t(1)<<bits)-1);emit("and "+r(reg)+" = "+r(reg)+", r21");}}
   void sign(unsigned reg,unsigned bits){if(bits<64){constant(22,64-bits);emit("shl "+r(reg)+" = "+r(reg)+", r22");emit("sra "+r(reg)+" = "+r(reg)+", r22");}}
   void extendAbi(unsigned reg,Type *type,AttributeSet attributes){
@@ -645,17 +662,36 @@ class Emitter {
       }
       if(const auto *builtin=v1Builtin(callee->getName())){emitV1Builtin(*call,*builtin);return;}
       if(Calls&&!callee->isIntrinsic()){
-        require(!call->isMustTailCall(),"musttail call unsupported");require(call->arg_size()<=8,"more than eight call arguments unsupported");
+        require(!call->isMustTailCall(),"musttail call unsupported");
+        require((V1ScalarAbi&&Native)||call->arg_size()<=RegisterArguments,
+                "more than eight call arguments unsupported");
+        const uint64_t outgoing=stackArgumentBytes(call->arg_size(),Capacity-StackFloor);
+        if(outgoing){
+          // Keep r7 on the fixed frame while reading caller values and writing
+          // the separate, aligned argument record below that frame.
+          checkStackFloor(outgoing);
+          emit("addi r24 = r7, -"+std::to_string(outgoing));
+        }
         auto *active=activeLoop(i.getParent());if(active)saveCounter(*active);
         unsigned index=0;
         for(auto &value:call->args()){
-          unsigned arg=8+index;
+          const bool onStack=index>=RegisterArguments;
+          unsigned arg=onStack?16:8+index;
           get(value.get(),arg);
           if(V1ScalarAbi)extendAbi(arg,value->getType(),callee->getAttributes().getParamAttrs(index));
           else mask(arg,width(value->getType()));
+          if(onStack){
+            emit("addi r60 = r24, "+std::to_string(8*(index-RegisterArguments)));
+            emit("st.lsd [r60] = "+r(arg));
+          }
           index++;
         }
+        if(outgoing)emit("mov r7 = r24");
         unsigned site=Sites->at(&i);if(Native)emit("br.call b0 = "+Functions->at(callee));else{constant(6,site);emit("br "+Functions->at(callee));}label("L_call_cont_"+std::to_string(site));
+        if(outgoing){
+          checkStackTop(outgoing);
+          emit("addi r7 = r7, "+std::to_string(outgoing));
+        }
         if(active)restoreCounter(*active);
         if(!call->getType()->isVoidTy()){emit("mov r18 = r8");put(i);}return;
       }
@@ -713,7 +749,9 @@ class Emitter {
 public:
   Emitter(Module &m,Function &f,const TargetMachine &target,raw_ostream &out,uint64_t capacity,bool spillAll,bool calls=false,bool root=true,const std::map<const Function*,std::string>* functions=nullptr,const std::map<const Instruction*,unsigned>* sites=nullptr,bool native=false,bool global=false):M(m),F(f),Target(target),DL(m.getDataLayout()),Out(out),Capacity(capacity),SpillAll(spillAll),Global(global),Calls(calls),Root(root),Native(native),Functions(functions),Sites(sites){}
   void run(){
-    require(!F.isVarArg(),"variadic entry unsupported");require(F.arg_size()<=8,"at most eight scalar arguments supported");if(!F.getReturnType()->isVoidTy())width(F.getReturnType());
+    require(!F.isVarArg(),"variadic entry unsupported");
+    require((V1ScalarAbi&&Native)||F.arg_size()<=RegisterArguments,"at most eight scalar arguments supported");
+    if(!F.getReturnType()->isVoidTy())width(F.getReturnType());
     for(auto &g:M.globals()){require(!g.isDeclaration()&&!g.isThreadLocal(),"external/thread-local global unsupported");require(g.getAddressSpace()==0,"nonlocal global unsupported");GlobalEnd=alignToValue(GlobalEnd,std::max<uint64_t>(8,g.getAlign().valueOrOne().value()));Globals[&g]=GlobalEnd;require(size(g.getValueType())<=Capacity-std::min(Capacity,GlobalEnd),"globals exceed local memory");GlobalEnd+=alignToValue(size(g.getValueType()),8);}
     StackFloor=alignToValue(std::max(GlobalEnd,Capacity/2),32);
     if(V1ScalarAbi){
@@ -723,6 +761,7 @@ public:
       StackFloor=alignToValue(Capacity/2,32);
       require(GlobalEnd<=StackFloor,"V1 globals exceed the arena");
     }
+    const uint64_t incoming=V1ScalarAbi&&Native?stackArgumentBytes(F.arg_size(),Capacity-StackFloor):0;
     if(Calls||V1ScalarAbi){allocate(8);allocate(8);}
     // Retain the published scalar schedules for functions with ordinary scalar
     // IR. Builtin expansions use the compact paths to keep their address facts
@@ -768,23 +807,31 @@ public:
       frameStore(23,0);emit("bget r6 = b0");frameStore(6,8);
     }
     if(Native&&Root){emit("br.call b0 = "+Functions->at(&F));label(fresh());emit("halt");}
+    const unsigned savedSp=V1ScalarAbi?23:5;
     if(Calls){
       label(Functions->at(&F));
       if(V1ScalarAbi){
-        emit("addi r20 = r4, "+std::to_string(Frame));
-        emit("cmp.ltu p2, p3 = r7, r20");emit("(p2) br L_call_fault");
-        constant(20,Capacity);
-        emit("cmp.ltu p2, p3 = r20, r7");emit("(p2) br L_call_fault");
+        checkStackFloor(Frame);
+        checkStackTop(incoming);
         constant(20,31);emit("and r20 = r7, r20");
         emit("cmp.eq p2, p3 = r20, r0");emit("(p3) br L_call_fault");
       }else{
         constant(20,StackFloor+Frame);emit("cmp.ltu p2, p3 = r7, r20");emit("(p2) br L_call_fault");
       }
-      unsigned savedSp=V1ScalarAbi?23:5;
       emit("mov "+r(savedSp)+" = r7");emit("addi r7 = r7, -"+std::to_string(Frame));
       frameStore(savedSp,0);if(Native)emit("bget r6 = b0");frameStore(6,8);
     }
-    unsigned arg=8;for(auto &a:F.args()){mask(arg,width(a.getType()));if(Homes.count(&a))emit("mov "+r(Homes.at(&a))+" = "+r(arg));else frameStore(arg,Slots.at(&a));arg++;}
+    unsigned index=0;for(auto &a:F.args()){
+      const bool onStack=index>=RegisterArguments;
+      unsigned arg=onStack?16:8+index;
+      if(onStack){
+        emit("addi r60 = "+r(savedSp)+", "+std::to_string(8*(index-RegisterArguments)));
+        emit("ld.lsd r16 = [r60]");idle(3);
+      }
+      mask(arg,width(a.getType()));
+      if(Homes.count(&a))emit("mov "+r(Homes.at(&a))+" = "+r(arg));else frameStore(arg,Slots.at(&a));
+      index++;
+    }
     if(Counted.empty()){for(auto &block:F){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
     else {std::set<BasicBlock*> seen;for(auto *block:ReversePostOrderTraversal<Function*>(&F)){seen.insert(block);label(Labels.at(block));for(auto &i:*block)instruction(i);}for(auto &block:F)if(!seen.count(&block)){label(Labels.at(&block));for(auto &i:block)instruction(i);}}
     Code.write(Out,ControlMode=="prepared"||ControlMode=="all",F,Target,Frame);
@@ -879,7 +926,7 @@ static void checkNativeSignature(const FunctionType &type,AttributeList a,Attrib
            nativeExtension(type.getReturnType(),b.getRetAttrs()),"incompatible V1 result extension");
 }
 static void validateNativeCall(const CallBase &call,const Function &callee){
- require(!callee.isVarArg()&&call.arg_size()<=8,"V1 native calls require zero to eight fixed arguments");
+ require(!callee.isVarArg(),"V1 native calls require fixed scalar arguments");
  checkNativeSignature(*callee.getFunctionType(),callee.getAttributes(),call.getAttributes());
 }
 static void linkModules(int argc,char **argv) {

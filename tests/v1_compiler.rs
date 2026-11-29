@@ -207,6 +207,197 @@ fn compiled_v1_native_frames() {
 }
 
 #[test]
+#[ignore = "scripts/test_v1_native.py supplies verified stack-argument executables"]
+fn compiled_v1_native_stack_arguments() {
+    use strata64::v1::{
+        Bank,
+        diagnostic::Cause,
+        execution::{MemoryBytes, Snapshot},
+    };
+
+    const TOP: u64 = 496 * 1024;
+    const FLOOR: u64 = TOP / 2;
+    const LAST: u64 = 0x8899_aabb_ccdd_eeff;
+    fn local(snapshot: &Snapshot) -> &MemoryBytes {
+        snapshot
+            .memory
+            .iter()
+            .find(|memory| memory.space == AddressSpace::Local(0))
+            .unwrap()
+    }
+    fn word(memory: &MemoryBytes, address: u64) -> u64 {
+        let offset = (address - memory.base) as usize;
+        u64::from_le_bytes(memory.bytes[offset..offset + 8].try_into().unwrap())
+    }
+
+    let directory =
+        std::path::PathBuf::from(std::env::var_os("STRATA_V1_NATIVE_FIXTURES").unwrap());
+    let profile = MachineProfile::reference();
+    let small = (1..=8).map(|word| word * word).sum::<u64>() - 99 + 23;
+    let mixed_result = LAST + small - 7 + 60000 + 1 + 0x8000_0000 + 0xee + (11 ^ small) + 5;
+    for (file, expected, expected_calls) in [
+        ("stack-mixed-spill-all.elf", Some(mixed_result), 3),
+        ("stack-mixed-block-local.elf", Some(mixed_result), 3),
+        ("stack-mixed-global.elf", Some(mixed_result), 3),
+        ("stack-recursive.elf", Some(307), 5),
+        ("stack-exhaust.elf", None, 1),
+    ] {
+        let bytes = std::fs::read(directory.join(file)).unwrap();
+        let image = InspectedImage::parse(&bytes, &profile).unwrap();
+        let approval = verify_v1(
+            &AnalysisInputs::new(&image, &profile).unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        let recursive = file == "stack-recursive.elf";
+        let (mut sp, mut caller_frame, mut b0) = (0, 0, 0);
+        let mut calls = 0;
+        let mut stack = Vec::<(usize, u64)>::new();
+        let mut borrowed = None;
+        let run = differential::run(approval, vec![], vec![], 2000, |_, trace, snapshot| {
+            for record in trace {
+                match &record.event {
+                    TraceKind::Writeback(w)
+                        if w.destination.bank == Bank::Scalar && w.destination.index == 7 =>
+                    {
+                        (caller_frame, sp) = (sp, w.value[0]);
+                        assert!(
+                            (FLOOR..=TOP).contains(&sp) && sp.is_multiple_of(32),
+                            "{file}"
+                        );
+                    }
+                    TraceKind::Writeback(w)
+                        if w.destination.bank == Bank::Branch && w.destination.index == 0 =>
+                    {
+                        b0 = w.value[0];
+                    }
+                    TraceKind::Issue { pc } => {
+                        let bundle = &image.structure().bundles()[pc];
+                        match bundle.instructions.last().unwrap().opcode {
+                            Opcode::BrCall => {
+                                calls += 1;
+                                if calls == 1 {
+                                    assert_eq!(sp, TOP, "{file} bootstrap");
+                                } else {
+                                    let memory = local(snapshot);
+                                    let payload = |slot: u64| word(memory, sp + 8 * slot);
+                                    let (previous_continuation, previous_incoming) =
+                                        stack.last().unwrap();
+                                    assert_eq!(
+                                        word(memory, caller_frame),
+                                        *previous_incoming,
+                                        "{file} saved SP"
+                                    );
+                                    assert_eq!(
+                                        word(memory, caller_frame + 8),
+                                        *previous_continuation as u64,
+                                        "{file} saved b0"
+                                    );
+                                    let registers = &snapshot.contexts[0].bank.registers.scalar;
+                                    if recursive {
+                                        assert_eq!(caller_frame, sp + 96, "{file} argument area");
+                                        let depth = calls - 2;
+                                        assert_eq!(
+                                            registers[8],
+                                            3 - depth,
+                                            "{file} recursive input"
+                                        );
+                                        assert_eq!(
+                                            (0..9).map(payload).collect::<Vec<_>>(),
+                                            (9..=16).chain([17 + depth]).collect::<Vec<_>>(),
+                                            "{file} recursive stack arguments"
+                                        );
+                                    } else if calls == 2 {
+                                        assert_eq!(&registers[8..16], &[1, 2, 3, 4, 5, 6, 7, 8]);
+                                        assert_eq!(caller_frame, sp + 64, "{file} argument area");
+                                        let object = payload(2);
+                                        assert!(
+                                            (caller_frame + 16..=TOP - 8).contains(&object),
+                                            "{file} borrowed object"
+                                        );
+                                        assert_eq!(word(memory, object), 11);
+                                        borrowed = Some(object);
+                                        assert_eq!(
+                                            (0..8).map(payload).collect::<Vec<_>>(),
+                                            [
+                                                (-7_i64) as u64,
+                                                60000,
+                                                object,
+                                                1,
+                                                0x8000_0000,
+                                                (-99_i64) as u64,
+                                                0xee,
+                                                LAST,
+                                            ],
+                                            "{file} widened stack words"
+                                        );
+                                    } else {
+                                        assert_eq!(caller_frame, sp + 32, "{file} argument area");
+                                        assert_eq!(payload(0), (-99_i64) as u64);
+                                    }
+                                }
+                                stack.push((bundle.end, sp));
+                            }
+                            Opcode::BrRet => {
+                                let (continuation, incoming) = stack.pop().unwrap();
+                                assert_eq!(
+                                    (b0, sp),
+                                    (continuation as u64, incoming),
+                                    "{file} return ABI"
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        });
+        assert_eq!(calls, expected_calls, "{file}");
+        if let Some(result) = expected {
+            assert_eq!(run.stop, ExecutionStop::Halted, "{file}");
+            assert_eq!(
+                run.snapshot.contexts[0].bank.registers.scalar[8], result,
+                "{file}"
+            );
+            assert_eq!(sp, TOP, "{file} final SP");
+            assert!(stack.is_empty(), "{file} unreturned call");
+            if let Some(object) = borrowed {
+                assert_eq!(
+                    word(local(&run.snapshot), object),
+                    11 ^ small,
+                    "{file} borrowed object"
+                );
+            }
+        } else {
+            let ExecutionStop::Architectural(fault) = run.stop else {
+                panic!("{file} expected outgoing stack exhaustion");
+            };
+            assert_eq!(
+                (fault.cause, fault.bad_address),
+                (Cause::Data, Some(u64::MAX - 7))
+            );
+            assert!(
+                (FLOOR..FLOOR + 64).contains(&sp),
+                "{file} fixed frame SP {sp}"
+            );
+            assert_eq!(
+                word(local(&run.snapshot), sp),
+                TOP,
+                "{file} intact fixed frame header"
+            );
+            assert!(
+                !run.trace.iter().any(|record| matches!(&record.event,
+                TraceKind::Publication(memory)
+                    if memory.space == AddressSpace::Local(0)
+                        && (FLOOR..sp).contains(&memory.base))),
+                "{file} outgoing writes before the checked allocation"
+            );
+        }
+    }
+}
+
+#[test]
 #[ignore = "scripts/test_v1_control.py provides the verified scheduling-mode executables"]
 fn compiled_v1_control_modes() {
     use strata64::v1::{Bank, decode::Descriptor, metadata::parse_json};
