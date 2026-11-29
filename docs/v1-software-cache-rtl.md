@@ -12,6 +12,7 @@ for the fetched core's two M slots.
 | `strata_sc_reservations` | Track the exact four-cycle lookup interval and the set or full-cache claims of live DMA tags. Independent sets can issue together. Successful wait consumption releases a claim before the next issue. |
 | `strata_sc_directory` | Place 2,048 tag entries in four interleaved banks. Two lookup sets and one ordered maintenance read can address the directory in parallel. The bank count stays fixed for one to four ways, including a three-way set that crosses a row. |
 | `strata_sc_order_state` | Retain ranks and the round-robin head independently per set. Retiring operations read registered order, while issue queries observe the new order on the same boundary. |
+| `strata_sc_lookup` | Connect two probes to configuration, the directory, set reservations, and replacement state. Admit cache effects only on accepted bundles. Publish fixed lookup results at c+4 and forward retiring store bytes to a simultaneous read. |
 | `strata_sc_writeback` | Walk a captured dirty bitmap in entry order, validate external byte prefixes, and clear a dirty flag when the whole line is confirmed. A failed writeback holds its exact progress until retirement. |
 
 The directory exposes older publications before current issue, including a
@@ -36,6 +37,14 @@ The order-state test checks 6,183 boundaries with 2,048 sets. The writeback
 test checks 4,369 boundaries with a full 2,048-entry bitmap and exercises
 partial failure, final-beat responses, and same-boundary tag reuse.
 
+The composed lookup test runs with 16 and 2,048 entries. It exercises two
+accepted M slots, precise hit and miss publication, cancellation of a newer
+faulting bundle, the last local word, and byte forwarding from an older
+store with read-first synchronous SRAM. The test adapter supplies a
+validated fill install and consuming tag release at their publication
+boundary. The full-size coarse netlist retains four 512 × 64-bit tag
+memories and one 2,048 × 10-bit replacement memory, with no latches.
+
 ```sh
 mkdir -p build
 iverilog -g2012 -s tb_sc_directory -o build/sc_directory.vvp \
@@ -45,10 +54,12 @@ verilator --lint-only -Wall --top-module strata_sc_directory \
     rtl/strata_sc_tag_bank.sv rtl/strata_sc_directory.sv
 ```
 
-The fetched-core gate still needs integrated lookup timing and miss behavior,
-local-store data service, tagged fill and flush transactions, and differential
-error and deadline recovery. Device-level mapping and timing require a later
-FPGA synthesis and bring-up run.
+The fetched-core gate still needs to connect the tested lookup and transfer
+units to architectural register and SRAM ports. The standalone lookup
+expects read data one synchronous cycle after issue. A fill's consuming
+publication supplies its visible local bytes to that read path. Retiring
+lookup stores forward their own bytes inside the lookup unit. Device-level
+mapping and timing require a later FPGA synthesis and bring-up run.
 
 ## Fetched-core integration
 
