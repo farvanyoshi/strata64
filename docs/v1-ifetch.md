@@ -40,10 +40,9 @@ Both preparation and loop buffers reset when the load starts execution.
 After a hard reset the host must supply a fresh epoch across reset or flush
 old fabric events before reusing an epoch.
 
-Dynamic activation of a consumed staging ticket, executable overlays, and
-retained-continuation checks in a hardware installation adapter are subsequent
-work. This profile also leaves physical memory transport and board measurement
-to their separate milestones.
+The separate [staged activation profile](v1-fetched-activation.md) adds a
+trusted installer path for a verified contiguous suffix and its complete
+return map.
 
 ## Evidence
 

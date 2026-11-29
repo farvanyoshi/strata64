@@ -190,6 +190,10 @@ for profile, flags in (
     ("--v1-ifetch", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
                      "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_DMA=1",
                      "-GV1_DMA_PUT=1", "-GV1_DMA_LIST=1", "-GV1_DMA_COPY=1", "-GV1_IFETCH=1"]),
+    ("--v1-ifetch-activate", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
+                              "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_DMA=1",
+                              "-GV1_DMA_PUT=1", "-GV1_DMA_LIST=1", "-GV1_DMA_COPY=1",
+                              "-GV1_IFETCH=1", "-GV1_IFETCH_ACTIVATE=1"]),
 ):
     subprocess.run(
         ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
@@ -205,7 +209,8 @@ for profile, flags in (
          "rtl/strata_dma_read_window.sv", "rtl/strata_dma_write_progress.sv",
          "rtl/strata_dma_list_geometry.sv", "rtl/strata_dma_list_target.sv",
          "rtl/strata_dma_list_cursor.sv", "rtl/strata_dma_lists.sv", "rtl/strata_dma_copy_geometry.sv",
-         "rtl/strata_ifetch_geometry.sv", "rtl/strata_ifetch_split.sv", "rtl/strata_ifetch_load_guard.sv"],
+         "rtl/strata_ifetch_geometry.sv", "rtl/strata_ifetch_split.sv", "rtl/strata_ifetch_load_guard.sv",
+         "rtl/strata_ifetch_append_guard.sv"],
         cwd=root, check=True,
     )
     subprocess.run(["python3", "scripts/synthesize_core.py", profile], cwd=root, check=True)
@@ -217,6 +222,7 @@ for component, dependencies in (
     ("dma_lists", ("dma_list_cursor", "dma_list_target")),
     ("dma_copy_geometry", ("dma_list_target",)),
     ("ifetch_geometry", ("dma_list_target",)), ("ifetch_split", ()), ("ifetch_load_guard", ()),
+    ("ifetch_append_guard", ()),
     ("dma_staging_slots", ("dma_two_tags", "dma_inbound", "dma_write_progress", "dma_lists",
                            "dma_list_cursor", "dma_list_target")),
 ):

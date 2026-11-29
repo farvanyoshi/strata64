@@ -38,9 +38,18 @@ exclusive access, correct readback and atomic commit.
 
 The Rust fixtures use a controlled transport and verify the installer path,
 including byte corruption, epoch reuse, arbitrary declared suffix entries,
-and failure before commit. The fetched hardware transport has a separate
-integration gate.
+and failure before commit. The RTL transport fixture reads staged bytes
+through the synchronous instruction SRAM port and runs the verified suffix
+under a fresh epoch. It compares issued PCs and cycles, final registers, and
+local memory with both V1 reference engines. Its suffix calls and returns
+through a continuation enabled by the new permission map.
+
+The full-capacity coarse synthesis check covers sixteen instruction banks
+with two synchronous read ports each and two 4 KiB return maps. Stopped
+readback uses the primary instruction port. Device timing, fit, and the
+physical host transport require board validation.
 
 ```sh
-cargo test --offline --test v1_fetched_activation
+cargo test --offline --test v1_fetched_activation --test v1_fetched_activation_rtl
+python3 scripts/synthesize_core.py --v1-ifetch-activate
 ```

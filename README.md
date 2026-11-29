@@ -125,6 +125,9 @@ The [global copy profile](docs/v1-dma-copy.md) adds ordered copy requests
 with explicit overlap snapshots in the trusted fabric.
 The [instruction staging profile](docs/v1-ifetch.md) adds tagged DMA into
 inactive instruction banks and checks fresh host code and return-map uploads.
+The [staged activation profile](docs/v1-fetched-activation.md) uses consumed
+staging receipts and stopped SRAM readback to install a verified suffix and
+its complete return map in one epoch change.
 
 ## What works
 

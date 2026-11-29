@@ -194,10 +194,15 @@ with exact tag progress and snapshots supplied by the trusted fabric.
 The [instruction staging profile](docs/v1-ifetch.md) adds checked `ifetch`,
 wait publication receipts, and a fresh-upload guard for host-verified code.
 
-1. Add verified activation of consumed staging tickets. **xhigh** for executable permissions, installation epochs, and atomic replacement with live control state.
-2. Add data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
-3. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
-4. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.
+The [staged activation profile](docs/v1-fetched-activation.md) installs a
+verified contiguous suffix at a stopped boundary. The trusted loader checks
+the consumed receipt and staged bytes before the RTL changes the executable
+extent, epoch, and complete return map together. The live fixture matches
+both V1 reference engines after activation.
+
+1. Add data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
+2. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
+3. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.
 
 Coarse SRAM/operator counts, generic gate counts and FPGA LUT/DSP counts are different measurements. Neither synthesis report establishes clock frequency, FPGA fit, power or physical execution. Reports are in `reports/`; reproducible commands are in README.md.
 
