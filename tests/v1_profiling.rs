@@ -163,3 +163,46 @@ fn profile_separates_identical_pcs_on_different_cores() {
         assert_eq!(report.image_digests[&core], image.digest());
     }
 }
+
+#[test]
+fn profile_cli_emits_the_verified_replay_artifact() {
+    use std::{fs, process::Command};
+    let profile = MachineProfile::reference();
+    let words = assemble("{halt 0,0,0}", profile.bundle_limits()).unwrap();
+    let bytes = fixture::fixture(&words, |_| {});
+    let image = InspectedImage::parse(&bytes, &profile).unwrap();
+    let approved = verify_v1(
+        &AnalysisInputs::new(&image, &profile).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    let expected = profile_replay(approved, vec![], vec![], 10)
+        .unwrap()
+        .canonical_json();
+    let file =
+        std::env::temp_dir().join(format!("strata-replay-profile-{}.elf", std::process::id()));
+    fs::write(&file, bytes).unwrap();
+    let run = |max_cycles: &str| {
+        Command::new(env!("CARGO_BIN_EXE_strata"))
+            .arg("profile-v1")
+            .arg(&file)
+            .args(["--max-cycles", max_cycles])
+            .output()
+            .unwrap()
+    };
+    let successful = run("10");
+    let exhausted = run("0");
+    fs::write(&file, b"not a verified image").unwrap();
+    let malformed = run("10");
+    fs::remove_file(&file).unwrap();
+    assert!(successful.status.success(), "{successful:?}");
+    assert_eq!(successful.stdout, expected);
+    assert!(
+        !exhausted.status.success() && exhausted.stdout.is_empty(),
+        "{exhausted:?}"
+    );
+    assert!(
+        !malformed.status.success() && malformed.stdout.is_empty(),
+        "{malformed:?}"
+    );
+}

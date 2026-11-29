@@ -14,6 +14,12 @@ memory regions, initial bytes, event cycles, request identities, and outcomes.
 It covers the original replay inputs even when a change leaves counts equal.
 The report is stable across identical isolated replays.
 
+Use `strata profile-v1 <image.elf> [--max-cycles N]` for an executable with
+no external events or scenario memory. The CLI verifies the image before
+execution and writes the canonical JSON to standard output. Its default
+budget is 100,000 boundaries. Supply external events or memory through the
+Rust API.
+
 Bundle counts refer to actual issue records at syllable PCs. Wait counts
 refer to consumption and result publication. Byte counts include repeated
 writes and follow the trace's address space and context attribution. Initial
