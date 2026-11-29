@@ -113,7 +113,7 @@ module strata_sc_transaction #(
     assign discard_accept=discard && (result_ready || wait_error);
     wire serving=wait_live && fill && result_ready && !discard_accept;
     wire [5:0] budget=service_budget>6'd32 ? 6'd32 : service_budget;
-    assign prior_service_bytes=serving && state==READY ?
+    assign prior_service_bytes=!reset && wait_live && fill && state==READY && !discard ?
         (publication_left>11'd32 ? 6'd32 : publication_left[5:0]) : 0;
     assign used_service_bytes=serving ?
         (publication_left>11'(budget) ? budget : publication_left[5:0]) : 0;
@@ -121,7 +121,8 @@ module strata_sc_transaction #(
     // Physical slices go to the caller's private fill view. Logical service
     // can lag behind these slices when an external write consumes capacity.
     assign fill_slice_valid=serving && served<line_bytes;
-    assign fill_slice_address=fill_slice_valid ? local_base+64'(served) : 0;
+    // The undo view needs the private prefix even after all slices arrive.
+    assign fill_slice_address=fill ? local_base+64'(served) : 0;
     assign fill_slice_data=fill_slice_valid ? (forward_valid ? payload_forward : payload_read) : 0;
     wire [10:0] served_after=served+(fill_slice_valid ? 11'd32 : 11'd0);
     wire prefetch_payload=fill_slice_valid && served_after<line_bytes;
