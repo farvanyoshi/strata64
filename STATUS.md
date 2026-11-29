@@ -200,6 +200,10 @@ the consumed receipt and staged bytes before the RTL changes the executable
 extent, epoch, and complete return map together. The live fixture matches
 both V1 reference engines after activation.
 
+The [V1 replay profiler](docs/v1-replay-profiling.md) records per-context
+issue, wait, and publication counts bound to verified executable bytes and
+ordered scenario inputs. Compiler consumption of these profiles is pending.
+
 1. Add data-cache hardware, widen recovery capture, then integrate four-context and multicore scheduling. **xhigh** for shared resources and precise faults with outstanding work.
 2. Extend automatic tiling to larger kernels and add compiler memory planning, PGO and modulo scheduling. **xhigh** for alias, footprint and lifetime proofs.
 3. Map register and SRAM ports to a selected FPGA, measure device resources, close timing and test the board. **high** for device constraints and repeatable measurements.

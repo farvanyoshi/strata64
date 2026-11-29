@@ -60,12 +60,15 @@ def artifacts(root):
               root/'build/v1-opcode-inventory.json']
     return {str(p.relative_to(root)):digest(p) for p in sorted(paths) if p.is_file() and p.name not in ('acceptance-report.json', 'v1-reference-conformance-report.json')}
 class Runner:
-    def __init__(self,root,commands,resume=False,tool_identity=None,output=None):
+    def __init__(self,root,commands,resume=False,tool_identity=None,output=None,additional_tools=None):
         self.root=Path(root).resolve();self.commands=commands
         self.directory=self.root/'build/acceptance-checkpoints';self.directory.mkdir(parents=True,exist_ok=True)
         self.checkpoint=self.directory/'prefix.json'
         self.output=output if output is not None else sys.stdout.buffer
-        self.binding={'format':FORMAT,'inputs':source_files(self.root),'tools':tools_identity() if tool_identity is None else tool_identity,'commands':commands}
+        # A failed preflight must clear the old final status as well.
+        (self.root/'build/acceptance-report.json').unlink(missing_ok=True)
+        self.additional_tools=additional_tools
+        self.binding={'format':FORMAT,'inputs':source_files(self.root),'tools':self._tool_snapshot() if tool_identity is None else tool_identity,'commands':commands}
         self.test_tools=tool_identity is not None
         self.records=[];self.reused=0
         if resume and self.checkpoint.exists():
@@ -86,9 +89,11 @@ class Runner:
                 self.records=saved['records'];self.reused=len(self.records)
             except (KeyError,ValueError,AssertionError,OSError,TypeError):
                 self.output.write(b'Acceptance checkpoint stale or malformed; rerunning the complete suite.\n')
-        # Remove old final status before any stage: failure cannot leave a current
-        # completed report that appears to belong to this attempt.
-        (self.root/'build/acceptance-report.json').unlink(missing_ok=True)
+    def _tool_snapshot(self):
+        snapshot=tools_identity()
+        if self.additional_tools is not None:
+            snapshot.update(self.additional_tools())
+        return snapshot
     def run(self):
         for r in self.records:
             self.output.write((self.directory/r['log']).read_bytes());self.output.flush()
@@ -114,5 +119,5 @@ class Runner:
             atomic_json(self.checkpoint,{'binding':self.binding,'complete':False,'records':self.records,'artifacts':artifacts(self.root)})
         assert source_files(self.root)==self.binding['inputs'],'source changed during acceptance'
         if not self.test_tools:
-            assert tools_identity()==self.binding['tools'],'tool identity changed during acceptance'
+            assert self._tool_snapshot()==self.binding['tools'],'tool identity changed during acceptance'
         return [{k:r[k] for k in ('command','passed','seconds')} for r in self.records]

@@ -128,6 +128,9 @@ inactive instruction banks and checks fresh host code and return-map uploads.
 The [staged activation profile](docs/v1-fetched-activation.md) uses consumed
 staging receipts and stopped SRAM readback to install a verified suffix and
 its complete return map in one epoch change.
+The [V1 replay profiler](docs/v1-replay-profiling.md) reports issued bundles,
+waits, and published memory bytes for an exact verified executable and
+external scenario.
 
 ## What works
 

@@ -45,6 +45,7 @@ dma_put_rtl = acceptance.get('v1_fetched_dma_put_rtl')
 dma_list_rtl = acceptance.get('v1_fetched_dma_list_rtl')
 dma_copy_rtl = acceptance.get('v1_fetched_dma_copy_rtl')
 ifetch_rtl = acceptance.get('v1_fetched_ifetch_rtl')
+activation_rtl = acceptance.get('v1_fetched_activation_rtl')
 combined_dma_release = (dma_copy_rtl and dma_copy_rtl['tested']
                         and not (reports/'v1-fetched-dma-list-checkpoint.json').is_file())
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
@@ -76,7 +77,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-dma-put-core-synthesis-report.json', dma_put_rtl),
                        ('v1-dma-list-core-synthesis-report.json', dma_list_rtl),
                        ('v1-dma-copy-core-synthesis-report.json', dma_copy_rtl),
-                       ('v1-ifetch-core-synthesis-report.json', ifetch_rtl)]:
+                       ('v1-ifetch-core-synthesis-report.json', ifetch_rtl),
+                       ('v1-ifetch-activate-core-synthesis-report.json', activation_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -404,8 +406,17 @@ with tarfile.open(archive) as tar:
                 assert 'strata64/tests/fixtures/v1-stack-arguments/'+fixture in names
             current_checkpoint = 'v1-native-stack-arguments-checkpoint.json'
 
-
-
+        if activation_rtl and activation_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-ifetch-activate-core-synthesis-report.json',
+                             'docs/v1-fetched-activation.md', 'profiles/rtl-v1-ifetch-activate-fetch.json',
+                             'rtl/strata_ifetch_append_guard.sv', 'rtl/tb_ifetch_append_driver.svh',
+                             'src/v1/rtl_scalar/activation.rs', 'tests/v1_fetched_activation.rs',
+                             'tests/v1_fetched_activation_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-activation-checkpoint.json'
+            assert acceptance.get('v1_replay_profiling', {}).get('tested')
+            for required in ['docs/v1-replay-profiling.md', 'src/v1/profiling.rs', 'tests/v1_profiling.rs']:
+                assert 'strata64/'+required in names
 
 
 

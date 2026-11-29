@@ -63,6 +63,30 @@ class ResumeTests(unittest.TestCase):
         with patch('acceptance_runner.subprocess.run',return_value=subprocess.CompletedProcess([], -6,b'version',b'volatile panic')):
             with self.assertRaisesRegex(RuntimeError,'tool identity probe failed'):
                 tool_description('broken-tool',['--version'])
+    def test_additional_tool_inputs_bind_prefix_and_preflight(self):
+        from unittest.mock import patch
+        provider={'digest':'before'}
+
+        def probe():
+            if provider['digest'] is None:
+                raise RuntimeError('missing tool')
+            return {'native_frontend_inputs':dict(provider)}
+
+        with patch('acceptance_runner.tools_identity',side_effect=dict):
+            def runner(resume):
+                return Runner(self.root,self.commands,resume,output=io.BytesIO(),additional_tools=probe)
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                runner(False).run()
+            self.assertEqual(runner(True).reused,1)
+            provider['digest']='after'
+            self.assertEqual(runner(True).reused,0)
+            final=self.root/'build/acceptance-report.json'
+            final.write_text('{"passed":true}')
+            provider['digest']=None
+            with self.assertRaisesRegex(RuntimeError,'missing tool'):
+                runner(True)
+            self.assertFalse(final.exists())
     def test_new_command_invalidates(self):
         self.failed_prefix();self.commands.append([sys.executable,'-c','pass'])
         self.assertEqual(self.runner(True).reused,0)

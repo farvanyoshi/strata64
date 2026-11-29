@@ -49,9 +49,15 @@ assert len(flags) == len(set(flags)) and set(flags) <= {'--resume', '--native-fr
     'usage: check.py [--resume] [--native-frontends]'
 )
 native_frontends = '--native-frontends' in flags
+native_tool_probe = None
 if native_frontends:
+    from test_v1_native_frontends import native_inputs
+
+    def native_tool_probe():
+        return {'native_frontend_inputs': native_inputs()}
+
     steps[steps.index(['python3', 'scripts/test_frontends.py'])].append('--native-frontends')
-runner=Runner(root,steps,resume='--resume' in flags)
+runner=Runner(root,steps,resume='--resume' in flags,additional_tools=native_tool_probe)
 report=runner.run()
 assert source_identity()==source_hashes, 'analysis source changed during acceptance'
 completed = {
@@ -62,7 +68,8 @@ completed = {
                  'rtl-v1-poison-fetch', 'rtl-v1-act-fetch', 'rtl-v1-trap-record-fetch',
                  'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch',
                  'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch', 'rtl-v1-dma-put-fetch',
-                 'rtl-v1-dma-list-fetch', 'rtl-v1-dma-copy-fetch', 'rtl-v1-ifetch-fetch'],
+                 'rtl-v1-dma-list-fetch', 'rtl-v1-dma-copy-fetch', 'rtl-v1-ifetch-fetch',
+                 'rtl-v1-ifetch-activate-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -350,8 +357,6 @@ completed['v1_freestanding_frontends'] = {
 }
 
 if native_frontends:
-    from test_v1_native_frontends import native_inputs
-
     native_path = root / 'build/v1-native-frontend-target-report.json'
     evidence = load_json(native_path)
     patch_files = ('llvm-22.1.8.patch', 'rust-1.98.1.patch')
@@ -367,7 +372,8 @@ if native_frontends:
             and evidence['patches'] == {
                 name: runner.binding['inputs'][f'toolchains/native/{name}'] for name in patch_files
             }
-            and evidence['tools'] == native_inputs(), 'missing current standalone native frontend evidence')
+            and evidence['tools'] == runner.binding['tools']['native_frontend_inputs'],
+            'missing current standalone native frontend evidence')
     completed['v1_native_frontend_targets'] = {
         'tested': True, 'report_sha256': digest(native_path),
     }
@@ -904,6 +910,37 @@ require(digest(ifetch_path) == artifacts[str(ifetch_path.relative_to(root))]
 completed['v1_fetched_ifetch_rtl'] = {
     'tested': True, 'report_sha256': digest(ifetch_path), 'tags': [0, 1],
     'modes': ['F', 'T'], 'staging_sram_tested': True, 'dynamic_activation_implemented': False,
+}
+
+activation_path = root / 'build/v1-ifetch-activate-core-synthesis-report.json'
+activation_rtl = load_json(activation_path)
+require(digest(activation_path) == artifacts[str(activation_path.relative_to(root))]
+        and activation_rtl['profile'] == 'rtl-v1-ifetch-activate-fetch'
+        and activation_rtl['latches'] == activation_rtl['check_problems'] == 0
+        and activation_rtl['dynamic_activation_implemented']
+        and activation_rtl['activation_guard_units'] == 1
+        and activation_rtl['return_bitmap_banks'] == 2
+        and activation_rtl['return_bitmap_total_bits'] == 65536
+        and activation_rtl['activation_readback_bits'] == 32
+        and activation_rtl['readback_borrows_primary_port']
+        and {'V1_FETCHED_ACTIVATION trusted_receipt=true exact_readback=true fresh_epoch=true native_return=true',
+             'test fetched_rtl_appends_a_consumed_verified_suffix_and_runs_the_new_return_map ... ok',
+             'test same_tag_generation_in_another_epoch_cannot_reanimate_retired_receipts ... ok',
+             'test corrupt_evidence_and_compare_failures_leave_activation_retryable ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 staged activation evidence')
+completed['v1_fetched_activation_rtl'] = {
+    'tested': True, 'report_sha256': digest(activation_path), 'contexts': 1,
+    'stopped_verified_suffix': True, 'exact_stage_readback': True, 'epoch_and_permission_switch': True,
+}
+
+require({'test profile_counts_issued_bundles_waits_and_visible_dma_bytes ... ok',
+         'test profile_rejects_partial_runs_and_unconsumed_events ... ok',
+         'test profile_separates_identical_pcs_on_different_cores ... ok',
+         'test profile_cli_emits_the_verified_replay_artifact ... ok'}
+        <= set(rust_log.splitlines()), 'missing V1 replay profiling evidence')
+completed['v1_replay_profiling'] = {
+    'tested': True, 'verified_replay': True, 'exact_scenario_binding': True,
+    'bundle_wait_and_publication_counters': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT
