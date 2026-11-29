@@ -7,6 +7,7 @@ use super::{
 };
 use crate::Result;
 
+pub mod activation;
 mod resume;
 pub use resume::run_checked_vvp;
 
@@ -113,6 +114,7 @@ pub struct AsyncWaitTiming {
 /// Code words retain their native V1 encodings and syllable addresses.
 pub struct ScalarFetchImage {
     words: Vec<u32>,
+    entry: usize,
     return_permissions: Vec<u32>,
     restart_permissions: Vec<u32>,
     image_identity: [u8; 32],
@@ -127,6 +129,26 @@ impl ScalarFetchImage {
     }
 
     pub fn from_verified_for(approval: &VerifiedDeployment, profile: FetchProfile) -> Result<Self> {
+        Self::project(approval, profile, None)
+    }
+
+    fn from_staged_suffix(
+        approval: &VerifiedDeployment,
+        resident_words: usize,
+        resident_entry: usize,
+    ) -> Result<Self> {
+        Self::project(
+            approval,
+            FetchProfile::InstructionStaging,
+            Some((resident_words, resident_entry)),
+        )
+    }
+
+    fn project(
+        approval: &VerifiedDeployment,
+        profile: FetchProfile,
+        resident: Option<(usize, usize)>,
+    ) -> Result<Self> {
         use Opcode::*;
         let name = profile.name();
         let async_memory = profile == FetchProfile::AsyncMemory;
@@ -155,18 +177,22 @@ impl ScalarFetchImage {
             return Err(format!("{name} requires exactly one shared image"));
         };
         let image = entry.image();
+        let entry_pc = image.entry();
         if approval.profile().hash() != MachineProfile::reference().hash()
             || image.deployment().mode() > u8::from(async_memory || dma_get)
             || image.deployment().entries()
                 != [Entry {
                     context: ContextId { core: 0, thread: 0 },
-                    pc: 0,
+                    pc: entry_pc,
                 }]
-            || image.entry() != 0
-            || !image.overlays().is_empty()
         {
             return Err(format!(
-                "{name} requires reference timing and one reset context at PC 0"
+                "{name} requires reference timing and one reset context"
+            ));
+        }
+        if resident.is_none() && (entry_pc != 0 || !image.overlays().is_empty()) {
+            return Err(format!(
+                "{name} requires PC 0 and no overlays for fresh host loading"
             ));
         }
         if (async_memory || dma_get)
@@ -180,23 +206,6 @@ impl ScalarFetchImage {
                 "{name} requires DRAM/shared service and no remote-local owned ranges"
             ));
         }
-        let (user, supervisor) = match image.regions() {
-            [code] if image.handlers().is_empty() => (code, None),
-            [code, handler] if dispatch && image.handlers().len() == 1 => (code, Some(handler)),
-            _ => {
-                return Err(format!(
-                    "{name} requires user code and at most one declared supervisor code region"
-                ));
-            }
-        };
-        if !user.executable
-            || user.supervisor
-            || user.base != 0
-            || user.bytes.len() / 4 > CODE_WORDS
-        {
-            return Err(format!("{name} user code region does not fit"));
-        }
-        let user_words = (user.bytes.len() / 4) as u32;
         let async_timing = (async_memory || dma_get).then(|| {
             let [read_cycles, dma_cycles, _, fence_cycles] = image.deployment().waits();
             AsyncWaitTiming {
@@ -206,8 +215,68 @@ impl ScalarFetchImage {
                 fence_cycles,
             }
         });
-        let handler = if let Some(code) = supervisor {
+        let (regions, user_words) = if let Some((resident_words, resident_entry)) = resident {
+            if entry.core().is_some() || !image.handlers().is_empty() {
+                return Err(format!(
+                    "{name} activation requires shared code without a handler"
+                ));
+            }
+            let mut regions = image.regions().iter().collect::<Vec<_>>();
+            regions.sort_by_key(|region| region.base);
+            let mut end = 0;
+            for region in &regions {
+                if !region.executable || region.supervisor || region.base != end {
+                    return Err(format!(
+                        "{name} activation requires contiguous unrestricted code"
+                    ));
+                }
+                end += (region.bytes.len() / 4) as u64;
+            }
+            let [overlay] = image.overlays() else {
+                return Err(format!("{name} activation requires one verified overlay"));
+            };
+            let suffix = regions.last().ok_or("missing activation code")?;
+            if resident_words == 0
+                || suffix.base != resident_words as u64
+                || end <= resident_words as u64
+                || end > CODE_WORDS as u64
+                || suffix.id != overlay.region_id
+                || (entry_pc != resident_entry
+                    && (entry_pc < resident_words || !overlay.entry_targets.contains(&entry_pc)))
+            {
+                return Err(format!(
+                    "{name} requires one appended region with a declared reset entry"
+                ));
+            }
+            (regions, end as u32)
+        } else {
+            let (user, supervisor) = match image.regions() {
+                [code] if image.handlers().is_empty() => (code, None),
+                [code, handler] if dispatch && image.handlers().len() == 1 => (code, Some(handler)),
+                _ => {
+                    return Err(format!(
+                        "{name} requires user code and at most one declared supervisor code region"
+                    ));
+                }
+            };
+            if !user.executable
+                || user.supervisor
+                || user.base != 0
+                || user.bytes.len() / 4 > CODE_WORDS
+            {
+                return Err(format!("{name} user code region does not fit"));
+            }
+            (
+                [Some(user), supervisor]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>(),
+                (user.bytes.len() / 4) as u32,
+            )
+        };
+        let handler = if !image.handlers().is_empty() {
             let declared = &image.handlers()[0];
+            let code = regions[1];
             if !code.executable
                 || !code.supervisor
                 || code.base < u64::from(user_words)
@@ -347,10 +416,12 @@ impl ScalarFetchImage {
             }
         }
 
-        let mut words = Vec::with_capacity(supervisor.map_or(user_words as usize, |code| {
-            code.base as usize + code.bytes.len() / 4
-        }));
-        for code in [Some(user), supervisor].into_iter().flatten() {
+        let mut words = Vec::with_capacity(
+            regions
+                .last()
+                .map_or(0, |region| region.base as usize + region.bytes.len() / 4),
+        );
+        for code in regions {
             words.resize(code.base as usize, 0);
             words.extend(
                 code.bytes
@@ -373,6 +444,7 @@ impl ScalarFetchImage {
         }
         Ok(Self {
             words,
+            entry: entry_pc,
             return_permissions: image.structure().control().return_bitmap(CODE_WORDS)?,
             restart_permissions,
             image_identity: image.digest(),
@@ -396,6 +468,9 @@ impl ScalarFetchImage {
 
     pub fn words(&self) -> &[u32] {
         &self.words
+    }
+    pub fn entry(&self) -> usize {
+        self.entry
     }
     pub fn return_permissions(&self) -> &[u32] {
         &self.return_permissions
