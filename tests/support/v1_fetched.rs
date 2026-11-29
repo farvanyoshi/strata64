@@ -81,6 +81,14 @@ pub fn build_bench(profile: FetchProfile) -> (PathBuf, PathBuf) {
 }
 
 pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf) {
+    build_configured_bench(profile, suffix, false)
+}
+
+pub fn build_append_bench() -> (PathBuf, PathBuf) {
+    build_configured_bench(FetchProfile::InstructionStaging, "-append", true)
+}
+
+fn build_configured_bench(profile: FetchProfile, suffix: &str, append: bool) -> (PathBuf, PathBuf) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = root
         .join("build")
@@ -158,6 +166,8 @@ pub fn build_bench_in(profile: FetchProfile, suffix: &str) -> (PathBuf, PathBuf)
         .args(list_dma.then_some("-Ptb_scalar_core.V1_DMA_LIST=1"))
         .args(dma_copy.then_some("-Ptb_scalar_core.V1_DMA_COPY=1"))
         .args(instruction_staging.then_some("-Ptb_scalar_core.V1_IFETCH=1"))
+        .args(append.then_some("-Ptb_scalar_core.V1_IFETCH_ACTIVATE=1"))
+        .args(append.then_some("rtl/strata_ifetch_append_guard.sv"))
         .args(instruction_staging.then_some("rtl/strata_ifetch_geometry.sv"))
         .args(instruction_staging.then_some("rtl/strata_ifetch_split.sv"))
         .args(instruction_staging.then_some("rtl/strata_ifetch_load_guard.sv"))

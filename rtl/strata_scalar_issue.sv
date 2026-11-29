@@ -25,6 +25,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     parameter bit V1_IFETCH=0
 ) (
     input wire clk, input wire reset, input wire startup_boundary,
+    input wire [31:0] bootstrap_pc,
     input wire [31:0] handler_entry,
     input wire [63:0] handler_stack_floor,handler_stack_top,
     output wire dispatch_handler,
@@ -115,6 +116,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     output wire preparation_request,output wire [2:0] preparation_register,
     output wire [63:0] preparation_address,output reg [7:0] branch_invalidate,
     output wire accepted_issue,output wire cycle_advance,output wire accepted_halt,
+    output wire accepted_call,
     input wire return_allowed,
     output wire [63:0] return_address,
     input wire [2:0] debug_branch_register,
@@ -718,6 +720,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     assign preparation_request=issue_fire && control_operation==OP_BPREP;
     assign accepted_issue=issue_fire;
     assign accepted_halt=issue_fire && stop_halt;
+    assign accepted_call=issue_fire && call_write;
     wire resume_hold=resume_request && !resume_approved;
     assign cycle_advance=!halted && ((!fault && (bubble_count!=0 ||
         (waiting && !wait_publish && (!wait_fault || pipeline_busy)) ||
@@ -1496,7 +1499,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     integer i,stage,exec_slot,write_slot;
     always @(posedge clk)begin
         if(reset)begin
-            instruction_pc<=0;waiting_pc<=0;cycle<=V1_ENCODING && startup_boundary?64'd1:64'd0;lc<=0;ec<=0;rrb<=0;issue_count<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
+            instruction_pc<=bootstrap_pc;waiting_pc<=0;cycle<=V1_ENCODING && startup_boundary?64'd1:64'd0;lc<=0;ec<=0;rrb<=0;issue_count<=0;halted<=0;fault<=0;fault_cycle<=0;fault_pc<=0;fault_cause<=0;predicates<=16'b1;bubble_count<=0;
             middle_valid<=0;scalar_poison<=0;fault_address<=0;fault_address_valid<=0;
             handler_active<=0;tvec<=0;repair_selector<=0;repair_selected<=0;
             saved_epc<=0;saved_tstatus<=0;

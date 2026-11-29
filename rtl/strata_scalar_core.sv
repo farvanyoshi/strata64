@@ -25,7 +25,8 @@ module strata_scalar_core #(
     parameter bit V1_DMA_PUT=0,
     parameter bit V1_DMA_LIST=0,
     parameter bit V1_DMA_COPY=0,
-    parameter bit V1_IFETCH=0
+    parameter bit V1_IFETCH=0,
+    parameter bit V1_IFETCH_ACTIVATE=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -47,6 +48,17 @@ module strata_scalar_core #(
     input wire restart_write,input wire [$clog2(CODE_WORDS)-1:0] restart_word_address,
     input wire [31:0] restart_data,
     input wire [127:0] install_epoch,
+    // Trusted host grant after Installer::activate_staged validation.
+    input wire activate_begin,activate_commit,activate_cancel,activate_pristine_local,
+    input wire [127:0] activate_expected_epoch,activate_epoch,
+    input wire [63:0] activate_expected_cycle,
+    input wire [31:0] activate_expected_limit,activate_entry,activate_limit,
+    output wire activate_begun,activate_committed,activate_pending,
+    output wire activate_code_accepted,activate_target_accepted,
+    input wire activate_read,
+    input wire [31:0] activate_read_address,
+    output wire activate_read_valid,
+    output wire [31:0] activate_read_data,
     input wire resume_grant,
     input wire [127:0] resume_grant_epoch,
     input wire [63:0] resume_grant_cycle,
@@ -219,12 +231,80 @@ module strata_scalar_core #(
     wire [63:0] return_address;
     localparam integer TA=($clog2(CODE_WORDS/32)>0)?$clog2(CODE_WORDS/32):1;
     wire [TA-1:0] return_word=TA'(return_address>>5);
-    wire accepted_start,host_code_accepted,host_target_accepted;
+    wire accepted_start,accepted_boot,boot_code_accepted,boot_target_accepted;
+    wire [31:0] return_target_word;
     wire return_allowed=(return_address<{32'b0,fetch_limit}) && return_address>={32'b0,fetch_start} &&
-        (return_address<64'(CODE_WORDS)) && return_targets[return_word][return_address[4:0]];
-    always @(posedge clk)begin
-        if(host_target_accepted)return_targets[TA'(target_address)]<=target_data;
-    end
+        (return_address<64'(CODE_WORDS)) && return_target_word[return_address[4:0]];
+    wire [127:0] append_epoch;
+    wire [31:0] append_entry,append_limit;
+    wire accepted_call,activate_read_accepted;
+    wire [31:0] launch_entry=activate_committed ? append_entry : 32'b0;
+    wire [31:0] launch_limit=activate_committed ? append_limit : program_words;
+    wire host_code_accepted=boot_code_accepted || activate_code_accepted;
+    assign accepted_start=accepted_boot || activate_committed;
+    generate if(V1_IFETCH_ACTIVATE)begin:verified_append
+        if(!V1_IFETCH || !V1_DMA || V1_HANDLER || V1_ASYNC)begin:unsupported_profile
+            initial $fatal(1,"checked append requires the single-context V1 ifetch profile");
+        end
+        reg [31:0] target_shadow[0:CODE_WORDS/32-1];
+        reg active_bank,saw_call,consumed_stage;
+        reg [31:0] installed_entry;
+        reg read_valid;
+        reg [3:0] read_bank;
+        // A stopped readback borrows the primary synchronous SRAM port.
+        assign activate_read_accepted=!reset && !running && halted && !fault &&
+            consumed_stage && !activate_pending && !activate_begin && !activate_commit &&
+            !code_write && !target_write && activate_read &&
+            activate_read_address>=code_limit && activate_read_address<32'(CODE_WORDS);
+        assign activate_read_valid=read_valid;
+        assign activate_read_data=read_valid ? bank_read[read_bank] : 32'b0;
+        assign return_target_word=active_bank ? target_shadow[return_word] : return_targets[return_word];
+        always @(posedge clk)begin
+            read_valid<=activate_read_accepted;
+            if(activate_read_accepted)read_bank<=activate_read_address[3:0];
+            if(boot_target_accepted || (activate_target_accepted && active_bank))
+                return_targets[TA'(target_address)]<=target_data;
+            if(activate_target_accepted && !active_bank)
+                target_shadow[TA'(target_address)]<=target_data;
+            if(reset || accepted_start)begin
+                installed_entry<=reset ? 32'b0 : launch_entry;
+                active_bank<=!reset && activate_committed && !active_bank;
+                saw_call<=0;
+                consumed_stage<=0;
+            end else begin
+                if(accepted_call)saw_call<=1;
+                if(ifetch_publish)consumed_stage<=1;
+            end
+        end
+        strata_ifetch_append_guard #(.CODE_WORDS(CODE_WORDS)) append_guard(
+            .clk(clk),.reset(reset),
+            // A DMA profile accepts halt only on a quiet issue boundary.
+            .eligible(!running && halted && !fault && !saw_call &&
+                      consumed_stage && activate_pristine_local),
+            .current_epoch(execution_epoch),.expected_epoch(activate_expected_epoch),.new_epoch(activate_epoch),
+            .current_cycle(cycle),.expected_cycle(activate_expected_cycle),
+            .current_entry(installed_entry),.current_limit(code_limit),.expected_limit(activate_expected_limit),
+            .new_entry(activate_entry),.new_limit(activate_limit),
+            .begin_append(activate_begin),.commit_append(activate_commit),.cancel_append(activate_cancel),
+            .code_write(code_write),.target_write(target_write),
+            .code_address(32'(code_address)),.target_address(32'(target_address)),
+            .begin_accepted(activate_begun),.commit_accepted(activate_committed),
+            .code_accepted(activate_code_accepted),.target_accepted(activate_target_accepted),
+            .pending(activate_pending),.commit_epoch(append_epoch),.commit_entry(append_entry),
+            .commit_limit(append_limit)
+        );
+    end else begin:no_verified_append
+        assign return_target_word=return_targets[return_word];
+        always @(posedge clk)
+            if(boot_target_accepted)return_targets[TA'(target_address)]<=target_data;
+        assign activate_begun=0;assign activate_committed=0;assign activate_pending=0;
+        assign activate_code_accepted=0;assign activate_target_accepted=0;
+        assign activate_read_accepted=0;assign activate_read_valid=0;assign activate_read_data=0;
+        assign append_epoch=0;assign append_entry=0;assign append_limit=0;
+        wire unused_append = &{1'b0,activate_begin,activate_commit,activate_cancel,
+            activate_pristine_local,activate_expected_epoch,activate_epoch,activate_expected_cycle,
+            activate_expected_limit,activate_entry,activate_limit,activate_read,accepted_call};
+    end endgenerate
     wire [63:0] restart_address;
     wire restart_allowed;
     generate if(V1_REPAIR)begin:restart_geometry
@@ -245,17 +325,18 @@ module strata_scalar_core #(
     reg fetch_fault;
     integer k;
     generate if(V1_IFETCH)begin:verified_upload
+        wire cold_upload=!V1_IFETCH_ACTIVATE || execution_epoch==0;
         strata_ifetch_load_guard #(.CODE_WORDS(CODE_WORDS)) guard(
-            .clk(clk),.reset(reset),.running(running),.fault(fault),.start(start),
-            .code_write(code_write),.target_write(target_write),.code_address(32'(code_address)),
+            .clk(clk),.reset(reset),.running(running),.fault(fault),.start(start && cold_upload),
+            .code_write(code_write && cold_upload),.target_write(target_write && cold_upload),.code_address(32'(code_address)),
             .target_address(32'(target_address)),.program_words(program_words),
-            .install_epoch(install_epoch),.execution_epoch(execution_epoch),.accepted_start(accepted_start),
-            .accepted_code_write(host_code_accepted),.accepted_target_write(host_target_accepted)
+            .install_epoch(install_epoch),.execution_epoch(execution_epoch),.accepted_start(accepted_boot),
+            .accepted_code_write(boot_code_accepted),.accepted_target_write(boot_target_accepted)
         );
     end else begin:legacy_upload
-        assign accepted_start=start && !running;
-        assign host_code_accepted=!reset && !running && !fault && !start && code_write;
-        assign host_target_accepted=!reset && !running && !fault && !start && target_write &&
+        assign accepted_boot=start && !running;
+        assign boot_code_accepted=!reset && !running && !fault && !start && code_write;
+        assign boot_target_accepted=!reset && !running && !fault && !start && target_write &&
             32'(target_address)<CODE_WORDS/32;
     end endgenerate
     wire resume_approved;
@@ -263,14 +344,14 @@ module strata_scalar_core #(
         reg [127:0] current;
         always @(posedge clk)
             if(reset)current<=0;
-            else if(accepted_start)current<=install_epoch;
+            else if(accepted_start)current<=activate_committed ? append_epoch : install_epoch;
         assign execution_epoch=current;
         assign resume_approved=V1_ERET && resume_grant && current!=0 &&
             resume_grant_epoch==current && resume_grant_cycle==cycle;
     end else begin:no_resume_epoch
         assign execution_epoch=0;
         assign resume_approved=0;
-        wire unused_grant = &{1'b0,install_epoch,resume_grant,resume_grant_epoch,resume_grant_cycle};
+        wire unused_grant = &{1'b0,install_epoch,append_epoch,resume_grant,resume_grant_epoch,resume_grant_cycle};
     end endgenerate
     wire host_repair_allowed=!V1_ERET && !V1_ASYNC && !V1_DMA && trap_ready && fault_cause!=5'd11;
     wire accepted_resume=trap_resume && host_repair_allowed;
@@ -287,7 +368,7 @@ module strata_scalar_core #(
         reg [63:0] async_cycles,dma_cycles,fence_cycles;
         always @(posedge clk)
             if(reset)begin mode_t<=0;async_cycles<=0;dma_cycles<=0;fence_cycles<=0;end
-            else if(accepted_start)begin
+            else if(accepted_boot)begin
                 mode_t<=timed_waits;async_cycles<=async_wait_budget;
                 dma_cycles<=dma_wait_budget;fence_cycles<=fence_wait_budget;
             end
@@ -299,9 +380,11 @@ module strata_scalar_core #(
         wire unused_wait_config = &{1'b0,timed_waits,async_wait_budget,dma_wait_budget,fence_wait_budget};
     end endgenerate
     wire primary_issue=accepted_issue && !accepted_halt && !fast_transfer && !loop_hit;
-    wire fetch_enable=accepted_start || accepted_resume || dispatch_handler || wait_prefetch || primary_issue;
-    wire [31:0] requested_pc=accepted_start ? 32'b0 :
-        dispatch_handler ? dispatch_pc : accepted_resume ? pc : preview_pc;
+    wire fetch_enable=accepted_start || accepted_resume || dispatch_handler || wait_prefetch ||
+        primary_issue || activate_read_accepted;
+    wire [31:0] requested_pc=accepted_start ? launch_entry :
+        dispatch_handler ? dispatch_pc : accepted_resume ? pc :
+        activate_read_accepted ? activate_read_address : preview_pc;
     localparam integer CODE_ROW_BITS=$clog2(ROWS);
     wire [15:0] stage_write;
     wire [16*CODE_ROW_BITS-1:0] stage_row;
@@ -454,13 +537,15 @@ module strata_scalar_core #(
         if(reset)begin
             running<=0;fetch_pc<=0;code_limit<=0;handler_pc<=0;user_end<=0;trap_floor<=0;trap_top<=0;
         end else if(accepted_start)begin
-            running<=1;fetch_pc<=0;code_limit<=program_words;
-            handler_pc<=handler_entry;user_end<=handler_user_words;
-            trap_floor<=handler_stack_floor;trap_top<=handler_stack_top;
+            running<=1;fetch_pc<=launch_entry;code_limit<=launch_limit;
+            if(accepted_boot)begin
+                handler_pc<=handler_entry;user_end<=handler_user_words;
+                trap_floor<=handler_stack_floor;trap_top<=handler_stack_top;
+            end
         end else if(dispatch_handler)begin running<=1;fetch_pc<=dispatch_pc;end
         else if(accepted_resume)begin running<=1;fetch_pc<=pc;end
         else begin
-            if(fetch_enable)fetch_pc<=requested_pc;
+            if(fetch_enable && !activate_read_accepted)fetch_pc<=requested_pc;
             if(halted || fault_drained)running<=0;
         end
     end
@@ -539,8 +624,10 @@ module strata_scalar_core #(
         .fault_pc(fault_pc),.fault_cycle(fault_cycle),.fault_cause(fault_cause),
         .fault_address_valid(fault_address_valid),.fault_address(fault_address),
         .clk(clk),.reset(reset || accepted_start),.startup_boundary(!reset && accepted_start),
+        .bootstrap_pc(reset ? 32'b0 : launch_entry),.accepted_call(accepted_call),
         .bundle_valid(running),.bundle_fault(fetch_fault),
-        .host_local_write(local_write && !running && !start && (!fault || host_repair_allowed)),.host_local_address(local_address),.host_local_data(local_data),
+        .host_local_write(local_write && !running && !start && (!fault || host_repair_allowed) &&
+                          (!V1_IFETCH_ACTIVATE || execution_epoch==0)),.host_local_address(local_address),.host_local_data(local_data),
         .debug_local_address(debug_local_address),.debug_local_value(debug_local_value),.debug_local_ready(debug_local_ready),
         .preview_pc(preview_pc),.pipeline_busy(pipeline_busy),
         .bundle_words(bundle),.bundle_length(length),.issue_ready(engine_ready),.pc(pc),.cycle(cycle),.halted(halted),.fault(fault),

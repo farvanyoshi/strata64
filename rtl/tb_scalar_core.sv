@@ -1,5 +1,14 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0,parameter bit V1_ACT=0,parameter bit V1_TRAP=0,parameter bit V1_HANDLER=0,parameter bit V1_REPAIR=0,parameter bit V1_ERET=0,parameter bit V1_ASYNC=0,parameter bit V1_DMA=0,parameter bit V1_DMA_PUT=0,parameter bit V1_DMA_LIST=0,parameter bit V1_DMA_COPY=0,parameter bit V1_IFETCH=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0,parameter bit V1_ACT=0,parameter bit V1_TRAP=0,parameter bit V1_HANDLER=0,parameter bit V1_REPAIR=0,parameter bit V1_ERET=0,parameter bit V1_ASYNC=0,parameter bit V1_DMA=0,parameter bit V1_DMA_PUT=0,parameter bit V1_DMA_LIST=0,parameter bit V1_DMA_COPY=0,parameter bit V1_IFETCH=0,parameter bit V1_IFETCH_ACTIVATE=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
+    reg activate_begin=0,activate_commit=0,activate_cancel=0,activate_pristine_local=0;
+    reg [127:0] activate_expected_epoch=0,activate_epoch=0;
+    reg [63:0] activate_expected_cycle=0;
+    reg [31:0] activate_expected_limit=0,activate_entry=0,activate_limit=0;
+    wire activate_begun,activate_committed,activate_pending,activate_code_accepted,activate_target_accepted;
+    reg activate_read=0;
+    reg [31:0] activate_read_address=0;
+    wire activate_read_valid;
+    wire [31:0] activate_read_data;
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
     reg [2:0] debug_branch_register=0;wire [63:0] debug_branch_value;
@@ -98,12 +107,21 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     reg [31:0] handler_entry=0,handler_user_words=0;
     reg [63:0] handler_stack_floor=0,handler_stack_top=0;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
+    integer append_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY),.V1_IFETCH(V1_IFETCH)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY),.V1_IFETCH(V1_IFETCH),.V1_IFETCH_ACTIVATE(V1_IFETCH_ACTIVATE)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .restart_write(restart_write),.restart_word_address(restart_word_address),.restart_data(restart_data),
         .install_epoch(install_epoch),.resume_grant(resume_grant),
+        .activate_begin(activate_begin),.activate_commit(activate_commit),.activate_cancel(activate_cancel),
+        .activate_pristine_local(activate_pristine_local),.activate_expected_epoch(activate_expected_epoch),
+        .activate_epoch(activate_epoch),.activate_expected_cycle(activate_expected_cycle),
+        .activate_expected_limit(activate_expected_limit),.activate_entry(activate_entry),.activate_limit(activate_limit),
+        .activate_begun(activate_begun),.activate_committed(activate_committed),.activate_pending(activate_pending),
+        .activate_code_accepted(activate_code_accepted),.activate_target_accepted(activate_target_accepted),
+        .activate_read(activate_read),.activate_read_address(activate_read_address),
+        .activate_read_valid(activate_read_valid),.activate_read_data(activate_read_data),
         .resume_grant_epoch(resume_grant_epoch),.resume_grant_cycle(resume_grant_cycle),
         .execution_epoch(execution_epoch),.resume_request(resume_request),
         .resume_epc(resume_epc),.resume_tvec(resume_tvec),.resume_tstatus(resume_tstatus),
@@ -536,10 +554,12 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             #1;if(!dut.engine.issue_fire)$fatal(1,"checked return did not issue");
         end
     endtask
+    `include "tb_ifetch_append_driver.svh"
     initial begin
         expect_fault=$test$plusargs("fault");repair=$test$plusargs("repair");repair_mode=repair;
         inject_write=$test$plusargs("write_while_running");
         inject_start=$test$plusargs("start_while_running");restart_once=$test$plusargs("restart_once");
+        append_once=V1_IFETCH_ACTIVATE && $test$plusargs("append_image");
         tick;reset=0;
         if(V1_ERET)begin
             rc=$fscanf(HOST_INPUT,"%h %h %h %h %h %h",
@@ -715,6 +735,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                     end
                 end
                 $display("RESTART_CLEAR");
+            end
+            if(halted && append_once)begin
+                checked_append();
+                append_once=0;
             end
             if(halted || trap_ready)done=1;
         end
