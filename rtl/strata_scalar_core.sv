@@ -25,7 +25,8 @@ module strata_scalar_core #(
     parameter bit V1_DMA_PUT=0,
     parameter bit V1_DMA_LIST=0,
     parameter bit V1_DMA_COPY=0,
-    parameter bit V1_IFETCH=0
+    parameter bit V1_IFETCH=0,
+    parameter bit V1_CACHE=0
 )(
     input wire clk,input wire reset,input wire start,
     input wire [31:0] program_words,
@@ -120,6 +121,7 @@ module strata_scalar_core #(
     output wire [31:0] debug_preparation_data,
     output reg [63:0] primary_fetches,output reg [63:0] preparation_fetches,
     input wire local_write,input wire [$clog2(LOCAL_BYTES/8)-1:0] local_address,input wire [63:0] local_data,
+    input wire [63:0] cache_region_base,cache_region_bytes,
     output reg running,output wire halted,output wire fault,
     output wire [31:0] pc,output wire [63:0] cycle,
     output wire issue_valid,output wire pipeline_busy,
@@ -136,6 +138,9 @@ module strata_scalar_core #(
     localparam integer ROWS=CODE_WORDS/16;
     generate if(V1_IFETCH && (!V1_DMA_COPY || !V1_DMA_LIST || !V1_DMA_PUT || !V1_DMA))begin:invalid_staging_profile
         initial $fatal(1,"instruction staging requires the global-copy DMA profile");
+    end endgenerate
+    generate if(V1_CACHE && !V1_DMA)begin:invalid_cache_profile
+        initial $fatal(1,"software cache requires the V1 DMA profile");
     end endgenerate
     wire [31:0] preview_pc;
     reg [3:0] length;
@@ -470,7 +475,21 @@ module strata_scalar_core #(
     wire dma_raw_offer,dma_raw_list_offer;
     assign dma_offer_valid=dma_event_boundary && dma_raw_offer;
     assign dma_list_offer_valid=dma_event_boundary && dma_raw_list_offer;
-    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.CODE_WORDS(CODE_WORDS),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY),.V1_IFETCH(V1_IFETCH)) engine(
+    wire [63:0] installed_cache_base,installed_cache_bytes;
+    generate if(V1_CACHE)begin:cache_deployment
+        reg [63:0] base,bytes;
+        always @(posedge clk)begin
+            if(reset)begin base<=0;bytes<=0;end
+            else if(accepted_start)begin base<=cache_region_base;bytes<=cache_region_bytes;end
+        end
+        assign installed_cache_base=base;
+        assign installed_cache_bytes=bytes;
+    end else begin:no_cache_deployment
+        assign installed_cache_base=0;
+        assign installed_cache_bytes=0;
+        wire unused_cache_range = &{1'b0,cache_region_base,cache_region_bytes};
+    end endgenerate
+    strata_scalar_issue #(.LOCAL_BYTES(LOCAL_BYTES),.CODE_WORDS(CODE_WORDS),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY),.V1_IFETCH(V1_IFETCH),.V1_CACHE(V1_CACHE)) engine(
         .handler_entry(handler_pc),.handler_stack_floor(trap_floor),.handler_stack_top(trap_top),
         .dispatch_handler(dispatch_handler),.dispatch_pc(dispatch_pc),.handler_active(handler_active),
         .user_program_words(user_end),.resume_approved(resume_approved),.resume_request(resume_request),
@@ -541,6 +560,7 @@ module strata_scalar_core #(
         .clk(clk),.reset(reset || accepted_start),.startup_boundary(!reset && accepted_start),
         .bundle_valid(running),.bundle_fault(fetch_fault),
         .host_local_write(local_write && !running && !start && (!fault || host_repair_allowed)),.host_local_address(local_address),.host_local_data(local_data),
+        .cache_region_base(installed_cache_base),.cache_region_bytes(installed_cache_bytes),
         .debug_local_address(debug_local_address),.debug_local_value(debug_local_value),.debug_local_ready(debug_local_ready),
         .preview_pc(preview_pc),.pipeline_busy(pipeline_busy),
         .bundle_words(bundle),.bundle_length(length),.issue_ready(engine_ready),.pc(pc),.cycle(cycle),.halted(halted),.fault(fault),

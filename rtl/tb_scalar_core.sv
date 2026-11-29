@@ -1,4 +1,4 @@
-module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0,parameter bit V1_ACT=0,parameter bit V1_TRAP=0,parameter bit V1_HANDLER=0,parameter bit V1_REPAIR=0,parameter bit V1_ERET=0,parameter bit V1_ASYNC=0,parameter bit V1_DMA=0,parameter bit V1_DMA_PUT=0,parameter bit V1_DMA_LIST=0,parameter bit V1_DMA_COPY=0,parameter bit V1_IFETCH=0);
+module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCAL_BYTES=1024,parameter integer TRAP_BRANCH=0,parameter integer TRAP_COUNTER=0,parameter integer TRAP_REGISTER=3,parameter [63:0] TRAP_VALUE=0,parameter bit V1_ENCODING=0,parameter bit V1_VECTOR=0,parameter bit V1_CRYPTO=0,parameter bit V1_X=0,parameter bit V1_F=0,parameter bit V1_FP=0,parameter bit V1_APPROX=0,parameter bit V1_BASE=0,parameter bit V1_ROTATE=0,parameter bit V1_SSB=0,parameter bit V1_POISON=0,parameter bit V1_ACT=0,parameter bit V1_TRAP=0,parameter bit V1_HANDLER=0,parameter bit V1_REPAIR=0,parameter bit V1_ERET=0,parameter bit V1_ASYNC=0,parameter bit V1_DMA=0,parameter bit V1_DMA_PUT=0,parameter bit V1_DMA_LIST=0,parameter bit V1_DMA_COPY=0,parameter bit V1_IFETCH=0,parameter bit V1_CACHE=0);
     localparam integer CA=$clog2(CODE_WORDS),LA=$clog2(LOCAL_BYTES/8);
     reg trap_resume=0,trap_register_write=0,trap_counter_repair=0;
     reg target_write=0;reg [CA-1:0] target_address=0;reg [31:0] target_data=0;
@@ -21,6 +21,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     reg [CA-1:0] code_address=0;
     reg [LA-1:0] local_address=0,debug_local_address=0;
     reg [63:0] local_data=0;
+    reg [63:0] cache_region_base=0,cache_region_bytes=0;
     reg [5:0] debug_register=0;
     reg [4:0] debug_vector_register=0;
     wire [255:0] debug_vector_value;
@@ -99,7 +100,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     reg [63:0] handler_stack_floor=0,handler_stack_top=0;
     integer fd,rc,n,i,expect_fault,done,inject_write,inject_start,repair,repair_mode,restart_once;
     reg [31:0] word;
-    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY),.V1_IFETCH(V1_IFETCH)) dut(
+    strata_scalar_core #(.CODE_WORDS(CODE_WORDS),.LOCAL_BYTES(LOCAL_BYTES),.V1_ENCODING(V1_ENCODING),.V1_VECTOR(V1_VECTOR),.V1_CRYPTO(V1_CRYPTO),.V1_X(V1_X),.V1_F(V1_F),.V1_FP(V1_FP),.V1_APPROX(V1_APPROX),.V1_BASE(V1_BASE),.V1_ROTATE(V1_ROTATE),.V1_SSB(V1_SSB),.V1_POISON(V1_POISON),.V1_ACT(V1_ACT),.V1_TRAP(V1_TRAP),.V1_HANDLER(V1_HANDLER),.V1_REPAIR(V1_REPAIR),.V1_ERET(V1_ERET),.V1_ASYNC(V1_ASYNC),.V1_DMA(V1_DMA),.V1_DMA_PUT(V1_DMA_PUT),.V1_DMA_LIST(V1_DMA_LIST),.V1_DMA_COPY(V1_DMA_COPY),.V1_IFETCH(V1_IFETCH),.V1_CACHE(V1_CACHE)) dut(
         .trap_resume(trap_resume),.trap_register_write(trap_register_write && TRAP_BRANCH==0 && TRAP_COUNTER==0),.trap_register(6'(TRAP_REGISTER)),.trap_value(TRAP_VALUE),
         .target_write(target_write),.target_address(target_address),.target_data(target_data),
         .restart_write(restart_write),.restart_word_address(restart_word_address),.restart_data(restart_data),
@@ -171,6 +172,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .saved_fault_cycle(saved_fault_cycle),.saved_ready_cycle(saved_ready_cycle),
         .code_write(code_write),.code_address(code_address),.code_data(code_data),
         .local_write(local_write),.local_address(local_address),.local_data(local_data),
+        .cache_region_base(cache_region_base),.cache_region_bytes(cache_region_bytes),
         .running(running),.halted(halted),.fault(fault),.pc(pc),.cycle(cycle),.issue_valid(issue_valid),.pipeline_busy(pipeline_busy),
         .debug_register(debug_register),.debug_value(debug_value),
         .debug_scalar_poison(debug_scalar_poison),.debug_vector_poison(debug_vector_poison),
@@ -301,6 +303,21 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                     dut.engine.vector_extension.aes_poison ? 256'b0 : dut.engine.vector_extension.aes_result);
                 if(dut.engine.vector_extension.aes_poison)
                     poison_write(cycle+1,1'b1,{1'b0,dut.engine.vector_extension.aes_wb_rd});
+            end
+        end
+    end endgenerate
+    generate if(V1_CACHE)begin:trace_cache
+        always @(posedge clk)if(!reset && running)begin
+            for(integer lane=0;lane<2;lane=lane+1)begin
+                if(dut.engine.cache_scalar_write[lane])
+                    $display("WB %0d 0 %0d %0d",cycle,dut.engine.cache_retire_scalar[lane*6 +:6],
+                        dut.engine.cache_retire_values[lane*64 +:64]);
+                if(dut.engine.cache_predicate_write[lane])
+                    $display("WB %0d 1 %0d %0d",cycle,dut.engine.cache_retire_predicate[lane*4 +:4],
+                        dut.engine.cache_retire_miss[lane]);
+                if(dut.engine.cache_retire_store[lane])
+                    $display("CACHE_STORE %0d %0d %0d %016h",cycle,dut.engine.cache_retire_addresses[lane*64 +:64],
+                        dut.engine.cache_retire_store_bytes[lane*4 +:4],dut.engine.cache_retire_values[lane*64 +:64]);
             end
         end
     end endgenerate
@@ -452,6 +469,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
     endtask
     task tick;begin #5;clk=1;#5;clk=0;end endtask
+    `include "tb_sc_fetched.svh"
     reg [LOCAL_BYTES/8-1:0] captured_local_words;
     generate if(V1_ERET)begin:track_resume_words
         // The verifier can retain aligned eight-byte stores as local word facts.
@@ -538,10 +556,13 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     endtask
     initial begin
         expect_fault=$test$plusargs("fault");repair=$test$plusargs("repair");repair_mode=repair;
+        if(V1_CACHE && $value$plusargs("cache_fixture=%d",cache_fixture))
+            expect_fault=cache_fixture==1 ? 0 : 1;
         inject_write=$test$plusargs("write_while_running");
         inject_start=$test$plusargs("start_while_running");restart_once=$test$plusargs("restart_once");
         tick;reset=0;
-        if(V1_ERET)begin
+        if(cache_fixture!=0)sc_load_fixture();
+        else if(V1_ERET)begin
             rc=$fscanf(HOST_INPUT,"%h %h %h %h %h %h",
                 install_epoch,program_words,handler_entry,handler_user_words,handler_stack_floor,handler_stack_top);
             if(rc!=6 || install_epoch==0 || program_words==0 || program_words>CODE_WORDS)
@@ -582,7 +603,8 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
         end
         for(i=0;i<($test$plusargs("all_memory")?LOCAL_BYTES/8:128);i=i+1)begin local_write=1;local_address=LA'(i);local_data=0;tick;end
-        if($test$plusargs("seed_memory"))begin
+        if(cache_fixture!=0)sc_seed_fixture();
+        else if($test$plusargs("seed_memory"))begin
             fd=$fopen("build/core.local.hex","r");if(fd==0)$fatal(1,"missing initial memory");
             while(!$feof(fd))begin
                 rc=$fscanf(fd,"%h %h\n",local_address,local_data);
@@ -607,7 +629,14 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             $fclose(fd);
             if(rc!=4)$fatal(1,"incomplete handler geometry");
         end
-        if(V1_ASYNC || V1_DMA)begin
+        if(V1_CACHE && cache_fixture==0)begin
+            fd=$fopen("build/core.cache.hex","r");
+            if(fd==0)$fatal(1,"missing verified cache range");
+            rc=$fscanf(fd,"%h %h",cache_region_base,cache_region_bytes);
+            $fclose(fd);
+            if(rc!=2)$fatal(1,"invalid verified cache range");
+        end
+        if((V1_ASYNC || V1_DMA) && cache_fixture==0)begin
             install_epoch=128'd1;
             fd=$fopen("build/core.wait.hex","r");
             if(fd==0)$fatal(1,"missing verified wait configuration");
@@ -626,7 +655,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
         if(V1_DMA)begin
             install_epoch=128'd1;
-            if(V1_DMA_COPY)load_fabric();
+            if(V1_DMA_COPY && cache_fixture==0)load_fabric();
             if($test$plusargs("dma_events"))begin
                 dma_file=$fopen("build/core.dma.hex","r");
                 if(dma_file==0)$fatal(1,"missing DMA event file");
@@ -636,10 +665,12 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                 $value$plusargs("dma_probe_value=%h",probe_expected);
         end
         local_write=0;start=1;tick;start=0;
+        if(cache_fixture!=0)begin cache_region_base=0;cache_region_bytes=0;end
         if(V1_ERET)$display("RTL_BOOT %0h",execution_epoch);
         done=0;
         for(i=0;i<100000 && !done;i=i+1)begin
             #1;
+            if(cache_fixture!=0)sc_drive_fixture();
             if(V1_ERET && handler_active && cycle==saved_ready_cycle+1)capture_resume(1);
             if(V1_ERET && resume_request)checked_return();
             if(V1_ASYNC && event_ready && response_cycle<=cycle)begin
@@ -676,6 +707,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             if(inject_write)begin target_write=1;target_address=0;target_data=0;code_write=1;code_address=0;code_data=0;local_write=1;local_address=0;local_data=64'hffffffffffffffff;end
             if(inject_start && i==2)start=1;
             tick;start=0;resume_grant=0;
+            if(cache_fixture!=0)sc_release_fixture();
             if(V1_DMA && (dma_ingress || dma_progress || dma_response))begin
                 dma_ingress=0;dma_progress=0;dma_response=0;
                 read_dma_event();
@@ -698,7 +730,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                 trap_register_write=1;trap_resume=1;tick;target_write=0;code_write=0;trap_register_write=0;trap_resume=0;repair=0;
             end
             if(fault && !expect_fault && !(V1_HANDLER && !handler_active && dut.engine.tvec!=0))
-                $fatal(1,"unexpected fault at %0d",pc);
+                $fatal(1,"unexpected fault at %0d, cause %0d",pc,fault_cause);
             if(halted && restart_once)begin
                 // Allow running to deassert, then perform a real warm restart.
                 // Host clocks while halted do not consume modeled core cycles.
@@ -720,6 +752,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         end
         code_write=0;local_write=0;target_write=0;
         if(!done)$fatal(1,"timeout");
+        if(cache_fixture!=0)sc_check_fixture();
         if(V1_IFETCH && halted && program_words<CODE_WORDS)begin:check_staged_start
             reg [63:0] stopped_cycle;
             reg [127:0] stopped_epoch;
