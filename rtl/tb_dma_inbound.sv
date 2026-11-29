@@ -11,6 +11,9 @@ module tb_dma_inbound #(parameter integer LOCAL_BYTES=128);
     wire [63:0] bad_address,lease_base,lease_bytes,service_address;
     wire [5:0] service_bytes;
     wire [255:0] service_data;
+    wire command_stage=1'b0;
+    wire stage_lease_valid,staging;
+    wire [63:0] stage_source;
     wire command_put=1'b0,command_copy=1'b0,progress=1'b0,beat_available=1'b0;
     wire progress_accept,lease_write,external_only;
     wire [63:0] progress_confirmed=64'b0,reply_confirmed=64'b0;
@@ -99,6 +102,11 @@ module tb_dma_inbound #(parameter integer LOCAL_BYTES=128);
             if(publish!==(offset==LOCAL_BYTES-32))$fatal(1,"wrong maximum-transfer boundary");
             tick;
         end
+        if(stage_lease_valid || staging || stage_source!=0)
+            $fatal(1,"local allocation acquired instruction staging state");
+        if(!lease_write || progress_accept || external_only || external_base!=0 || external_offset!=0 ||
+                next_external_offset!=0 || external_commit_bytes!=0 || prior_service_bytes!=0)
+            $fatal(1,"inbound-only profile enabled outbound service");
         $display("PASS: inbound DMA shadow staging, generation, range, service and retained failure");
         $finish;
     end

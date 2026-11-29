@@ -44,6 +44,7 @@ dma_get_rtl = acceptance.get('v1_fetched_dma_get_rtl')
 dma_put_rtl = acceptance.get('v1_fetched_dma_put_rtl')
 dma_list_rtl = acceptance.get('v1_fetched_dma_list_rtl')
 dma_copy_rtl = acceptance.get('v1_fetched_dma_copy_rtl')
+ifetch_rtl = acceptance.get('v1_fetched_ifetch_rtl')
 combined_dma_release = (dma_copy_rtl and dma_copy_rtl['tested']
                         and not (reports/'v1-fetched-dma-list-checkpoint.json').is_file())
 for name, evidence in [('v1-scalar-compiler-report.json', compiler),
@@ -74,7 +75,8 @@ for name, evidence in [('v1-scalar-compiler-report.json', compiler),
                        ('v1-dma-get-core-synthesis-report.json', dma_get_rtl),
                        ('v1-dma-put-core-synthesis-report.json', dma_put_rtl),
                        ('v1-dma-list-core-synthesis-report.json', dma_list_rtl),
-                       ('v1-dma-copy-core-synthesis-report.json', dma_copy_rtl)]:
+                       ('v1-dma-copy-core-synthesis-report.json', dma_copy_rtl),
+                       ('v1-ifetch-core-synthesis-report.json', ifetch_rtl)]:
     if evidence and evidence['tested']:
         path = root / 'build' / name
         assert hashlib.sha256(path.read_bytes()).hexdigest() == evidence['report_sha256']
@@ -384,6 +386,13 @@ with tarfile.open(archive) as tar:
             current_checkpoint = ('v1-fetched-dma-list-copy-checkpoint.json' if combined_dma_release
                                   else 'v1-fetched-dma-copy-checkpoint.json')
 
+        if ifetch_rtl and ifetch_rtl['tested']:
+            for required in ['reports/'+current_checkpoint, 'reports/v1-ifetch-core-synthesis-report.json',
+                             'docs/v1-ifetch.md', 'profiles/rtl-v1-ifetch-fetch.json',
+                             'rtl/strata_ifetch_geometry.sv', 'rtl/strata_ifetch_split.sv',
+                             'rtl/strata_ifetch_load_guard.sv', 'tests/v1_fetched_ifetch_rtl.rs']:
+                assert 'strata64/'+required in names
+            current_checkpoint = 'v1-fetched-ifetch-checkpoint.json'
 
 
 

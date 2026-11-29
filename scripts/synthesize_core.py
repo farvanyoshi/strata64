@@ -30,6 +30,7 @@ variants.add_argument('--v1-dma-get', action='store_true', help='synthesize leas
 variants.add_argument('--v1-dma-put', action='store_true', help='synthesize shared inbound and outbound DMA service')
 variants.add_argument('--v1-dma-list', action='store_true', help='synthesize gather and scatter with local address lists')
 variants.add_argument('--v1-dma-copy', action='store_true', help='synthesize tagged global copy and its fabric interface')
+variants.add_argument('--v1-ifetch', action='store_true', help='synthesize inactive instruction staging')
 args = parser.parse_args()
 repair_profile = args.v1_repair or args.v1_eret
 handler_profile = args.v1_handler or repair_profile
@@ -38,7 +39,8 @@ act_profile = args.v1_act or trap_profile
 poison = args.v1_poison or act_profile
 store_buffer = args.v1_store_buffer or poison
 rotating = args.v1_rotating or store_buffer
-list_dma = args.v1_dma_list or args.v1_dma_copy
+copy_dma = args.v1_dma_copy or args.v1_ifetch
+list_dma = args.v1_dma_list or copy_dma
 outbound_dma = args.v1_dma_put or list_dma
 dma = args.v1_dma_get or outbound_dma
 base = args.v1_base or rotating or args.v1_async or dma
@@ -48,7 +50,9 @@ typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_dma_copy:
+if args.v1_ifetch:
+    profile, artifact, netlist = 'rtl-v1-ifetch-fetch', 'v1-ifetch-core', 'strata_v1_ifetch_core'
+elif args.v1_dma_copy:
     profile, artifact, netlist = 'rtl-v1-dma-copy-fetch', 'v1-dma-copy-core', 'strata_v1_dma_copy_core'
 elif args.v1_dma_list:
     profile, artifact, netlist = 'rtl-v1-dma-list-fetch', 'v1-dma-list-core', 'strata_v1_dma_list_core'
@@ -109,7 +113,8 @@ sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_bina
            'rtl/strata_dma_service_split.sv rtl/strata_dma_geometry.sv '
            'rtl/strata_dma_read_window.sv rtl/strata_dma_write_progress.sv rtl/strata_dma_list_geometry.sv '
            'rtl/strata_dma_list_target.sv rtl/strata_dma_list_cursor.sv rtl/strata_dma_lists.sv '
-           'rtl/strata_dma_copy_geometry.sv')
+           'rtl/strata_dma_copy_geometry.sv rtl/strata_ifetch_geometry.sv rtl/strata_ifetch_split.sv '
+           'rtl/strata_ifetch_load_guard.sv')
 # These configurations expose all compute ports explicitly. Keep the large
 # decoder out of the optional mutual-exclusion SAT search.
 memory_share = 'memory_share -nosat' if ieee_formats else 'memory_share'
@@ -331,18 +336,28 @@ if dma:
         if list_dma:
             assert list_reads == 1
             assert physical_instances('strata_dma_list_geometry') == 1
-            assert physical_instances('strata_dma_list_target') == 1 + 2*int(args.v1_dma_copy)
+            assert physical_instances('strata_dma_list_target') == 1 + 2*int(copy_dma) + int(args.v1_ifetch)
             assert physical_instances('strata_dma_list_cursor') == slots
             blocks = len(ports['dma_confirmed_blocks']['bits'])
             assert blocks == 64*slots
             report['mapping_limitations'].append('DMA lists need a separate synchronous descriptor read per local bank')
             report.update(dma_list_read_ports_per_bank=list_reads, dma_confirmed_blocks_bits=blocks)
-        if args.v1_dma_copy:
+        if copy_dma:
             assert physical_instances('strata_dma_copy_geometry') == 1
             assert descriptor['dma_copy_max_bytes'] == 16*1024*1024
             assert len(ports['dma_offer_source']['bits']) == 64
             assert len(ports['dma_copy_snapshot']['bits']) == 1
             report.update(dma_copy_geometry_units=1, dma_copy_source_bits=64,
                           dma_copy_snapshot_in_fabric=True)
+    if args.v1_ifetch:
+        assert physical_instances('strata_ifetch_geometry') == 1
+        assert physical_instances('strata_ifetch_split') == 1
+        assert physical_instances('strata_ifetch_load_guard') == 1
+        assert len(ports['ifetch_write']['bits']) == len(ports['ifetch_publish']['bits']) == 1
+        assert len(ports['ifetch_data']['bits']) == descriptor['ifetch_service_data_bits'] == 256
+        assert all(m['write_ports'] == 1 for m in code)
+        report.update(ifetch_geometry_units=1, ifetch_split_units=1, ifetch_upload_guard_units=1,
+                      ifetch_service_data_bits=256, instruction_write_ports_per_bank=1,
+                      dynamic_activation_implemented=False)
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")
