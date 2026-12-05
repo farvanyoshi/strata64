@@ -20,6 +20,10 @@ module tb_sc_transaction #(
     wire [ENTRY_BITS-1:0] writeback_entry;
     wire [9:0] writeback_line_offset;
     wire [63:0] writeback_local_address,writeback_victim_address;
+    wire writeback_next_valid;
+    wire [ENTRY_BITS-1:0] writeback_next_entry;
+    wire [9:0] writeback_next_offset;
+    wire [63:0] writeback_next_address;
     wire [5:0] writeback_offer_bytes,writeback_commit_bytes;
     wire [63:0] writeback_confirmed,writeback_confirmed_after;
     wire clear_dirty;
@@ -70,6 +74,16 @@ module tb_sc_transaction #(
         wait_live=0;wait_commit=0;discard=0;
         writeback_ready=1;service_budget=32;
         cycle=cycle+1;
+    endtask
+
+    task automatic expect_next(
+        input bit valid,input [ENTRY_BITS-1:0] entry,input [9:0] offset,input [63:0] address
+    );
+        #1;
+        if({writeback_next_valid,writeback_next_entry,writeback_next_offset,writeback_next_address}
+           !=={valid,entry,offset,address})
+            $fatal(1,"cycle %0d wrong next writeback %b:%0d:%0d:%h",
+                cycle,writeback_next_valid,writeback_next_entry,writeback_next_offset,writeback_next_address);
     endtask
 
     task automatic launch(input [1:0] kind,input [3:0] shift,input bit victim_dirty);
@@ -214,10 +228,12 @@ module tb_sc_transaction #(
         packet(0,2);progress=1;progress_confirmed=32;writeback_ready=0;discard=1;
         expect_offer(VICTIM,0,LOCAL_BASE,NEW_BACKING,0);
         expect_events(0,0,0,0,0,0);
+        expect_next(1,VICTIM,0,LOCAL_BASE);
         if(fill_fetch_ready || discard_accept)$fatal(1,"pending dirty fill bypassed its writeback");
         tick();
         progress=1;progress_confirmed=32;reply=1;reply_error=1;reply_confirmed=32;
         expect_events(1,1,0,0,0,32);
+        expect_next(0,0,0,0);
         tick();
         wait_live=1;wait_commit=1;
         #1;
@@ -234,10 +250,12 @@ module tb_sc_transaction #(
         if(writeback_confirmed!=0 || !pending)$fatal(1,"discard/reuse carried over the old prefix");
         progress=1;progress_confirmed=32;
         expect_events(1,0,0,0,0,32);
+        expect_next(1,VICTIM,32,LOCAL_BASE+32);
         tick();
         progress=1;progress_confirmed=64;packet(0,2);
         expect_offer(VICTIM,32,LOCAL_BASE+32,NEW_BACKING+32,1);
         expect_events(1,0,1,1,32,64);
+        expect_next(0,0,0,0);
         tick();
         if(dirty[VICTIM])$fatal(1,"confirmed victim stayed dirty");
         packet(1,2);reply=1;

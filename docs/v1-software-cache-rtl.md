@@ -14,6 +14,7 @@ for the fetched core's two M slots.
 | `strata_sc_order_state` | Retain ranks and the round-robin head independently per set. Retiring operations read registered order, while issue queries observe the new order on the same boundary. |
 | `strata_sc_lookup` | Connect two probes to configuration, the directory, set reservations, and replacement state. Admit cache effects only on accepted bundles. Publish fixed lookup results at c+4 and forward retiring store bytes to a simultaneous read. |
 | `strata_sc_writeback` | Walk a captured dirty bitmap in entry order, validate external byte prefixes, and clear a dirty flag when the whole line is confirmed. A failed writeback holds its exact progress until retirement. |
+| `strata_dma_cache_tags` | Share tag order and service capacity across cache and DMA requests. Present the next cache writeback read before the edge that advances the live head. |
 
 The directory exposes older publications before current issue, including a
 fill that becomes visible at the consuming wait. Current-bundle flag writes
@@ -44,6 +45,14 @@ store with read-first synchronous SRAM. The test adapter supplies a
 validated fill install and consuming tag release at their publication
 boundary. The full-size coarse netlist retains four 512 × 64-bit tag
 memories and one 2,048 × 10-bit replacement memory, with no latches.
+
+The cache scheduler provides a next-read tuple with the tag, generation,
+entry, local address and line offset. It accounts for accepted progress,
+terminal responses and same-edge allocation. A synchronous reader latches
+the tuple, local bytes and directory backing address. It grants the current
+offer only when the registered tuple matches. Mixed DMA/cache tests at 8 and
+2,048 entries check consecutive beats, sparse flush lines, held grants,
+stale generations and service shared with timed fills.
 
 ```sh
 mkdir -p build
