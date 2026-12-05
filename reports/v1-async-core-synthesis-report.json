@@ -21,30 +21,30 @@
     "$and": 506,
     "$dff": 27,
     "$dffe": 254,
-    "$eq": 4389,
+    "$eq": 4410,
     "$ge": 364,
     "$gt": 442,
     "$le": 165,
-    "$logic_and": 1317,
-    "$logic_not": 1377,
-    "$logic_or": 1145,
+    "$logic_and": 1341,
+    "$logic_not": 1378,
+    "$logic_or": 1148,
     "$lt": 597,
     "$mem_v2": 100,
     "$mul": 116,
-    "$mux": 15264,
+    "$mux": 15251,
     "$ne": 304,
     "$neg": 253,
-    "$not": 199,
+    "$not": 200,
     "$or": 501,
+    "$paramod$029f9da1afeae9e55fe7782de53e6426fdeeb198\\strata_scalar_issue": 1,
     "$paramod$af9dd1c1f8c3958149e199634824213d3272c270\\strata_ieee_pipeline": 4,
     "$paramod$af9dd1c1f8c3958149e199634824213d3272c270\\strata_ieee_vector": 1,
-    "$paramod$be6408acd904cb24af16ea2150e5beee15bcf7cc\\strata_scalar_issue": 1,
     "$paramod$ec6daf72bb41a6e40194388e8196cce4eff66643\\strata_ieee_pipeline": 16,
     "$paramod$ec6daf72bb41a6e40194388e8196cce4eff66643\\strata_ieee_vector": 1,
     "$paramod$f0a8eb5a0951966fd15a7ed818e677cf72eaee82\\strata_ieee_pipeline": 16,
     "$paramod$f0a8eb5a0951966fd15a7ed818e677cf72eaee82\\strata_ieee_vector": 1,
     "$paramod\\strata_f_issue\\TYPED_VECTORS=1'1\\IEEE_FORMATS=1'1\\APPROXIMATIONS=1'1": 2,
-    "$pmux": 574,
+    "$pmux": 576,
     "$reduce_and": 51,
     "$reduce_bool": 245,
     "$reduce_or": 313,
@@ -53,7 +53,7 @@
     "$sdffce": 44,
     "$sdffe": 70,
     "$shift": 169,
-    "$shiftx": 215,
+    "$shiftx": 219,
     "$shl": 566,
     "$shr": 385,
     "$sshr": 60,
@@ -75,7 +75,7 @@
   },
   "memories": [
     {
-      "module": "$paramod$be6408acd904cb24af16ea2150e5beee15bcf7cc\\strata_scalar_issue",
+      "module": "$paramod$029f9da1afeae9e55fe7782de53e6426fdeeb198\\strata_scalar_issue",
       "name": "breg",
       "bits": 512,
       "width": 64,
@@ -85,7 +85,7 @@
       "synchronous_read_ports": 0
     },
     {
-      "module": "$paramod$be6408acd904cb24af16ea2150e5beee15bcf7cc\\strata_scalar_issue",
+      "module": "$paramod$029f9da1afeae9e55fe7782de53e6426fdeeb198\\strata_scalar_issue",
       "name": "r",
       "bits": 4096,
       "width": 64,
@@ -95,7 +95,7 @@
       "synchronous_read_ports": 0
     },
     {
-      "module": "$paramod$be6408acd904cb24af16ea2150e5beee15bcf7cc\\strata_scalar_issue",
+      "module": "$paramod$029f9da1afeae9e55fe7782de53e6426fdeeb198\\strata_scalar_issue",
       "name": "vector_extension.banks[0].words",
       "bits": 1048576,
       "width": 64,
@@ -105,7 +105,7 @@
       "synchronous_read_ports": 18
     },
     {
-      "module": "$paramod$be6408acd904cb24af16ea2150e5beee15bcf7cc\\strata_scalar_issue",
+      "module": "$paramod$029f9da1afeae9e55fe7782de53e6426fdeeb198\\strata_scalar_issue",
       "name": "vector_extension.banks[1].words",
       "bits": 1048576,
       "width": 64,
@@ -115,7 +115,7 @@
       "synchronous_read_ports": 18
     },
     {
-      "module": "$paramod$be6408acd904cb24af16ea2150e5beee15bcf7cc\\strata_scalar_issue",
+      "module": "$paramod$029f9da1afeae9e55fe7782de53e6426fdeeb198\\strata_scalar_issue",
       "name": "vector_extension.banks[2].words",
       "bits": 1048576,
       "width": 64,
@@ -125,7 +125,7 @@
       "synchronous_read_ports": 18
     },
     {
-      "module": "$paramod$be6408acd904cb24af16ea2150e5beee15bcf7cc\\strata_scalar_issue",
+      "module": "$paramod$029f9da1afeae9e55fe7782de53e6426fdeeb198\\strata_scalar_issue",
       "name": "vector_extension.banks[3].words",
       "bits": 1048576,
       "width": 64,
@@ -135,7 +135,7 @@
       "synchronous_read_ports": 18
     },
     {
-      "module": "$paramod$be6408acd904cb24af16ea2150e5beee15bcf7cc\\strata_scalar_issue",
+      "module": "$paramod$029f9da1afeae9e55fe7782de53e6426fdeeb198\\strata_scalar_issue",
       "name": "vector_extension.v",
       "bits": 8192,
       "width": 256,
@@ -196,7 +196,7 @@
     },
     {
       "module": "strata_f32_exp2",
-      "name": "$auto$proc_rom.cc:155:do_switch$126541",
+      "name": "$auto$proc_rom.cc:155:do_switch$130600",
       "bits": 16384,
       "width": 64,
       "words": 256,
@@ -206,7 +206,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126545",
+      "name": "$auto$proc_rom.cc:155:do_switch$130604",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -216,7 +216,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126549",
+      "name": "$auto$proc_rom.cc:155:do_switch$130608",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -226,7 +226,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126553",
+      "name": "$auto$proc_rom.cc:155:do_switch$130612",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -236,7 +236,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126557",
+      "name": "$auto$proc_rom.cc:155:do_switch$130616",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -246,7 +246,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126561",
+      "name": "$auto$proc_rom.cc:155:do_switch$130620",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -256,7 +256,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126565",
+      "name": "$auto$proc_rom.cc:155:do_switch$130624",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -266,7 +266,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126569",
+      "name": "$auto$proc_rom.cc:155:do_switch$130628",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -276,7 +276,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126573",
+      "name": "$auto$proc_rom.cc:155:do_switch$130632",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -286,7 +286,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126577",
+      "name": "$auto$proc_rom.cc:155:do_switch$130636",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -296,7 +296,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126581",
+      "name": "$auto$proc_rom.cc:155:do_switch$130640",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -306,7 +306,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126585",
+      "name": "$auto$proc_rom.cc:155:do_switch$130644",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -316,7 +316,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126589",
+      "name": "$auto$proc_rom.cc:155:do_switch$130648",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -326,7 +326,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126593",
+      "name": "$auto$proc_rom.cc:155:do_switch$130652",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -336,7 +336,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126597",
+      "name": "$auto$proc_rom.cc:155:do_switch$130656",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -346,7 +346,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126601",
+      "name": "$auto$proc_rom.cc:155:do_switch$130660",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -356,7 +356,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126605",
+      "name": "$auto$proc_rom.cc:155:do_switch$130664",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -366,7 +366,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126609",
+      "name": "$auto$proc_rom.cc:155:do_switch$130668",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -376,7 +376,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126613",
+      "name": "$auto$proc_rom.cc:155:do_switch$130672",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -386,7 +386,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126617",
+      "name": "$auto$proc_rom.cc:155:do_switch$130676",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -396,7 +396,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126621",
+      "name": "$auto$proc_rom.cc:155:do_switch$130680",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -406,7 +406,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126625",
+      "name": "$auto$proc_rom.cc:155:do_switch$130684",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -416,7 +416,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126629",
+      "name": "$auto$proc_rom.cc:155:do_switch$130688",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -426,7 +426,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126633",
+      "name": "$auto$proc_rom.cc:155:do_switch$130692",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -436,7 +436,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126637",
+      "name": "$auto$proc_rom.cc:155:do_switch$130696",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -446,7 +446,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126641",
+      "name": "$auto$proc_rom.cc:155:do_switch$130700",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -456,7 +456,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126645",
+      "name": "$auto$proc_rom.cc:155:do_switch$130704",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -466,7 +466,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126649",
+      "name": "$auto$proc_rom.cc:155:do_switch$130708",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -476,7 +476,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126653",
+      "name": "$auto$proc_rom.cc:155:do_switch$130712",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -486,7 +486,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126657",
+      "name": "$auto$proc_rom.cc:155:do_switch$130716",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -496,7 +496,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126661",
+      "name": "$auto$proc_rom.cc:155:do_switch$130720",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -506,7 +506,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126665",
+      "name": "$auto$proc_rom.cc:155:do_switch$130724",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -516,7 +516,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126669",
+      "name": "$auto$proc_rom.cc:155:do_switch$130728",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -526,7 +526,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126673",
+      "name": "$auto$proc_rom.cc:155:do_switch$130732",
       "bits": 512,
       "width": 32,
       "words": 16,
@@ -536,7 +536,7 @@
     },
     {
       "module": "strata_float_convert",
-      "name": "$auto$proc_rom.cc:155:do_switch$126677",
+      "name": "$auto$proc_rom.cc:155:do_switch$130736",
       "bits": 512,
       "width": 32,
       "words": 16,
