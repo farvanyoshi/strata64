@@ -1,8 +1,8 @@
 Acceptance checkpoint stale or malformed; rerunning the complete suite.
 Acceptance stage 1/38: ['python3', '-W', 'error', 'scripts/test_acceptance_runner.py']
-..........
+...........
 ----------------------------------------------------------------------
-Ran 10 tests in 2.031s
+Ran 11 tests in 2.769s
 
 OK
 Acceptance stage 2/38: ['python3', 'scripts/generate_verifier_obligations.py', '--check']
@@ -10,7 +10,7 @@ Verifier matrix declaration: 1465 obligations; see the source-bound audit report
 Acceptance stage 3/38: ['python3', '-W', 'error', 'scripts/test_audit_evidence.py']
 .................
 ----------------------------------------------------------------------
-Ran 17 tests in 0.864s
+Ran 17 tests in 0.795s
 
 OK
 Acceptance stage 4/38: ['python3', 'scripts/check_spec.py']
@@ -122,417 +122,411 @@ Acceptance stage 28/38: ['python3', 'scripts/generate_isa.py', '--check']
 58 unique encodings; maximum per-class capacity 64
 Acceptance stage 29/38: ['cargo', 'fmt', '--check']
 Acceptance stage 30/38: ['cargo', 'clippy', '--offline', '--all-targets', '--', '-D', 'warnings']
-    Checking strata64 v0.12.0 (/home/njoshi/Documents/Codex/2026-11-01/f/outputs/strata64-dma-copy)
-    Finished `dev` profile [optimized] target(s) in 0.30s
+    Finished `dev` profile [optimized] target(s) in 0.04s
 Acceptance stage 31/38: ['cargo', 'test', '--offline', '--', '--nocapture']
-   Compiling strata64 v0.12.0 (/home/njoshi/Documents/Codex/2026-11-01/f/outputs/strata64-dma-copy)
-    Finished `test` profile [optimized] target(s) in 1.11s
+    Finished `test` profile [optimized] target(s) in 0.03s
      Running unittests src/lib.rs (target/debug/deps/strata64-81beb5bb1eb390c6)
 
 running 217 tests
 test v1::cycle::floating::numerical_audit::v1_cycle_approximation_midpoints ... ignored, run with scripts/v1_approximation_oracle.py --sweep
 test v1::cycle::floating::numerical_audit::v1_cycle_approximation_sweep ... ignored, run with scripts/v1_approximation_oracle.py --sweep
-test v1::cycle::floating::tests::approximation_agrees_with_reduced_precision_oracle_at_edges ... ok
 test v1::cycle::floating::tests::v1_approximation_mpfr_shard ... ignored, run with scripts/v1_approximation_oracle.py and an MPFR shard
+test v1::cycle::floating::tests::approximation_agrees_with_reduced_precision_oracle_at_edges ... ok
+test v1::assembly::mc_tests::mc_links_forward_preparation_and_call_and_backward_loop ... ok
 test v1::functional::exp2::tests::exp2_rounds_normal_subnormal_and_overflow_edges ... ok
 test v1::functional::float::tests::narrow_float_edges_and_fused_dot_have_literal_answers ... ok
 test v1::functional::float::tests::reciprocal_and_rsqrt_cover_ties_overflow_and_signed_zero ... ok
-test v1::assembly::mc_tests::mc_links_forward_preparation_and_call_and_backward_loop ... ok
 test v1::cycle::exp2::tests::exp2_refinement_has_independent_exact_rounding_witnesses ... ok
-test v1::functional::float::tests::exact_arithmetic_matches_ieee_binary64_and_binary32 ... ok
 V1_MEMORY_PUBLICATION positives=2 premature_fact_rejections=1
+test v1::functional::float::tests::exact_arithmetic_matches_ieee_binary64_and_binary32 ... ok
 test v1::verify::ac_tests::aligned_word_facts_publish_at_the_fixed_boundary ... ok
 test v1::cycle::floating::tests::fused_accumulator_matches_independent_binary32_and_binary64_arithmetic ... ok
-test v1::cycle::denial_tests::refused_receiver_preserves_original_dma_extent_and_cannot_publish ... ok
 test v1::functional::exp2::tests::fixed_interval_exponential_matches_seeded_wide_oracle ... ok
+test v1::cycle::denial_tests::refused_receiver_preserves_original_dma_extent_and_cannot_publish ... ok
 V1_FAULT_OPERAND_READY positives=2 early_rejections=1 quiet_rejections=1
 test v1::verify::ac_tests::known_address_faults_cannot_hide_reads_of_future_results ... ok
 V1_STAGING positives=3 rejections=2
 test v1::verify::ac_tests::inactive_instruction_staging_never_creates_execution_permission ... ok
-V1_REMOTE_REJECTIONS cases=2
-test v1::verify::ac_tests::receiver_access_without_acquire_or_with_live_write_lease_rejects ... ok
 V1_LIST_CONTENTS positives=1 rejections=3
 test v1::verify::ac_tests::list_destinations_require_code_derived_words_and_retained_lease_protection ... ok
-V1_ACQUIRE_ORACLE cases=128 accepted=1
-test v1::verify::ac_tests::reduced_acquire_oracle_challenges_all_authorization_inputs ... ok
+V1_REMOTE_REJECTIONS cases=2
+test v1::verify::ac_tests::receiver_access_without_acquire_or_with_live_write_lease_rejects ... ok
+V1_MEMORY_FAMILY positives=26
+test v1::verify::ac_tests::memory_families_have_production_positive_lease_and_footprint_evidence ... ok
 V1_STALE_MAILBOX rejections=2
 test v1::verify::ac_tests::stale_equal_payload_and_enqueue_acknowledgement_cannot_acquire ... ok
 V1_STAGING_PRIVILEGE rejections=1
 test v1::verify::ac_tests::user_ifetch_faults_without_staging_or_new_permissions ... ok
+V1_ACQUIRE_ORACLE cases=128 accepted=1
 V1_APPROVAL_BOUNDARY dynamic_fault_positives=1 static_rejections=1 overlay_rejections=1
+test v1::verify::ac_tests::reduced_acquire_oracle_challenges_all_authorization_inputs ... ok
 test v1::verify::approval::tests::approval_keeps_dynamic_fault_checks_and_rejects_undischarged_installation ... ok
 V1_APPROVAL_SEAL positives=1 budget_solver_rejections=4 production_gate=true
 test v1::verify::approval::tests::private_constructor_and_public_verifier_seal_checked_bytes ... ok
 V1_BE_GENERATIONS positives=1 stale_rejections=2
 test v1::verify::be_tests::a_new_issue_cannot_validate_a_retained_older_generation ... ok
-V1_MAILBOX_ERROR positives=3 atomic_prefixes=2 rollback_allowed=false
-V1_MEMORY_FAMILY positives=26
-test v1::verify::ac_tests::send_errors_preserve_atomic_enqueues_and_acquire_authority ... ok
-test v1::verify::ac_tests::memory_families_have_production_positive_lease_and_footprint_evidence ... ok
+test v1::verify::be_tests::alias_check_can_succeed_before_commit_publication ... ok
 V1_BE_ACT_CAPACITY inserted=34 retained=32
 test v1::verify::be_tests::act_capacity_is_oldest_first_without_hidden_stalls ... ok
 V1_BE_ALIAS positives=2 rejections=3
 test v1::verify::be_tests::alias_validation_is_invalidated_after_a_check_and_not_transferred_by_moves ... ok
 V1_BE_JOINS positives=1 bypass_rejections=1
 test v1::verify::be_tests::checked_join_paths_must_all_validate_the_hoisted_chain ... ok
+test v1::verify::be_tests::checked_load_can_reload_a_definitely_evicted_destination ... ok
 V1_BE_CACHE_PROOF positives=1
 test v1::verify::be_tests::cache_fill_disjointness_uses_the_configured_private_frame ... ok
-test v1::verify::be_tests::alias_check_can_succeed_before_commit_publication ... ok
-test v1::verify::be_tests::checked_load_can_reload_a_definitely_evicted_destination ... ok
-test v1::verify::be_tests::complementary_guards_do_not_legalize_mixed_predicate_reductions ... ok
 test v1::verify::be_tests::commit_publishes_last_buffered_value_after_sixteen_cycles ... ok
+test v1::verify::be_tests::complementary_guards_do_not_legalize_mixed_predicate_reductions ... ok
 V1_BE_CALL_LOOPS positives=1 forged_rejections=1
 test v1::verify::be_tests::counted_calls_preserve_the_outer_counter_and_asserted_bound ... ok
+V1_MAILBOX_ERROR positives=3 atomic_prefixes=2 rollback_allowed=false
+test v1::verify::ac_tests::send_errors_preserve_atomic_enqueues_and_acquire_authority ... ok
 V1_BE_FAULT_RETENTION modes=4
 test v1::verify::be_tests::checked_origins_and_act_survive_fault_drain_in_all_modes ... ok
-V1_HANDOFF_IDENTITIES mutations=7 renamings=1
-test v1::verify::ac_tests::released_messages_and_receipts_are_nominal_and_independently_checked ... ok
 V1_BE_CERTIFICATES forged_rejections=9
 test v1::verify::be_tests::every_added_origin_fact_is_checked_against_predecessors ... ok
+V1_HANDOFF_IDENTITIES mutations=7 renamings=1
 test v1::verify::be_tests::gather_broadcast_offsets_are_checked_without_wrapping_the_base ... ok
-V1_BE_NESTED_LOOPS positives=1 rejections=2
-test v1::verify::be_tests::counted_nested_preservation_has_a_checked_flow_bound ... ok
+test v1::verify::ac_tests::released_messages_and_receipts_are_nominal_and_independently_checked ... ok
 V1_FULL_DEPLOYMENT modes=4 contexts=8 cores=2
 test v1::verify::ac_tests::full_two_core_four_context_deployment_preserves_idle_phases_and_wait_writes ... ok
-test v1::verify::be_tests::inbound_dma_keeps_the_alias_until_the_consuming_wait_publishes ... ok
-V1_BE_LITERAL_PROOFS positives=1 forged_rejections=1 inference_used=false
-test v1::verify::be_tests::literal_certificates_validate_range_claims_without_inference ... ok
-V1_BE_ORIGINS bundled=2 nominal_renamings=1
-test v1::verify::be_tests::nominal_generations_distinguish_two_loads_in_a_bundle_and_allow_consistent_renaming ... ok
 V1_BE_LDC positives=4 stale_bundle_rejections=1
 test v1::verify::be_tests::ldc_keeps_a_matching_age_and_reloads_after_definite_invalidation ... ok
+V1_BE_LITERAL_PROOFS positives=1 forged_rejections=1 inference_used=false
+test v1::verify::be_tests::literal_certificates_validate_range_claims_without_inference ... ok
+test v1::verify::be_tests::inbound_dma_keeps_the_alias_until_the_consuming_wait_publishes ... ok
+V1_BE_ORIGINS bundled=2 nominal_renamings=1
+test v1::verify::be_tests::nominal_generations_distinguish_two_loads_in_a_bundle_and_allow_consistent_renaming ... ok
+V1_BE_NESTED_LOOPS positives=1 rejections=2
+test v1::verify::be_tests::counted_nested_preservation_has_a_checked_flow_bound ... ok
 V1_BE_SSB_ORACLE cases=37440
 test v1::verify::be_tests::ordered_forwarding_matches_independent_byte_arrays ... ok
-V1_JOINT_HANDOFF positives=2 protocol_rejections=2 stale_rejections=2
-test v1::verify::ac_tests::different_images_share_one_checked_remote_handoff_protocol ... ok
 test v1::verify::be_tests::pc_only_speculation_claim_cannot_choose_one_of_two_loads ... ok
+test v1::verify::be_tests::predicated_store_keeps_the_unwritten_alias_alternative ... ok
 V1_BE_STORE_DATA positives=1 forged_rejections=1
 test v1::verify::be_tests::production_store_values_are_checked_and_forwarded ... ok
-V1_BE_SCALAR_LOOPS positives=5 rejections=6
-test v1::verify::be_tests::natural_scalar_loop_annotations_prove_updates_limits_and_nonwrapping ... ok
 V1_BE_RANGES positives=2 congruence_rejections=1
 test v1::verify::be_tests::range_claims_cover_signed_edges_and_scaled_congruences ... ok
+V1_BE_SCALAR_LOOPS positives=5 rejections=6
+test v1::verify::be_tests::natural_scalar_loop_annotations_prove_updates_limits_and_nonwrapping ... ok
 test v1::verify::be_tests::rotated_vector_provenance_reaches_the_saved_counter_without_laundering ... ok
-V1_BE_PREDICATES positives=1 forged_rejections=2
-test v1::verify::be_tests::signed_predicate_logic_and_stale_conditions_are_asserted_independently ... ok
-test v1::verify::be_tests::single_predicate_reduction_keeps_the_old_speculative_dependency ... ok
-test v1::verify::be_tests::predicated_store_keeps_the_unwritten_alias_alternative ... ok
-test v1::verify::be_tests::speculative_check_cannot_clear_a_new_same_bundle_result ... ok
 V1_BE_ORIGIN_LOOPS fixed_points=1 exhaustion_rejections=1
-V1_BE_SCALED_BOUNDS positives=5 forged_rejections=2
 test v1::verify::be_tests::nominal_generations_reach_a_loop_fixed_point_and_excess_live_origins_reject ... ok
-test v1::verify::be_tests::scaled_hoists_keep_captured_addresses_when_pointer_registers_change ... ok
+V1_JOINT_HANDOFF positives=2 protocol_rejections=2 stale_rejections=2
+V1_BE_PREDICATES positives=1 forged_rejections=2
+test v1::verify::ac_tests::different_images_share_one_checked_remote_handoff_protocol ... ok
+test v1::verify::be_tests::single_predicate_reduction_keeps_the_old_speculative_dependency ... ok
+test v1::verify::be_tests::signed_predicate_logic_and_stale_conditions_are_asserted_independently ... ok
+test v1::verify::be_tests::speculative_check_cannot_clear_a_new_same_bundle_result ... ok
 test v1::verify::be_tests::unused_range_claims_on_unreachable_code_are_rejected_after_structural_inspection ... ok
+V1_BE_SCALED_BOUNDS positives=5 forged_rejections=2
+test v1::verify::be_tests::scaled_hoists_keep_captured_addresses_when_pointer_registers_change ... ok
 test v1::verify::be_tests::tbit_immediate_and_false_unc_compare_do_not_read_unused_speculation ... ok
-V1_BE_DISJOINT positives=7 false_read_claim_rejections=1
-test v1::verify::be_tests::disjoint_assertions_use_full_joint_geometry_and_known_lists ... ok
 V1_BE_DEPENDENCIES families=8 rotated_positives=1 rotated_rejections=1
 test v1::verify::be_tests::speculation_provenance_covers_scalar_float_vector_niche_and_control_banks ... ok
-test v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication ... ok
-V1_CACHE_SHAPE rejections=4 panics=0
-test v1::verify::cache_tests::malformed_cache_geometry_is_rejected_before_arithmetic_or_indexing ... ok
+V1_BE_DISJOINT positives=7 false_read_claim_rejections=1
+test v1::verify::be_tests::disjoint_assertions_use_full_joint_geometry_and_known_lists ... ok
 V1_FULL_CACHE bytes=131072 sets=512 ways=4 flush_data_leases=1
 test v1::verify::cache_tests::full_default_cache_configuration_and_flush_have_bounded_service_proofs ... ok
+V1_CACHE_SHAPE rejections=4 panics=0
+test v1::verify::cache_tests::malformed_cache_geometry_is_rejected_before_arithmetic_or_indexing ... ok
+test v1::verify::cache_tests::cache_control_audit_checks_geometry_set_lifetimes_and_tag_publication ... ok
+test v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports ... ok
+test v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion ... ok
 V1_CACHE_OCCUPANCY mutations=3
 test v1::verify::cache_tests::occupancy_certificate_mutations_reject_and_weaker_bounds_include ... ok
-test v1::verify::cache_tests::invalid_ways_preserve_old_residents_and_multiway_pin_exclusion ... ok
 V1_CACHE_OUTCOMES cases=4
 test v1::verify::cache_tests::proven_cache_outcomes_preserve_miss_identity_and_do_not_dirty_absent_lines ... ok
-test v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident ... ok
 test v1::verify::checker::resources::tests::bank_local_affine_names_cannot_establish_cross_bank_disjointness ... ok
-test v1::verify::cache_tests::cache_lookup_audit_checks_all_widths_hits_misses_and_physical_ports ... ok
-test v1::verify::checker::tests::certificate_rejects_an_abstract_dma_remainder_while_a_response_can_use_it ... ok
+test v1::verify::checker::tests::cache_residency_pins_dirty_state_and_reservations_are_checked_independently ... ok
+test v1::verify::cache_tests::uncertain_cache_lookup_cannot_erase_a_miss_preserved_alias ... ok
 test v1::verify::checker::tests::checker_charges_its_own_validation_and_memory_work ... ok
 test v1::verify::checker::tests::commit_calendars_epoch_membership_and_ownership_are_inductive_obligations ... ok
 test v1::verify::checker::tests::disconnected_cycles_and_circular_invariants_cannot_initialize_themselves ... ok
+test v1::verify::cache_tests::two_cache_slots_require_separate_sets_even_when_both_lines_are_resident ... ok
 test v1::verify::checker::tests::duplicate_generations_and_orders_are_not_repaired_by_normalization ... ok
-test v1::verify::cache_tests::uncertain_cache_lookup_cannot_erase_a_miss_preserved_alias ... ok
 test v1::verify::checker::tests::hand_constructed_certificate_checks_without_worklist_inference ... ok
-test v1::verify::checker::tests::cache_residency_pins_dirty_state_and_reservations_are_checked_independently ... ok
 V1_HOST_EDGES mutations=13
 test v1::verify::checker::tests::host_return_edges_preserve_the_entire_stopped_joint_state ... ok
 test v1::verify::checker::tests::malformed_shapes_return_diagnostics_without_panics ... ok
+test v1::verify::checker::tests::certificate_rejects_an_abstract_dma_remainder_while_a_response_can_use_it ... ok
 test v1::verify::checker::tests::nominal_and_affine_aliases_are_checked_without_normalization ... ok
-test v1::verify::checker::tests::original_waits_and_suspensions_are_checked_on_every_predecessor ... ok
+test v1::verify::checker::tests::field_mutations_cannot_strengthen_reachable_invariants ... ok
 test v1::verify::checker::tests::poison_dependencies_preparations_and_pending_writes_cannot_be_erased ... ok
 test v1::verify::checker::tests::refined_point_and_ranges_keep_a_shared_affine_base ... ok
 V1_RESUME_EDGES mutations=5
 test v1::verify::checker::tests::return_provenance_is_checked_against_decoded_predecessors_and_fetch_state ... ok
 V1_BE_AFFINE_CHECK positives=1 forged_rejections=2
+test v1::verify::checker::tests::original_waits_and_suspensions_are_checked_on_every_predecessor ... ok
 test v1::verify::checker::tests::scaled_affine_aliases_require_consistent_coefficients_and_translations ... ok
 test v1::verify::checker::tests::whole_payload_structure_is_checked_before_any_proposed_key_is_used ... ok
-test v1::verify::checker::tests::field_mutations_cannot_strengthen_reachable_invariants ... ok
-V1_CHECKER_ORACLE ranges=544 inclusion_pairs=295936
-test v1::verify::checker::tests::reduced_oracle_exhaustively_challenges_range_inclusion_and_wrapping ... ok
 test v1::verify::contracts::tests::canonical_facts_ignore_consistent_nominal_and_affine_renaming ... ok
 test v1::verify::contracts::tests::checked_contract_derivation_rejects_other_input_bindings_and_forged_origins ... ok
-V1_BE_ORIGIN_ENCODING renamings=1
-test v1::verify::contracts::tests::origin_encoding_is_invariant_under_a_nonmonotone_identity_renaming ... ok
 V1_RESUME_ENCODING mutations=56
 test v1::verify::contracts::tests::complete_joint_fact_encoding_binds_every_component ... ok
+V1_BE_ORIGIN_ENCODING renamings=1
 test v1::verify::contracts::tests::contract_derivation_charges_work_and_retained_memory_and_never_returns_partial_evidence ... ok
+test v1::verify::contracts::tests::origin_encoding_is_invariant_under_a_nonmonotone_identity_renaming ... ok
 V1_BE_AFFINE_ENCODING positives=1 coefficient_mutations=1
 test v1::verify::contracts::tests::scaled_alias_encoding_is_translation_invariant_and_binds_coefficients ... ok
 test v1::verify::contracts::tests::renamed_checked_certificates_produce_the_same_contracts_without_normalization ... ok
-V1_CACHE_FAILURE_PREFIX cases=20
-test v1::verify::cache_tests::dirty_victim_writeback_and_failure_preserve_every_allowed_prefix ... ok
-test v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility ... ok
 test v1::verify::control_audit::branch_audit_checks_direct_delays_and_preparation_snapshot ... ok
+V1_CHECKER_ORACLE ranges=544 inclusion_pairs=295936
+test v1::verify::checker::tests::reduced_oracle_exhaustively_challenges_range_inclusion_and_wrapping ... ok
 test v1::verify::control_audit::native_audit_checks_b0_returns_and_fast_cost_from_old_preparation ... ok
+test v1::verify::control_audit::control_register_audit_checks_old_operands_invalidation_and_visibility ... ok
+test v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences ... ok
 test v1::verify::control_audit::trap_and_eret_audit_preserves_drained_state_and_checked_restart ... ok
 test v1::verify::control_audit::native_return_edges_use_checked_b0_and_keep_unknown_targets ... ok
-test v1::verify::control_audit::counted_audit_matches_independent_counter_and_stage_rotation_sequences ... ok
+test v1::verify::coverage_tests::false_guards_and_cancelled_bundles_do_not_supply_active_evidence ... ok
 Auditing ld.lsd
+V1_CACHE_FAILURE_PREFIX cases=20
 Auditing st.lsd
+test v1::verify::cache_tests::dirty_victim_writeback_and_failure_preserve_every_allowed_prefix ... ok
 Auditing ld.lsw
+Probe accepted st.s
 Auditing st.lsw
 Auditing ld.lsb.u
 Auditing st.lsb
 Auditing ld.s
 Auditing ld.a
-test v1::verify::coverage_tests::false_guards_and_cancelled_bundles_do_not_supply_active_evidence ... ok
 Auditing ld.c
 Auditing st.s
 Auditing scommit
-Auditing sabort
-Probe accepted st.s
-V1_CACHE_WAY_ORACLE cases=32
-Auditing ldg.async
-test v1::verify::cache_tests::physical_way_oracle_challenges_guaranteed_residents_and_occupancy_bounds ... ok
-V1_MASK_ORACLE ranges=576 masks_per_range=128 concrete_results=663552
-test v1::verify::domain::tests::congruence_masks_preserve_known_low_bits_without_guessing_upper_bits ... ok
-test v1::verify::domain::tests::exhaustive_small_domain_and_wrapping_boundaries ... ok
-test v1::verify::domain::tests::shifted_and_or_ranges_cover_every_reduced_value_and_wrap ... ok
-V1_ADDRESS_FAULT_ORACLE cases=371
-test v1::verify::faults::address_oracle::exact_addresses_challenge_removed_impossible_fault_paths ... ok
-test v1::verify::faults::address_oracle::strided_dma_fault_elision_matches_a_reduced_row_oracle ... ok
-test v1::verify::handler::tests::policy_derivation_requires_matching_checked_inputs_and_shared_budgets ... ok
-test v1::verify::handler::tests::trap_bank_state_and_indirect_tokens_cannot_bypass_admission ... ok
-Auditing ldg.wait
 Probe accepted ldg.async
+Auditing sabort
+Auditing ldg.async
+Probe accepted ldg.wait
+Auditing ldg.wait
 Auditing fence
 Auditing ld.lsh
 Auditing ld.lsh.u
-Probe accepted ldg.wait
+Probe accepted dma.get
+V1_CACHE_WAY_ORACLE cases=32
+test v1::verify::cache_tests::physical_way_oracle_challenges_guaranteed_residents_and_occupancy_bounds ... ok
 Auditing ld.lsw.u
+V1_MASK_ORACLE ranges=576 masks_per_range=128 concrete_results=663552
+test v1::verify::domain::tests::congruence_masks_preserve_known_low_bits_without_guessing_upper_bits ... ok
 Auditing ld.lsb
+test v1::verify::domain::tests::exhaustive_small_domain_and_wrapping_boundaries ... ok
+test v1::verify::domain::tests::shifted_and_or_ranges_cover_every_reduced_value_and_wrap ... ok
 Auditing vld
+V1_ADDRESS_FAULT_ORACLE cases=371
+test v1::verify::faults::address_oracle::exact_addresses_challenge_removed_impossible_fault_paths ... ok
+test v1::verify::faults::address_oracle::strided_dma_fault_elision_matches_a_reduced_row_oracle ... ok
 Auditing vst
+test v1::verify::handler::tests::policy_derivation_requires_matching_checked_inputs_and_shared_budgets ... ok
+test v1::verify::handler::tests::trap_bank_state_and_indirect_tokens_cannot_bypass_admission ... ok
 Auditing vgather
 Auditing ld.sa
+Auditing dma.get
+Probe accepted dma.get2d
 V1_BE_ACT_ORACLE histories=8 insertions_per_history=40
 test v1::verify::be_tests::independent_act_histories_include_replacements_eviction_and_byte_overlap ... ok
 V1_DMA_GEOMETRY_ORACLE cases=144 products=745
 test v1::verify::memory::geometry_oracle::exact_integer_products_challenge_nonwrapping_geometry ... ok
-Auditing dma.get
-Probe accepted dma.get
+Auditing dma.get2d
 V1_HANDOFF_PRODUCER_MUTATIONS cases=8
 test v1::verify::ownership::tests::independent_producer_proof_rejects_forged_coverage_and_wait_identity ... ok
 V1_HANDOFF_BOUNDARIES short_transfer_rejections=1 unreachable_rejections=1
-test v1::verify::ownership::tests::inferred_short_transfers_and_unreachable_claims_cannot_prove_publication ... ok
-Auditing dma.get2d
-Probe accepted dma.get2d
 Probe accepted dma.put
+test v1::verify::ownership::tests::inferred_short_transfers_and_unreachable_claims_cannot_prove_publication ... ok
 Auditing dma.put
+Probe accepted dma.copy
 V1_HANDOFF_PRODUCER positives=4 fence_rejections=1
 test v1::verify::ownership::tests::production_producer_evidence_checks_both_directions_and_thread_modes ... ok
-Probe accepted dma.copy
 Auditing dma.copy
+Auditing dma.gather
 V1_HANDOFF_ACQUIRE cases=4
 test v1::verify::ac_tests::consuming_mailbox_handoffs_authorize_remote_leases_in_both_modes_and_cores ... ok
 V1_BE_RELATIONS pairs=324000
 test v1::verify::relations::tests::independent_signed_unsigned_relation_oracle ... ok
-Auditing dma.gather
-V1_REMOTE_DMA_FAMILY positives=6 ordered_overlap_copies=1 negative_stride_rows=1
-test v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps ... ok
-test v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result ... ok
+Probe accepted dma.gather
 Auditing dma.scatter
+Probe accepted dma.scatter
+Auditing dma.wait
+Probe accepted dma.wait
+Auditing stg
+Auditing amo.add
+test v1::verify::request_audit::async_issue_captures_each_lexical_operand_and_allocates_no_register_result ... ok
+V1_REMOTE_DMA_FAMILY positives=6 ordered_overlap_copies=1 negative_stride_rows=1
+Probe accepted stg
+test v1::verify::ac_tests::remote_dma_families_protect_physical_receivers_and_ordered_copy_overlaps ... ok
+Auditing amo.cas
+Probe accepted amo.add
+Auditing amo.swap
+Probe accepted amo.cas
 test v1::verify::request_audit::fence_waits_and_mailbox_publish_only_at_their_declared_boundaries ... ok
-V1_LOCAL_MEMORY_EFFECT_AUDIT opcodes=13 cases=104 sha256=fe036be78418fab89747876548e2f1cd9a8b0856f29c3a2395504eda9352ec06
-test v1::verify::local_memory_audit::ordinary_memory_effects_match_encoded_footprints_and_visibility ... ok
+Auditing ifetch
+Probe accepted amo.swap
+test v1::verify::request_audit::tag_cancel_discards_the_saved_generation_and_retains_error_history ... ok
 test v1::verify::resume::capture::cache_capture_tests::concrete_way_counts_and_single_pin_limit_cannot_be_abstracted ... ok
 test v1::verify::resume::tests::capture_checks_every_unsigned_vector_lane_against_its_congruence ... ok
+Auditing mbox.send
+test v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes ... ok
 test v1::verify::resume::tests::capture_rejects_abstract_values_and_forged_hardware_identity_maps ... ok
-test v1::verify::request_audit::tag_cancel_discards_the_saved_generation_and_retains_error_history ... ok
-Probe accepted dma.gather
-Auditing dma.wait
+Probe accepted ifetch
 V1_REPAIRED_BANK mutations=9
 test v1::verify::resume::tests::complete_checked_return_matches_concrete_bits_and_rejects_wrong_repairs ... ok
 test v1::verify::resume::tests::complete_unknown_vector_words_are_bound_in_valid_repair_results ... ok
-Auditing stg
-V1_JOINT_RESUME positives=2 other_context_rejections=2 stale_rejections=1
+Auditing mbox.recv
+Auditing V1_JOINT_RESUME positives=2 other_context_rejections=2 stale_rejections=1
 test v1::verify::resume::tests::concrete_joint_returns_bind_other_images_and_select_same_pc_handlers_by_core ... ok
-test v1::verify::resume::tests::compatible_repairs_match_ranges_and_each_result_binds_its_proposed_bits ... ok
+sc.cfg
+Probe accepted mbox.send
+Auditing sc.ldw
+Probe accepted sc.cfg
+V1_HOST_RESUME checked_contracts=5
+test v1::verify::resume::tests::host_retry_is_a_checked_fetch_transition_and_accepts_compatible_address_repair ... ok
 V1_RECOVERY_POLICY mutations=12
 test v1::verify::resume::tests::independent_recovery_policy_rejects_forged_causes_flags_drains_and_sites ... ok
-Probe accepted dma.scatter
 V1_INSTALL_RESUME_CHECKED
 test v1::verify::resume::tests::literal_concrete_trap_snapshot_matches_without_using_inferred_runtime_values ... ok
 test v1::verify::resume::tests::matching_budgets_bindings_and_full_vector_bits_are_checked ... ok
-Auditing amo.add
-V1_HOST_RESUME checked_contracts=5
-test v1::verify::resume::tests::host_retry_is_a_checked_fetch_transition_and_accepts_compatible_address_repair ... ok
 test v1::verify::resume::tests::one_joint_alternative_must_cover_other_contexts_and_ownership_too ... ok
-Auditing amo.cas
-Probe accepted dma.wait
-test v1::verify::request_audit::dma_issue_captures_descriptor_geometry_and_reserves_exact_local_envelopes ... ok
-Auditing amo.swap
-Probe accepted stg
+Auditing sc.ldd
+test v1::verify::resume::tests::compatible_repairs_match_ranges_and_each_result_binds_its_proposed_bits ... ok
+Probe accepted sc.ldw
+V1_LOCAL_MEMORY_EFFECT_AUDIT opcodes=13 cases=104 sha256=fe036be78418fab89747876548e2f1cd9a8b0856f29c3a2395504eda9352ec06
+test v1::verify::local_memory_audit::ordinary_memory_effects_match_encoded_footprints_and_visibility ... ok
+Auditing sc.stw
 test v1::verify::resume::tests::partial_external_error_recovery_matches_without_erasing_discard_history ... ok
-Auditing ifetch
-Probe accepted amo.add
-Auditing mbox.send
-Probe accepted amo.cas
-Auditing mbox.recv
-Auditing sc.cfg
-Auditing sc.ldw
-Probe accepted amo.swap
+Probe accepted sc.ldd
 test v1::verify::resume::tests::saved_explicit_delay_is_frozen_while_capture_time_advances ... ok
 test v1::verify::resume::tests::saved_preparation_age_cannot_be_forged_or_restored_by_a_branch_repair ... ok
 test v1::verify::resume::tests::wrong_epoch_phase_origin_and_saved_delay_do_not_survive_capture ... ok
-Auditing sc.ldd
-Probe accepted ifetch
+Auditing sc.std
 test v1::verify::speculation_audit::gather_audit_matches_lane_geometry_readiness_and_cancellation ... ok
-V1_CACHE_REACQUIRE positives=2 stale_rejections=2 expansion_budget=4000000 retained_mib=2048
-Probe accepted mbox.send
-test v1::verify::ac_tests::re_acquisition_requires_invalidation_of_retained_cache_copies ... ok
 test v1::verify::speculation_audit::recovery_check_audit_reads_old_snapshot_and_retains_control_alternatives ... ok
-Probe accepted sc.cfg
-test v1::verify::resume::tests::original_wait_deadlines_and_wire_generations_survive_modeled_handler_cycles ... ok
-Auditing sc.stw
+Probe accepted sc.stw
+test v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload ... ok
+Auditing sc.fill
+test v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization ... ok
 test v1::verify::tests::a_control_read_cannot_erase_its_speculative_guard_dependency ... ok
 test v1::verify::tests::a_guaranteed_dynamic_fault_cannot_hide_later_static_obligations ... ok
+test v1::verify::resume::tests::original_wait_deadlines_and_wire_generations_survive_modeled_handler_cycles ... ok
 test v1::verify::tests::all_successful_fence_paths_still_require_consuming_their_tags ... ok
-test v1::verify::speculation_audit::store_epoch_audit_preserves_buffer_order_and_exclusive_finalization ... ok
-test v1::verify::speculation_audit::speculative_load_audit_matches_poison_records_and_reload ... ok
 test v1::verify::tests::alternate_permission_bit_does_not_reclassify_an_unchanged_retry ... ok
+Probe accepted sc.std
 test v1::verify::tests::alpha_names_and_stale_completion_rejection_survive_tag_reuse_loops ... ok
 test v1::verify::tests::cas_expected_operand_is_captured_before_its_source_is_rewritten ... ok
-Auditing sc.std
-Probe accepted sc.ldw
+test v1::verify::tests::bounded_variable_dma_uses_actual_extent_and_captures_all_parameters ... ok
 test v1::verify::tests::commit_has_no_address_failure_after_its_epoch_is_checked ... ok
 test v1::verify::tests::common_control_reads_use_current_budgets_and_pre_repair_saved_values_in_any_slot ... ok
-test v1::verify::tests::completed_error_discard_is_reached_through_checked_handler_control_flow ... ok
-Auditing sc.fill
-Probe accepted sc.ldd
-test v1::verify::tests::bounded_variable_dma_uses_actual_extent_and_captures_all_parameters ... ok
 Auditing sc.pin
+test v1::verify::tests::completed_error_discard_is_reached_through_checked_handler_control_flow ... ok
+Probe accepted sc.fill
 V1_JOINT_WAIT_ORACLE schedules=128 schedulers=2
 test v1::verify::tests::cross_core_timed_waits_cover_independent_external_response_orders ... ok
-Probe accepted sc.stw
-test v1::verify::tests::discarded_suspended_fences_never_gain_vacuous_success_or_a_new_deadline ... ok
 test v1::verify::tests::commit_dma_and_ordinary_memory_use_separate_services_at_fixed_boundaries ... ok
-test v1::verify::tests::discarded_suspended_waits_cannot_be_retried_or_reissued ... ok
-Auditing sc.unpin
-test v1::verify::tests::driver_joins_do_not_erase_status_progress_or_suspend_and_ownership_shapes ... ok
-Probe accepted sc.std
-test v1::verify::tests::fault_cancellation_retains_user_bank_fixed_writes_commit_and_open_epoch ... ok
-test v1::verify::tests::fault_policy_covers_the_closed_catalog_and_nontrapping_families ... ok
-Auditing sc.flush
-V1_RESUMED_WAIT_ORACLE cases=4
-test v1::verify::resume::tests::returned_waits_publish_or_fault_at_the_fetch_completion_boundary ... ok
-test v1::verify::tests::fenced_errors_explore_each_tag_and_dma_errors_keep_progress_units ... ok
-test v1::verify::tests::forged_suspensions_cannot_establish_handler_or_retry_assumptions ... ok
-Probe accepted sc.fill
-V1_CONTROL_SNAPSHOT guard_slot_cases=8
-test v1::verify::tests::guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change ... ok
-Auditing sc.inv
-test v1::verify::tests::external_failure_evidence_survives_discard_and_keeps_generation_bits_unknown ... ok
-test v1::verify::tests::inactive_memory_and_nontrapping_arithmetic_do_not_invent_issue_faults ... ok
-test v1::verify::tests::fixed_interleave_keeps_idle_opportunities_and_switch_wait_wakeup_does_not_preempt ... ok
-V1_BOUNDARY_ORACLE scenarios=48 observations=108
-test v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order ... ok
-test v1::verify::tests::independent_checker_rejects_forged_bootstrap_and_missing_predecessor_coverage ... ok
 Probe accepted sc.pin
+Auditing sc.unpin
+test v1::verify::tests::discarded_suspended_fences_never_gain_vacuous_success_or_a_new_deadline ... ok
+test v1::verify::tests::discarded_suspended_waits_cannot_be_retried_or_reissued ... ok
+test v1::verify::tests::driver_joins_do_not_erase_status_progress_or_suspend_and_ownership_shapes ... ok
+Auditing sc.flush
+Probe accepted sc.unpin
+Auditing sc.inv
+Probe accepted sc.flush
+test v1::verify::tests::external_failure_evidence_survives_discard_and_keeps_generation_bits_unknown ... ok
+test v1::verify::tests::fault_cancellation_retains_user_bank_fixed_writes_commit_and_open_epoch ... ok
 Auditing st.lsh
+test v1::verify::tests::fault_policy_covers_the_closed_catalog_and_nontrapping_families ... ok
 Auditing tag.cancel
-test v1::verify::tests::handler_cycles_age_preparations_requests_and_deadlines_but_freeze_saved_delay ... ok
-test v1::verify::tests::indirect_entry_checks_quietness_before_wait_or_trap_dispatch ... ok
-V1_REQUEST_STATUS_ORACLE mask_pairs=49
-test v1::verify::tests::independent_status_oracle_covers_later_completions_after_merged_prefixes ... ok
 Auditing add
 Auditing sub
-Auditing and
-Auditing or
-test v1::verify::tests::invalid_native_return_cancels_before_transfer_and_preserves_b0 ... ok
-Probe accepted sc.unpin
-Auditing xor
-Auditing shl
-test v1::verify::tests::interrupted_branch_bubbles_resume_the_saved_target_delay ... ok
-Auditing shr
-Auditing sra
-Auditing mul
-Auditing mulhu
-Auditing mulhs
-V1_WAIT_OWNER_ORACLE masks=7
-test v1::verify::tests::joined_wait_readiness_covers_both_switch_owner_decisions ... ok
-Auditing addi
-test v1::verify::tests::known_first_fault_has_bundle_priority_and_cancels_later_parsing ... ok
-Auditing mov
-Probe accepted sc.flush
-test v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle ... ok
-Auditing movi
-Auditing cmp.eq
-Auditing cmp.lt
-Auditing cmp.ltu
-V1_RECOVERY_HISTORY mutations=8
-Auditing popc
-test v1::verify::tests::discard_history_retains_unreported_errors_and_rejects_forged_effects ... ok
-test v1::verify::tests::nontrapping_varint_helpers_retain_zero_result_recovery_paths ... ok
-Auditing clz
-test v1::verify::tests::local_no_work_completion_does_not_require_an_older_fabric_response ... ok
-Auditing ctz
-test v1::verify::tests::parsing_faults_are_architectural_and_do_not_become_numeric_overflow_faults ... ok
-Auditing bswap
-test v1::verify::tests::ownership_transfer_is_explicit_retains_allocation_and_requires_consuming_success ... ok
 Probe accepted sc.inv
-Auditing bget
-Auditing bset
-Auditing lc.get
-test v1::verify::tests::mailbox_delivery_and_consumption_keep_identity_and_value_through_owner_switches ... ok
+Auditing and
+test v1::verify::tests::fenced_errors_explore_each_tag_and_dma_errors_keep_progress_units ... ok
+V1_RESUMED_WAIT_ORACLE cases=4
+Auditing or
+test v1::verify::resume::tests::returned_waits_publish_or_fault_at_the_fetch_completion_boundary ... ok
+test v1::verify::tests::forged_suspensions_cannot_establish_handler_or_retry_assumptions ... ok
+Auditing xor
 Probe accepted tag.cancel
 Probe accepted br.ret
-Auditing cmp.ne
-V1_BUNDLE_OVERLAP_ORACLE cases=60 writes_cancelled_atomically=true
-test v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect ... ok
-Auditing cmp.le
+Auditing shl
+Auditing shr
+V1_CONTROL_SNAPSHOT guard_slot_cases=8
+test v1::verify::tests::guarded_control_reads_use_the_pre_issue_bank_even_when_predicates_change ... ok
 Probe accepted br.reg
-Auditing cmp.gt
+Auditing sra
 Probe accepted br.cloop
-Auditing cmp.ge
-test v1::verify::tests::ready_before_wait_fences_and_timed_publication_have_distinct_lifecycles ... ok
+Auditing mul
+test v1::verify::tests::fixed_interleave_keeps_idle_opportunities_and_switch_wait_wakeup_does_not_preempt ... ok
+test v1::verify::tests::inactive_memory_and_nontrapping_arithmetic_do_not_invent_issue_faults ... ok
+Auditing mulhu
 Probe accepted br.ctop
-Auditing cmp.leu
+Auditing mulhs
+V1_BOUNDARY_ORACLE scenarios=48 observations=108
+test v1::verify::tests::independent_boundary_oracle_challenges_deadline_interrupt_and_consumption_order ... ok
 Probe accepted eret
+Auditing addi
 test v1::verify::coverage_tests::resource_and_control_fixture_probe ... ok
-test v1::verify::tests::recovery_views_distinguish_double_fault_from_the_preserved_original_cause ... ok
+test v1::verify::tests::independent_checker_rejects_forged_bootstrap_and_missing_predecessor_coverage ... ok
+Auditing mov
+V1_CACHE_REACQUIRE positives=2 stale_rejections=2 expansion_budget=4000000 retained_mib=2048
+Auditing movi
+V1_REQUEST_STATUS_ORACLE mask_pairs=49
+Auditing cmp.eq
+Auditing cmp.lt
+V1_RECOVERY_HISTORY mutations=8
+test v1::verify::ac_tests::re_acquisition_requires_invalidation_of_retained_cache_copies ... ok
+test v1::verify::tests::independent_status_oracle_covers_later_completions_after_merged_prefixes ... ok
+Auditing cmp.ltu
+test v1::verify::tests::discard_history_retains_unreported_errors_and_rejects_forged_effects ... ok
+test v1::verify::tests::indirect_entry_checks_quietness_before_wait_or_trap_dispatch ... ok
+test v1::verify::tests::handler_cycles_age_preparations_requests_and_deadlines_but_freeze_saved_delay ... ok
+Auditing popc
+test v1::verify::tests::invalid_native_return_cancels_before_transfer_and_preserves_b0 ... ok
+test v1::verify::tests::known_first_fault_has_bundle_priority_and_cancels_later_parsing ... ok
+Auditing clz
+test v1::verify::tests::interrupted_branch_bubbles_resume_the_saved_target_delay ... ok
+Auditing ctz
+V1_WAIT_OWNER_ORACLE masks=7
+test v1::verify::tests::joined_wait_readiness_covers_both_switch_owner_decisions ... ok
+test v1::verify::tests::nontrapping_varint_helpers_retain_zero_result_recovery_paths ... ok
+Auditing bswap
+Auditing bget
+test v1::verify::tests::issue_requirements_are_attached_to_the_active_boundary_not_the_previous_bundle ... ok
+test v1::verify::tests::parsing_faults_are_architectural_and_do_not_become_numeric_overflow_faults ... ok
+test v1::verify::tests::local_no_work_completion_does_not_require_an_older_fabric_response ... ok
+Auditing bset
+test v1::verify::tests::ownership_transfer_is_explicit_retains_allocation_and_requires_consuming_success ... ok
+Auditing lc.get
+Auditing cmp.ne
+Auditing cmp.le
+test v1::verify::tests::mailbox_delivery_and_consumption_keep_identity_and_value_through_owner_switches ... ok
 test v1::verify::tests::privilege_and_known_invalid_control_values_cancel_before_effects ... ok
-Auditing cmp.gtu
-V1_REGISTER_EFFECT_AUDIT opcodes=94 cases=479 sha256=6d71a6fca4f309e65585a893425046e3fddcd811a95fa9ec0977809f12aef64a
-test v1::verify::register_audit::independently_expected_register_effects_pass_encoded_and_adversarial_cases ... ok
+Auditing cmp.gt
+test v1::verify::tests::recovery_views_distinguish_double_fault_from_the_preserved_original_cause ... ok
+test v1::verify::tests::ready_before_wait_fences_and_timed_publication_have_distinct_lifecycles ... ok
+Auditing cmp.ge
+test v1::verify::tests::request_status_joins_preserve_errors_leases_and_irreversible_progress ... ok
+Auditing cmp.leu
+V1_ONE_CYCLE_OWNER modes=2 schedules=4
+test v1::verify::tests::pending_response_at_the_first_wait_boundary_can_keep_the_issuing_owner ... ok
 test v1::verify::tests::saved_physical_repairs_invalidate_preparations_before_concrete_validation ... ok
 test v1::verify::tests::shared_act_invalidation_scopes_affine_names_to_their_register_bank ... ok
-test v1::verify::tests::possible_bundle_overlap_keeps_both_paths_but_complementary_guards_exclude_it ... ok
-Auditing cmp.geu
-V1_ONE_CYCLE_OWNER modes=2 schedules=4
-test v1::verify::tests::request_status_joins_preserve_errors_leases_and_irreversible_progress ... ok
-test v1::verify::tests::pending_response_at_the_first_wait_boundary_can_keep_the_issuing_owner ... ok
 V1_DOUBLE_FAULT_REQUIREMENT positives=1 ordinary_exclusions=1 forged_rejections=2
 test v1::verify::tests::second_fault_stop_is_an_explicit_runtime_requirement_from_checked_states ... ok
-test v1::verify::tests::tag_discard_releases_only_a_completed_or_error_allocation ... ok
+Auditing cmp.gtu
 test v1::verify::tests::suppressed_access_still_faults_on_a_poisoned_base ... ok
-test v1::verify::tests::unproved_error_csr_contents_cannot_erase_a_scheduled_path ... ok
-Auditing shli
-test v1::verify::tests::unknown_guards_preserve_both_special_read_results_and_actionable_hazard_paths ... ok
-test v1::verify::tests::wait_result_uses_its_dedicated_port_during_full_scalar_writeback ... ok
-Auditing shri
-test v1::verify::tests::zero_block_with_unknown_count_avoids_list_and_endpoint_obligations ... ok
-test v1::verify::time::tests::timing_widening_contains_every_concrete_delay ... ok
-test v1::verify::time::tests::variable_durations_cover_every_concrete_size_and_residue ... ok
-test v1::verify::tests::zero_byte_dma_finishes_without_external_error_or_deadline ... ok
-test v1::verify::tests::special_waits_and_discards_emit_exact_generation_requirements ... ok
-Auditing srai
+test v1::verify::tests::tag_discard_releases_only_a_completed_or_error_allocation ... ok
+Auditing cmp.geu
 test v1::verify::tests::resident_fills_and_clean_flushes_keep_leases_without_external_work ... ok
+test v1::verify::tests::unproved_error_csr_contents_cannot_erase_a_scheduled_path ... ok
+test v1::verify::tests::unknown_guards_preserve_both_special_read_results_and_actionable_hazard_paths ... ok
+Auditing shli
+test v1::verify::tests::special_waits_and_discards_emit_exact_generation_requirements ... ok
+test v1::verify::tests::possible_bundle_overlap_keeps_both_paths_but_complementary_guards_exclude_it ... ok
+test v1::verify::tests::zero_block_with_unknown_count_avoids_list_and_endpoint_obligations ... ok
+test v1::verify::tests::zero_byte_dma_finishes_without_external_error_or_deadline ... ok
+test v1::verify::time::tests::timing_widening_contains_every_concrete_delay ... ok
+Auditing shri
+test v1::verify::time::tests::variable_durations_cover_every_concrete_size_and_residue ... ok
+test v1::verify::tests::wait_result_uses_its_dedicated_port_during_full_scalar_writeback ... ok
+Auditing srai
 Auditing roti
 Auditing rot
 Auditing andn
@@ -540,17 +534,21 @@ Auditing min
 Auditing max
 Auditing minu
 Auditing maxu
-Auditing extr
+V1_BUNDLE_OVERLAP_ORACLE cases=60 writes_cancelled_atomically=true
+test v1::verify::tests::independent_bundle_overlap_oracle_requires_cancellation_before_any_effect ... ok
 test v1::verify::tests::variable_extent_and_implicit_capture_claims_are_independently_checked ... ok
+Auditing extr
 Auditing dep
 Auditing sel
+V1_REGISTER_EFFECT_AUDIT opcodes=94 cases=479 sha256=6d71a6fca4f309e65585a893425046e3fddcd811a95fa9ec0977809f12aef64a
+test v1::verify::register_audit::independently_expected_register_effects_pass_encoded_and_adversarial_cases ... ok
 Auditing tbit
 Auditing pand
 Auditing por
-test v1::verify::tests::variable_zero_publication_preserves_the_nonblocking_wait_path ... ok
 Auditing pnot
 Auditing mov.sr
 Auditing mov.rs
+test v1::verify::tests::variable_zero_publication_preserves_the_nonblocking_wait_path ... ok
 Auditing varint.len
 Auditing varint.elen
 Auditing fadd
@@ -564,11 +562,11 @@ Auditing vmin
 Auditing vmax
 Auditing vabs
 Auditing vcmp
-V1_FUNCTIONAL_INVENTORY opcodes=163 cases=535
-test v1::verify::coverage_tests::functional_gate_runs_encoded_opcode_and_mode_inventory ... ok
 V1_CYCLE_INCREMENT opcodes=163 cases=535
 V1_CYCLE_MEMORY_CONTROL_TIMING cases=28
 test v1::verify::coverage_tests::cycle_increment_runs_installed_opcode_variants ... ok
+V1_FUNCTIONAL_INVENTORY opcodes=163 cases=535
+test v1::verify::coverage_tests::functional_gate_runs_encoded_opcode_and_mode_inventory ... ok
 Auditing vsel
 Auditing vbcast
 Auditing vext
@@ -576,15 +574,15 @@ Auditing vred.add
 Auditing vred.max
 Auditing vfma
 Auditing vcvt
+V1_CROSS_CORE_INTERRUPT modes=2 persisted_contracts=2 latched_release_preserved=true expansion_budget=4000000 retained_mib=2048
 Auditing vdotb.f32
+test v1::verify::ac_tests::cross_core_interrupts_preserve_latched_release_and_original_wait ... ok
 Auditing vdot8.i32
 Auditing vrcp
 Auditing vrsq
 Auditing vexp2
 Auditing vand
-V1_CROSS_CORE_INTERRUPT modes=2 persisted_contracts=2 latched_release_preserved=true expansion_budget=4000000 retained_mib=2048
 Auditing vor
-test v1::verify::ac_tests::cross_core_interrupts_preserve_latched_release_and_original_wait ... ok
 Auditing vxor
 Auditing vshl
 Auditing vshr
@@ -625,7 +623,7 @@ Auditing eret
 V1_OPCODE_INVENTORY opcodes=163 active_opcodes=163 cases=535 active_cases=535 final_gate=false
 test v1::verify::coverage_tests::inventory_reports_active_opcodes_and_retains_every_uncovered_obligation ... ok
 
-test result: ok. 214 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 17.42s
+test result: ok. 214 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 36.49s
 
      Running unittests src/main.rs (target/debug/deps/strata-687160574f498cb6)
 
@@ -637,32 +635,32 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 28 tests
 test branch_into_extension_rejected ... ok
-test async_lifetimes ... ok
+test alias_partial_overlap_reloads ... ok
 test compiler_rejects_unknown_semantics ... ok
-test load_timing ... ok
+test async_lifetimes ... ok
+test compiled_phi_loop_and_zero_length ... ok
+test arbitrary_binary_verification_does_not_panic ... ok
+test complementary_writes_use_max_latency ... ok
 test elf_tampering_and_profile ... ok
 test malformed_code_rejected ... ok
-test opcode_capacity ... ok
-test alias_partial_overlap_reloads ... ok
-test complementary_writes_use_max_latency ... ok
-test published_encodings ... ok
-test crc_and_carryless_known_answers ... ok
 test paths_and_loop_hazards ... ok
-test parallel_swap ... ok
+test crc_and_carryless_known_answers ... ok
+test load_timing ... ok
+test opcode_capacity ... ok
 test numeric_llvm_labels_are_symbols_not_offsets ... ok
-test overwritten_alias_destination_fails_check ... ok
+test parallel_swap ... ok
+test published_encodings ... ok
 test poison_propagates_and_compare_clears ... ok
-test speculative_load_through_poison_faults ... ok
-test poison_recovery_and_bundle_cancel ... ok
-test varint_known_answers_and_overflow ... ok
-test writeback_reservations_are_checked ... ok
-test scheduler_fills_independent_integer_slots ... ok
-test ssb_forward_commit_and_abort ... ok
-test arbitrary_binary_verification_does_not_panic ... ok
 test same_bundle_memory_fault_is_atomic ... ok
-test roundtrip_immediates ... ok
+test poison_recovery_and_bundle_cancel ... ok
+test scheduler_fills_independent_integer_slots ... ok
+test overwritten_alias_destination_fails_check ... ok
+test writeback_reservations_are_checked ... ok
+test speculative_load_through_poison_faults ... ok
 test timed_wait_and_deadline ... ok
-test compiled_phi_loop_and_zero_length ... ok
+test ssb_forward_commit_and_abort ... ok
+test roundtrip_immediates ... ok
+test varint_known_answers_and_overflow ... ok
 test randomized_functional_cycle_agreement ... ok
 
 test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
@@ -672,23 +670,23 @@ test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 running 1 test
 test emitted_arithmetic_faults_match_both_evaluators_and_fetched_rtl ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
 
      Running tests/calls.rs (target/debug/deps/calls-84f7e87c7cbe7467)
 
 running 2 tests
-test recursive_stack_exhaustion_faults_before_touching_heap ... ok
 test host_fault_retry_inside_callee_preserves_return_chain ... ok
+test recursive_stack_exhaustion_faults_before_touching_heap ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
 
      Running tests/counted.rs (target/debug/deps/counted-2cf01e8f5b9fad34)
 
 running 5 tests
 test counter_codec_and_hazards ... ok
-test counted_branch_relocations_and_native_metadata ... ok
 test nested_save_restore ... ok
 test poisoned_counter_cancels_bundle ... ok
+test counted_branch_relocations_and_native_metadata ... ok
 test bottom_test_and_buffering ... ok
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -698,41 +696,41 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 8 tests
 test exhausted_host_budget_does_not_admit_a_partial_handler_context ... ok
 test drain_repair_and_retry_match_without_replaying_stores ... ok
-test deadline_wait_fault_saves_the_same_context_without_consuming_tag ... ok
 test previous_commit_finishes_before_handler_entry ... ok
 test unchanged_bad_input_retraps_and_changed_code_is_rejected ... ok
+test deadline_wait_fault_saves_the_same_context_without_consuming_tag ... ok
 test async_tags_and_open_ssb_survive_a_fault ... ok
 test pending_poison_and_existing_alias_records_survive_host_service ... ok
 test fetched_rtl_retries_the_same_bundle_at_the_same_drained_cycle ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
 
      Running tests/interpreter.rs (target/debug/deps/interpreter-cde3de67ccd20cc6)
 
 running 9 tests
-test buffered_stores_invalidate_advanced_loads_before_commit ... ok
-test global_data_zero_wait_budget_and_completion_overflow ... ok
-test special_operation_fault_cancels_earlier_memory_operation_in_bundle ... ok
 test interpreter_preserves_parallel_reads_and_cancels_faulting_bundle ... ok
+test global_data_zero_wait_budget_and_completion_overflow ... ok
 test commit_invalidation_is_visible_at_publication_not_issue ... ok
+test buffered_stores_invalidate_advanced_loads_before_commit ... ok
+test special_operation_fault_cancels_earlier_memory_operation_in_bundle ... ok
+test independent_semantics_cover_every_enabled_opcode ... ok
 test act_eviction_tag_capacity_and_byte_forwarding_agree ... ok
 test independent_wait_timing_and_deadlines ... ok
-test independent_semantics_cover_every_enabled_opcode ... ok
 test random_integer_memory_and_branch_sequences ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
      Running tests/linkage.rs (target/debug/deps/linkage-2c3f1564f36d37e8)
 
 running 10 tests
+test bundle_end_is_relocation_base_including_extensions ... ok
+test object_reader_rejects_corrupt_headers_tables_and_metadata ... ok
 test final_verification_checks_cross_object_hazards_and_resources ... ok
 test invalid_relocation_sites_and_unsupported_features_are_rejected ... ok
-test local_names_are_scoped_and_entry_has_explicit_stub ... ok
-test object_reader_rejects_corrupt_headers_tables_and_metadata ... ok
-test bundle_end_is_relocation_base_including_extensions ... ok
 test addends_and_numeric_labels_preserve_target_rules ... ok
 test relocatable_roundtrip_and_cross_object_execution ... ok
 test imports_duplicates_profiles_and_capacity_are_strict ... ok
+test local_names_are_scoped_and_entry_has_explicit_stub ... ok
 test check_relocation_signed_boundaries_are_checked ... ok
 test arbitrary_object_inputs_never_panic ... ok
 
@@ -741,12 +739,12 @@ test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
      Running tests/native.rs (target/debug/deps/native-101e2e06eecac6a9)
 
 running 8 tests
-test native_codec_register_limits_and_reserved_bits ... ok
 test all_legal_continuations_are_allowed_without_nesting_claim ... ok
-test quiet_points_cover_writes_resources_and_ordinary_incoming_edges ... ok
 test invalid_return_preserves_context_and_host_can_repair_branch_register ... ok
+test quiet_points_cover_writes_resources_and_ordinary_incoming_edges ... ok
 test poisoned_branch_source_faults_atomically ... ok
 test native_models_and_verified_program ... ok
+test native_codec_register_limits_and_reserved_bits ... ok
 test native_container_and_call_relocation_tampering ... ok
 test native_metadata_grows_beyond_the_old_header_page ... ok
 
@@ -757,27 +755,27 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 1 test
 test native_faults_and_repairs_match_full_context_on_fetched_rtl ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
 
      Running tests/prepared.rs (target/debug/deps/prepared-f06f006dc69bfac6)
 
 running 7 tests
+test provenance_joins_guards_and_fastest_hazard_analysis ... ok
 test canceled_prepare_and_drain_preserve_age_and_exact_context ... ok
 test modeled_async_waits_advance_preparation_age ... ok
-test provenance_joins_guards_and_fastest_hazard_analysis ... ok
-test calls_returns_duplicate_entries_and_source_slot_invalidation ... ok
 test cycle_three_four_five_and_nop_aging ... ok
-test extended_relocations_and_metadata_cannot_grant_targets ... ok
+test calls_returns_duplicate_entries_and_source_slot_invalidation ... ok
 test extended_metadata_spans_pages_without_fixed_padding ... ok
+test extended_relocations_and_metadata_cannot_grant_targets ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
      Running tests/profiles.rs (target/debug/deps/profiles-6b1f9be91a2d506c)
 
 running 4 tests
 test built_in_profile_contracts_are_consistent ... ok
-test executable_target_binding_and_fingerprint_are_enforced ... ok
 test targets_reject_unsupported_code_even_when_unreachable ... ok
+test executable_target_binding_and_fingerprint_are_enforced ... ok
 test reduced_capacity_has_a_distinct_contract ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -786,12 +784,12 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 5 tests
 test check_call_loop_offsets_and_long_payloads_roundtrip ... ok
-test malformed_symbolic_and_field_assembly_is_rejected ... ok
 test published_words_are_readable_and_exact ... ok
+test malformed_symbolic_and_field_assembly_is_rejected ... ok
 test symbols_use_whole_bundle_end_and_reserve_preparation_extension ... ok
 test fixture_cli_roundtrip_is_explicitly_unverified_and_preserves_failed_outputs ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/v1_binding.rs (target/debug/deps/v1_binding-f6e246afad4ebe86)
 
@@ -807,54 +805,55 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 9 tests
 test bundle_limits_extensions_and_unknown_encodings ... ok
 test compact_and_extended_memory_and_split_writebacks ... ok
+test implicit_reads_writes_tags_and_rotation_binding ... ok
 test descriptor_limits_and_unused_fields_are_strict ... ok
+test published_words_and_legacy_namespace_are_distinct ... ok
 test immediate_extension_signed_boundaries_and_forms ... ok
 test preparation_lookups_are_explicit_preissue_effects ... ok
-test implicit_reads_writes_tags_and_rotation_binding ... ok
-test published_words_and_legacy_namespace_are_distinct ... ok
 test every_opcode_and_legal_type_mode_roundtrips ... ok
 test arbitrary_words_never_panic ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/v1_compiler.rs (target/debug/deps/v1_compiler-06293b7e37d9e863)
 
-running 4 tests
+running 5 tests
 test compiled_ordinary_binary32_dot_preserves_order_and_tails ... ignored, scripts/test_v1_binary32.py compiles the C and Rust dot products
 test compiled_v1_bootstrap_preserves_abi_and_fixed_transfer_timing ... ignored, scripts/test_frontends.py provides the verified C executable
 test compiled_v1_control_modes ... ignored, scripts/test_v1_control.py provides the verified scheduling-mode executables
 test compiled_v1_native_frames ... ignored, scripts/test_v1_native.py provides the verified native-call executables
+test compiled_v1_native_stack_arguments ... ignored, scripts/test_v1_native.py supplies verified stack-argument executables
 
-test result: ok. 0 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/v1_cycle.rs (target/debug/deps/v1_cycle-6a722b80ac6a21b4)
 
 running 23 tests
-test duplicate_ready_preparations_support_native_handoff_and_false_guard ... ok
 test replacement_rebinds_prepared_targets_and_scheduler_to_the_new_epoch ... ok
-test branch_predicate_and_loop_ports_publish_before_issue_at_capacity ... ok
-test complementary_writers_keep_their_predicate_proof_at_a_join ... ok
 test v1_cycle_cancelled_bundle_does_not_allocate_an_act_origin ... ok
-test v1_cycle_dma_rejected_batch_keeps_the_fixed_boundary_available ... ok
+test branch_predicate_and_loop_ports_publish_before_issue_at_capacity ... ok
+test duplicate_ready_preparations_support_native_handoff_and_false_guard ... ok
 test v1_cycle_dma_overlap_reads_one_source_image ... ok
-test v1_cycle_fault_cancels_postincrement_and_drains_earlier_write ... ok
 test v1_cycle_five_vector_results_publish_before_issue_and_six_are_rejected ... ok
+test complementary_writers_keep_their_predicate_proof_at_a_join ... ok
 test v1_cycle_replacement_cannot_reuse_a_handle ... ok
+test v1_cycle_dma_rejected_batch_keeps_the_fixed_boundary_available ... ok
 test v1_cycle_prepared_fetch_copies_every_syllable_across_the_bank_boundary ... ok
 test v1_cycle_restores_pending_loads_in_a_fresh_replay_world ... ok
-test v1_cycle_host_retry_checks_the_original_register_capture ... ok
-test v1_cycle_vector_numeric_pipelines_match_known_result_bits ... ok
-test v1_cycle_rotating_writebacks_keep_physical_destinations ... ok
+test v1_cycle_fault_cancels_postincrement_and_drains_earlier_write ... ok
 test v1_cycle_publishes_split_post_increment_and_wrapped_predicate_pair ... ok
-test v1_cycle_scalar_bundles_and_fixed_interleave_follow_leq ... ok
+test v1_cycle_host_retry_checks_the_original_register_capture ... ok
+test v1_cycle_rotating_writebacks_keep_physical_destinations ... ok
+test v1_cycle_vector_numeric_pipelines_match_known_result_bits ... ok
 test v1_cycle_preparations_hold_data_and_age_across_control ... ok
-test v1_cycle_waits_use_explicit_responses_and_original_timed_boundary ... ok
+test v1_cycle_scalar_bundles_and_fixed_interleave_follow_leq ... ok
+test v1_cycle_checked_retry_keeps_live_speculative_origins ... ok
 test v1_cycle_retry_preserves_act_eviction_order_without_retiring_live_results ... ok
 test v1_cycle_dma_publishes_the_inbound_bytes_after_service ... ok
 test memory_results_are_readable_at_due_cycle_and_reject_early_consumers ... ok
-test v1_cycle_checked_retry_keeps_live_speculative_origins ... ok
+test v1_cycle_waits_use_explicit_responses_and_original_timed_boundary ... ok
 
-test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
 
      Running tests/v1_deployment.rs (target/debug/deps/v1_deployment-d717f89dd158d55c)
 
@@ -878,14 +877,38 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 4 tests
 V1_ACT_RELOAD retained=true partial_overlap=true changed_address=true
 test alias_capture_matches_address_and_reloads_on_partial_overlap ... ok
-V1_ACT_CAPACITY records=32 evictions=2 two_slots=true
-test alias_capture_evicts_oldest_in_m_slot_order_and_replaces_the_same_owner ... ok
+test alias_capture_evicts_oldest_in_m_slot_order_and_replaces_the_same_owner has been running for over 60 seconds
+test alias_capture_observes_store_append_abort_and_commit_boundaries has been running for over 60 seconds
+test alias_capture_removes_only_physical_writers_from_accepted_bundles has been running for over 60 seconds
 V1_ACT_PHYSICAL rotates=true f_x_removal=true cancelled_write_preserves=true
 test alias_capture_removes_only_physical_writers_from_accepted_bundles ... ok
 V1_ACT_EPOCH buffered_invalidation=true abort_retained=true commit_invalidation=true
 test alias_capture_observes_store_append_abort_and_commit_boundaries ... ok
+V1_ACT_CAPACITY records=32 evictions=2 two_slots=true
+test alias_capture_evicts_oldest_in_m_slot_order_and_replaces_the_same_owner ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 53.42s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 82.43s
+
+     Running tests/v1_fetched_activation.rs (target/debug/deps/v1_fetched_activation-46ff59e713ee9b40)
+
+running 7 tests
+test a_verified_staged_suffix_can_preserve_the_resident_entry ... ok
+test activation_requires_closed_resources_known_continuations_and_pristine_local_store ... ok
+test exact_consumed_stage_appends_with_new_entry_and_complete_permissions ... ok
+test an_inactive_gap_cannot_be_made_executable_by_a_prefix_update ... ok
+test staging_journal_rejects_partial_and_unordered_events_and_retires_overwrites ... ok
+test same_tag_generation_in_another_epoch_cannot_reanimate_retired_receipts ... ok
+test corrupt_evidence_and_compare_failures_leave_activation_retryable ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/v1_fetched_activation_rtl.rs (target/debug/deps/v1_fetched_activation_rtl-d2c774b97324a6ea)
+
+running 1 test
+V1_FETCHED_ACTIVATION trusted_receipt=true exact_readback=true fresh_epoch=true native_return=true
+test fetched_rtl_appends_a_consumed_verified_suffix_and_runs_the_new_return_map ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.16s
 
      Running tests/v1_fetched_approximation_rtl.rs (target/debug/deps/v1_fetched_approximation_rtl-ae40dc96903f2f91)
 
@@ -895,28 +918,30 @@ test approximation_pipelines_match_integer_midpoints_and_mpfr ... ok
 V1_F_APPROX_FOCUS f_slots=2 latency=6 faults=1
 test fetched_f_approximations_obey_six_cycle_results_and_fault_drain ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.39s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.51s
 
      Running tests/v1_fetched_async_rtl.rs (target/debug/deps/v1_fetched_async_rtl-bb9955d68824502b)
 
-running 8 tests
-test global_address_fault_cancels_the_other_memory_slot_and_integer_result ... ok
-V1_ASYNC_WRITE_ERROR completed_store_preserved=true failed_atomic_unpublished=true
-test global_fence_failure_retains_the_prior_irreversible_write ... ok
+running 9 tests
 V1_ASYNC_ATOMICS store=true add=true swap=true cas_match_and_miss=true ordered_publications=4
 test global_stores_and_rmw_share_the_ordered_port_and_return_old_words ... ok
-V1_ASYNC_CAPACITY tags=16 shared_region=true same_cycle_tag_reuse=true
-test full_async_table_reclaims_a_tag_on_its_wait_publication_cycle ... ok
+V1_ASYNC_WRITE_ERROR completed_store_preserved=true failed_atomic_unpublished=true
+test global_fence_failure_retains_the_prior_irreversible_write ... ok
 V1_ASYNC_FAILURE terminal_tag_retained=true failed_wait_unpublished=true exact_drain=true
 test async_read_failure_saves_tag_identity_without_consumption_and_drains ... ok
+V1_ASYNC_CAPACITY tags=16 shared_region=true same_cycle_tag_reuse=true
+test full_async_table_reclaims_a_tag_on_its_wait_publication_cycle ... ok
+test global_address_fault_cancels_the_other_memory_slot_and_integer_result ... ok
 V1_ASYNC_TIMED_FAULT deadline_cycle=7 retained_pending_and_terminal_tags=true
 test timed_wait_distinguishes_missing_response_from_an_early_terminal_error ... ok
+test async_response_is_eligible_on_final_drain_boundary_only_once ... ok
 V1_ASYNC_WAIT dual_submit=true fence_retains_tags=true same_boundary_bypass=true stale_responses_held=true
 test async_waits_bypass_on_the_publication_boundary_and_preserve_fence_tags ... ok
+test timed_waits_publish_at_fixed_deadlines_even_when_already_ready has been running for over 60 seconds
 V1_ASYNC_TIMED schedules=3 wait_cycles=[8,11,15] data_hidden=true
 test timed_waits_publish_at_fixed_deadlines_even_when_already_ready ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 42.77s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 62.71s
 
      Running tests/v1_fetched_base_rtl.rs (target/debug/deps/v1_fetched_base_rtl-61ac05727c7aed9d)
 
@@ -929,7 +954,7 @@ test fetched_local_scalar_addresses_split_post_and_load_writeback ... ok
 V1_BASE_GATHER simultaneous_writebacks=4 gather_slots=2 lanes=8 faults=2
 test fetched_dual_gather_has_no_bank_stalls_and_drains_before_fault_service ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.09s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.53s
 
      Running tests/v1_fetched_dma_copy_rtl.rs (target/debug/deps/v1_fetched_dma_copy_rtl-2656f84c3f1b7b1c)
 
@@ -940,7 +965,7 @@ test global_copy_snapshots_overlap_and_preserves_its_failed_prefix has been runn
 V1_DMA_COPY overlap_snapshot=true endpoint_fault=true exact_error_prefix=true
 test global_copy_snapshots_overlap_and_preserves_its_failed_prefix ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 82.69s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 78.91s
 
      Running tests/v1_fetched_dma_list_rtl.rs (target/debug/deps/v1_fetched_dma_list_rtl-72b89e49f440f433)
 
@@ -949,10 +974,11 @@ V1_DMA_LIST_PAIR shared_read_lease=true same_cycle_service=true ordered_handoff=
 test gather_and_scatter_share_a_live_descriptor_read_lease ... ok
 V1_DMA_GATHER descriptor_order=true leased_list=true invalid_entry=true atomic_publication=true
 test gathered_descriptors_validate_before_atomic_publication ... ok
+test scatter_preserves_row_order_and_counts_only_complete_blocks has been running for over 60 seconds
 V1_DMA_SCATTER duplicate_order=true block_tails=true confirmed_bytes_and_blocks=true
 test scatter_preserves_row_order_and_counts_only_complete_blocks ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.92s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 66.99s
 
      Running tests/v1_fetched_dma_put_rtl.rs (target/debug/deps/v1_fetched_dma_put_rtl-c3ead97994895041)
 
@@ -964,7 +990,7 @@ test outbound_dma_publishes_exact_chunks_and_fault_prefixes has been running for
 V1_DMA_PUT signed_alignment=true exact_prefix=true timed_deadline=true
 test outbound_dma_publishes_exact_chunks_and_fault_prefixes ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 69.61s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 98.96s
 
      Running tests/v1_fetched_dma_rtl.rs (target/debug/deps/v1_fetched_dma_rtl-3944694b2365a515)
 
@@ -980,7 +1006,7 @@ V1_DMA_TIMED early_hidden=true exact_deadline=true partial_service_hidden_on_tim
 V1_DMA_2D positive_negative_zero_strides=true packed_publication=true
 test fetched_inbound_dma_preserves_debug_visibility_and_feeds_publication_edge ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 124.09s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 168.61s
 
      Running tests/v1_fetched_f_rtl.rs (target/debug/deps/v1_fetched_f_rtl-1c3640dd0068c0d4)
 
@@ -991,7 +1017,7 @@ test fetched_two_f_slots_execute_the_integer_lane_inventory ... ok
 V1_F_BINARY32 reduction_cases=8 faults=1
 test fetched_f32_order_and_reduction_match_independent_rounding ... ok
 
-test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.56s
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 16.06s
 
      Running tests/v1_fetched_handler_rtl.rs (target/debug/deps/v1_fetched_handler_rtl-b43f5776143d0151)
 
@@ -999,25 +1025,32 @@ running 10 tests
 test checked_return_projection_rejects_missing_provenance_capture ... ok
 V1_ERET_DENIED mismatched_capture=true cycle_and_pc_held=true
 test verifier_denies_a_mismatched_live_return_capture ... ok
-V1_HANDLER_DOUBLE_FAULT original_cause_retained=true
-test fault_in_supervisor_handler_stops_without_redispatch ... ok
-V1_HANDLER_DISABLED host_service=true
-test handler_profile_preserves_host_traps_when_tvec_is_zero ... ok
 V1_REPAIR_BANKS scalar_vector_predicate_control=true act_and_preparation_invalidated=true
 test supervisor_window_repairs_physical_saved_registers_and_retires_old_identities ... ok
-V1_HANDLER_BANK retained_store_epoch=true saved_physical_mapping=true
-test supervisor_dispatch_uses_a_clean_trap_bank_and_retains_user_state ... ok
-V1_ERET_ALTERNATE disjoint_handler_bank=true fetch_cycles=1 stale_grants_held=true
-test verified_quiet_alternate_restores_user_bank_and_fetches_after_one_cycle ... ok
+test fault_in_supervisor_handler_stops_without_redispatch has been running for over 60 seconds
+test handler_profile_preserves_host_traps_when_tvec_is_zero has been running for over 60 seconds
+test supervisor_dispatch_uses_a_clean_trap_bank_and_retains_user_state has been running for over 60 seconds
+test supervisor_handler_calls_use_its_own_branch_bank has been running for over 60 seconds
+test supervisor_window_faults_do_not_change_the_saved_bank has been running for over 60 seconds
+test verified_quiet_alternate_restores_user_bank_and_fetches_after_one_cycle has been running for over 60 seconds
+test verified_return_retries_a_cancelled_bundle_after_register_repair has been running for over 60 seconds
 V1_ERET_RETRY repaired_register=true original_bundle_reissued=true drained_scalar_vector=true physical_trap_stack=true
 test verified_return_retries_a_cancelled_bundle_after_register_repair ... ok
+V1_HANDLER_BANK retained_store_epoch=true saved_physical_mapping=true
+test supervisor_dispatch_uses_a_clean_trap_bank_and_retains_user_state ... ok
+V1_HANDLER_CALL local_native_return=true suspended_preparation_retained=true
+test supervisor_handler_calls_use_its_own_branch_bank ... ok
+V1_ERET_ALTERNATE disjoint_handler_bank=true fetch_cycles=1 stale_grants_held=true
+test verified_quiet_alternate_restores_user_bank_and_fetches_after_one_cycle ... ok
+V1_HANDLER_DISABLED host_service=true
+test handler_profile_preserves_host_traps_when_tvec_is_zero ... ok
+V1_HANDLER_DOUBLE_FAULT original_cause_retained=true
+test fault_in_supervisor_handler_stops_without_redispatch ... ok
 V1_REPAIR_RESTART canonical_bundle_bitmap=true extension_rejected=true
 V1_REPAIR_FAULT invalid_writes=4 saved_state_retained=true
 test supervisor_window_faults_do_not_change_the_saved_bank ... ok
-V1_HANDLER_CALL local_native_return=true suspended_preparation_retained=true
-test supervisor_handler_calls_use_its_own_branch_bank ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.97s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 80.08s
 
      Running tests/v1_fetched_ieee_rtl.rs (target/debug/deps/v1_fetched_ieee_rtl-217b8d21b2a516ca)
 
@@ -1026,12 +1059,28 @@ V1_IEEE_F64 direct_comparisons=16960
 test standalone_ieee64_pipeline_matches_host_arithmetic ... ok
 V1_IEEE_BF16_DOT known_lanes=8
 test fetched_bf16_dot_preserves_terms_below_the_cancelling_products ... ok
-V1_IEEE_CONVERT type_pairs=100
-test fetched_ieee_conversion_matches_one_hundred_lane_type_pairs ... ok
 V1_IEEE_ARITHMETIC formats=3 scenarios=12
 test fetched_ieee_formats_preserve_fusion_and_format_specific_rounding ... ok
+V1_IEEE_CONVERT type_pairs=100
+test fetched_ieee_conversion_matches_one_hundred_lane_type_pairs ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.96s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.83s
+
+     Running tests/v1_fetched_ifetch_rtl.rs (target/debug/deps/v1_fetched_ifetch_rtl-3d4e96ae707c7a8b)
+
+running 4 tests
+test the_fetched_instruction_staging_profile_requires_independent_approval ... ok
+V1_IFETCH_TAGS coexist_local=true reallocation=true stale_epoch=true
+V1_IFETCH_GUARD raw_start_held=true native_return=true
+test fetched_instruction_staging_keeps_leases_and_generations_separate_from_local_dma ... ok
+test fetched_instruction_staging_checks_byte_extents_and_handles_zero has been running for over 60 seconds
+test fetched_instruction_staging_is_private_through_wait_success_or_failure has been running for over 60 seconds
+V1_IFETCH_BOUNDS full_capacity_end=true empty=true cancelled_bundle=true
+test fetched_instruction_staging_checks_byte_extents_and_handles_zero ... ok
+V1_IFETCH_PRIVATE early=true late=true timed=true deadline=true error=true
+test fetched_instruction_staging_is_private_through_wait_success_or_failure ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 91.56s
 
      Running tests/v1_fetched_poison_rtl.rs (target/debug/deps/v1_fetched_poison_rtl-080e17351b7b7f99)
 
@@ -1045,21 +1094,21 @@ test poison_flows_through_latency_paths_without_numeric_faults ... ok
 V1_POISON_CHECK clean_taken_false_guard=true
 test speculative_check_selects_precise_recovery_without_consuming_origin ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.04s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.72s
 
      Running tests/v1_fetched_rotation_rtl.rs (target/debug/deps/v1_fetched_rotation_rtl-4c23c998e9d21be1)
 
 running 4 tests
-V1_ROTATE_CANCEL cause=data pending_physical_write=true
-test cancelled_rotating_branch_retains_mapping_until_prior_writes_drain ... ok
-V1_ROTATE_PIPELINES delayed_memory_integer_float_x=true latencies=4
-test rotating_hardware_binds_all_pipeline_destinations_before_rotating ... ok
 V1_ROTATE_SPECIAL branch_alias=true wrapped_predicate_pair=true
 test rotating_hardware_checks_user_special_aliases_and_wrapped_predicate_pairs ... ok
+V1_ROTATE_PIPELINES delayed_memory_integer_float_x=true latencies=4
+test rotating_hardware_binds_all_pipeline_destinations_before_rotating ... ok
+V1_ROTATE_CANCEL cause=data pending_physical_write=true
+test cancelled_rotating_branch_retains_mapping_until_prior_writes_drain ... ok
 V1_ROTATE_COUNTERS rotation_modulus=64 epilogue=true stage_predicates=8
 test rotating_hardware_counts_epilogue_and_injects_new_logical_stage_zero ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.66s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.85s
 
      Running tests/v1_fetched_rtl.rs (target/debug/deps/v1_fetched_rtl-4bb651bdbf02feb6)
 
@@ -1077,7 +1126,7 @@ V1_VECTOR_RTL map_mul-c n=8 cycles=149
 V1_VECTOR_RTL map_mul-c n=9 cycles=227
 test fetched_vector_hardware_matches_both_engines ... ok
 
-test result: ok. 5 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 28.23s
+test result: ok. 5 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 25.47s
 
      Running tests/v1_fetched_store_buffer_rtl.rs (target/debug/deps/v1_fetched_store_buffer_rtl-24db3c8254574a3c)
 
@@ -1090,7 +1139,7 @@ test store_buffer_cancels_faulted_appends_and_drains_earlier_commits ... ok
 V1_SSB_CAPACITY entries=16 empty_commit=true guarded_pair_outcomes=2
 test store_buffer_reserves_sixteen_services_for_full_and_empty_commits ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.26s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.26s
 
      Running tests/v1_fetched_trap_record_rtl.rs (target/debug/deps/v1_fetched_trap_record_rtl-44d45c8d9e5d4edd)
 
@@ -1103,7 +1152,7 @@ test fault_address_identifies_the_relevant_access_in_slot_and_lane_order has bee
 V1_TRAP_ADDRESS cases=6 lane_priority=true zero_is_valid=true
 test fault_address_identifies_the_relevant_access_in_slot_and_lane_order ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 143.79s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 153.63s
 
      Running tests/v1_fetched_x_rtl.rs (target/debug/deps/v1_fetched_x_rtl-5afbf48bfef15cd0)
 
@@ -1116,104 +1165,104 @@ test fetched_x_bits_and_byte_match_use_independent_oracles ... ok
 V1_X_VARINT valid_inputs=12 fault_cases=4
 test fetched_x_varint_handles_boundaries_and_fault_priority ... ok
 
-test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 17.57s
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 17.14s
 
      Running tests/v1_functional.rs (target/debug/deps/v1_functional-7aeb2fd42537987a)
 
 running 68 tests
 test cycle_engine_checked_eret_restores_a_quiet_alternate ... ok
-test alias_checks_distinguish_eviction_partial_writes_and_mismatched_reload ... ok
-test cycle_engine_activates_only_consumed_verified_staging ... ok
-test cycle_engine_executes_trap_handler_with_original_bank_intact ... ok
 test cache_fill_miss_store_and_dirty_flush_obey_exact_visibility ... ok
-test cycle_engine_runs_all_eight_reference_contexts_in_both_modes ... ok
+test alias_checks_distinguish_eviction_partial_writes_and_mismatched_reload ... ok
+test cycle_engine_executes_trap_handler_with_original_bank_intact ... ok
 test cycle_engine_discards_failed_send_without_retracting_delivery ... ok
+test cycle_engine_activates_only_consumed_verified_staging ... ok
 test cache_replacement_distinguishes_lru_and_round_robin ... ok
-test cache_hit_and_miss_predicates_have_exact_four_cycle_readiness ... ok
 test cycle_return_capture_survives_a_peer_alternate_fetch ... ok
+test cycle_engine_runs_all_eight_reference_contexts_in_both_modes ... ok
+test cache_hit_and_miss_predicates_have_exact_four_cycle_readiness ... ok
 test cycle_discards_failed_cache_fill_without_replaying_a_dirty_prefix ... ok
 test dirty_victim_failure_keeps_old_cache_tag_and_preserves_partial_writeback ... ok
 test dma_wait_consumes_after_fence_and_services_rounded_publication ... ok
-test encoded_floating_and_approximation_instructions_use_architectural_rounding ... ok
 test earlier_commit_publishes_during_trap_drain ... ok
-test direct_mapped_loop_capacity_preserves_one_cycle_back_edges ... ok
+test encoded_floating_and_approximation_instructions_use_architectural_rounding ... ok
 test faults_cancel_post_and_prepare_while_draining_an_older_physical_write ... ok
+test direct_mapped_loop_capacity_preserves_one_cycle_back_edges ... ok
+test explicit_flush_error_retains_dirty_line_and_only_confirmed_bytes ... ok
 test cross_core_release_requires_the_consumed_producer_and_fifo_generation ... ok
 test four_contexts_share_all_nine_scalar_write_ports_at_one_cycle ... ok
-test explicit_flush_error_retains_dirty_line_and_only_confirmed_bytes ... ok
 test functional_double_fault_retains_original_suspension ... ok
-test full_width_bundle_at_instruction_store_limit_preserves_every_result ... ok
+test functional_eret_checks_a_quiet_alternate_after_fixed_drain ... ok
 test discarded_terminal_request_cannot_ack_a_later_allocation ... ok
 test dma_arrival_uses_only_service_left_by_an_older_wait_at_the_deadline ... ok
-test functional_eret_checks_a_quiet_alternate_after_fixed_drain ... ok
+test full_width_bundle_at_instruction_store_limit_preserves_every_result ... ok
 test functional_host_resume_rejects_forged_register_repair_and_stale_revision ... ok
 test functional_handler_repairs_saved_physical_register_and_retries_cancelled_bundle ... ok
-test functional_handler_discards_failed_mailbox_send_without_retracting_delivery ... ok
 test full_store_epoch_forwards_and_publishes_in_order_or_aborts ... ok
-test functional_replay_applies_atomic_events_and_restores_waits_and_fabric ... ok
-test functional_sha256_matches_padded_abc_state_and_schedule ... ok
-test functional_resume_preserves_live_and_retires_dead_speculation ... ok
-test cycle_retries_after_acquiring_a_transferred_remote_object ... ok
+test functional_handler_discards_failed_mailbox_send_without_retracting_delivery ... ok
 test functional_interrupt_defers_during_commit_and_reasserts_after_acknowledge ... ok
-test functional_interrupt_preserves_explicit_delay_across_handler_cycles ... ok
-test live_native_continuations_block_replacement_and_stale_map_bits_clear ... ok
-test functional_varint_matches_literal_encodings_and_cancels_overflow ... ok
+test functional_sha256_matches_padded_abc_state_and_schedule ... ok
+test functional_replay_applies_atomic_events_and_restores_waits_and_fabric ... ok
+test functional_resume_preserves_live_and_retires_dead_speculation ... ok
 test installed_scalar_reads_old_bundle_values_and_publishes_at_leq_boundary ... ok
+test cycle_retries_after_acquiring_a_transferred_remote_object ... ok
+test live_native_continuations_block_replacement_and_stale_map_bits_clear ... ok
 test mailbox_delivery_can_survive_a_terminal_send_error ... ok
+test functional_interrupt_preserves_explicit_delay_across_handler_cycles ... ok
 test invalid_gather_list_element_retains_the_destination_without_partial_publication ... ok
 test maximum_dma_extent_retains_a_confirmed_prefix_across_error_and_restore ... ok
 test mailbox_fifo_ack_and_receive_are_distinct_publications ... ok
+test functional_varint_matches_literal_encodings_and_cancels_overflow ... ok
 test full_mailbox_retains_pending_send_until_head_is_consumed ... ok
 test outbound_dma_prefix_survives_error_and_overlap_copy_uses_one_snapshot ... ok
-test cycle_engine_resumes_timed_dma_without_renewing_the_deadline ... ok
 test preparation_handoff_survives_same_bundle_invalidation_and_cold_has_bubbles ... ok
 test reduction_pair_wraps_at_the_rotating_predicate_bank_boundary ... ok
+test rejected_batches_generations_and_installations_leave_live_state_intact ... ok
+test all_async_and_dma_tags_survive_restore_until_consuming_waits ... ok
 test rejected_dma_boundary_rolls_back_earlier_chunk_in_the_batch ... ok
 test rotating_writeback_uses_issue_mapping_and_loop_buffer_keeps_exact_timing ... ok
-test all_async_and_dma_tags_survive_restore_until_consuming_waits ... ok
-test rejected_batches_generations_and_installations_leave_live_state_intact ... ok
-test mailbox_fifo_selects_fabric_order_for_contending_senders ... ok
 test spec_load_poison_overrides_reduction_and_varint_errors ... ok
 test staged_instruction_bytes_need_a_consumed_dma_and_new_installation ... ok
 test scatter_fault_reports_full_blocks_and_preserves_partial_next_block ... ok
-test outbound_dma_chunk_precedes_inbound_publication_on_the_same_core ... ok
 test store_forwarding_alias_reload_and_fixed_commit_publish_the_expected_bytes ... ok
-test timed_dma_wait_accounts_for_publication_service_at_the_deadline ... ok
-test vector_and_crypto_results_match_literal_byte_and_lane_oracles ... ok
-test timed_wait_hides_early_response_and_accepts_exact_deadline ... ok
-test verified_return_bitmap_fault_and_stale_epoch_are_distinct_from_host_budget ... ok
+test outbound_dma_chunk_precedes_inbound_publication_on_the_same_core ... ok
 test switch_owner_can_issue_while_another_contexts_wait_publishes ... ok
+test timed_wait_hides_early_response_and_accepts_exact_deadline ... ok
+test vector_and_crypto_results_match_literal_byte_and_lane_oracles ... ok
 test ownership_handoff_invalidates_the_old_contexts_act_and_retires_the_receipt ... ok
+test timed_dma_wait_accounts_for_publication_service_at_the_deadline ... ok
+test verified_return_bitmap_fault_and_stale_epoch_are_distinct_from_host_budget ... ok
 test strided_dma_and_list_dma_use_captured_geometry_and_slot_order ... ok
+test cycle_engine_resumes_timed_dma_without_renewing_the_deadline ... ok
 test concurrent_clean_cache_fills_share_the_core_service_calendar ... ok
+test mailbox_fifo_selects_fabric_order_for_contending_senders ... ok
 test nested_full_loop_buffer_survives_interrupt_and_checkpoint_restore ... ok
 test functional_trap_retains_speculation_dirty_cache_and_peer_publications ... ok
 test functional_interrupt_latches_dma_at_deadline_before_suspending_publication ... ok
 
-test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.33s
+test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.27s
 
      Running tests/v1_handler_policy.rs (target/debug/deps/v1_handler_policy-48c2d7c4a032fc8c)
 
 running 8 tests
 test a_known_dynamic_fault_cannot_hide_a_forbidden_operation_in_its_bundle ... ok
 test native_calls_and_eret_cannot_leave_pending_trap_bank_results ... ok
-test inactive_forbidden_commands_are_ignored_but_unknown_guards_require_safety ... ok
 test saved_loop_state_repairs_are_distinct_from_forbidden_trap_bank_aliases ... ok
-test handler_privilege_cannot_be_dropped_and_trap_memory_cannot_escape_ownership ... ok
 test handlers_can_call_and_return_using_their_separate_unprepared_branch_bank ... ok
+test handler_privilege_cannot_be_dropped_and_trap_memory_cannot_escape_ownership ... ok
+test inactive_forbidden_commands_are_ignored_but_unknown_guards_require_safety ... ok
 V1_HANDLER_ADMISSION forbidden_dispatch_cases=31
 test every_special_dispatch_rejects_forbidden_handler_commands_before_effects ... ok
 test allowed_arithmetic_local_stack_and_special_access_have_checked_policy_evidence ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
      Running tests/v1_image.rs (target/debug/deps/v1_image-06aa72b435479009)
 
 running 8 tests
 test cumulative_bss_and_full_permission_maps_cannot_exhaust_host_memory ... ok
-test hashes_flags_tables_and_padding_are_checked ... ok
-test calls_and_bitmap_are_derived_independently ... ok
 test inspect_v1_image_preserves_separate_unverified_type_and_legacy_identity ... ok
+test calls_and_bitmap_are_derived_independently ... ok
+test hashes_flags_tables_and_padding_are_checked ... ok
 test data_bss_handlers_and_overlays_have_explicit_boundaries ... ok
 test manifest_claims_cannot_add_targets_or_change_identity ... ok
 test inspection_cli_never_reports_full_verification ... ok
@@ -1232,8 +1281,8 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/v1_link.rs (target/debug/deps/v1_link-cf8542beb11cd873)
 
 running 6 tests
-test relative_link_checks_displacement_from_full_bundle_and_refuses_forged_sites ... ok
 test relocations_preserve_field_endpoints_and_reject_first_overflow ... ok
+test relative_link_checks_displacement_from_full_bundle_and_refuses_forged_sites ... ok
 test linker_rejects_an_unsafe_final_schedule ... ok
 test final_link_derives_control_and_data_and_verifies_exact_bytes ... ok
 test object_and_link_cli_emit_a_verifiable_strata04_image ... ok
@@ -1275,11 +1324,11 @@ test deployment_cli_checks_relative_paths_and_never_exports_authority ... ok
 test same_pc_uses_assigned_instruction_and_proofs_in_both_modes ... ok
 V1_JOINT_CONTRACT positives=1 swapped_rejections=1 member_rejections=1
 test joint_handler_claims_have_no_digest_cycle_and_cannot_cross_cores ... ok
-test distinct_installed_images_follow_explicit_shared_fabric_order ... ok
 V1_JOINT_ORACLE accepted=24 forged_rejections=24
 test independent_literal_arithmetic_oracle_challenges_per_core_claims ... ok
+test distinct_installed_images_follow_explicit_shared_fabric_order ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
 
      Running tests/v1_numerics.rs (target/debug/deps/v1_numerics-df928497e76cd128)
 
@@ -1290,7 +1339,17 @@ test integer_lanes_wrap_and_reduce_at_each_type_width ... ok
 test scalar_and_vector_ieee_special_values_and_rounding_boundaries ... ok
 test all_conversion_type_pairs_cover_endpoints_and_lane_counts ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
+
+     Running tests/v1_profiling.rs (target/debug/deps/v1_profiling-a0233a927691ae25)
+
+running 4 tests
+test profile_cli_emits_the_verified_replay_artifact ... ok
+test profile_separates_identical_pcs_on_different_cores ... ok
+test profile_counts_issued_bundles_waits_and_visible_dma_bytes ... ok
+test profile_rejects_partial_runs_and_unconsumed_events ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
      Running tests/v1_replay.rs (target/debug/deps/v1_replay-0264568ddbcac180)
 
@@ -1306,10 +1365,10 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 6 tests
 test unused_and_tampered_handler_claims_are_still_checked ... ok
 test alternate_contract_keeps_original_fault_pc_separate_from_requested_restart ... ok
-test cli_exports_metadata_for_authoring_and_never_claims_execution_approval ... ok
-test metadata_is_derived_then_rechecked_without_a_digest_fixed_point ... ok
-test handler_contracts_keep_complete_joint_alternatives_for_multiple_contexts ... ok
 test original_handler_owns_eret_even_after_tvec_changes ... ok
+test metadata_is_derived_then_rechecked_without_a_digest_fixed_point ... ok
+test cli_exports_metadata_for_authoring_and_never_claims_execution_approval ... ok
+test handler_contracts_keep_complete_joint_alternatives_for_multiple_contexts ... ok
 
 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
@@ -1317,13 +1376,13 @@ test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 9 tests
 test model_inputs_reject_a_different_profile ... ok
-test production_driver_rejects_expansion_retained_and_working_set_exhaustion ... ok
 test ownership_unknown_is_an_explicit_state_and_cannot_grant_memory_access ... ok
 test production_driver_visits_bootstrap_control_and_terminal_entries ... ok
+test production_driver_rejects_expansion_retained_and_working_set_exhaustion ... ok
 test handler_double_fault_stops_without_a_second_saved_bank ... ok
-test fault_handler_and_retry_are_checked_through_the_production_driver ... ok
-test alternate_quiet_entry_is_a_modelled_obligation_not_approval ... ok
 test original_timed_wait_and_fault_outcomes_survive_in_the_invariant_map ... ok
+test alternate_quiet_entry_is_a_modelled_obligation_not_approval ... ok
+test fault_handler_and_retry_are_checked_through_the_production_driver ... ok
 test long_waits_saturate_without_enumerating_the_budget ... ok
 
 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
@@ -1333,11 +1392,11 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 7 tests
 test excessive_bitmap_capacity_is_a_bounded_host_error ... ok
 test derive_calls_returns_and_full_zero_bitmap ... ok
-test region_interiors_extensions_and_missing_continuations_rejected ... ok
-test paths_join_target_sets_and_every_incoming_path_must_prepare ... ok
-test unknown_or_killed_preparation_is_rejected ... ok
 test indirect_metadata_uses_preissue_token_not_same_bundle_bset ... ok
+test region_interiors_extensions_and_missing_continuations_rejected ... ok
 test standalone_and_stage_write_rules_are_enforced ... ok
+test unknown_or_killed_preparation_is_rejected ... ok
+test paths_join_target_sets_and_every_incoming_path_must_prepare ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -1346,44 +1405,44 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 9 tests
 test alternate_single_predicate_writer_cannot_preserve_pair_proof ... ok
 test poison_on_either_exclusive_writer_prevents_exhaustive_compare_proof ... ok
-test fixed_interleave_uses_core_cycles_and_joins_widen_to_fixed_point ... ok
 test quiet_indirect_entries_and_native_abi_mapping_checked ... ok
 test rotation_tracks_physical_writes_and_predicate_relations ... ok
+test scalar_vector_and_post_destinations_have_separate_readiness ... ok
 test predicates_require_real_provenance_and_reductions_are_explicit ... ok
+test fixed_interleave_uses_core_cycles_and_joins_widen_to_fixed_point ... ok
 test writeback_conflicts_and_pending_reuse_are_rejected ... ok
 test tags_store_epochs_and_commit_deadline ... ok
-test scalar_vector_and_post_destinations_have_separate_readiness ... ok
 
 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/v1_verifier.rs (target/debug/deps/v1_verifier-b36a4d3e53fb57e7)
 
 running 21 tests
-test counted_loop_annotations_need_initialization_and_preservation ... ok
 test checked_transfers_and_dynamic_faults_have_separate_obligations ... ok
+test disjoint_annotations_are_byte_proofs_and_cannot_override_overlap ... ok
 test predication_cannot_launder_an_unchecked_speculative_value ... ok
+test counted_loop_annotations_need_initialization_and_preservation ... ok
+test checked_joint_states_preserve_interleave_phase_and_separate_cores ... ok
+test solver_selection_and_budgets_never_fall_back ... ok
 test native_and_prepared_control_targets_require_quiet_incoming_paths ... ok
 test scalar_predicates_and_asserted_ranges_are_independently_checked ... ok
-test dma_2d_bounded_stride_encloses_every_possible_row ... ok
-test solver_selection_and_budgets_never_fall_back ... ok
-test disjoint_annotations_are_byte_proofs_and_cannot_override_overlap ... ok
-test checked_joint_states_preserve_interleave_phase_and_separate_cores ... ok
 test dma_leases_survive_fences_and_are_released_only_by_consuming_waits ... ok
+test dma_2d_bounded_stride_encloses_every_possible_row ... ok
 test suppressed_speculative_faults_keep_the_recovery_path_reachable ... ok
 test user_code_region_does_not_silently_change_reset_privilege ... ok
 test speculative_annotations_validate_bounds_and_matching_checks ... ok
-test same_bundle_dma_leases_and_nonconsuming_fence_do_not_authorize_reuse ... ok
 test verification_cli_never_turns_partial_analysis_or_external_requests_into_approval ... ok
+test same_bundle_dma_leases_and_nonconsuming_fence_do_not_authorize_reuse ... ok
 test ssb_capacity_commit_publication_and_guard_exclusion_are_checked ... ok
-test cache_hits_misses_fill_flush_and_pin_lifetimes_are_conservative ... ok
 test dma_2d_negative_stride_list_leases_and_zero_rows_are_checked ... ok
+test cache_hits_misses_fill_flush_and_pin_lifetimes_are_conservative ... ok
 test unnecessary_variable_dma_disjoint_claims_are_still_semantically_validated ... ok
 test bounded_dma_ranges_do_not_invent_minimum_wait_delay_or_drop_short_success ... ok
 V1_JOINT_SERVICE_ORACLE cases=48 accepted=44 rejected=4 isolated_safe_programs=8
 V1_DEPLOYMENT_ORACLE cases=48 accepted=44 rejected=4
 test independent_reduced_deployment_oracle_checks_actual_write_cycles ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
 
      Running tests/v1_verifier_oracle.rs (target/debug/deps/v1_verifier_oracle-05e34b312ea1fd7c)
 
@@ -1394,7 +1453,7 @@ test seeded_encoded_operand_mutations_cannot_hide_unsafe_reduced_transitions ...
 V1_ORACLE cases=512 accepted=411 rejected=101 schedules=3699
 test seeded_reduced_integer_schedules_are_challenged_by_independent_transitions ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.62s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.18s
 
      Running tests/v1_workloads.rs (target/debug/deps/v1_workloads-b1561d43cdf87c89)
 
@@ -1403,30 +1462,18 @@ test compiled_workloads::compiled_dma_matrix ... ignored, scripts/test_v1_dma_ma
 test compiled_workloads::compiled_reference_workloads ... ignored, scripts/test_v1_workload_compiler.py supplies compiled V1 executables
 test aes128_ten_rounds_match_two_known_blocks_and_preserve_single_block_tail ... ok
 test tiled_matrix_product_preserves_row_and_column_fringe_canaries ... ok
-test overlapping_dma_copy_and_readback_follow_explicit_completion_order ... ok
 test crc32c_stream_matches_polynomial_with_byte_tail ... ok
+test overlapping_dma_copy_and_readback_follow_explicit_completion_order ... ok
 test pointer_chase_uses_only_consumed_links_and_stops_at_null_or_budget ... ok
 test encoded_pdf_dot_runs_rotating_kernel_with_zero_and_scalar_tails ... ok
 test leb128_stream_decodes_mixed_width_records_and_preserves_prefix_on_fault ... ok
 test maximum_dma_copy_completes_all_524288_chunks_in_order ... ok
 
-test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 9.18s
+test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 9.16s
 
    Doc-tests strata64
 
 running 2 tests
-error[E0277]: the trait bound `VerifiedDeployment: From<CheckedReport>` is not satisfied
-  --> src/v1/verify/approval.rs:34:64
-   |
-34 | fn forge(report: CheckedReport) -> VerifiedDeployment { report.into() }
-   |                                                                ^^^^ the trait `From<CheckedReport>` is not implemented for `VerifiedDeployment`
-   |
-   = note: required for `CheckedReport` to implement `Into<VerifiedDeployment>`
-
-error: aborting due to 1 previous error
-
-For more information about this error, try `rustc --explain E0277`.
-test src/v1/verify/approval.rs - v1::verify::approval::VerifiedDeployment (line 31) - compile fail ... ok
 error[E0277]: the trait bound `VerifiedDeployment: From<InspectedImage>` is not satisfied
   --> src/v1/verify/approval.rs:38:63
    |
@@ -1438,19 +1485,36 @@ error[E0277]: the trait bound `VerifiedDeployment: From<InspectedImage>` is not 
 error: aborting due to 1 previous error
 
 For more information about this error, try `rustc --explain E0277`.
-test src/v1/verify/approval.rs - v1::verify::approval::VerifiedDeployment (line 35) - compile fail ... ok
+error[E0277]: the trait bound `VerifiedDeployment: From<CheckedReport>` is not satisfied
+  --> src/v1/verify/approval.rs:34:64
+   |
+34 | fn forge(report: CheckedReport) -> VerifiedDeployment { report.into() }
+   |                                                                ^^^^ the trait `From<CheckedReport>` is not implemented for `VerifiedDeployment`
+   |
+   = note: required for `CheckedReport` to implement `Into<VerifiedDeployment>`
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0277`.
+test src/v1/verify/approval.rs - v1::verify::approval::VerifiedDeployment (line 35) - compile fail ... ok
+test src/v1/verify/approval.rs - v1::verify::approval::VerifiedDeployment (line 31) - compile fail ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
 Acceptance stage 32/38: ['python3', 'scripts/test_v1_deployment_cli.py']
 V1_DEPLOYMENT_CLI mutations=16 locator_equivalence=1 production_gate=true
 Acceptance stage 33/38: ['python3', 'scripts/test_frontends.py', '--native-frontends']
 PASS: V1 native C/Rust units, nested and recursive frames, stack exhaustion, and signature rejection
+PASS: V1 mixed 9/16-argument calls, 17-argument recursion, outgoing stack exhaustion and legacy rejection
 PASS: 23 compiled V1 controls in both engines, with warm transfers, loop-buffer hits and verified fallback
 V1 workload compiler: 14 C/Rust images, 54 scenarios in both engines
 V1 fetched crypto RTL: 16 compiled scenarios
 V1 fetched X RTL: 8 compiled varint scenarios
 V1 fetched typed-vector RTL: 12 compiled dot and matrix scenarios
+   Compiling compiler_builtins v0.1.160 (/home/njoshi/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/njoshi/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling strata_v1_sysroot_seed v0.0.0 (/home/njoshi/Documents/Codex/2026-11-01/f/outputs/strata64-activate/build/v1-sysroot-9nz9bf_j)
+    Finished `release` profile [optimized] target(s) in 7.20s
 V1 freestanding Rust IR sysroot ready
     Finished `test` profile [optimized] target(s) in 0.00s
      Running tests/v1_compiler.rs (target/debug/deps/v1_compiler-06293b7e37d9e863)
@@ -1458,96 +1522,104 @@ V1 freestanding Rust IR sysroot ready
 running 1 test
 test compiled_ordinary_binary32_dot_preserves_order_and_tails ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 1.68s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 1.51s
 
 V1 freestanding frontends: 24 binary32 scenarios, mixed C/Rust ABI, and three rejections
 V1 DMA matrix: empty and double-buffered runs passed in C and Rust
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 2.398 MB in 6 C++ files needing 0.000 MB
-- Verilator: Walltime 0.215 s (elab=0.034, cvt=0.128, bld=0.000); cpu 0.210 s on 1 threads; allocated 55.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 2.414 MB in 6 C++ files needing 0.000 MB
+- Verilator: Walltime 0.227 s (elab=0.036, cvt=0.137, bld=0.000); cpu 0.226 s on 1 threads; allocated 56.508 MB
 PASS: rtl-v1-scalar-fetch synthesis; 16 instruction banks, 1 local banks with 2 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 4.581 MB in 7 C++ files needing 0.000 MB
-- Verilator: Walltime 0.419 s (elab=0.053, cvt=0.290, bld=0.000); cpu 0.409 s on 1 threads; allocated 65.316 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 4.598 MB in 7 C++ files needing 0.000 MB
+- Verilator: Walltime 0.461 s (elab=0.052, cvt=0.318, bld=0.000); cpu 0.458 s on 1 threads; allocated 65.512 MB
 PASS: rtl-v1-vector-fetch synthesis; 16 instruction banks, 4 local banks with 2 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 5.551 MB in 8 C++ files needing 0.000 MB
-- Verilator: Walltime 0.619 s (elab=0.283, cvt=0.263, bld=0.000); cpu 0.618 s on 1 threads; allocated 69.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 5.568 MB in 8 C++ files needing 0.000 MB
+- Verilator: Walltime 0.731 s (elab=0.296, cvt=0.347, bld=0.000); cpu 0.722 s on 1 threads; allocated 70.516 MB
 PASS: rtl-v1-crypto-fetch synthesis; 16 instruction banks, 4 local banks with 2 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 11.735 MB in 10 C++ files needing 0.000 MB
-- Verilator: Walltime 1.357 s (elab=0.393, cvt=0.856, bld=0.000); cpu 1.352 s on 1 threads; allocated 95.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 11.753 MB in 10 C++ files needing 0.000 MB
+- Verilator: Walltime 1.537 s (elab=0.399, cvt=1.011, bld=0.000); cpu 1.530 s on 1 threads; allocated 96.512 MB
 PASS: rtl-v1-x-fetch synthesis; 16 instruction banks, 4 local banks with 2 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 20.679 MB in 21 C++ files needing 0.000 MB
-- Verilator: Walltime 3.112 s (elab=0.510, cvt=2.335, bld=0.000); cpu 2.709 s on 1 threads; allocated 140.305 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 20.696 MB in 21 C++ files needing 0.000 MB
+- Verilator: Walltime 2.406 s (elab=0.422, cvt=1.773, bld=0.000); cpu 2.400 s on 1 threads; allocated 140.516 MB
 PASS: rtl-v1-typed-vector-fetch synthesis; 16 instruction banks, 4 local banks with 2 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 44.024 MB in 47 C++ files needing 0.000 MB
-- Verilator: Walltime 4.258 s (elab=0.450, cvt=3.403, bld=0.000); cpu 4.220 s on 1 threads; allocated 252.305 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 44.041 MB in 47 C++ files needing 0.000 MB
+- Verilator: Walltime 5.233 s (elab=0.504, cvt=4.222, bld=0.000); cpu 5.180 s on 1 threads; allocated 253.508 MB
 PASS: rtl-v1-ieee-fetch synthesis; 16 instruction banks, 4 local banks with 2 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 48.018 MB in 54 C++ files needing 0.000 MB
-- Verilator: Walltime 4.309 s (elab=0.436, cvt=3.435, bld=0.000); cpu 4.278 s on 1 threads; allocated 270.305 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 48.035 MB in 54 C++ files needing 0.000 MB
+- Verilator: Walltime 4.992 s (elab=0.478, cvt=4.033, bld=0.000); cpu 4.933 s on 1 threads; allocated 271.512 MB
 PASS: rtl-v1-full-f-fetch synthesis; 16 instruction banks, 4 local banks with 2 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 48.296 MB in 54 C++ files needing 0.000 MB
-- Verilator: Walltime 4.182 s (elab=0.434, cvt=3.339, bld=0.000); cpu 4.169 s on 1 threads; allocated 273.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 48.312 MB in 54 C++ files needing 0.000 MB
+- Verilator: Walltime 4.602 s (elab=0.452, cvt=3.676, bld=0.000); cpu 4.579 s on 1 threads; allocated 274.508 MB
 PASS: rtl-v1-base-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 48.304 MB in 54 C++ files needing 0.000 MB
-- Verilator: Walltime 4.339 s (elab=0.438, cvt=3.484, bld=0.000); cpu 4.325 s on 1 threads; allocated 273.312 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 48.320 MB in 54 C++ files needing 0.000 MB
+- Verilator: Walltime 5.835 s (elab=0.518, cvt=4.738, bld=0.000); cpu 5.770 s on 1 threads; allocated 274.512 MB
 PASS: rtl-v1-rotating-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 49.123 MB in 55 C++ files needing 0.000 MB
-- Verilator: Walltime 4.069 s (elab=0.423, cvt=3.227, bld=0.000); cpu 4.055 s on 1 threads; allocated 279.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 49.139 MB in 55 C++ files needing 0.000 MB
+- Verilator: Walltime 5.662 s (elab=0.585, cvt=4.452, bld=0.000); cpu 5.487 s on 1 threads; allocated 279.516 MB
 PASS: rtl-v1-store-buffer-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 49.214 MB in 55 C++ files needing 0.000 MB
-- Verilator: Walltime 4.071 s (elab=0.424, cvt=3.231, bld=0.000); cpu 4.059 s on 1 threads; allocated 279.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 49.230 MB in 55 C++ files needing 0.000 MB
+- Verilator: Walltime 7.044 s (elab=0.524, cvt=5.764, bld=0.000); cpu 7.004 s on 1 threads; allocated 280.512 MB
 PASS: rtl-v1-poison-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 50.594 MB in 57 C++ files needing 0.000 MB
-- Verilator: Walltime 4.256 s (elab=0.428, cvt=3.398, bld=0.000); cpu 4.242 s on 1 threads; allocated 290.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 50.610 MB in 57 C++ files needing 0.000 MB
+- Verilator: Walltime 7.744 s (elab=0.541, cvt=6.496, bld=0.000); cpu 7.699 s on 1 threads; allocated 290.516 MB
 PASS: rtl-v1-act-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 50.595 MB in 57 C++ files needing 0.000 MB
-- Verilator: Walltime 4.426 s (elab=0.437, cvt=3.488, bld=0.000); cpu 4.410 s on 1 threads; allocated 290.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 50.611 MB in 57 C++ files needing 0.000 MB
+- Verilator: Walltime 7.537 s (elab=0.536, cvt=6.216, bld=0.000); cpu 7.480 s on 1 threads; allocated 290.520 MB
 PASS: rtl-v1-trap-record-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 50.665 MB in 57 C++ files needing 0.000 MB
-- Verilator: Walltime 4.363 s (elab=0.433, cvt=3.498, bld=0.000); cpu 4.351 s on 1 threads; allocated 290.312 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 50.681 MB in 57 C++ files needing 0.000 MB
+- Verilator: Walltime 4.911 s (elab=0.462, cvt=3.954, bld=0.000); cpu 4.897 s on 1 threads; allocated 291.508 MB
 PASS: rtl-v1-handler-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 50.692 MB in 57 C++ files needing 0.000 MB
-- Verilator: Walltime 4.779 s (elab=0.434, cvt=3.905, bld=0.000); cpu 4.756 s on 1 threads; allocated 291.312 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 50.708 MB in 57 C++ files needing 0.000 MB
+- Verilator: Walltime 4.883 s (elab=0.461, cvt=3.916, bld=0.000); cpu 4.827 s on 1 threads; allocated 291.516 MB
 PASS: rtl-v1-repair-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 50.658 MB in 56 C++ files needing 0.000 MB
-- Verilator: Walltime 6.554 s (elab=0.442, cvt=5.431, bld=0.000); cpu 6.494 s on 1 threads; allocated 291.305 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 50.675 MB in 56 C++ files needing 0.000 MB
+- Verilator: Walltime 4.931 s (elab=0.451, cvt=4.003, bld=0.000); cpu 4.913 s on 1 threads; allocated 291.512 MB
 PASS: rtl-v1-eret-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 57.830 MB in 59 C++ files needing 0.000 MB
-- Verilator: Walltime 5.245 s (elab=0.437, cvt=4.342, bld=0.000); cpu 5.213 s on 1 threads; allocated 332.312 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 54.308 MB in 58 C++ files needing 0.000 MB
+- Verilator: Walltime 5.199 s (elab=0.447, cvt=4.261, bld=0.000); cpu 5.180 s on 1 threads; allocated 332.508 MB
 PASS: rtl-v1-async-fetch synthesis; 16 instruction banks, 4 local banks with 18 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 54.749 MB in 58 C++ files needing 0.000 MB
-- Verilator: Walltime 4.688 s (elab=0.450, cvt=3.683, bld=0.000); cpu 4.663 s on 1 threads; allocated 334.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 54.814 MB in 58 C++ files needing 0.000 MB
+- Verilator: Walltime 5.176 s (elab=0.461, cvt=4.214, bld=0.000); cpu 5.119 s on 1 threads; allocated 335.508 MB
 PASS: rtl-v1-dma-get-fetch synthesis; 16 instruction banks, 4 local banks with 2 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 55.062 MB in 58 C++ files needing 0.000 MB
-- Verilator: Walltime 5.187 s (elab=0.438, cvt=4.293, bld=0.000); cpu 5.158 s on 1 threads; allocated 336.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 55.126 MB in 58 C++ files needing 0.000 MB
+- Verilator: Walltime 5.125 s (elab=0.460, cvt=4.151, bld=0.000); cpu 5.111 s on 1 threads; allocated 337.516 MB
 PASS: rtl-v1-dma-put-fetch synthesis; 16 instruction banks, 4 local banks with 4 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 55.307 MB in 58 C++ files needing 0.000 MB
-- Verilator: Walltime 4.573 s (elab=0.437, cvt=3.690, bld=0.000); cpu 4.559 s on 1 threads; allocated 337.309 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 55.500 MB in 59 C++ files needing 0.000 MB
+- Verilator: Walltime 5.224 s (elab=0.467, cvt=4.247, bld=0.000); cpu 5.207 s on 1 threads; allocated 338.516 MB
 PASS: rtl-v1-dma-list-fetch synthesis; 16 instruction banks, 4 local banks with 5 synchronous reads each, zero latches
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 7.718 MB sources in 32 modules, into 55.318 MB in 58 C++ files needing 0.000 MB
-- Verilator: Walltime 4.328 s (elab=0.432, cvt=3.452, bld=0.000); cpu 4.316 s on 1 threads; allocated 337.312 MB
+- Verilator: Built from 9.421 MB sources in 36 modules, into 55.510 MB in 59 C++ files needing 0.000 MB
+- Verilator: Walltime 5.581 s (elab=0.503, cvt=4.480, bld=0.000); cpu 5.557 s on 1 threads; allocated 338.512 MB
 PASS: rtl-v1-dma-copy-fetch synthesis; 16 instruction banks, 4 local banks with 5 synchronous reads each, zero latches
+- V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
+- Verilator: Built from 9.421 MB sources in 36 modules, into 55.584 MB in 59 C++ files needing 0.000 MB
+- Verilator: Walltime 6.092 s (elab=0.538, cvt=4.935, bld=0.000); cpu 6.068 s on 1 threads; allocated 339.512 MB
+PASS: rtl-v1-ifetch-fetch synthesis; 16 instruction banks, 4 local banks with 5 synchronous reads each, zero latches
+- V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
+- Verilator: Built from 9.421 MB sources in 36 modules, into 55.619 MB in 59 C++ files needing 0.000 MB
+- Verilator: Walltime 5.877 s (elab=0.516, cvt=4.776, bld=0.000); cpu 5.848 s on 1 threads; allocated 339.508 MB
+PASS: rtl-v1-ifetch-activate-fetch synthesis; 16 instruction banks, 4 local banks with 5 synchronous reads each, zero latches
 PASS: inbound DMA shadow staging, generation, range, service and retained failure
-rtl/tb_dma_inbound.sv:103: $finish called at 393398 (1s)
+rtl/tb_dma_inbound.sv:111: $finish called at 393398 (1s)
 PASS: 1056 inbound DMA slice alignment/length combinations
 rtl/tb_dma_service_split.sv:41: $finish called at 1057 (1s)
 PASS: 6511 packed-DMA geometry cases including signed stride and overflow
@@ -1564,14 +1636,24 @@ PASS: two DMA descriptor slots with checked acknowledgment and ordered block han
 rtl/tb_dma_lists.sv:78: $finish called at 36 (1s)
 PASS: 6862 global DMA copy intervals and overlap checks
 rtl/tb_dma_copy_geometry.sv:42: $finish called at 6862 (1s)
+Checked 63511 instruction staging geometry cases
+rtl/tb_ifetch_geometry.sv:138: $finish called at 63511 (1s)
+PASS: 590 instruction DMA slice mappings and malformed beats
+rtl/tb_ifetch_split.sv:46: $finish called at 590 (1s)
+PASS: ifetch boot upload guard (64 instruction words)
+rtl/tb_ifetch_load_guard.sv:93: $finish called at 388 (1s)
+PASS: verified append guard (64 instruction words)
+rtl/tb_ifetch_append_guard.sv:84: $finish called at 124 (1s)
+PASS: instruction staging slots, leases, reuse and shared service
+rtl/tb_dma_staging_slots.sv:261: $finish called at 816 (1s)
 exp2 checked 555089918 nontrivial inputs with 0 ambiguous intervals
-    Finished `test` profile [optimized] target(s) in 0.00s
+    Finished `test` profile [optimized] target(s) in 0.01s
      Running tests/v1_compiler.rs (target/debug/deps/v1_compiler-06293b7e37d9e863)
 
 running 1 test
 test compiled_ordinary_binary32_dot_preserves_order_and_tails ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 1.50s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 1.81s
 
 PASS: native Clang and rustc, mixed ABI, 24 dot cases and 54 reference workload cases
 PASS: 248 binary32 and 31 DMA-loop scenarios in both reference engines
@@ -1587,9 +1669,9 @@ PASS: PDF dot-product rotation/seeds and N+22 cycles for nine positive trip coun
 Acceptance stage 37/38: ['verilator', '--lint-only', '-Wall', '-Wno-UNUSEDPARAM', '-Irtl', '--top-module', 'strata_i1', 'rtl/strata_i1.sv']
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
 - Verilator: Built from 0.036 MB sources in 2 modules, into 0.530 MB in 3 C++ files needing 0.000 MB
-- Verilator: Walltime 0.025 s (elab=0.001, cvt=0.018, bld=0.000); cpu 0.025 s on 1 threads; allocated 34.297 MB
+- Verilator: Walltime 0.036 s (elab=0.002, cvt=0.023, bld=0.000); cpu 0.036 s on 1 threads; allocated 34.496 MB
 Acceptance stage 38/38: ['verilator', '--lint-only', '-Wall', '-Wno-UNUSEDPARAM', '-Irtl', '--top-module', 'strata_scalar_core', 'rtl/strata_scalar_core.sv', 'rtl/strata_scalar_issue.sv']
 - V e r i l a t i o n   R e p o r t: Verilator 5.046 2026-02-28 rev fedora-5.046
-- Verilator: Built from 0.381 MB sources in 32 modules, into 2.394 MB in 6 C++ files needing 0.000 MB
-- Verilator: Walltime 0.222 s (elab=0.035, cvt=0.132, bld=0.000); cpu 0.218 s on 1 threads; allocated 54.312 MB
+- Verilator: Built from 0.409 MB sources in 36 modules, into 2.410 MB in 6 C++ files needing 0.000 MB
+- Verilator: Walltime 0.314 s (elab=0.051, cvt=0.190, bld=0.000); cpu 0.312 s on 1 threads; allocated 55.508 MB
 All subset acceptance checks passed. Full platform remains incomplete. See STATUS.md.
