@@ -96,7 +96,8 @@ pub fn build_configured_bench(
     let inputs = work.join("build");
     fs::create_dir_all(&inputs).unwrap();
     let bench = work.join("core.vvp");
-    let instruction_staging = profile == FetchProfile::InstructionStaging;
+    let cache = profile == FetchProfile::SoftwareCache;
+    let instruction_staging = cache || profile == FetchProfile::InstructionStaging;
     let dma_copy = instruction_staging || profile == FetchProfile::CopyDma;
     let list_dma = dma_copy || profile == FetchProfile::ListDma;
     let duplex = list_dma || profile == FetchProfile::OutboundDma;
@@ -140,7 +141,8 @@ pub fn build_configured_bench(
         | FetchProfile::OutboundDma
         | FetchProfile::ListDma
         | FetchProfile::CopyDma
-        | FetchProfile::InstructionStaging => 7,
+        | FetchProfile::InstructionStaging
+        | FetchProfile::SoftwareCache => 7,
     };
     let output = Command::new("iverilog")
         .current_dir(root)
@@ -171,6 +173,26 @@ pub fn build_configured_bench(
         .args(instruction_staging.then_some("rtl/strata_ifetch_geometry.sv"))
         .args(instruction_staging.then_some("rtl/strata_ifetch_split.sv"))
         .args(instruction_staging.then_some("rtl/strata_ifetch_load_guard.sv"))
+        .args(cache.then_some("-Ptb_scalar_core.V1_CACHE=1"))
+        .args(if cache {
+            &[
+                "rtl/strata_dma_cache_tags.sv",
+                "rtl/strata_sc_config.sv",
+                "rtl/strata_sc_directory.sv",
+                "rtl/strata_sc_geometry.sv",
+                "rtl/strata_sc_lookup.sv",
+                "rtl/strata_sc_lookup_pipe.sv",
+                "rtl/strata_sc_order_state.sv",
+                "rtl/strata_sc_probe.sv",
+                "rtl/strata_sc_reservations.sv",
+                "rtl/strata_sc_tag_bank.sv",
+                "rtl/strata_sc_transaction.sv",
+                "rtl/strata_sc_ways.sv",
+                "rtl/strata_sc_writeback.sv",
+            ][..]
+        } else {
+            &[]
+        })
         .arg("-o")
         .arg(&bench)
         .args([
@@ -300,7 +322,10 @@ fn compare_fabric(
     responses: &[ReadResponse],
     dma: Option<(&str, Vec<ExternalEvent>)>,
 ) -> Outcome {
-    let instruction_staging = fetch == FetchProfile::InstructionStaging;
+    let instruction_staging = matches!(
+        fetch,
+        FetchProfile::InstructionStaging | FetchProfile::SoftwareCache
+    );
     let dma_copy = instruction_staging || fetch == FetchProfile::CopyDma;
     let list_dma = dma_copy || fetch == FetchProfile::ListDma;
     let duplex = list_dma || fetch == FetchProfile::OutboundDma;
@@ -333,6 +358,13 @@ fn compare_fabric(
                 wait.dma_cycles,
                 wait.fence_cycles
             ),
+        )
+        .unwrap();
+    }
+    if let Some(cache) = payload.cache_layout() {
+        fs::write(
+            inputs.join("core.cache.hex"),
+            format!("{:x} {:x}\n", cache.base, cache.bytes),
         )
         .unwrap();
     }
@@ -879,6 +911,7 @@ fn compare_fabric(
                     | FetchProfile::ListDma
                     | FetchProfile::CopyDma
                     | FetchProfile::InstructionStaging
+                    | FetchProfile::SoftwareCache
             ) {
                 assert_eq!(
                     fault_address,

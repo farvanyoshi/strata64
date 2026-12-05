@@ -33,6 +33,7 @@ pub const DMA_PUT_PROFILE_NAME: &str = "rtl-v1-dma-put-fetch";
 pub const DMA_LIST_PROFILE_NAME: &str = "rtl-v1-dma-list-fetch";
 pub const DMA_COPY_PROFILE_NAME: &str = "rtl-v1-dma-copy-fetch";
 pub const IFETCH_PROFILE_NAME: &str = "rtl-v1-ifetch-fetch";
+pub const CACHE_PROFILE_NAME: &str = "rtl-v1-cache-fetch";
 pub const CODE_WORDS: usize = 32768;
 pub const LOCAL_BYTES: u64 = 524288;
 
@@ -61,6 +62,7 @@ pub enum FetchProfile {
     ListDma,
     CopyDma,
     InstructionStaging,
+    SoftwareCache,
 }
 
 impl FetchProfile {
@@ -88,6 +90,7 @@ impl FetchProfile {
             Self::ListDma => DMA_LIST_PROFILE_NAME,
             Self::CopyDma => DMA_COPY_PROFILE_NAME,
             Self::InstructionStaging => IFETCH_PROFILE_NAME,
+            Self::SoftwareCache => CACHE_PROFILE_NAME,
         }
     }
 }
@@ -110,6 +113,13 @@ pub struct AsyncWaitTiming {
     pub fence_cycles: u64,
 }
 
+/// Reserved local backing range latched by the cache core at start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CacheFetchLayout {
+    pub base: u64,
+    pub bytes: u64,
+}
+
 /// A complete code image and return-permission map for the validated subset.
 /// Code words retain their native V1 encodings and syllable addresses.
 pub struct ScalarFetchImage {
@@ -121,6 +131,7 @@ pub struct ScalarFetchImage {
     profile: FetchProfile,
     handler: Option<HandlerFetchLayout>,
     async_timing: Option<AsyncWaitTiming>,
+    cache_layout: Option<CacheFetchLayout>,
 }
 
 impl ScalarFetchImage {
@@ -152,7 +163,8 @@ impl ScalarFetchImage {
         use Opcode::*;
         let name = profile.name();
         let async_memory = profile == FetchProfile::AsyncMemory;
-        let ifetch = profile == FetchProfile::InstructionStaging;
+        let cache = profile == FetchProfile::SoftwareCache;
+        let ifetch = cache || profile == FetchProfile::InstructionStaging;
         let dma_copy = ifetch || profile == FetchProfile::CopyDma;
         let dma_list = dma_copy || profile == FetchProfile::ListDma;
         let dma_put = dma_list || profile == FetchProfile::OutboundDma;
@@ -206,6 +218,25 @@ impl ScalarFetchImage {
                 "{name} requires DRAM/shared service and no remote-local owned ranges"
             ));
         }
+        let cache_layout = if cache {
+            let mut ranges = image
+                .deployment()
+                .ranges()
+                .iter()
+                .filter(|r| r.kind == RangeKind::Cache && r.bytes != 0);
+            let layout = ranges
+                .next()
+                .map_or_else(CacheFetchLayout::default, |range| CacheFetchLayout {
+                    base: range.base,
+                    bytes: range.bytes,
+                });
+            if ranges.next().is_some() {
+                return Err(format!("{name} can latch only one cache backing range"));
+            }
+            Some(layout)
+        } else {
+            None
+        };
         let async_timing = (async_memory || dma_get).then(|| {
             let [read_cycles, dma_cycles, _, fence_cycles] = image.deployment().waits();
             AsyncWaitTiming {
@@ -337,6 +368,13 @@ impl ScalarFetchImage {
                             && (!matches!(inst.opcode, DmaGather | DmaScatter) || dma_list)
                             && matches!(inst.descriptor, Descriptor::Dma { tag: 0..=1, .. })
                     }
+                    ScCfg | ScLdw | ScLdd | ScStw | ScStd | ScPin | ScUnpin | ScInv => cache,
+                    ScFill | ScFlush => {
+                        dma_commands += 1;
+                        cache
+                            && dma_commands == 1
+                            && matches!(inst.descriptor, Descriptor::Dma { tag: 0..=1, .. })
+                    }
                     DmaWait => dma_get && inst.rd <= 1,
                     Eret => eret && inst.syllable >= handler.map_or(u32::MAX, |h| h.entry) as usize,
                     MovSr => {
@@ -451,6 +489,7 @@ impl ScalarFetchImage {
             profile,
             handler,
             async_timing,
+            cache_layout,
         })
     }
 
@@ -464,6 +503,10 @@ impl ScalarFetchImage {
 
     pub fn async_timing(&self) -> Option<AsyncWaitTiming> {
         self.async_timing
+    }
+
+    pub fn cache_layout(&self) -> Option<CacheFetchLayout> {
+        self.cache_layout
     }
 
     pub fn words(&self) -> &[u32] {
