@@ -86,6 +86,10 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
     wire [255:0] dma_offer_data;
     wire dma_copy,dma_copy_snapshot,dma_offer_copy;
     wire [63:0] dma_offer_source;
+    wire dma_cache_fetch_valid,dma_cache_fetch_tag;
+    wire [127:0] dma_cache_fetch_generation;
+    wire [63:0] dma_cache_fetch_source;
+    wire [10:0] dma_cache_fetch_extent;
     wire dma_list,dma_list_ack_accept,dma_list_offer_valid,dma_list_offer_tag,dma_list_offer_bad;
     wire [127:0] dma_list_offer_generation;
     wire [63:0] dma_list_offer_index,dma_list_offer_address;
@@ -167,6 +171,9 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         .dma_list_offer_address(dma_list_offer_address),
         .dma_copy(dma_copy),.dma_copy_snapshot(dma_copy_snapshot),
         .dma_offer_copy(dma_offer_copy),.dma_offer_source(dma_offer_source),
+        .dma_cache_fetch_valid(dma_cache_fetch_valid),.dma_cache_fetch_tag(dma_cache_fetch_tag),
+        .dma_cache_fetch_generation(dma_cache_fetch_generation),.dma_cache_fetch_source(dma_cache_fetch_source),
+        .dma_cache_fetch_extent(dma_cache_fetch_extent),
         .dma_ifetch(dma_ifetch),.ifetch_write(ifetch_write),.ifetch_publish(ifetch_publish),.ifetch_tag(ifetch_tag),
         .ifetch_source(ifetch_source),.ifetch_base(ifetch_base),.ifetch_size(ifetch_size),.ifetch_address(ifetch_address),
         .ifetch_bytes(ifetch_bytes),.ifetch_data(ifetch_data),
@@ -324,7 +331,11 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             end
         end
     end endgenerate
+    reg snapshot_cache=0,snapshot_cache_ready=0;
     generate if(V1_CACHE)begin:trace_cache
+        integer entry,set_number,way,ways,order;
+        reg [10:0] snapshot_entry;
+        reg [9:0] replacement;
         always @(posedge clk)if(!reset && running)begin
             for(integer lane=0;lane<2;lane=lane+1)begin
                 if(dut.engine.cache_scalar_write[lane])
@@ -337,6 +348,40 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                     $display("CACHE_STORE %0d %0d %0d %016h",cycle,dut.engine.cache_retire_addresses[lane*64 +:64],
                         dut.engine.cache_retire_store_bytes[lane*4 +:4],dut.engine.cache_retire_values[lane*64 +:64]);
             end
+            if(|dut.engine.cache_transfer_issue)
+                $display("CACHE_REQUEST %0d %0d %0d %0d %0d %0d %0d %0d %0d",cycle,pc,
+                    dut.engine.cache_command_tag,dma_generation,dma_request_sequence,dut.engine.cache_command_kind,
+                    dut.engine.cache_command_source,dut.engine.cache_command_lease_base,dut.engine.cache_command_lease_bytes);
+            if(dma_cache_fetch_valid)
+                $display("CACHE_FETCH %0d %0d %0d %0d %0d",cycle,dma_cache_fetch_tag,dma_cache_fetch_generation,
+                    dma_cache_fetch_source,dma_cache_fetch_extent);
+        end
+        always @(posedge snapshot_cache)begin
+            ways=int'(dut.engine.software_cache.cache_ways);
+            if(ways==0)$display("CACHE_CONFIG 0 0 0");
+            else begin
+                $display("CACHE_CONFIG %0d %0d %0d",dut.engine.cache_active_base,
+                    1<<dut.engine.software_cache.cache_line_shift,ways);
+                for(entry=0;entry<int'(dut.engine.software_cache.cache_entries);entry=entry+1)begin
+                    // Only the stopped testbench borrows the read-only scan
+                    // port to dump the entire installed cache directory.
+                    snapshot_entry=11'(entry);
+                    force dut.engine.cache_scan_entry=snapshot_entry;
+                    #1;
+                    if(dut.engine.software_cache.scan_flags[0])begin
+                        set_number=entry/ways;
+                        way=entry%ways;
+                        replacement=dut.engine.software_cache.cache.replacement.written[set_number] ?
+                            dut.engine.software_cache.cache.replacement.order_by_set[set_number] : 10'h0e4;
+                        order=dut.engine.software_cache.cache_lru ? int'(replacement[way*2 +:2]) :
+                            (way+ways-int'(replacement[9:8]))%ways;
+                        $display("CACHE_LINE %0d %0d %0d %0d %0d %0d",set_number,way,dut.engine.cache_scan_backing,
+                            dut.engine.software_cache.scan_flags[2],dut.engine.software_cache.scan_flags[1],order);
+                    end
+                end
+                release dut.engine.cache_scan_entry;
+            end
+            snapshot_cache_ready=1;
         end
     end endgenerate
     generate if(V1_HANDLER)begin:trace_handler_dispatch
@@ -390,27 +435,27 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
             always @(posedge snapshot_dma)begin
                 if(dut.engine.dma_lease_valid[tag])
                     $display("DMA_LEASE %0d %0d %0d %0d %0d %0d",tag,
-                        dut.engine.dma_inbound.transfer.slot_active_generation[tag],
-                        dut.engine.dma_inbound.transfer.order[tag],dut.engine.dma_lease_bases[tag*64 +:64],
+                        dut.engine.dma_inbound.slots.transfer.slot_active_generation[tag],
+                        dut.engine.dma_inbound.slots.transfer.order[tag],dut.engine.dma_lease_bases[tag*64 +:64],
                         dut.engine.dma_lease_sizes[tag*64 +:64],dut.engine.dma_lease_writes[tag]);
                 if(dut.engine.dma_list_leases[tag])
                     $display("DMA_LEASE %0d %0d %0d %0d %0d 0",tag,
-                        dut.engine.dma_inbound.transfer.slot_active_generation[tag],
-                        dut.engine.dma_inbound.transfer.order[tag],dut.engine.dma_list_bases[tag*64 +:64],
+                        dut.engine.dma_inbound.slots.transfer.slot_active_generation[tag],
+                        dut.engine.dma_inbound.slots.transfer.order[tag],dut.engine.dma_list_bases[tag*64 +:64],
                         dut.engine.dma_list_sizes[tag*64 +:64]);
-                if(dut.engine.dma_inbound.transfer.stage_leases[tag])
+                if(dut.engine.dma_inbound.slots.transfer.stage_leases[tag])
                     $display("DMA_STAGE_LEASE %0d %0d %0d %0d %0d",tag,
-                        dut.engine.dma_inbound.transfer.slot_active_generation[tag],
-                        dut.engine.dma_inbound.transfer.order[tag],
-                        dut.engine.dma_inbound.transfer.payload_base[tag],
-                        dut.engine.dma_inbound.transfer.payload_size[tag]);
+                        dut.engine.dma_inbound.slots.transfer.slot_active_generation[tag],
+                        dut.engine.dma_inbound.slots.transfer.order[tag],
+                        dut.engine.dma_inbound.slots.transfer.payload_base[tag],
+                        dut.engine.dma_inbound.slots.transfer.payload_size[tag]);
             end
         end
     end endgenerate
     generate if(V1_DMA)begin:trace_dma
         reg [255:0] committed_data;
         always @(posedge clk)if(!reset && running)begin
-            if(dut.engine.dma_allocate)
+            if(dut.engine.dma_allocate && !dut.engine.cache_command)
                 $display("DMA_REQUEST %0d %0d %0d %0d %0d %0d %0d %0d %0d",cycle,pc,
                     dma_request_tag,dma_generation,dma_request_sequence,dma_source,dma_destination,dma_bytes,dma_request);
             if(dma_request)
@@ -790,7 +835,7 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
                 $fatal(1,"raw start exposed inactive instruction bytes");
             $display("IFETCH_RAW_START_HELD");
         end
-        if(V1_DMA && trap_ready && (dma_offer_valid || dma_list_offer_valid))
+        if(V1_DMA && trap_ready && (dma_offer_valid || dma_list_offer_valid || dma_cache_fetch_valid))
             $fatal(1,"DMA offer after the fault-ready boundary");
         if(V1_ASYNC && event_file!=0)begin
             // Probe an extra response after the last modeled boundary with
@@ -861,7 +906,8 @@ module tb_scalar_core #(parameter integer CODE_WORDS=1024,parameter integer LOCA
         for(i=0;i<128;i=i+1)begin
             debug_loop_index=7'(i);#1;$display("LWORD %0d %0d %0d %0d",i,debug_loop_valid,debug_loop_pc,debug_loop_data);
         end
-        snapshot_act=1;#1;
+        snapshot_cache=1;snapshot_act=1;#1;
+        if(V1_CACHE)wait(snapshot_cache_ready);
         if(V1_HANDLER && handler_active)begin
             debug_suspended=1;#1;
             $display("USER_FAULT %0d %0d %0d %0d %0d %0d",

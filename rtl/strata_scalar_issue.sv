@@ -95,6 +95,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     output reg dma_copy,
     output wire dma_copy_snapshot,dma_offer_copy,
     output wire [63:0] dma_offer_source,
+    output wire dma_cache_fetch_valid,dma_cache_fetch_tag,
+    output wire [127:0] dma_cache_fetch_generation,
+    output wire [63:0] dma_cache_fetch_source,
+    output wire [10:0] dma_cache_fetch_extent,
     output reg dma_ifetch,
     output wire ifetch_write,ifetch_publish,ifetch_tag,
     output wire [63:0] ifetch_source,ifetch_base,ifetch_size,ifetch_address,
@@ -245,6 +249,18 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     wire [10:0] cache_fill_set,cache_writeback_entry,cache_scan_entry;
     wire [1:0] cache_fill_way;
     wire [63:0] cache_fill_backing;
+    wire [1:0] cache_transfer_request,cache_transfer_issue;
+    wire cache_command=V1_CACHE && (|cache_transfer_request);
+    wire cache_lane=!cache_transfer_request[0] && cache_transfer_request[1];
+    wire cache_command_tag=cache_probe_tags[cache_lane];
+    wire [1:0] cache_command_kind;
+    wire [3:0] cache_command_line_shift;
+    wire [10:0] cache_command_victim,cache_command_set;
+    wire [1:0] cache_command_way;
+    wire cache_command_dirty;
+    wire [63:0] cache_command_source,cache_command_destination,cache_command_lease_base,cache_command_lease_bytes;
+    wire [63:0] cache_command_old_backing,cache_scan_backing;
+    wire [2047:0] cache_dirty_entries;
     reg [31:0] instruction_pc,waiting_pc;
     reg [1:0] async_submit,async_data_fault,async_poison_fault;
     reg [7:0] async_tags;
@@ -275,6 +291,18 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     wire [$clog2(LOCAL_BYTES/32)-1:0] dma_read_low,dma_read_high;
     wire [511:0] dma_read_word_data;
     wire [255:0] dma_payload_data;
+    wire dma_slot_ready,dma_slot_bad;
+    wire dma_service_cache,dma_cache_publish,dma_cache_clear;
+    wire [10:0] dma_cache_publish_entry,dma_cache_read_entry;
+    wire dma_cache_read_valid,dma_cache_read_ready;
+    wire [63:0] dma_cache_read_address,dma_cache_read_backing;
+    wire [9:0] dma_cache_read_offset;
+    wire dma_cache_read_next_valid,dma_cache_read_next_tag;
+    wire [127:0] dma_cache_read_next_generation;
+    wire [10:0] dma_cache_read_next_entry;
+    wire [63:0] dma_cache_read_next_address;
+    wire [9:0] dma_cache_read_next_offset;
+    wire dma_read_captured_cache;
     wire dma_list_read_next,dma_list_read_ready;
     wire [63:0] dma_list_read_address,dma_list_read_data;
     wire [7:0] dma_list_read_words;
@@ -295,8 +323,8 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     assign external_fault_generation=V1_DMA ? dma_active_generation : global_failed_generation;
     assign wait_publish=(wait_success || dma_publish) && !fault && !halted;
     assign pc=waiting && !wait_publish ? waiting_pc : instruction_pc;
-    wire dma_allocate=issue_fire && (|dma_prepare);
-    assign dma_request=dma_allocate && dma_bytes!=0;
+    wire dma_allocate=(issue_fire && (|dma_prepare)) || (|cache_transfer_issue);
+    assign dma_request=dma_allocate && !cache_command && dma_bytes!=0;
     for(genvar scalar=0;scalar<64;scalar=scalar+1)begin:publication_bypass
         wire first_cache=cache_scalar_write[0] && cache_retire_scalar[5:0]==6'(scalar);
         wire second_cache=cache_scalar_write[1] && cache_retire_scalar[11:6]==6'(scalar);
@@ -405,72 +433,59 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
             else if(wait_prefetch)sequence_cursor<=sequence_cursor+128'd1;
         assign wait_sequence=sequence_cursor;
         wire unused_global_wait_sequence = &{1'b0,global_wait_sequence};
-        wire slot_bad,geometry_bad,geometry_bad_size,slot_command_ready;
+        wire geometry_bad,geometry_bad_size;
         wire [63:0] slot_bad_address,geometry_bad_address,geometry_bytes;
-        assign dma_command_ready=slot_command_ready && !dma_list_conflict && !(dma_ifetch && ifetch_occupied);
+        assign dma_command_ready=dma_slot_ready && !dma_list_conflict && !(dma_ifetch && ifetch_occupied);
         assign dma_bytes=(dma_copy || dma_ifetch) ? dma_row_bytes : geometry_bytes;
         assign dma_bad_size=dma_ifetch ? ifetch_bad_size : dma_copy ? dma_copy_bad_size : geometry_bad_size;
-        assign dma_bad_address=slot_bad ||
+        assign dma_bad_address=(!cache_command && dma_slot_bad) ||
             (dma_ifetch ? ifetch_bad_address : dma_copy ? dma_copy_bad_address : dma_list ? dma_list_bad : geometry_bad);
         assign dma_fault_address=dma_ifetch ? (ifetch_bad_address || ifetch_bad_size ? ifetch_fault_address : dma_destination) :
             dma_copy ? dma_copy_fault_address : dma_list ? dma_list_fault_address :
-            (geometry_bad && !(dma_put && slot_bad) ? geometry_bad_address : slot_bad_address);
+            (geometry_bad && !(dma_put && dma_slot_bad) ? geometry_bad_address : slot_bad_address);
         strata_dma_geometry #(.LOCAL_BYTES(LOCAL_BYTES)) geometry(
             .source(dma_put ? dma_destination : dma_source),.destination(dma_local_base),
             .rows(dma_rows),.row_bytes(dma_row_bytes),
             .stride(dma_stride),.total(geometry_bytes),.bad_size(geometry_bad_size),.bad_address(geometry_bad),
             .fault_address(geometry_bad_address)
         );
-        strata_dma_two_tags #(.LOCAL_BYTES(LOCAL_BYTES),.ALLOW_OUTBOUND(V1_DMA_PUT),.ALLOW_LIST(V1_DMA_LIST),
-            .STAGE_BYTES(V1_IFETCH ? 4*CODE_WORDS : 0)) transfer(
-            .clk(clk),.reset(reset),.command(dma_allocate),.command_tag(dma_request_tag),.command_source(dma_source),
-            .command_destination(dma_destination),.command_bytes(dma_bytes),
-            .command_ready(slot_command_ready),.command_bad_address(slot_bad),.bad_address(slot_bad_address),
-            .command_generation(dma_generation),.command_sequence(dma_request_sequence),
-            .active_generation(dma_active_generation),.active_wait_tag(dma_active_wait_tag),
-            .ingress(dma_ingress),.ingress_tag(dma_ingress_tag),.reply(dma_response),
-            .reply_tag(dma_response_tag),.reply_error(dma_response_error),
-            .ingress_generation(dma_ingress_generation),.reply_generation(dma_response_generation),
-            .ingress_offset(dma_ingress_offset),.ingress_data(dma_ingress_data),
-            .ingress_accept(dma_ingress_accept),.reply_accept(dma_response_accept),
-            .quiet(dma_quiet),.lease_valid(dma_lease_valid),.lease_bases(dma_lease_bases),.lease_sizes(dma_lease_sizes),
-            .wait_start(wait_prefetch),.wait_tag(dma_wait_tag),.wait_admissible(dma_wait_admissible),
-            .wait_timed(wait_timed),.wait_budget(dma_wait_cycles),
-            .wait_advance(!fault && !halted),.waiting(dma_waiting),
-            .wait_error(dma_wait_error),.wait_deadline(dma_wait_deadline),.publish(dma_publish),
-            .service_valid(dma_service_valid),.service_base(dma_service_base),.service_address(dma_service_address),
-            .service_bytes(dma_service_bytes),.service_data(dma_service_data),
-            .command_stage(dma_ifetch),.service_stage(dma_service_stage),.service_source(dma_service_source),
-            .command_stage_conflict(slot_stage_conflict),
-            .service_extent(dma_service_extent),
-            .command_put(dma_put || dma_copy),.command_copy(dma_copy),
-            .progress(dma_progress),.progress_tag(dma_progress_tag),
-            .progress_generation(dma_progress_generation),.progress_confirmed(dma_progress_confirmed),
-            .reply_confirmed(dma_response_confirmed),.progress_accept(dma_progress_accept),
-            .lease_writes(dma_lease_writes),.external_confirmed(dma_confirmed),
-            .read_next(dma_read_next),.read_address(dma_read_address),.read_bytes(dma_read_bytes),
-            .read_ready(dma_read_ready),.offer_valid(dma_offer_valid),.offer_tag(dma_offer_tag),
-            .offer_address(dma_offer_address),.offer_offset(dma_offer_offset),
-            .offer_generation(dma_offer_generation),.offer_bytes(dma_offer_bytes),
-            .offer_copy(dma_offer_copy),.offer_source(dma_offer_source),
-            .external_commit_bytes(dma_commit_bytes),.command_list(dma_list),
-            .command_rows(dma_rows),.command_width(dma_row_bytes),.command_list_bytes(dma_list_bytes),
-            .list_leases(dma_list_leases),.list_bases(dma_list_bases),.list_sizes(dma_list_sizes),
-            .list_read_ready(dma_list_read_ready),.list_read_data(dma_list_read_data),
-            .list_read_next(dma_list_read_next),.list_read_address(dma_list_read_address),
-            .list_ack(dma_list_ack),.list_ack_tag(dma_list_ack_tag),
-            .list_ack_generation(dma_list_ack_generation),.list_ack_index(dma_list_ack_index),
-            .list_ack_accept(dma_list_ack_accept),.list_offer_valid(dma_list_offer_valid),
-            .list_offer_tag(dma_list_offer_tag),.list_offer_bad(dma_list_offer_bad),
-            .list_offer_generation(dma_list_offer_generation),.list_offer_index(dma_list_offer_index),
-            .list_offer_address(dma_list_offer_address),.external_confirmed_blocks(dma_confirmed_blocks)
-        );
+        wire slot_tag=cache_command ? cache_command_tag : dma_request_tag;
+        wire [63:0] slot_source=cache_command ? cache_command_source : dma_source;
+        wire [63:0] slot_destination=cache_command ? cache_command_destination : dma_destination;
+        if(V1_CACHE)begin:slots
+            wire unused_cache_fabric,unused_cache_offer;
+            strata_dma_cache_tags #(.LOCAL_BYTES(LOCAL_BYTES),.ALLOW_OUTBOUND(V1_DMA_PUT),.ALLOW_LIST(V1_DMA_LIST),
+                .STAGE_BYTES(V1_IFETCH ? 4*CODE_WORDS : 0)) transfer(
+                `include "rtl/strata_fetched_dma_connections.svh"
+                ,
+                .command_cache(cache_command),.cache_kind(cache_command_kind),.cache_line_shift(cache_command_line_shift),
+                .cache_victim_entry(cache_command_victim),.cache_victim_dirty(cache_command_dirty),
+                .cache_victim_backing(cache_command_old_backing),.cache_lease_base(cache_command_lease_base),
+                .cache_lease_bytes(cache_command_lease_bytes),.cache_dirty_entries(cache_dirty_entries),
+                .cache_requires_fabric(unused_cache_fabric),.cache_read_ready(dma_cache_read_ready),
+                .cache_read_backing(dma_cache_read_backing),.cache_read_valid(dma_cache_read_valid),
+                .offer_cache(unused_cache_offer),.cache_read_entry(dma_cache_read_entry),
+                .cache_read_address(dma_cache_read_address),.cache_read_offset(dma_cache_read_offset),
+                .cache_read_next_valid(dma_cache_read_next_valid),.cache_read_next_tag(dma_cache_read_next_tag),
+                .cache_read_next_generation(dma_cache_read_next_generation),.cache_read_next_entry(dma_cache_read_next_entry),
+                .cache_read_next_address(dma_cache_read_next_address),.cache_read_next_offset(dma_cache_read_next_offset),
+                .cache_fetch_valid(dma_cache_fetch_valid),.cache_fetch_source(dma_cache_fetch_source),
+                .cache_fetch_extent(dma_cache_fetch_extent),.cache_clear_dirty(dma_cache_clear),
+                .service_cache(dma_service_cache),.cache_publish(dma_cache_publish),.cache_publish_entry(dma_cache_publish_entry)
+            );
+        end else begin:slots
+            strata_dma_two_tags #(.LOCAL_BYTES(LOCAL_BYTES),.ALLOW_OUTBOUND(V1_DMA_PUT),.ALLOW_LIST(V1_DMA_LIST),
+                .STAGE_BYTES(V1_IFETCH ? 4*CODE_WORDS : 0)) transfer(
+                `include "rtl/strata_fetched_dma_connections.svh"
+            );
+        end
         strata_dma_service_split split(
             .valid(dma_service_valid && !dma_service_stage),.address(dma_service_address),
             .count(dma_service_bytes),.data(dma_service_data),
             .write_address(dma_write_address),.write_data(dma_write_data),.write_mask(dma_write_mask)
         );
     end else begin:no_dma
+        assign dma_slot_ready=0;assign dma_slot_bad=0;
         assign dma_generation=0;assign dma_request_sequence=0;assign dma_active_generation=0;
         assign dma_quiet=1;assign dma_wait_admissible=0;assign dma_active_wait_tag=0;assign dma_publish=0;
         assign dma_ingress_accept=0;assign dma_response_accept=0;
@@ -498,25 +513,32 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
             dma_wait_tag,dma_wait_admissible,dma_service_base,dma_service_address,dma_service_valid,dma_service_bytes,
             dma_service_data,dma_write_address,dma_write_data,dma_write_mask,
             dma_progress,dma_progress_tag,dma_progress_generation,dma_progress_confirmed,
-            dma_response_confirmed,dma_read_ready,dma_list_bad,dma_list_conflict,dma_list_fault_address,dma_list_bytes,
+            dma_response_confirmed,dma_read_ready,dma_read_captured_cache,dma_slot_ready,dma_slot_bad,
+            cache_command_tag,cache_command_source,cache_command_destination,
+            dma_list_bad,dma_list_conflict,dma_list_fault_address,dma_list_bytes,
             dma_list_read_ready,dma_list_read_data,dma_list_ack,dma_list_ack_tag,dma_list_ack_generation,dma_list_ack_index,
             dma_copy_bad_size,dma_copy_bad_address,dma_copy_fault_address,
             ifetch_bad_size,ifetch_bad_address,ifetch_fault_address};
     end endgenerate
     assign dma_offer_data=dma_offer_copy ? 256'b0 : dma_payload_data;
+    assign dma_cache_fetch_tag=dma_cache_fetch_valid && dma_offer_tag;
+    assign dma_cache_fetch_generation=dma_cache_fetch_valid ? dma_offer_generation : 0;
     generate if(V1_DMA_PUT)begin:outbound_read
+        wire [63:0] next_address=dma_cache_read_next_valid ? dma_cache_read_next_address : dma_read_address;
         strata_dma_read_window #(.LOCAL_BYTES(LOCAL_BYTES)) read_window(
-            .clk(clk),.reset(reset),.read(dma_read_next),.address(dma_read_address[$clog2(LOCAL_BYTES)-1:0]),
-            .count(dma_read_bytes),.low_row(dma_read_low),.high_row(dma_read_high),
+            .clk(clk),.reset(reset),.read(dma_read_next || dma_cache_read_next_valid),
+            .address(next_address[$clog2(LOCAL_BYTES)-1:0]),
+            .count(dma_cache_read_next_valid ? 6'd32 : dma_read_bytes),.low_row(dma_read_low),.high_row(dma_read_high),
             .read_words(dma_read_words),.word_data(dma_read_word_data),.ready(dma_read_ready),
             .data(dma_payload_data)
         );
-        wire unused_address_bits = &{1'b0,dma_read_address[63:$clog2(LOCAL_BYTES)]};
+        wire unused_address_bits = &{1'b0,next_address[63:$clog2(LOCAL_BYTES)]};
     end else begin:no_outbound_read
         assign dma_read_ready=0;assign dma_payload_data=0;
         assign dma_read_low=0;assign dma_read_high=0;assign dma_read_words=0;
         wire unused_read = &{1'b0,dma_read_next,dma_read_address,dma_read_bytes,
-            dma_read_low,dma_read_high,dma_read_words,dma_read_word_data};
+            dma_read_low,dma_read_high,dma_read_words,dma_read_word_data,
+            dma_cache_read_next_valid,dma_cache_read_next_address};
     end endgenerate
     reg [63:0] suspended_scalar [0:63];
     reg [63:0] suspended_scalar_poison;
@@ -633,11 +655,6 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
     reg [63:0] fetch_bad_address;
     reg [1:0] illegal_csr,privileged_csr;
     wire structural_fault=decode_fault || (|f_invalid);
-    // Transaction attachment stays internal to the trusted common DMA
-    // engine. This profile increment has no fill/flush service attached.
-    assign cache_transfer_ready=0;assign cache_consume=0;
-    assign cache_fill_install=0;assign cache_fill_set=0;assign cache_fill_way=0;assign cache_fill_backing=0;
-    assign cache_writeback_clear=0;assign cache_writeback_entry=0;assign cache_scan_entry=0;
     generate if(V1_CACHE)begin:software_cache
         wire candidate_enabled,cache_quiet,any_dirty,any_pinned;
         wire [21:0] candidate_bytes;
@@ -649,12 +666,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
         wire [127:0] global_starts,lease_bases,victim_local,victim_backing;
         wire [43:0] lease_bytes;
         wire [7:0] regions;
-        wire [1:0] lease_write,hits,victim_resident,victim_dirty,transfer_issue,retire;
+        wire [1:0] lease_write,hits,victim_resident,victim_dirty,retire;
         wire [3:0] victim_ways,heads;
         wire [15:0] ranks;
-        wire [63:0] scan_backing;
         wire [2:0] scan_flags;
-        wire [2047:0] dirty_entries;
         wire owns_config=cache_config_base==cache_region_base && cache_region_bytes!=0 &&
             64'(candidate_bytes)<=cache_region_bytes &&
             {1'b0,cache_region_base}+{1'b0,cache_region_bytes}<=65'(LOCAL_BYTES);
@@ -685,22 +700,83 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
             .probe_victim_ways(victim_ways),.probe_victim_entries(victim_entries),
             .probe_victim_local(victim_local),.probe_victim_backing(victim_backing),
             .probe_ranks(ranks),.probe_heads(heads),.transfer_ready(cache_transfer_ready),
-            .transfer_issue(transfer_issue),.consume(cache_consume),
+            .transfer_issue(cache_transfer_issue),.consume(cache_consume),
             .fill_install(cache_fill_install),.fill_set(cache_fill_set),.fill_way(cache_fill_way),
             .fill_backing(cache_fill_backing),.writeback_clear(cache_writeback_clear),
             .writeback_entry(cache_writeback_entry),.scan_entry(cache_scan_entry),
-            .scan_backing(scan_backing),.scan_flags(scan_flags),.dirty_entries(dirty_entries),
+            .scan_backing(cache_scan_backing),.scan_flags(scan_flags),.dirty_entries(cache_dirty_entries),
             .local_read(cache_read),.local_read_address(cache_read_addresses),.local_read_word({memory_raw[1],memory_raw[0]}),
             .retire(retire),.retire_miss(cache_retire_miss),.retire_scalar_write(cache_scalar_write),
             .retire_predicate_write(cache_predicate_write),.retire_store(cache_retire_store),
             .retire_scalar(cache_retire_scalar),.retire_predicate(cache_retire_predicate),
             .retire_store_bytes(cache_retire_store_bytes),.retire_address(cache_retire_addresses),.retire_value(cache_retire_values)
         );
-        wire unused_transaction = &{1'b0,candidate_enabled,cache_config_accepted,cache_quiet,any_dirty,
-            any_pinned,cache_line_shift,cache_set_shift,cache_ways,cache_lru,cache_entries,
-            sets,global_bytes,global_starts,lease_bases,lease_bytes,lease_write,regions,hits,
-            victim_resident,victim_dirty,victim_ways,victim_entries,victim_local,victim_backing,
-            ranks,heads,transfer_issue,retire,scan_backing,scan_flags,dirty_entries};
+        for(genvar lane=0;lane<2;lane=lane+1)begin:commands
+            wire [2:0] kind=cache_probe_kind[lane*3 +:3];
+            assign cache_transfer_request[lane]=cache_probe_active[lane] && (kind==3'd2 || kind==3'd3);
+        end
+        // Propose geometry before acceptance. Neither tag allocation nor a
+        // set reservation can survive another slot fault in this bundle.
+        assign cache_transfer_ready={2{dma_slot_ready && !dma_slot_bad &&
+            !(|dma_prepare) && !(&cache_transfer_request)}};
+        assign cache_command_kind=cache_probe_kind[cache_lane*3 +:3]==3'd3 ? 2'd2 :
+            hits[cache_lane] ? 2'd0 : 2'd1;
+        assign cache_command_line_shift=cache_line_shift;
+        assign cache_command_source=cache_command_kind==2'd2 ? 0 : global_starts[cache_lane*64 +:64];
+        assign cache_command_destination=cache_command_kind==2'd2 ? cache_active_base : victim_local[cache_lane*64 +:64];
+        assign cache_command_set=sets[cache_lane*11 +:11];
+        assign cache_command_way=victim_ways[cache_lane*2 +:2];
+        assign cache_command_victim=victim_entries[cache_lane*11 +:11];
+        assign cache_command_dirty=cache_command_kind==2'd1 && victim_dirty[cache_lane];
+        assign cache_command_old_backing=victim_backing[cache_lane*64 +:64];
+        assign cache_command_lease_base=lease_bases[cache_lane*64 +:64];
+        assign cache_command_lease_bytes=64'(lease_bytes[cache_lane*22 +:22]);
+
+        reg [12:0] fill_location[0:1];
+        always @(posedge clk)begin
+            if(reset)begin fill_location[0]<=0;fill_location[1]<=0;end
+            else if((|cache_transfer_issue) && cache_command_kind==2'd1)
+                fill_location[cache_command_tag]<={cache_command_set,cache_command_way};
+        end
+        assign cache_consume=wait_publish ? (2'b01<<dma_active_wait_tag) : 2'b0;
+        assign cache_fill_install=dma_cache_publish && wait_publish;
+        assign {cache_fill_set,cache_fill_way}=fill_location[dma_active_wait_tag];
+        assign cache_fill_backing=dma_service_source;
+        assign cache_writeback_clear=dma_cache_clear;
+        assign cache_writeback_entry=dma_cache_read_entry;
+        assign cache_scan_entry=dma_cache_read_next_entry;
+
+        // Capture the selected fabric head and directory backing with the
+        // synchronous SRAM address. Forwarded dirty bits do not grant reads.
+        reg read_valid,read_tag;
+        reg [127:0] read_generation;
+        reg [10:0] read_entry;
+        reg [9:0] read_offset;
+        reg [63:0] read_address,read_backing;
+        always @(posedge clk)begin
+            if(reset)read_valid<=0;
+            else begin
+                read_valid<=dma_cache_read_next_valid;
+                if(dma_cache_read_next_valid)begin
+                    read_tag<=dma_cache_read_next_tag;
+                    read_generation<=dma_cache_read_next_generation;
+                    read_entry<=dma_cache_read_next_entry;
+                    read_offset<=dma_cache_read_next_offset;
+                    read_address<=dma_cache_read_next_address;
+                    read_backing<=cache_scan_backing;
+                end
+            end
+        end
+        assign dma_read_captured_cache=read_valid;
+        assign dma_cache_read_ready=dma_read_ready && read_valid && dma_cache_read_valid &&
+            read_tag==dma_offer_tag && read_generation==dma_offer_generation &&
+            read_entry==dma_cache_read_entry && read_offset==dma_cache_read_offset &&
+            read_address==dma_cache_read_address;
+        assign dma_cache_read_backing=read_backing;
+
+        wire unused_cache_outputs = &{1'b0,candidate_enabled,cache_config_accepted,cache_quiet,any_dirty,
+            any_pinned,cache_set_shift,cache_ways,cache_lru,cache_entries,global_bytes,lease_write,regions,
+            victim_resident,ranks,heads,retire,scan_flags,dma_cache_publish_entry,dma_service_cache};
     end else begin:no_software_cache
         assign cache_config_accepted=0;assign cache_config_cause=0;assign cache_pending=0;
         assign cache_active_base=0;assign cache_active_bytes=0;
@@ -708,12 +784,33 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
         assign cache_read=0;assign cache_read_addresses=0;assign cache_scalar_write=0;assign cache_predicate_write=0;
         assign cache_retire_store=0;assign cache_retire_miss=0;assign cache_retire_scalar=0;assign cache_retire_predicate=0;
         assign cache_retire_addresses=0;assign cache_retire_values=0;assign cache_retire_store_bytes=0;
+        assign cache_transfer_request=0;assign cache_transfer_issue=0;assign cache_transfer_ready=0;
+        assign cache_command_kind=0;assign cache_command_line_shift=0;assign cache_command_set=0;
+        assign cache_command_way=0;assign cache_command_victim=0;assign cache_command_dirty=0;
+        assign cache_command_source=0;assign cache_command_destination=0;assign cache_command_old_backing=0;
+        assign cache_command_lease_base=0;assign cache_command_lease_bytes=0;
+        assign cache_consume=0;assign cache_dirty_entries=0;assign cache_scan_backing=0;
+        assign cache_fill_install=0;assign cache_fill_set=0;assign cache_fill_way=0;assign cache_fill_backing=0;
+        assign cache_writeback_clear=0;assign cache_writeback_entry=0;assign cache_scan_entry=0;
+        assign dma_cache_fetch_valid=0;assign dma_cache_fetch_source=0;assign dma_cache_fetch_extent=0;
+        assign dma_service_cache=0;assign dma_cache_publish=0;assign dma_cache_publish_entry=0;assign dma_cache_clear=0;
+        assign dma_cache_read_valid=0;assign dma_cache_read_entry=0;assign dma_cache_read_address=0;
+        assign dma_cache_read_offset=0;assign dma_cache_read_next_valid=0;assign dma_cache_read_next_tag=0;
+        assign dma_cache_read_next_generation=0;assign dma_cache_read_next_entry=0;
+        assign dma_cache_read_next_address=0;assign dma_cache_read_next_offset=0;
+        assign dma_read_captured_cache=0;assign dma_cache_read_ready=0;assign dma_cache_read_backing=0;
         wire unused_cache = &{1'b0,cache_region_base,cache_region_bytes,cache_config_poison,
             cache_config_accepted,cache_config_base,cache_config_word,cache_probe_dword,
             cache_probe_address_poison,cache_probe_store_poison,cache_probe_tags,cache_probe_kind,
             cache_probe_predicate,cache_transfer_ready,cache_consume,cache_fill_install,cache_fill_set,
             cache_fill_way,cache_fill_backing,cache_writeback_clear,cache_writeback_entry,cache_scan_entry,
-            cache_read,cache_read_addresses,cache_retire_store,cache_retire_addresses,cache_retire_store_bytes};
+            cache_read,cache_read_addresses,cache_retire_store,cache_retire_addresses,cache_retire_store_bytes,
+            cache_command_kind,cache_command_line_shift,cache_command_set,cache_command_way,cache_command_victim,
+            cache_command_dirty,cache_command_old_backing,cache_command_lease_base,cache_command_lease_bytes,
+            cache_dirty_entries,cache_scan_backing,dma_service_cache,dma_cache_publish,dma_cache_publish_entry,
+            dma_cache_clear,dma_cache_read_valid,dma_cache_read_ready,dma_cache_read_entry,dma_cache_read_address,
+            dma_cache_read_backing,dma_cache_read_offset,dma_cache_read_next_tag,dma_cache_read_next_generation,
+            dma_cache_read_next_entry,dma_cache_read_next_offset};
     end endgenerate
 
     function automatic byte_overlap(
@@ -771,7 +868,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
             (memory_poison_fault[n] || async_poison_fault[n]) ? 5'd3 :
             (local_data_fault[n] || (dma_prepare[n] && (dma_bad_address || dma_bad_size))) ? 5'd1 :
             (epoch_resource[n] || act_exhausted[n] || async_conflict[n] ||
-             (dma_prepare[n] && (!dma_command_ready || (&dma_prepare))) ||
+             (dma_prepare[n] && (!dma_command_ready || (&dma_prepare) || cache_command)) ||
              (memory_active[n] && ((|leased) || (|list_leased) || new_lease || new_list_lease)) ||
              cache_raw_conflict[n]) ? 5'd7 : 5'd0;
     end
@@ -1964,6 +2061,18 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
                         first ? dma_data[0] : dma_data[1]};
                 end
             endfunction
+            function automatic [71:0] local_publication_forwarding(input [ROW_BITS-1:0] row);
+                begin
+                    local_publication_forwarding=dma_forwarding(row);
+                    if(V1_CACHE)
+                        for(integer port=0;port<2;port=port+1)
+                            for(integer octet=0;octet<8;octet=octet+1)
+                                if(row==cache_row[port] && cache_mask[port][octet])begin
+                                    local_publication_forwarding[64+octet]=1;
+                                    local_publication_forwarding[octet*8 +:8]=cache_data[port][octet*8 +:8];
+                                end
+                end
+            endfunction
             if(V1_DMA_PUT)begin:outbound_reads
                 for(genvar part=0;part<2;part=part+1)begin:rows
                     localparam integer WORD=bank+part*4;
@@ -1972,7 +2081,7 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
                     reg [7:0] mask;
                     always @(posedge clk)if(dma_read_words[WORD])begin
                         read_data<=words[read_row];
-                        {mask,forwarded}<=dma_forwarding(read_row);
+                        {mask,forwarded}<=local_publication_forwarding(read_row);
                     end
                     for(genvar octet=0;octet<8;octet=octet+1)begin:lanes
                         assign dma_read_word_data[WORD*64+octet*8 +:8]=mask[octet] ?
@@ -2023,16 +2132,10 @@ module strata_scalar_issue #(parameter integer LOCAL_BYTES=524288, parameter int
                     memory_load[m] && !suppressed_load[m] && !act_retained[m]);
                 wire [63:0] loaded_word;
                 if(V1_DMA)begin:publication_bypass
-                    // Bind the final service bytes at issue alongside the
-                    // synchronous RAM read, then select them at its output.
-                    wire first=dma_publish && read_row==dma_row[0];
-                    wire second=dma_publish && read_row==dma_row[1];
+                    // Capture retiring bytes on the read edge for read-first SRAM.
                     reg [7:0] mask;
                     reg [63:0] payload;
-                    always @(posedge clk)if(read_word)begin
-                        mask<=(first ? dma_mask[0] : 8'b0) | (second ? dma_mask[1] : 8'b0);
-                        payload<=first && (|dma_mask[0]) ? dma_data[0] : dma_data[1];
-                    end
+                    always @(posedge clk)if(read_word){mask,payload}<=local_publication_forwarding(read_row);
                     for(genvar byte_index=0;byte_index<8;byte_index=byte_index+1)begin:bytes
                         assign loaded_word[byte_index*8 +:8]=mask[byte_index] ?
                             payload[byte_index*8 +:8] : data[byte_index*8 +:8];

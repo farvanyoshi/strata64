@@ -114,6 +114,10 @@ module strata_scalar_core #(
     output wire [63:0] dma_list_offer_index,dma_list_offer_address,
     output wire dma_copy,dma_copy_snapshot,dma_offer_copy,
     output wire [63:0] dma_offer_source,
+    output wire dma_cache_fetch_valid,dma_cache_fetch_tag,
+    output wire [127:0] dma_cache_fetch_generation,
+    output wire [63:0] dma_cache_fetch_source,
+    output wire [10:0] dma_cache_fetch_extent,
     output wire dma_ifetch,ifetch_write,ifetch_publish,ifetch_tag,
     output wire [63:0] ifetch_source,ifetch_base,ifetch_size,ifetch_address,
     output wire [5:0] ifetch_bytes,
@@ -151,8 +155,8 @@ module strata_scalar_core #(
     generate if(V1_IFETCH && (!V1_DMA_COPY || !V1_DMA_LIST || !V1_DMA_PUT || !V1_DMA))begin:invalid_staging_profile
         initial $fatal(1,"instruction staging requires the global-copy DMA profile");
     end endgenerate
-    generate if(V1_CACHE && !V1_DMA)begin:invalid_cache_profile
-        initial $fatal(1,"software cache requires the V1 DMA profile");
+    generate if(V1_CACHE && (!V1_DMA || !V1_DMA_PUT))begin:invalid_cache_profile
+        initial $fatal(1,"software cache requires the V1 duplex DMA profile");
     end endgenerate
     wire [31:0] preview_pc;
     reg [3:0] length;
@@ -557,9 +561,10 @@ module strata_scalar_core #(
     wire fabric_event_boundary=running && !halted && !trap_ready &&
         !reset && !accepted_start && execution_epoch!=0;
     wire dma_event_boundary=V1_DMA && fabric_event_boundary;
-    wire dma_raw_offer,dma_raw_list_offer;
+    wire dma_raw_offer,dma_raw_list_offer,dma_raw_cache_fetch;
     assign dma_offer_valid=dma_event_boundary && dma_raw_offer;
     assign dma_list_offer_valid=dma_event_boundary && dma_raw_list_offer;
+    assign dma_cache_fetch_valid=dma_event_boundary && dma_raw_cache_fetch;
     wire [63:0] installed_cache_base,installed_cache_bytes;
     generate if(V1_CACHE)begin:cache_deployment
         reg [63:0] base,bytes;
@@ -621,6 +626,9 @@ module strata_scalar_core #(
         .dma_list_offer_index(dma_list_offer_index),.dma_list_offer_address(dma_list_offer_address),
         .dma_copy(dma_copy),.dma_copy_snapshot(dma_copy_snapshot),
         .dma_offer_copy(dma_offer_copy),.dma_offer_source(dma_offer_source),
+        .dma_cache_fetch_valid(dma_raw_cache_fetch),.dma_cache_fetch_tag(dma_cache_fetch_tag),
+        .dma_cache_fetch_generation(dma_cache_fetch_generation),.dma_cache_fetch_source(dma_cache_fetch_source),
+        .dma_cache_fetch_extent(dma_cache_fetch_extent),
         .dma_ifetch(dma_ifetch),.ifetch_write(ifetch_write),.ifetch_publish(ifetch_publish),.ifetch_tag(ifetch_tag),
         .ifetch_source(ifetch_source),.ifetch_base(ifetch_base),.ifetch_size(ifetch_size),.ifetch_address(ifetch_address),
         .ifetch_bytes(ifetch_bytes),.ifetch_data(ifetch_data),

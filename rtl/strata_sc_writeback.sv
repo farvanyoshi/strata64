@@ -1,5 +1,3 @@
-`include "rtl/strata_sc_dirty_order.svh"
-
 // Walk one captured bitmap in cache entry order. The caller checks request
 // identity, leases and whether the selected SRAM beat can use shared service.
 module strata_sc_writeback #(

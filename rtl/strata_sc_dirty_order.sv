@@ -1,5 +1,3 @@
-`ifndef STRATA_SC_DIRTY_ORDER_SVH
-`define STRATA_SC_DIRTY_ORDER_SVH
 // Select the first two entries without a linear priority chain. An outgoing
 // line can finish on this boundary, exposing the second entry to prefetch.
 module strata_sc_dirty_order #(
@@ -41,4 +39,3 @@ module strata_sc_dirty_order #(
     assign first=present ? first_dirty[0] : 0;
     assign second=multiple ? second_dirty[0] : 0;
 endmodule
-`endif
