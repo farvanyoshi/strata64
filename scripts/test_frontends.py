@@ -141,6 +141,15 @@ subprocess.run(["python3", "scripts/test_v1_binary32.py"], cwd=root, check=True)
 
 subprocess.run(["python3", "scripts/test_v1_dma_matrix.py"], cwd=root, check=True)
 
+cache_rtl = [
+    f"rtl/strata_{name}.sv"
+    for name in (
+        "dma_cache_tags", "sc_config", "sc_directory", "sc_dirty_order", "sc_geometry", "sc_lookup",
+        "sc_lookup_pipe", "sc_order_state", "sc_probe", "sc_reservations",
+        "sc_tag_bank", "sc_transaction", "sc_ways", "sc_writeback",
+    )
+]
+
 for profile, flags in (
     ("--v1", []),
     ("--v1-vector", ["-GV1_VECTOR=1"]),
@@ -194,7 +203,12 @@ for profile, flags in (
                               "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_DMA=1",
                               "-GV1_DMA_PUT=1", "-GV1_DMA_LIST=1", "-GV1_DMA_COPY=1",
                               "-GV1_IFETCH=1", "-GV1_IFETCH_ACTIVATE=1"]),
+    ("--v1-cache", ["-GV1_VECTOR=1", "-GV1_CRYPTO=1", "-GV1_X=1", "-GV1_F=1",
+                     "-GV1_FP=1", "-GV1_APPROX=1", "-GV1_BASE=1", "-GV1_DMA=1",
+                     "-GV1_DMA_PUT=1", "-GV1_DMA_LIST=1", "-GV1_DMA_COPY=1",
+                     "-GV1_IFETCH=1", "-GV1_CACHE=1"]),
 ):
+    extra_sources = cache_rtl if profile == "--v1-cache" else []
     subprocess.run(
         ["verilator", "--lint-only", "-Wall", "-Wno-UNUSEDPARAM", "-Irtl",
          "--top-module", "strata_scalar_core", "-GV1_ENCODING=1", *flags,
@@ -210,7 +224,7 @@ for profile, flags in (
          "rtl/strata_dma_list_geometry.sv", "rtl/strata_dma_list_target.sv",
          "rtl/strata_dma_list_cursor.sv", "rtl/strata_dma_lists.sv", "rtl/strata_dma_copy_geometry.sv",
          "rtl/strata_ifetch_geometry.sv", "rtl/strata_ifetch_split.sv", "rtl/strata_ifetch_load_guard.sv",
-         "rtl/strata_ifetch_append_guard.sv"],
+         "rtl/strata_ifetch_append_guard.sv", *extra_sources],
         cwd=root, check=True,
     )
     subprocess.run(["python3", "scripts/synthesize_core.py", profile], cwd=root, check=True)
@@ -233,6 +247,31 @@ for component, dependencies in (
                     *parameters, *module_sources,
                     *(f"rtl/strata_{dependency}.sv" for dependency in dependencies),
                     f"rtl/tb_{component}.sv"], cwd=root, check=True)
+    subprocess.run(["vvp", bench], cwd=root, check=True)
+
+cache_dma_dependencies = [
+    f"rtl/strata_{name}.sv"
+    for name in ("dma_inbound", "dma_lists", "dma_list_cursor", "dma_list_target", "dma_write_progress")
+]
+for component, parameters in (
+    ("sc_geometry", []),
+    ("sc_config", []),
+    ("sc_ways", []),
+    ("sc_tag_bank", []),
+    ("sc_directory", []),
+    ("sc_order_state", ["-Ptb_sc_order_state.SET_BITS=11"]),
+    ("sc_reservations", ["-Ptb_sc_reservations.SET_BITS=11"]),
+    ("sc_lookup", []),
+    ("sc_writeback", []),
+    ("sc_transaction", ["-Ptb_sc_transaction.ENTRIES=2048"]),
+    ("dma_cache_tags", ["-Ptb_dma_cache_tags.CACHE_ENTRIES=2048"]),
+):
+    bench = f"build/{component}-unit.vvp"
+    subprocess.run(
+        ["iverilog", "-g2012", "-Irtl", "-s", f"tb_{component}", "-o", bench,
+         *parameters, *cache_rtl, *cache_dma_dependencies, f"rtl/tb_{component}.sv"],
+        cwd=root, check=True,
+    )
     subprocess.run(["vvp", bench], cwd=root, check=True)
 
 subprocess.run(

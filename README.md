@@ -131,6 +131,8 @@ its complete return map in one epoch change.
 The [V1 replay profiler](docs/v1-replay-profiling.md) reports issued bundles,
 waits, and published memory bytes for an exact verified executable and
 external scenario.
+The [software-cache profile](docs/v1-software-cache-rtl.md) adds dual lookups
+and explicit fill and flush commands on the shared DMA service.
 
 ## What works
 

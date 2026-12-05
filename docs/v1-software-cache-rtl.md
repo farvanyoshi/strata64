@@ -1,4 +1,4 @@
-# V1 software-cache RTL groundwork
+# V1 fetched software-cache RTL
 
 The cache uses the configuration, address mapping and replacement rules
 in [C1](spec/memory.md#c1-software-cache). The standalone units are intended
@@ -63,31 +63,33 @@ verilator --lint-only -Wall --top-module strata_sc_directory \
     rtl/strata_sc_tag_bank.sv rtl/strata_sc_directory.sv
 ```
 
-The fetched-core gate still needs to connect the tested lookup and transfer
-units to architectural register and SRAM ports. The standalone lookup
-expects read data one synchronous cycle after issue. A fill's consuming
-publication supplies its visible local bytes to that read path. Retiring
-lookup stores forward their own bytes inside the lookup unit. Device-level
-mapping and timing require a later FPGA synthesis and bring-up run.
+## Fetched profile
 
-## Fetched-core integration
+`rtl-v1-cache-fetch` inherits inactive instruction staging and adds the ten
+software-cache instructions. The verified loader checks one reset context,
+at most one cache backing range, and DMA tags 0 and 1. The cache configuration
+must fit that range. Two guarded lookups can use distinct sets in the same
+bundle, with results and hit stores retiring four cycles after issue.
 
-1. Decode the two guarded lookup ports and bind the selected physical data
-   address at issue. A four-cycle retirement updates the miss predicate.
-   On a hit, a load also writes its scalar result or a store publishes its
-   bytes and marks the line dirty. A miss leaves the scalar value, poison and
-   ACT state intact. Exercise the earliest legal read and two distinct sets
-   issuing at once before adding external transactions.
-2. Attach one-cycle pin, unpin and invalidate effects to the same set checks.
-   Validate clean, unpinned and quiescent state before configuration changes
-   the directory and replacement state. Connect the cache's declared local
-   range to issue and the verified loading projection.
-3. Use the captured victim, lease and request identity across both phases
-   of a dirty fill. Emit confirmed writeback first and retain the old
-   line until a successful consuming wait publishes the inbound data.
-   Clear a dirty flag only after its full writeback. Reuse the writeback
-   cursor for flush, which reserves every set and keeps installed tags.
-4. Compare tag state, reservations, ordered publications, full local data,
-   faults and total cycles with both reference engines. Exercise both wait
-   modes, attempts to reuse a live tag, and recovery after failing at each
-   external phase. Measure the extra SRAM ports before widening the profile.
+Cache commands share the DMA tag slots and their 32-byte service budget.
+The read-ahead path uses the existing outbound SRAM window and qualifies its
+data by tag, generation, entry, address, and offset. Retiring cache stores
+forward to the read path. The scheduler offers a dirty victim's outbound
+chunks before admitting the fill response. Each confirmed chunk is
+permanent, and the dirty flag clears only when the full line is confirmed.
+The fill uses the existing private DMA SRAM view and installs the new clean
+tag and data at the consuming wait. A failed fill retains the previous line.
+
+```sh
+cargo test --offline --test v1_fetched_cache_admission --test v1_fetched_cache_rtl
+python3 scripts/synthesize_core.py --v1-cache
+```
+
+Both reference engines supply the expected issue and publication cycles,
+registers, remaining tag leases, cache directory, and memory for the
+differential cases. The fixtures exercise both wait modes, dirty eviction,
+stale epochs and generations, partial writeback and ingress failures,
+deadline expiry, and overlap with ordinary inbound DMA. The success
+fixture also runs with 8 KiB of local SRAM. Full-capacity coarse synthesis
+checks the shared service ports, directory and replacement memories, and
+the two private fill payloads. Device timing and fit require board validation.

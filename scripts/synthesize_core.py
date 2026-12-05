@@ -32,6 +32,7 @@ variants.add_argument('--v1-dma-list', action='store_true', help='synthesize gat
 variants.add_argument('--v1-dma-copy', action='store_true', help='synthesize tagged global copy and its fabric interface')
 variants.add_argument('--v1-ifetch', action='store_true', help='synthesize inactive instruction staging')
 variants.add_argument('--v1-ifetch-activate', action='store_true', help='synthesize checked stopped activation')
+variants.add_argument('--v1-cache', action='store_true', help='synthesize fetched V1 software-cache DMA')
 args = parser.parse_args()
 repair_profile = args.v1_repair or args.v1_eret
 handler_profile = args.v1_handler or repair_profile
@@ -40,7 +41,7 @@ act_profile = args.v1_act or trap_profile
 poison = args.v1_poison or act_profile
 store_buffer = args.v1_store_buffer or poison
 rotating = args.v1_rotating or store_buffer
-ifetch = args.v1_ifetch or args.v1_ifetch_activate
+ifetch = args.v1_ifetch or args.v1_ifetch_activate or args.v1_cache
 copy_dma = args.v1_dma_copy or ifetch
 list_dma = args.v1_dma_list or copy_dma
 outbound_dma = args.v1_dma_put or list_dma
@@ -52,7 +53,9 @@ typed_vectors = args.v1_typed_vectors or ieee_formats
 complete_x = args.v1_x or typed_vectors
 crypto = args.v1_crypto or complete_x
 vector = crypto or args.v1_vector
-if args.v1_ifetch_activate:
+if args.v1_cache:
+    profile, artifact, netlist = 'rtl-v1-cache-fetch', 'v1-cache-core', 'strata_v1_cache_core'
+elif args.v1_ifetch_activate:
     profile, artifact, netlist = ('rtl-v1-ifetch-activate-fetch', 'v1-ifetch-activate-core',
                                   'strata_v1_ifetch_activate_core')
 elif args.v1_ifetch:
@@ -120,6 +123,13 @@ sources = ('rtl/strata_scalar_core.sv rtl/strata_scalar_issue.sv rtl/strata_bina
            'rtl/strata_dma_list_target.sv rtl/strata_dma_list_cursor.sv rtl/strata_dma_lists.sv '
            'rtl/strata_dma_copy_geometry.sv rtl/strata_ifetch_geometry.sv rtl/strata_ifetch_split.sv '
            'rtl/strata_ifetch_load_guard.sv rtl/strata_ifetch_append_guard.sv')
+if args.v1_cache:
+    sources += (' rtl/strata_dma_cache_tags.sv rtl/strata_sc_config.sv rtl/strata_sc_directory.sv'
+                ' rtl/strata_sc_dirty_order.sv'
+                ' rtl/strata_sc_geometry.sv rtl/strata_sc_lookup.sv rtl/strata_sc_lookup_pipe.sv'
+                ' rtl/strata_sc_order_state.sv rtl/strata_sc_probe.sv rtl/strata_sc_reservations.sv'
+                ' rtl/strata_sc_tag_bank.sv rtl/strata_sc_transaction.sv rtl/strata_sc_ways.sv'
+                ' rtl/strata_sc_writeback.sv')
 # These configurations expose all compute ports explicitly. Keep the large
 # decoder out of the optional mutual-exclusion SAT search.
 memory_share = 'memory_share -nosat' if ieee_formats else 'memory_share'
@@ -317,8 +327,9 @@ if dma:
     assert staging[0]['bits'] == 8 * descriptor['dma_staging_bytes']
     assert len(undo) == 4 and sum(m['bits'] for m in undo) == 8 * descriptor['dma_debug_shadow_bytes']
     assert descriptor['dma_service_bytes_per_cycle'] == 32
-    dma_port = next(body for name, body in net['modules'].items() if instance_of(name, 'strata_dma_inbound'))
-    countdown = len(dma_port['netnames']['deadline_remaining']['bits'])
+    wait_timer = next(body for name, body in net['modules'].items() if instance_of(name, 'strata_dma_wait'))
+    assert physical_instances('strata_dma_wait') == slots * (2 if args.v1_cache else 1)
+    countdown = len(wait_timer['netnames']['remaining']['bits'])
     assert countdown == descriptor['dma_wait_countdown_bits'] == 64
     report['mapping_limitations'].append('DMA uses two byte-masked writes and two undo reads per local bank')
     report.update(dma_slots=slots, dma_service_bytes_per_cycle=32,
@@ -332,7 +343,7 @@ if dma:
         list_reads = descriptor.get('dma_list_read_ports_per_bank', 0)
         assert local_read_ports == 2 + reads + list_reads and reads == 2
         assert physical_instances('strata_dma_read_window') == 1 + int(list_dma)
-        assert physical_instances('strata_dma_write_progress') == slots
+        assert physical_instances('strata_dma_write_progress') == slots * (2 if args.v1_cache else 1)
         ports = net['modules']['strata_scalar_core']['ports']
         confirmed = len(ports['dma_confirmed']['bits'])
         assert confirmed == 64*slots
@@ -375,5 +386,28 @@ if dma:
         report.update(activation_guard_units=1, return_bitmap_banks=2,
                       return_bitmap_total_bits=targets[0]['bits'] + shadow[0]['bits'],
                       activation_readback_bits=32, readback_borrows_primary_port=True)
+    if args.v1_cache:
+        assert physical_instances('strata_dma_cache_tags') == 1
+        assert physical_instances('strata_sc_lookup') == 1
+        assert physical_instances('strata_sc_transaction') == slots
+        assert physical_instances('strata_sc_writeback') == slots
+        tag_banks = physical_instances('strata_sc_tag_bank')
+        tags = [m for m in memories if m['name'] == 'backing'
+                and instance_of(m['module'], 'strata_sc_tag_bank')]
+        orders = [m for m in memories if m['name'] == 'order_by_set']
+        fills = [m for m in memories if m['name'] == 'payload'
+                 and instance_of(m['module'], 'strata_sc_transaction')]
+        assert tag_banks == descriptor['cache_tag_banks'] == 4
+        assert len(tags) == len(orders) == len(fills) == 1
+        assert tag_banks * tags[0]['words'] == descriptor['cache_entries'] == 2048
+        assert tags[0]['width'] == 64
+        assert orders[0]['words'] == 2048 and orders[0]['width'] == 10
+        assert fills[0]['words'] == 32 and fills[0]['width'] == 256
+        assert fills[0]['synchronous_read_ports'] == fills[0]['write_ports'] == 1
+        report.update(cache_tag_banks=tag_banks, cache_entries=descriptor['cache_entries'],
+                      cache_tag_payload_bits=tag_banks * tags[0]['bits'],
+                      cache_order_bits=orders[0]['bits'],
+                      cache_fill_payload_bits=slots * fills[0]['bits'],
+                      local_write_ports_with_cache=[m['write_ports'] for m in local])
 (root/f'build/{artifact}-synthesis-report.json').write_text(json.dumps(report,indent=2)+'\n')
 print(f"PASS: {profile} synthesis; {len(code)} instruction banks, {len(local)} local banks with {local_read_ports} synchronous reads each, zero latches")

@@ -69,7 +69,7 @@ completed = {
                  'rtl-v1-handler-fetch', 'rtl-v1-repair-fetch', 'rtl-v1-eret-fetch',
                  'rtl-v1-async-fetch', 'rtl-v1-dma-get-fetch', 'rtl-v1-dma-put-fetch',
                  'rtl-v1-dma-list-fetch', 'rtl-v1-dma-copy-fetch', 'rtl-v1-ifetch-fetch',
-                 'rtl-v1-ifetch-activate-fetch'],
+                 'rtl-v1-ifetch-activate-fetch', 'rtl-v1-cache-fetch'],
     'full_plan_complete': False,
     'v1_phase_1_complete': False,
     'v1_partial_state_model_replaced': True,
@@ -941,6 +941,31 @@ require({'test profile_counts_issued_bundles_waits_and_visible_dma_bytes ... ok'
 completed['v1_replay_profiling'] = {
     'tested': True, 'verified_replay': True, 'exact_scenario_binding': True,
     'bundle_wait_and_publication_counters': True,
+}
+
+cache_path = root / 'build/v1-cache-core-synthesis-report.json'
+cache_rtl = load_json(cache_path)
+require(digest(cache_path) == artifacts[str(cache_path.relative_to(root))]
+        and cache_rtl['profile'] == 'rtl-v1-cache-fetch'
+        and cache_rtl['latches'] == cache_rtl['check_problems'] == 0
+        and cache_rtl['dma_slots'] == 2 and cache_rtl['dma_service_bytes_per_cycle'] == 32
+        and cache_rtl['cache_entries'] == 2048 and cache_rtl['cache_tag_banks'] == 4
+        and cache_rtl['cache_tag_payload_bits'] == 2048 * 64
+        and cache_rtl['cache_order_bits'] == 2048 * 10
+        and cache_rtl['cache_fill_payload_bits'] == 2 * 32 * 256
+        and cache_rtl['local_read_ports_per_bank'] == 5
+        and cache_rtl['local_read_ports_with_dma'] == [8] * 4
+        and cache_rtl['local_write_ports_with_cache'] == [7] * 4
+        and {'test fetched_cache_fill_and_flush_in_both_wait_modes ... ok',
+             'test fetched_cache_fill_and_flush_with_eight_kibibytes_local_store ... ok',
+             'test fetched_dirty_fill_rejects_stale_epochs_and_generations_after_tag_reuse ... ok',
+             'test fetched_failed_cache_replacement_retains_exact_prefix_and_residency ... ok',
+             'test fetched_cache_flush_and_ordinary_inbound_share_the_limited_service ... ok'}
+        <= set(rust_log.splitlines()), 'missing fetched V1 software-cache evidence')
+completed['v1_fetched_cache_rtl'] = {
+    'tested': True, 'report_sha256': digest(cache_path), 'contexts': 1,
+    'modes': ['F', 'T'], 'shared_dma_tags': 2, 'directory_entries': 2048,
+    'exact_writeback_prefix': True, 'consuming_fill_publication': True,
 }
 
 conformance_path = root / 'build' / CONFORMANCE_REPORT
