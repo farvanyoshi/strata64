@@ -6,6 +6,7 @@ module tb_sc_tag_bank #(
     reg [3*ROW_BITS-1:0] read_rows=0;
     wire [191:0] read_backing;
     wire [8:0] read_flags;
+    wire [ROW_BITS-1:0] scan_row=read_rows[2*ROW_BITS +:ROW_BITS];
     wire any_pinned,any_dirty;
     wire [ROWS-1:0] dirty_rows;
     reg [ROW_BITS-1:0] fill_row=0;
@@ -16,7 +17,10 @@ module tb_sc_tag_bank #(
     reg [1:0] issue=0;
     reg [2*ROW_BITS-1:0] issue_rows=0;
     reg [5:0] issue_flags=0;
-    strata_sc_tag_bank #(.ROW_BITS(ROW_BITS)) dut(.*);
+    strata_sc_tag_bank #(.ROW_BITS(ROW_BITS)) dut(
+        .read_rows(read_rows[0 +:2*ROW_BITS]),.read_backing(read_backing[127:0]),.read_flags(read_flags[5:0]),
+        .scan_row(scan_row),.scan_backing(read_backing[191:128]),.scan_flags(read_flags[8:6]),.*
+    );
 
     reg [66:0] model[0:ROWS-1];
     integer checked=0;

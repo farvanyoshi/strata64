@@ -25,16 +25,18 @@ module strata_sc_directory #(
     input wire [2*ENTRY_BITS-1:0] issue_entries,
     input wire [5:0] issue_flags
 );
-    wire [191:0] backing[0:3];
-    wire [8:0] flags[0:3];
+    wire [127:0] backing[0:3];
+    wire [5:0] flags[0:3];
+    wire [63:0] scanned_backing[0:3];
+    wire [2:0] scanned_flags[0:3];
     wire [3:0] dirty,pinned;
     assign any_dirty=|dirty;
     assign any_pinned=|pinned;
-    assign scan_backing=backing[scan_entry[1:0]][128 +:64];
-    assign scan_flags=flags[scan_entry[1:0]][6 +:3];
+    assign scan_backing=scanned_backing[scan_entry[1:0]];
+    assign scan_flags=scanned_flags[scan_entry[1:0]];
 
     for(genvar bank=0;bank<4;bank=bank+1)begin:banks
-        wire [3*ROW_BITS-1:0] read_rows;
+        wire [2*ROW_BITS-1:0] read_rows;
         wire [3*ROW_BITS-1:0] retire_rows;
         wire [2*ROW_BITS-1:0] issue_rows;
         wire [2:0] bank_retire;
@@ -43,7 +45,6 @@ module strata_sc_directory #(
         for(genvar row=0;row<ROWS;row=row+1)begin:flush_order
             assign dirty_entries[row*4+bank]=dirty_rows[row];
         end
-        assign read_rows[2*ROW_BITS +:ROW_BITS]=scan_entry[ENTRY_BITS-1:2];
         for(genvar port=0;port<3;port=port+1)begin:retirement
             wire [ENTRY_BITS-1:0] retiring=retire_entries[port*ENTRY_BITS +:ENTRY_BITS];
             assign retire_rows[port*ROW_BITS +:ROW_BITS]=retiring[ENTRY_BITS-1:2];
@@ -64,6 +65,7 @@ module strata_sc_directory #(
         strata_sc_tag_bank #(.ROW_BITS(ROW_BITS)) directory_bank(
             .clk(clk),.reset(reset),.clear(clear),.read_rows(read_rows),
             .read_backing(backing[bank]),.read_flags(flags[bank]),.any_dirty(dirty[bank]),.any_pinned(pinned[bank]),
+            .scan_row(scan_entry[ENTRY_BITS-1:2]),.scan_backing(scanned_backing[bank]),.scan_flags(scanned_flags[bank]),
             .dirty_rows(dirty_rows),
             .fill(fill && fill_entry[1:0]==2'(bank)),.fill_row(fill_entry[ENTRY_BITS-1:2]),.fill_backing(fill_backing),
             .retire(bank_retire),.issue(bank_issue),.retire_rows(retire_rows),.issue_rows(issue_rows),

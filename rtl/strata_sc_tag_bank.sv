@@ -7,9 +7,12 @@ module strata_sc_tag_bank #(
     localparam integer ROWS=1 << ROW_BITS
 ) (
     input wire clk,reset,clear,
-    input wire [3*ROW_BITS-1:0] read_rows,
-    output wire [191:0] read_backing,
-    output wire [8:0] read_flags, // each port: {pinned,dirty,valid}
+    input wire [2*ROW_BITS-1:0] read_rows,
+    output wire [127:0] read_backing,
+    output wire [5:0] read_flags, // each port: {pinned,dirty,valid}
+    input wire [ROW_BITS-1:0] scan_row,
+    output wire [63:0] scan_backing,
+    output wire [2:0] scan_flags,
     output wire any_pinned,any_dirty,
     output wire [ROWS-1:0] dirty_rows,
     input wire fill,
@@ -60,13 +63,19 @@ module strata_sc_tag_bank #(
     assign dirty_rows=visible_dirty & visible_valid;
     assign any_dirty=|dirty_rows;
     assign any_pinned=|(visible_pinned & visible_valid);
-    for(genvar reader=0;reader<3;reader=reader+1)begin:read_ports
+    for(genvar reader=0;reader<2;reader=reader+1)begin:read_ports
         wire [ROW_BITS-1:0] row=read_rows[reader*ROW_BITS +:ROW_BITS];
         wire live=visible_valid[row];
         assign read_flags[reader*3 +:3]=live ? {visible_pinned[row],visible_dirty[row],1'b1} : 3'b0;
         assign read_backing[reader*64 +:64]=live ?
             (fill && row==fill_row ? fill_backing : backing[row]) : 64'b0;
     end
+    // Maintenance read-ahead can depend on accepted issue; keep its
+    // address and outputs separate from the admission-time query ports.
+    wire scan_live=visible_valid[scan_row];
+    assign scan_backing=scan_live ?
+        (fill && scan_row==fill_row ? fill_backing : backing[scan_row]) : 64'b0;
+    assign scan_flags=scan_live ? {visible_pinned[scan_row],visible_dirty[scan_row],1'b1} : 3'b0;
 
     always @(posedge clk)begin
         if(reset || clear)begin
