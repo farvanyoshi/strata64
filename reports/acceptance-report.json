@@ -1,5 +1,5 @@
 {
-  "acceptance_checkpoint_sha256": "7084573454ca3671b2109e20eabc6f6e56bf67685e8ac83226f7df3a667639f0",
+  "acceptance_checkpoint_sha256": "da7fb3ef98cd6250610f5087be8b85bd17de86b26236da45b687e457cac675f6",
   "acceptance_input_binding": {
     "commands": [
       [
@@ -198,7 +198,7 @@
       "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
       "Makefile": "7ea6987fcbe7f84db5ae6df73639d8b38878f490f32a358a445111516f863c0b",
       "README.md": "423c1b54a2d5da93ac675980f0720dfb2e7cbc36ca12ff72c9ee694057a7f388",
-      "STATUS.md": "7a83e9e91eb80af7c0f8e00ffc4a54818946908ebe287dc0d119a2c011143f39",
+      "STATUS.md": "9ccc44b1e6abdf9c7421efb00906db327f8a89e436448372048756fbd9a7683c",
       "WORKLOG.md": "bbed8e691a45c43881aea5c4e36af48fa240357ab0b83cc0d0b4d91bcfef313e",
       "audits/reference-conformance.json": "e267d685656db462542b700b610bf027818933e04084e5d09e75f68ff232b9d7",
       "audits/v1-rtl-exp2-mpfr.txt": "999d8eb7d10c5c80446bff978995d3656a60a35b62915522a0b93f4e6cc85746",
@@ -207,7 +207,7 @@
       "audits/verifier-speculation-evidence.json": "c7d8fa4b66075a2c106f14417b6a4210f64766ee0902888c0836c6d1b2e66322",
       "audits/verifier-system-evidence.json": "4c00c35c372a48ecaabbe7f0a75c9180da2e896476c6d351c491aac2d1b643cb",
       "backend/control-emission.h": "6254f661e3e8c5ff09e3862bcd3549bf88a76d475f764a4f8030939022c8e340",
-      "backend/strata-llc.cpp": "a96188f2dd5d89186a961b2f6eaa4bb437a8bc7fb3edd26af8611e7b0b816230",
+      "backend/strata-llc.cpp": "bb7b03545f43451d552382926fcbca70ba40fe6c0d02a5025ae2aaa3b86a3511",
       "backend/v1-builtins.h": "2de029e7443e9f041d1eaf2d4088582946ab7a1e4f71a647e1b66ef81d7e2fa9",
       "backend/v1-dma-loop.h": "be8d85ca239fca6784e9ecb6d7638f92b83333418ac7a2be830e851a170683b9",
       "backend/v1-loop-opt.h": "0b084b92de51274234513b1e17fd632a9dacbfda308ac25dc3f1e8841973cd40",
@@ -219,7 +219,7 @@
       "docs/allocation.md": "45d54a84804557d863b603cb42e347cb5f9f1c4d9e8b42a0acb15554fc8d5b5b",
       "docs/architecture.md": "87d1b592ac2cc6f1a812faa3b78640d8e55572d034aa3c8c98370dbf1ba9a1af",
       "docs/arithmetic.md": "35d37fd2ea1166a6c186c61b58c611f76aaaf82fcb424a3d03206efe55c5687c",
-      "docs/backend.md": "35e16ab7df12ae7a4fcea3a55185bed5f8d978a93f66d2dd13e8fd2bc06cf7f2",
+      "docs/backend.md": "0a486a9e3d0e30835cf45adc602b531a2584c8f0b3c8b3060c88a3b7a78a3dd3",
       "docs/calls.md": "e955b39ed0c133a821a8365b53ac879e31bb5a1f905b151bc4bd440b9950e849",
       "docs/control-flow.md": "417e506141126afc5712c5a17d1494de9afa531ee5d84f427c73774e8518915c",
       "docs/external-proof-solver.md": "0b28f11863b6b558b447593474eb6e542044e5766c8e139b07c79845e80aaefb",
@@ -277,7 +277,7 @@
       "docs/v1-installation.md": "81a53a25f288b1e1c9b66ee835c3ea7b5f7da9ad9aa1518d918c0052a0624681",
       "docs/v1-invariant-checker.md": "d1cb9caddd73269ba6cb9d793e97f6118385435d56bdd1af0d25e47307eefd06",
       "docs/v1-loop-optimization.md": "43a3d2d6c0ee088c4748e0d693f41c60f482206606bf2242357f099fa57dbf83",
-      "docs/v1-native-frontends.md": "29388b428c4a9c22fe2c3159f1b2453f2bd5d69613ca842a9f7dc9fc06933721",
+      "docs/v1-native-frontends.md": "fccdf9e8f6739c60d8ea1b749919ad0b9831f6e63b2e002a9529ec0e46a61624",
       "docs/v1-outbound-dma.md": "a1ad4648c8a2ac351016521665f8ecb4ed4e74999f25569f0e56d12d64b7bc95",
       "docs/v1-recovery-evidence.md": "943bac4c8ced86f5114612136513bf68fbd59a704d67883b2b0baafe9491a638",
       "docs/v1-reference-conformance.md": "151e5d94cb556793e357c82c2e53c6adb6b4e42c742bf51bc552ef19cc17e5ce",
@@ -425,14 +425,14 @@
       "scripts/build_v1_machine.py": "bdb7aeb6930bd5b8345c896fec99119acfaccd986974e6b2301a36a7ce3db455",
       "scripts/build_v1_native_frontends.py": "fa89644c457e99f38625a98e719ff3201f31159cdee5337260aa25dc2948ea84",
       "scripts/build_v1_rust_sysroot.py": "b7ed63f82e660ae62d38e1035f3d8a364353ed1e17b619e5f575bac74ea76705",
-      "scripts/check.py": "f6cc60575d66853619a59f6d4ce6341950686f5247448ddd152fc04116b8a550",
+      "scripts/check.py": "f256dd4c096b2d3843db62121381ac4ff3d5a1578251b0b3e8f42994d8985702",
       "scripts/check_spec.py": "2ff6570175f64cbca9c08d0d93b0b0199364b54784d74dbce2d7b4b1ee2ec932",
       "scripts/counted_cases.py": "a519c31295603f765cbf4751316fbbdd6990b1c9c0e73cb0cfb000706cd275c6",
       "scripts/generate_isa.py": "61299b5af591aa2c4c88e3d2905743d46828085dc3c6027bca9c3ae7584dddef",
       "scripts/generate_rtl_exp2.py": "cd37f29ea9984ff446e4ac436e22fbde5b37a8fdf2071923cb6d716a089f493c",
       "scripts/generate_v1.py": "381c023011e8bf09d9dbdcb9db043699cefec5f9da9e8288e7315ef60ebd1283",
       "scripts/generate_verifier_obligations.py": "b30f51e4d29dc659c509571ae0e7c01b23b60d6402ad535e418d6c386ceebd26",
-      "scripts/package.py": "7e106e571d3eab3e96c3249d7ae7abdaae644bda5210f5d005cbd941017f4fe6",
+      "scripts/package.py": "e39f38582038d5e2a0a95357a03d9e8af4f79a010293c2fb6a81fb146439391b",
       "scripts/record_v1_step2_gate.py": "3ccbe7b361d4f6038e862daf6b56f9b7935eaeb1b3676f04fd4bc6f3972e919c",
       "scripts/reference_conformance.py": "9d9f15c03f76e224f6c3a28020f8bb74e94076c4bfd2b2d684efb195ad36a6dd",
       "scripts/report_loop_exits.py": "c226c148956f84a6a6f754ee9682678dd94768dd47d03e0beffc5e89997ef756",
@@ -472,8 +472,8 @@
       "scripts/test_v1_deployment_cli.py": "62f0814373b9899022754a9406c7bb3157bf75623103242c8d360cc9cc8233ce",
       "scripts/test_v1_dma_matrix.py": "b43b04cedf1921a7652d4400982e52efd20733b377d34d4da3a64da75dc583ed",
       "scripts/test_v1_loop_opt.py": "3f748d3428e2c806eb1a743c180c84bc9cf1c884b865c8bb8eadf0510eaa635d",
-      "scripts/test_v1_native.py": "bda120051617966945aa528d86e2b28ae299ef1fb2108e5d7a829e235c51c576",
-      "scripts/test_v1_native_frontends.py": "5e3a93c540b2a2129cf38d72d18b6d85425ec7c4b79df71f55e1b7f05a160796",
+      "scripts/test_v1_native.py": "f1e562976c7da7f149e80fe0c16cb4c08e7540921d0829b01ebef0a91bc66859",
+      "scripts/test_v1_native_frontends.py": "fa3b581c8fca1a7b0313e6bcb94e2f98c0c0679b48d40b27bd21eb0dc31ed0aa",
       "scripts/test_v1_workload_compiler.py": "6d7474d09484162a6e811f4090183680d0ff8c3fb12a66d0668c57ea5233279b",
       "scripts/tools/rtl_exp2_audit.cpp": "aece994c2002d6fddd59052bf9bbf8c24331979885b6b4a5f50e7e147346e62b",
       "scripts/v1_approximation_oracle.py": "b6ad0607fef41a33220cb12e1064d997f47376afe0af42bbbf37b96f6d54648c",
@@ -603,6 +603,11 @@
       "tests/calls.rs": "349ad7cf1d40317e10768dd1dab52314a606bdeb84b15f34597f04eb392a386d",
       "tests/counted.rs": "dc41ffddc3dbcb6e79a3926195d88ea6e86c515876040dacd25f0aa6d8d0e772",
       "tests/faults.rs": "ccf8694b1347681b185373fdc4f7e55ca7492fb29ca457747e73c1270685d939",
+      "tests/fixtures/v1-stack-arguments/stack-entry.c": "647a8b6c723201b046fac0d5a23c3a37f4df61421cfd1ce4f59c807727c19bab",
+      "tests/fixtures/v1-stack-arguments/stack-exhaust.c": "d9ea5b66a8ab98f65c80441d320cf2f3a036e562ef3de48fd0de310b1b8a1cb7",
+      "tests/fixtures/v1-stack-arguments/stack-leaf.c": "5c44c458dc26f96b40c687ea3f1b765555e51857d1066bea7fa4d8e7bbeb9159",
+      "tests/fixtures/v1-stack-arguments/stack-recursive.c": "391ce4673c619910bb3c9246cec6a059839f6230084bc5002878560fd8586cfb",
+      "tests/fixtures/v1-stack-arguments/stack-wide.rs": "804f5e07771b180c815db442ddac123973a1bb932f4ba90757ed99abea76967b",
       "tests/interpreter.rs": "26308f8dd00bed72a4800d568b14efdbed32657f1fb4fe69fea157bdf5579a49",
       "tests/linkage.rs": "4bdb85395595255ffd68781782872f831f70e2f487bb1446ab890e33d4d70464",
       "tests/native.rs": "60057b39ed8e7aad8d7194ea3d76b9f6147372ee1df536418bbc1cbbb9d76478",
@@ -621,7 +626,7 @@
       "tests/v1_assembly.rs": "ed58c07b28aa4990ac57e416e1c715070ee76766b58552f852a06b53eed82ee7",
       "tests/v1_binding.rs": "90afdf1e80af31de7ddd0d7d6b9623646214334e84d03d28cb83d5351b7f368c",
       "tests/v1_codec.rs": "f8aa7ef87ac8a859f7cad0616e9f94394c09c2ce90d9111824f84cac2120e6fa",
-      "tests/v1_compiler.rs": "366833f925b8e680f720475f158db29bb87080afb87c587496dbd20458005d79",
+      "tests/v1_compiler.rs": "e9bfc8ee87b0fc85b3f7187fab3d48585084f9733c6655a1fe5e18b331512ee6",
       "tests/v1_cycle.rs": "db90a58bcba1a5d2d9f63b086b1b698c40b2cb946aa6ade0b94a358175a269c4",
       "tests/v1_deployment.rs": "43a2220a20345b66906ce20dd0626d8e2a5d62b78f6a3f2800827857f02ca1e1",
       "tests/v1_diagnostic.rs": "8ef883f42a6d3487ada8b3e16223f01b0269c9108535fdbbed5733fe5bcf11a7",
@@ -11295,7 +11300,7 @@
         "scripts/test_acceptance_runner.py"
       ],
       "passed": true,
-      "seconds": 1.889
+      "seconds": 1.904
     },
     {
       "command": [
@@ -11304,7 +11309,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.12
+      "seconds": 0.097
     },
     {
       "command": [
@@ -11314,7 +11319,7 @@
         "scripts/test_audit_evidence.py"
       ],
       "passed": true,
-      "seconds": 0.809
+      "seconds": 0.801
     },
     {
       "command": [
@@ -11322,7 +11327,7 @@
         "scripts/check_spec.py"
       ],
       "passed": true,
-      "seconds": 0.055
+      "seconds": 0.057
     },
     {
       "command": [
@@ -11331,7 +11336,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.081
+      "seconds": 0.074
     },
     {
       "command": [
@@ -11339,7 +11344,7 @@
         "scripts/test_llvm_include_order.py"
       ],
       "passed": true,
-      "seconds": 0.435
+      "seconds": 0.42
     },
     {
       "command": [
@@ -11347,7 +11352,7 @@
         "scripts/build_llvm.py"
       ],
       "passed": true,
-      "seconds": 15.549
+      "seconds": 15.609
     },
     {
       "command": [
@@ -11355,7 +11360,7 @@
         "scripts/test_llvm.py"
       ],
       "passed": true,
-      "seconds": 0.575
+      "seconds": 0.564
     },
     {
       "command": [
@@ -11363,7 +11368,7 @@
         "scripts/test_regalloc.py"
       ],
       "passed": true,
-      "seconds": 0.662
+      "seconds": 0.703
     },
     {
       "command": [
@@ -11371,7 +11376,7 @@
         "scripts/test_llvm_rtl.py"
       ],
       "passed": true,
-      "seconds": 3.541
+      "seconds": 3.51
     },
     {
       "command": [
@@ -11379,7 +11384,7 @@
         "scripts/test_calls.py"
       ],
       "passed": true,
-      "seconds": 0.399
+      "seconds": 0.403
     },
     {
       "command": [
@@ -11387,7 +11392,7 @@
         "scripts/test_calls_rtl.py"
       ],
       "passed": true,
-      "seconds": 1.881
+      "seconds": 1.884
     },
     {
       "command": [
@@ -11395,7 +11400,7 @@
         "scripts/test_linkage.py"
       ],
       "passed": true,
-      "seconds": 0.4
+      "seconds": 0.398
     },
     {
       "command": [
@@ -11403,7 +11408,7 @@
         "scripts/test_units.py"
       ],
       "passed": true,
-      "seconds": 1.066
+      "seconds": 1.105
     },
     {
       "command": [
@@ -11411,7 +11416,7 @@
         "scripts/test_linkage_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.121
+      "seconds": 2.193
     },
     {
       "command": [
@@ -11419,7 +11424,7 @@
         "scripts/test_division.py"
       ],
       "passed": true,
-      "seconds": 1.447
+      "seconds": 1.428
     },
     {
       "command": [
@@ -11427,7 +11432,7 @@
         "scripts/test_division_rtl.py"
       ],
       "passed": true,
-      "seconds": 2.856
+      "seconds": 2.867
     },
     {
       "command": [
@@ -11435,7 +11440,7 @@
         "scripts/test_native.py"
       ],
       "passed": true,
-      "seconds": 5.122
+      "seconds": 5.04
     },
     {
       "command": [
@@ -11443,7 +11448,7 @@
         "scripts/test_prepared.py"
       ],
       "passed": true,
-      "seconds": 2.352
+      "seconds": 2.391
     },
     {
       "command": [
@@ -11452,7 +11457,7 @@
         "--counted"
       ],
       "passed": true,
-      "seconds": 2.828
+      "seconds": 2.883
     },
     {
       "command": [
@@ -11462,7 +11467,7 @@
         "--full"
       ],
       "passed": true,
-      "seconds": 7.388
+      "seconds": 7.372
     },
     {
       "command": [
@@ -11470,7 +11475,7 @@
         "scripts/test_control_flow.py"
       ],
       "passed": true,
-      "seconds": 49.135
+      "seconds": 48.911
     },
     {
       "command": [
@@ -11480,7 +11485,7 @@
         "split"
       ],
       "passed": true,
-      "seconds": 50.597
+      "seconds": 50.428
     },
     {
       "command": [
@@ -11488,7 +11493,7 @@
         "scripts/test_loop_exits.py"
       ],
       "passed": true,
-      "seconds": 0.15
+      "seconds": 0.172
     },
     {
       "command": [
@@ -11496,7 +11501,7 @@
         "scripts/test_control_defaults.py"
       ],
       "passed": true,
-      "seconds": 0.868
+      "seconds": 0.831
     },
     {
       "command": [
@@ -11504,7 +11509,7 @@
         "scripts/test_global.py"
       ],
       "passed": true,
-      "seconds": 3.525
+      "seconds": 3.541
     },
     {
       "command": [
@@ -11512,7 +11517,7 @@
         "scripts/test_global_rtl.py"
       ],
       "passed": true,
-      "seconds": 20.64
+      "seconds": 19.694
     },
     {
       "command": [
@@ -11521,7 +11526,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 0.216
+      "seconds": 0.088
     },
     {
       "command": [
@@ -11530,7 +11535,7 @@
         "--check"
       ],
       "passed": true,
-      "seconds": 2.727
+      "seconds": 2.652
     },
     {
       "command": [
@@ -11543,7 +11548,7 @@
         "warnings"
       ],
       "passed": true,
-      "seconds": 0.332
+      "seconds": 0.206
     },
     {
       "command": [
@@ -11554,7 +11559,7 @@
         "--nocapture"
       ],
       "passed": true,
-      "seconds": 1234.176
+      "seconds": 1188.196
     },
     {
       "command": [
@@ -11571,7 +11576,7 @@
         "--native-frontends"
       ],
       "passed": true,
-      "seconds": 4291.918
+      "seconds": 4277.958
     },
     {
       "command": [
@@ -11579,7 +11584,7 @@
         "scripts/test_rtl.py"
       ],
       "passed": true,
-      "seconds": 0.707
+      "seconds": 0.561
     },
     {
       "command": [
@@ -11587,7 +11592,7 @@
         "scripts/test_core.py"
       ],
       "passed": true,
-      "seconds": 4.219
+      "seconds": 4.179
     },
     {
       "command": [
@@ -11595,7 +11600,7 @@
         "scripts/audit_dot.py"
       ],
       "passed": true,
-      "seconds": 0.036
+      "seconds": 0.041
     },
     {
       "command": [
@@ -11609,7 +11614,7 @@
         "rtl/strata_i1.sv"
       ],
       "passed": true,
-      "seconds": 0.105
+      "seconds": 0.108
     },
     {
       "command": [
@@ -11624,7 +11629,7 @@
         "rtl/strata_scalar_issue.sv"
       ],
       "passed": true,
-      "seconds": 0.43
+      "seconds": 0.446
     }
   ],
   "control_flow_default": "all",
@@ -11665,7 +11670,7 @@
     "Cargo.toml": "01944311732ee744ebe488636ed9230ad84504deeea41fc343a9bf73f59ed30c",
     "isa/v1/isa.json": "961c8b4c4d7ea483447966755eb309aa0518cebad29d66dfa2790fddf62682cc",
     "isa/v1/reference-profile.json": "a17b0881dc65f060e23214cbbda7c64a1125fd5447e1366de34190d22c17b49c",
-    "scripts/check.py": "f6cc60575d66853619a59f6d4ce6341950686f5247448ddd152fc04116b8a550",
+    "scripts/check.py": "f256dd4c096b2d3843db62121381ac4ff3d5a1578251b0b3e8f42994d8985702",
     "scripts/test_v1_deployment_cli.py": "62f0814373b9899022754a9406c7bb3157bf75623103242c8d360cc9cc8233ce",
     "src/main.rs": "ba18feedcb462524213092fd6eaf768d1823c1c94cc129c525ebe964ba46b99e",
     "src/v1/assembly.rs": "e82bfc04f28c229e881b77e95ea0edb55cee8f3dd7e8036e41fe22d80ab7833e",
@@ -11779,7 +11784,7 @@
     "tests/v1_assembly.rs": "ed58c07b28aa4990ac57e416e1c715070ee76766b58552f852a06b53eed82ee7",
     "tests/v1_binding.rs": "90afdf1e80af31de7ddd0d7d6b9623646214334e84d03d28cb83d5351b7f368c",
     "tests/v1_codec.rs": "f8aa7ef87ac8a859f7cad0616e9f94394c09c2ce90d9111824f84cac2120e6fa",
-    "tests/v1_compiler.rs": "366833f925b8e680f720475f158db29bb87080afb87c587496dbd20458005d79",
+    "tests/v1_compiler.rs": "e9bfc8ee87b0fc85b3f7187fab3d48585084f9733c6655a1fe5e18b331512ee6",
     "tests/v1_cycle.rs": "db90a58bcba1a5d2d9f63b086b1b698c40b2cb946aa6ade0b94a358175a269c4",
     "tests/v1_deployment.rs": "43a2220a20345b66906ce20dd0626d8e2a5d62b78f6a3f2800827857f02ca1e1",
     "tests/v1_diagnostic.rs": "8ef883f42a6d3487ada8b3e16223f01b0269c9108535fdbbed5733fe5bcf11a7",
@@ -11827,7 +11832,7 @@
   "v1_canonical_resume_contracts_complete": true,
   "v1_checker_revision": 20,
   "v1_control_compiler": {
-    "report_sha256": "128f9db706d3cbc9f5307a80a616e2da9eaabe1529d53041e9dc6351444ea63a",
+    "report_sha256": "e79929139014fb0d7f7abff43c4eafdb1069a63607fc56ecf9c1511a1a1928e0",
     "tested": true
   },
   "v1_cycle_engine_complete": true,
@@ -12357,11 +12362,21 @@
     "tested": true
   },
   "v1_native_compiler": {
-    "report_sha256": "147e39a2124a2af2d0467aacbcb465c45ced0725d28790fa552433fc930a5de8",
+    "report_sha256": "d37080fa93a0e60f39434176f750e7a0193deab84a1f0df2bf33889b7eb25efe",
     "tested": true
   },
   "v1_native_frontend_targets": {
-    "report_sha256": "8eefd014fd5e2a8b7a543e253cb87da50e781ebc8221d7ba2a1299626142ca74",
+    "report_sha256": "b5cfb754429ca65467b0262882459caa03eabe0f48f397f2df33237060d35e92",
+    "tested": true
+  },
+  "v1_native_stack_arguments": {
+    "compatibility_report_sha256": "d37080fa93a0e60f39434176f750e7a0193deab84a1f0df2bf33889b7eb25efe",
+    "fixed_argument_counts": [
+      9,
+      16,
+      17
+    ],
+    "native_report_sha256": "b5cfb754429ca65467b0262882459caa03eabe0f48f397f2df33237060d35e92",
     "tested": true
   },
   "v1_partial_state_model_replaced": true,
@@ -12374,7 +12389,7 @@
     "open_obligations": 1,
     "passing_fixtures": 109,
     "reference_complete": true,
-    "report_sha256": "ec1720b738501c977fb7408b190e98061cbbb796518967f9b53a4bd2d614168a",
+    "report_sha256": "1f53900c959715a86c7283d679f3634db39c1a7ac9874d919eef58991b3404d9",
     "witnessed_obligations": 45
   },
   "v1_reference_engines_complete": true,
@@ -12410,7 +12425,7 @@
   "v1_verifier_approval_available": true,
   "v1_verifier_qualified": true,
   "v1_workload_compiler": {
-    "report_sha256": "8ce6c19d88f0d223f093d615abf14bcb291bf4f5ded8433dc6b2256fe0c93ab5",
+    "report_sha256": "b58aea4ea2cac922ceeb7522ff452fefd447f43ba713d57fe3b1c8e48216b4ed",
     "tested": true
   },
   "version": "0.12.0"
