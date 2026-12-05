@@ -21,22 +21,22 @@
     "$and": 333,
     "$dff": 7,
     "$dffe": 120,
-    "$eq": 2616,
+    "$eq": 2618,
     "$ge": 148,
     "$gt": 141,
     "$le": 31,
-    "$logic_and": 549,
+    "$logic_and": 548,
     "$logic_not": 723,
     "$logic_or": 558,
     "$lt": 379,
     "$mem_v2": 60,
     "$mul": 92,
-    "$mux": 7047,
+    "$mux": 7055,
     "$ne": 115,
     "$neg": 139,
     "$not": 191,
     "$or": 376,
-    "$paramod$36e79a0c9d0d981d2700522b598c988dd23981a2\\strata_scalar_issue": 1,
+    "$paramod$fb82698a9f0555484249ea1361e3b5b4fd6cfb67\\strata_scalar_issue": 1,
     "$paramod\\strata_f_issue\\TYPED_VECTORS=1'1\\IEEE_FORMATS=1'0\\APPROXIMATIONS=1'0": 2,
     "$pmux": 509,
     "$reduce_and": 43,
@@ -64,7 +64,7 @@
   },
   "memories": [
     {
-      "module": "$paramod$36e79a0c9d0d981d2700522b598c988dd23981a2\\strata_scalar_issue",
+      "module": "$paramod$fb82698a9f0555484249ea1361e3b5b4fd6cfb67\\strata_scalar_issue",
       "name": "breg",
       "bits": 512,
       "width": 64,
@@ -74,7 +74,7 @@
       "synchronous_read_ports": 0
     },
     {
-      "module": "$paramod$36e79a0c9d0d981d2700522b598c988dd23981a2\\strata_scalar_issue",
+      "module": "$paramod$fb82698a9f0555484249ea1361e3b5b4fd6cfb67\\strata_scalar_issue",
       "name": "r",
       "bits": 4096,
       "width": 64,
@@ -84,7 +84,7 @@
       "synchronous_read_ports": 0
     },
     {
-      "module": "$paramod$36e79a0c9d0d981d2700522b598c988dd23981a2\\strata_scalar_issue",
+      "module": "$paramod$fb82698a9f0555484249ea1361e3b5b4fd6cfb67\\strata_scalar_issue",
       "name": "vector_extension.banks[0].words",
       "bits": 1048576,
       "width": 64,
@@ -94,7 +94,7 @@
       "synchronous_read_ports": 2
     },
     {
-      "module": "$paramod$36e79a0c9d0d981d2700522b598c988dd23981a2\\strata_scalar_issue",
+      "module": "$paramod$fb82698a9f0555484249ea1361e3b5b4fd6cfb67\\strata_scalar_issue",
       "name": "vector_extension.banks[1].words",
       "bits": 1048576,
       "width": 64,
@@ -104,7 +104,7 @@
       "synchronous_read_ports": 2
     },
     {
-      "module": "$paramod$36e79a0c9d0d981d2700522b598c988dd23981a2\\strata_scalar_issue",
+      "module": "$paramod$fb82698a9f0555484249ea1361e3b5b4fd6cfb67\\strata_scalar_issue",
       "name": "vector_extension.banks[2].words",
       "bits": 1048576,
       "width": 64,
@@ -114,7 +114,7 @@
       "synchronous_read_ports": 2
     },
     {
-      "module": "$paramod$36e79a0c9d0d981d2700522b598c988dd23981a2\\strata_scalar_issue",
+      "module": "$paramod$fb82698a9f0555484249ea1361e3b5b4fd6cfb67\\strata_scalar_issue",
       "name": "vector_extension.banks[3].words",
       "bits": 1048576,
       "width": 64,
@@ -124,7 +124,7 @@
       "synchronous_read_ports": 2
     },
     {
-      "module": "$paramod$36e79a0c9d0d981d2700522b598c988dd23981a2\\strata_scalar_issue",
+      "module": "$paramod$fb82698a9f0555484249ea1361e3b5b4fd6cfb67\\strata_scalar_issue",
       "name": "vector_extension.v",
       "bits": 8192,
       "width": 256,

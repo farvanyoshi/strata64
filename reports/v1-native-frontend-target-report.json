@@ -40,6 +40,58 @@
     },
     "scenarios": 54
   },
+  "stack_arguments": {
+    "abi_trace_and_memory_checked": true,
+    "cases": [
+      {
+        "allocator": "spill-all",
+        "case": "mixed",
+        "control": "baseline",
+        "cycles": 695,
+        "image_bytes": 7760,
+        "image_sha256": "1c6fb20622bf4496fcb81cab622efcaa224a2fcc91496d911b1cd451c1185ed0",
+        "result": 9843086186315176791
+      },
+      {
+        "allocator": "block-local",
+        "case": "mixed",
+        "control": "baseline",
+        "cycles": 552,
+        "image_bytes": 7048,
+        "image_sha256": "25af689ac47e427ce22bb3417a4994b83209a3f69fe6362b0fa4ea8690456c92",
+        "result": 9843086186315176791
+      },
+      {
+        "allocator": "global",
+        "case": "mixed",
+        "control": "all",
+        "cycles": 472,
+        "image_bytes": 6792,
+        "image_sha256": "d606673b787b576dd3090de08bb570c1c26fc8782dbbbc49d0c92686203ee3da",
+        "result": 9843086186315176791
+      },
+      {
+        "allocator": "block-local",
+        "case": "recursive",
+        "control": "baseline",
+        "cycles": 1196,
+        "image_bytes": 6848,
+        "image_sha256": "b6335ce62570a3979934c984cece4ee48bb08c9e384b6df6b2cb464e45c7cd1a",
+        "result": 307
+      }
+    ],
+    "fixed_argument_counts": [
+      9,
+      16,
+      17
+    ],
+    "machine_identical_images": 5,
+    "mc_identical_images": 5,
+    "outgoing_exhaustion": {
+      "cause": "Data",
+      "engines": 2
+    }
+  },
   "tools": {
     "clang": {
       "libraries": {
