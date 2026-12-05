@@ -1,10 +1,49 @@
 //! An encoded cache scenario shared by the reference and fetched RTL tests.
+#[path = "v1_image.rs"]
+mod image;
+
 use std::fmt::Write;
 use strata64::v1::{
+    assembly::assemble,
     deployment::ContextId,
     diagnostic::{TagIdentity, TagKind},
     execution::{AddressSpace, EventKind, ExternalEvent, MemoryBytes, RequestKey, RequestOutcome},
+    profile::MachineProfile,
 };
+
+pub fn executable(source: &str, mode: u64, ranges: &[(u64, u64)], wait: u64) -> Vec<u8> {
+    let context = image::o(vec![
+        ("core", image::n(0)),
+        ("thread", image::n(0)),
+        ("entry", image::n(0)),
+    ]);
+    let range = |kind, base, bytes| {
+        image::o(vec![
+            ("core", image::n(0)),
+            ("thread", image::n(0)),
+            ("kind", image::s(kind)),
+            ("base", image::n(base)),
+            ("bytes", image::n(bytes)),
+        ])
+    };
+    let mut physical = vec![range("stack", 32768, 32768), range("arena", 0, 4096)];
+    physical.extend(
+        ranges
+            .iter()
+            .map(|&(base, bytes)| range("cache", base, bytes)),
+    );
+    physical.push(range("trap", 520192, 4096));
+    let deployment = image::o(vec![
+        ("contexts", image::a(vec![context])),
+        ("mode", image::n(mode)),
+        ("ranges", image::a(physical)),
+        ("wait_budgets", image::a(vec![image::n(wait); 4])),
+    ])
+    .canonical();
+    let machine = MachineProfile::reference();
+    let words = assemble(source, machine.bundle_limits()).unwrap();
+    image::analysis_image(&words, b"[]", Some(&deployment), &machine)
+}
 
 pub const PROGRAM: &str = "{movi 1,0,0 [64]; movi 2,0,6 [32]}
     {sc.cfg 0,1,2}
@@ -32,13 +71,13 @@ pub struct CacheIo {
     pub expected_dram: Vec<u8>,
 }
 
-fn key(index: u8, sequence: u128) -> RequestKey {
+pub fn key(index: u8, generation: u128, sequence: u128) -> RequestKey {
     RequestKey {
         context: ContextId { core: 0, thread: 0 },
         tag: TagIdentity {
             bank: TagKind::Dma,
             index,
-            generation: 1,
+            generation,
         },
         sequence,
     }
@@ -76,28 +115,28 @@ pub fn cache_io(timed: bool) -> CacheIo {
         ExternalEvent {
             cycle: 11,
             kind: EventKind::Response {
-                request: key(0, 1),
+                request: key(0, 1, 1),
                 outcome: RequestOutcome::Success(vec![]),
             },
         },
         ExternalEvent {
             cycle: flush_first,
             kind: EventKind::Progress {
-                request: key(1, 2),
+                request: key(1, 1, 2),
                 confirmed: 32,
             },
         },
         ExternalEvent {
             cycle: flush_last,
             kind: EventKind::Progress {
-                request: key(1, 2),
+                request: key(1, 1, 2),
                 confirmed: 64,
             },
         },
         ExternalEvent {
             cycle: flush_last,
             kind: EventKind::Response {
-                request: key(1, 2),
+                request: key(1, 1, 2),
                 outcome: RequestOutcome::Success(vec![]),
             },
         },

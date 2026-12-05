@@ -16,8 +16,8 @@ use strata64::v1::{
     deployment::{ContextId, Deployment, ProofInputs},
     diagnostic::{Cause, TagIdentity, TagKind},
     execution::{
-        ActState, AddressSpace, EventKind, ExecutionStop, ExternalEvent, MemoryBytes, RequestKey,
-        RequestOutcome, TraceKind,
+        ActState, AddressSpace, CacheLineState, EventKind, ExecutionStop, ExternalEvent,
+        MemoryBytes, RequestKey, RequestOutcome, TraceKind,
     },
     image::InspectedImage,
     image_writer::{ImageSegment, ImageSpec, SegmentContents},
@@ -89,6 +89,20 @@ pub fn build_configured_bench(
     suffix: &str,
     append: bool,
 ) -> (PathBuf, PathBuf) {
+    build_sized_bench(profile, suffix, append, LOCAL_BYTES)
+}
+
+#[allow(dead_code)]
+pub fn build_reduced_cache_bench(suffix: &str, local_bytes: u64) -> (PathBuf, PathBuf) {
+    build_sized_bench(FetchProfile::SoftwareCache, suffix, false, local_bytes)
+}
+
+fn build_sized_bench(
+    profile: FetchProfile,
+    suffix: &str,
+    append: bool,
+    local_bytes: u64,
+) -> (PathBuf, PathBuf) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = root
         .join("build")
@@ -152,9 +166,9 @@ pub fn build_configured_bench(
             "-s",
             "tb_scalar_core",
             "-Ptb_scalar_core.CODE_WORDS=32768",
-            "-Ptb_scalar_core.LOCAL_BYTES=524288",
             "-Ptb_scalar_core.V1_ENCODING=1",
         ])
+        .arg(format!("-Ptb_scalar_core.LOCAL_BYTES={local_bytes}"))
         .args(
             FEATURES[..active_features]
                 .iter()
@@ -179,6 +193,7 @@ pub fn build_configured_bench(
                 "rtl/strata_dma_cache_tags.sv",
                 "rtl/strata_sc_config.sv",
                 "rtl/strata_sc_directory.sv",
+                "rtl/strata_sc_dirty_order.sv",
                 "rtl/strata_sc_geometry.sv",
                 "rtl/strata_sc_lookup.sv",
                 "rtl/strata_sc_lookup_pipe.sv",
@@ -272,6 +287,14 @@ pub struct ReadResponse {
     pub value: u64,
     pub error: bool,
     pub accepted: bool,
+}
+
+struct CacheFetch {
+    request: RequestKey,
+    issued: u128,
+    source: u64,
+    bytes: u64,
+    dirty_victim: bool,
 }
 
 pub fn compare_events(
@@ -505,6 +528,8 @@ fn compare_fabric(
 
     let mut reference_reads = BTreeMap::new();
     let mut reference_lists = BTreeMap::new();
+    let mut reference_cache_requests = BTreeMap::new();
+    let mut reference_cache_fetches = BTreeMap::new();
     let mut staging = ifetch::Trace::default();
     let sw = differential::run(approval, initial_memory, events, 5000, |_, _, snapshot| {
         if instruction_staging {
@@ -517,6 +542,69 @@ fn compare_fabric(
                 .as_ref()
                 .map_or(&ctx.bank, |saved| &saved.bank);
             for request in &bank.requests {
+                if fetch == FetchProfile::SoftwareCache
+                    && matches!(
+                        request.opcode,
+                        strata64::v1::Opcode::ScFill | strata64::v1::Opcode::ScFlush
+                    )
+                {
+                    reference_cache_requests
+                        .entry(request.key.sequence)
+                        .or_insert_with(|| {
+                            let local = request
+                                .leases
+                                .iter()
+                                .find(|lease| lease.space == AddressSpace::Local(0))
+                                .unwrap();
+                            let (kind, source) = if request.opcode == strata64::v1::Opcode::ScFlush
+                            {
+                                (2, 0)
+                            } else {
+                                let (base, line_size, ways) = bank.cache_config.unwrap();
+                                let source = request.captured[0] & !(line_size - 1);
+                                let miss =
+                                    !bank.cache_lines.iter().any(|line| line.backing == source);
+                                if miss {
+                                    let set = (local.base - base) / (line_size * u64::from(ways));
+                                    let resident = bank
+                                        .cache_lines
+                                        .iter()
+                                        .filter(|line| u64::from(line.set) == set);
+                                    let dirty_victim = resident.clone().count()
+                                        == usize::from(ways)
+                                        && resident
+                                            .filter(|line| !line.pinned)
+                                            .min_by_key(|line| line.replacement_order)
+                                            .is_some_and(|line| line.dirty);
+                                    reference_cache_fetches.insert(
+                                        (
+                                            u128::from(request.key.tag.index),
+                                            request.key.tag.generation,
+                                        ),
+                                        CacheFetch {
+                                            request: request.key,
+                                            issued: request.issued,
+                                            source,
+                                            bytes: line_size,
+                                            dirty_victim,
+                                        },
+                                    );
+                                }
+                                (u128::from(miss), source)
+                            };
+                            (
+                                request.issued,
+                                request.issue_pc as u128,
+                                u128::from(request.key.tag.index),
+                                request.key.tag.generation,
+                                request.key.sequence,
+                                kind,
+                                u128::from(source),
+                                u128::from(local.base),
+                                u128::from(local.bytes),
+                            )
+                        });
+                }
                 if request.opcode == strata64::v1::Opcode::DmaGather {
                     reference_lists
                         .entry((
@@ -664,6 +752,10 @@ fn compare_fabric(
     let mut hw_dma_leases = vec![];
     let mut hw_dma_descriptors = vec![];
     let mut hw_copy_fabric = BTreeMap::new();
+    let mut hw_cache_config = None;
+    let mut hw_cache_lines = vec![];
+    let mut hw_cache_requests = vec![];
+    let mut hw_cache_fetches = vec![];
     let mut registers = [0u64; 64];
     let mut branches = [0u64; 8];
     let mut vectors = [[0u64; 4]; 32];
@@ -769,6 +861,42 @@ fn compare_fabric(
                 number(5) as u64,
                 number(6) != 0,
             )),
+            Some("CACHE_CONFIG") => {
+                assert!(hw_cache_config.is_none(), "{name} duplicate cache geometry");
+                hw_cache_config = Some(
+                    (number(3) != 0).then(|| (number(1) as u64, number(2) as u64, number(3) as u8)),
+                );
+            }
+            Some("CACHE_REQUEST") => hw_cache_requests.push((
+                number(1),
+                number(2),
+                number(3),
+                number(4),
+                number(5),
+                number(6),
+                number(7),
+                number(8),
+                number(9),
+            )),
+            Some("CACHE_FETCH") => {
+                hw_cache_fetches.push((number(1), number(2), number(3), number(4), number(5)))
+            }
+            Some("CACHE_LINE") => hw_cache_lines.push(CacheLineState {
+                set: number(1) as u32,
+                way: number(2) as u8,
+                backing: number(3) as u64,
+                pinned: number(4) != 0,
+                dirty: number(5) != 0,
+                replacement_order: number(6) as u8,
+            }),
+            Some("CACHE_STORE") => {
+                let value = u64::from_str_radix(fields[4], 16).unwrap().to_le_bytes();
+                hw_dma_local.push((
+                    number(1),
+                    number(2) as u64,
+                    value[..number(3) as usize].to_vec(),
+                ));
+            }
             Some("DMA_SLICE") if duplex => {
                 let address = number(2) as u64;
                 let count = number(3) as usize;
@@ -963,6 +1091,20 @@ fn compare_fabric(
             match request.opcode {
                 strata64::v1::Opcode::DmaPut | strata64::v1::Opcode::DmaCopy => {
                     progress[tag] = request.progress.completed;
+                }
+                strata64::v1::Opcode::ScFill | strata64::v1::Opcode::ScFlush => {
+                    // A successful cache miss also counts the received line in
+                    // the reference progress. DMA_CONFIRMED counts external
+                    // stores. A resident fill has zero progress.
+                    let received = if request.opcode == strata64::v1::Opcode::ScFill
+                        && request.progress.completed != 0
+                        && matches!(request.outcome, Some(RequestOutcome::Success(_)))
+                    {
+                        bank.cache_config.unwrap().1
+                    } else {
+                        0
+                    };
+                    progress[tag] = request.progress.completed - received;
                 }
                 strata64::v1::Opcode::DmaScatter => {
                     blocks[tag] = request.progress.completed;
@@ -1181,6 +1323,62 @@ fn compare_fabric(
         .suspended
         .as_ref()
         .map_or(&context.bank, |saved| &saved.bank);
+    if fetch == FetchProfile::SoftwareCache {
+        hw_cache_lines.sort_unstable_by_key(|line| (line.set, line.way));
+        assert_eq!(
+            hw_cache_config,
+            Some(user_bank.cache_config),
+            "{name} cache geometry"
+        );
+        assert_eq!(
+            hw_cache_lines, user_bank.cache_lines,
+            "{name} cache directory"
+        );
+        assert_eq!(
+            hw_cache_requests,
+            reference_cache_requests.into_values().collect::<Vec<_>>(),
+            "{name} cache request order and capture"
+        );
+        let mut offered = std::collections::BTreeSet::new();
+        for (cycle, tag, generation, source, bytes) in hw_cache_fetches {
+            let capture = reference_cache_fetches
+                .get(&(tag, generation))
+                .expect("a fetched cache read must name an allocated miss");
+            assert!(
+                cycle > capture.issued,
+                "{name} cache fetch before allocation"
+            );
+            assert_eq!(
+                (source, bytes),
+                (u128::from(capture.source), u128::from(capture.bytes)),
+                "{name} cache fetch geometry"
+            );
+            if capture.dirty_victim {
+                assert!(
+                    sw.trace.iter().any(|record| record.cycle <= cycle
+                        && matches!(&record.event,
+                            TraceKind::External(ExternalEvent {
+                                kind: EventKind::Progress { request, confirmed }, ..
+                            }) if *request == capture.request && *confirmed == capture.bytes
+                        )),
+                    "{name} dirty victim read offered before the complete writeback at cycle {cycle}"
+                );
+            }
+            offered.insert(capture.request.sequence);
+        }
+        for record in &sw.trace {
+            if let TraceKind::WaitPublication { sequence } = record.event
+                && reference_cache_fetches
+                    .values()
+                    .any(|capture| capture.request.sequence == sequence)
+            {
+                assert!(
+                    offered.contains(&sequence),
+                    "{name} published cache miss without a fabric offer"
+                );
+            }
+        }
+    }
     let bank = if let Some((target, pc, issued, ready, cause, address)) = dispatch.last().copied()
         && let Some(saved) = &context.suspended
     {

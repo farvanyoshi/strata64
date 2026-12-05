@@ -2,8 +2,6 @@
 mod cache_io;
 #[path = "support/v1_differential.rs"]
 mod differential;
-#[path = "support/v1_image.rs"]
-mod fixture;
 
 use strata64::v1::{
     assembly::assemble,
@@ -15,37 +13,8 @@ use strata64::v1::{
 };
 
 fn verified(source: &str, mode: u64, cache_ranges: &[(u64, u64)]) -> VerifiedDeployment {
-    let context = fixture::o(vec![
-        ("core", fixture::n(0)),
-        ("thread", fixture::n(0)),
-        ("entry", fixture::n(0)),
-    ]);
-    let range = |kind, base, bytes| {
-        fixture::o(vec![
-            ("core", fixture::n(0)),
-            ("thread", fixture::n(0)),
-            ("kind", fixture::s(kind)),
-            ("base", fixture::n(base)),
-            ("bytes", fixture::n(bytes)),
-        ])
-    };
-    let mut ranges = vec![range("stack", 32768, 32768), range("arena", 0, 4096)];
-    ranges.extend(
-        cache_ranges
-            .iter()
-            .map(|&(base, bytes)| range("cache", base, bytes)),
-    );
-    ranges.push(range("trap", 520192, 4096));
-    let deployment = fixture::o(vec![
-        ("contexts", fixture::a(vec![context])),
-        ("mode", fixture::n(mode)),
-        ("ranges", fixture::a(ranges)),
-        ("wait_budgets", fixture::a(vec![fixture::n(11); 4])),
-    ])
-    .canonical();
     let machine = MachineProfile::reference();
-    let words = assemble(source, machine.bundle_limits()).unwrap();
-    let file = fixture::analysis_image(&words, b"[]", Some(&deployment), &machine);
+    let file = cache_io::executable(source, mode, cache_ranges, 11);
     let image = InspectedImage::parse(&file, &machine).unwrap();
     verify_v1(
         &AnalysisInputs::new(&image, &machine).unwrap(),
